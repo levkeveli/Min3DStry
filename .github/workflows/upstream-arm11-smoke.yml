@@ -1341,6 +1341,16 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
+      - name: Add swap for the unified TeaVM C compile
+        if: runner.environment == 'github-hosted'
+        run: |
+          free -h
+          swap_file="$RUNNER_TEMP/min3dstry-unified.swap"
+          sudo fallocate -l 4G "$swap_file"
+          sudo chmod 600 "$swap_file"
+          sudo mkswap "$swap_file"
+          sudo swapon "$swap_file"
+
       - name: Build stock v160.8 ARM11 ROM and verify packaged audio
         run: bash .github/scripts/build_unified_arm11_smoke.sh
       - name: Verify stock power and liquid draw registries on the JVM
@@ -1580,7 +1590,7 @@ jobs:
           xvfb-run -a python3 tools/verify_upstream_live_net.py \
             --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
             --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
-            --unified-boot --controls --controls-replay --world-atlas --join-from-title --locale de --model new3ds --entity-lifecycle
+            --unified-boot --controls --controls-replay --world-atlas --join-from-title --locale de --model new3ds --entity-lifecycle --scripted-map-area
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
