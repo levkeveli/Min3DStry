@@ -226,9 +226,12 @@ if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
         "${compile_flags[@]}" "${teavm_opt_flags[@]}"
     teavm_sources=("$output"/objects/*.o)
 else
+    echo "UPSTREAM_TEAVM_FLAGS opt=${teavm_opt_flags[*]}"
     # Keep the assembly so an oversized Thumb-1 function reports its generated name.
-    if ! "$compiler" "${compile_flags[@]}" "${teavm_opt_flags[@]}" -c "$output/all.c" \
+    if ! "$compiler" -v "${compile_flags[@]}" "${teavm_opt_flags[@]}" -c "$output/all.c" \
         -o "$output/all.o" -save-temps=obj 2> "$output/teavm-compile.log"; then
+        grep -m 1 -n -E '^[[:space:]]*\.(arm|thumb|code)' "$output/all.s" || true
+        grep -m 1 'COLLECT_GCC_OPTIONS' "$output/teavm-compile.log" || true
         python3 "$root/report_branch_range.py" "$output/all.s" "$output/teavm-compile.log" || true
         cat "$output/teavm-compile.log" >&2
         exit 1
