@@ -9,6 +9,7 @@ import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
+import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Runs inside the unmodified v160.8 Java server. */
@@ -41,7 +42,21 @@ public final class UpstreamProcessorConfigurationReference {
         for (int tick = 0; tick < 8; tick++) processor.executor.runOnce();
         if (canvas.getPixel(0) != 5) throw new AssertionError("Edited stock program did not draw to Canvas");
 
-        String tooLarge = " ".repeat(UpstreamProcessorConfiguration.MAX_SOURCE_BYTES + 1);
+        // Read the pinned desktop class, not the handheld helper, for the expected limits.
+        int maxSource = stockLimit("maxByteLen");
+        int maxCompressed = stockLimit("maxCompressedLen");
+        if (UpstreamProcessorConfiguration.MAX_SOURCE_BYTES != maxSource
+                || UpstreamProcessorConfiguration.MAX_COMPRESSED_BYTES != maxCompressed) {
+            throw new AssertionError("Processor editor limits differ from stock LogicBlock");
+        }
+        String boundary = "#" + "é".repeat((maxSource - 2) / 2) + "\n";
+        byte[] boundaryConfig = UpstreamProcessorConfiguration.encode(processor, boundary);
+        if (boundaryConfig == null) throw new AssertionError("The stock UTF-8 byte boundary was rejected");
+        processor.configured(null, boundaryConfig);
+        if (!processor.code.equals(boundary)) throw new AssertionError("Stock processor rejected the boundary program");
+        processor.configured(null, config);
+
+        String tooLarge = boundary + " ";
         if (UpstreamProcessorConfiguration.encode(processor, tooLarge) != null) {
             throw new AssertionError("The raw program size limit was ignored");
         }
@@ -57,6 +72,12 @@ public final class UpstreamProcessorConfigurationReference {
         checkInstructionEditing();
         checkProcessorPalette(processor);
         return "UPSTREAM_PROCESSOR_EDIT_REFERENCE source=exact links=preserved canvas=5 limits=checked instructions=stock palette=ok";
+    }
+
+    private static int stockLimit(String field) throws ReflectiveOperationException {
+        var limit = LogicBlock.class.getDeclaredField(field);
+        limit.setAccessible(true);
+        return limit.getInt(null);
     }
 
     private static void checkProcessorPalette(LogicBuild processor) throws Exception {
