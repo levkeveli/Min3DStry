@@ -93,6 +93,15 @@ CAMPAIGN_RESUME_EXACT = {
     "research/upstream-runtime/src/singleplayer-campaign-host/java/UpstreamCampaignResumeReference.java",
 }
 
+PROCESSOR_EDITOR_EXACT = {
+    "tools/verify_stock_processor_editor.py",
+    "tools/verify_stock_command_orders.py",
+    "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamProcessorConfiguration.java",
+    "research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java",
+}
+
 SINGLEPLAYER_EXACT = {
     "tools/verify_upstream_singleplayer.py",
     "tools/verify_upstream_campaign_globe.py",
@@ -136,6 +145,7 @@ def _full_scope() -> dict[str, Any]:
         "run_singleplayer": True,
         "run_research_tree": True,
         "run_campaign_resume": True,
+        "run_processor_editor": True,
     }
 
 
@@ -224,6 +234,11 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
         flags["run_factory"] = True
         return "scoped"
 
+    if norm in PROCESSOR_EDITOR_EXACT:
+        flags["run_processor_editor"] = True
+        flags["run_singleplayer"] = True
+        return "scoped"
+
     if norm in RESEARCH_TREE_EXACT:
         flags["run_research_tree"] = True
         flags["run_singleplayer"] = True
@@ -281,6 +296,7 @@ def classify_smoke_scope(changed_files: list[str], event_name: str) -> dict[str,
         "run_singleplayer": False,
         "run_research_tree": False,
         "run_campaign_resume": False,
+        "run_processor_editor": False,
     }
     probes: set[str] = set()
     for raw_path in changed_files:
@@ -306,6 +322,7 @@ def classify_smoke_scope(changed_files: list[str], event_name: str) -> dict[str,
         "run_singleplayer": flags["run_singleplayer"],
         "run_research_tree": flags["run_research_tree"],
         "run_campaign_resume": flags["run_campaign_resume"],
+        "run_processor_editor": flags["run_processor_editor"],
     }
 
 
@@ -376,6 +393,7 @@ def format_outputs(scope: dict[str, Any]) -> dict[str, str]:
         "run_singleplayer": "true" if scope["run_singleplayer"] else "false",
         "run_research_tree": "true" if scope["run_research_tree"] else "false",
         "run_campaign_resume": "true" if scope["run_campaign_resume"] else "false",
+        "run_processor_editor": "true" if scope["run_processor_editor"] else "false",
     }
 
 
