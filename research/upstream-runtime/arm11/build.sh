@@ -218,7 +218,8 @@ esac
 # branches are only a few hundred bytes and ARM-mode calls are also distance
 # limited, so build this unit as ARM with long calls: conditional branches then
 # reach the whole address space and calls go through the literal pool.
-teavm_opt_flags=(-marm -mlong-calls -fno-inline-functions-called-once -fno-inline-small-functions
+teavm_opt_flags=(-marm -mlong-calls -fno-optimize-sibling-calls
+    -fno-inline-functions-called-once -fno-inline-small-functions
     -fno-unwind-tables -fno-asynchronous-unwind-tables)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
