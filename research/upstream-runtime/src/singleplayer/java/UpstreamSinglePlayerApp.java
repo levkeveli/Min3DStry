@@ -673,26 +673,16 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private int chooseTitlePagedRow(String title, int count, int selected, java.util.function.IntFunction<String> option) {
-        final int pageSize = 7;
         while (true) {
-            int first = selected / pageSize * pageSize;
-            int end = Math.min(first + pageSize, count);
-            var options = new String[end - first + (first > 0 ? 1 : 0) + (end < count ? 1 : 0)];
-            int offset = first > 0 ? 1 : 0;
-            if (offset == 1) options[0] = "<";
-            for (int index = first; index < end; index++) {
-                options[offset + index - first] = option.apply(index);
-            }
-            if (end < count) options[options.length - 1] = ">";
-            int row = chooseTitleRow(title, offset + selected - first, options);
+            var page = UpstreamSavePicker.page(count, selected);
+            var labels = new java.util.ArrayList<String>(page.end() - page.first());
+            for (int index = page.first(); index < page.end(); index++) labels.add(option.apply(index));
+            int row = chooseTitleRow(title, UpstreamSavePicker.highlight(page, selected),
+                UpstreamSavePicker.rows(labels, page));
             if (row < 0) return row;
-            if (row < offset) {
-                selected = first - 1;
-            } else if (first + row - offset >= end) {
-                selected = end;
-            } else {
-                return first + row - offset;
-            }
+            int index = UpstreamSavePicker.choose(page, row);
+            if (index >= 0) return index;
+            selected = UpstreamSavePicker.next(page, row);
         }
     }
 
@@ -726,8 +716,10 @@ public final class UpstreamSinglePlayerApp {
             if (row < 0) return row == -1;
             settingsMenu.move(row - settingsMenu.selected());
             if (settingsMenu.backSelected()) return true;
-            if (settingsMenu.soundSelected()) {
-                if (!chooseSoundSettings(settings)) return false;
+            String category = settingsMenu.categorySelected();
+            if (category != null) {
+                if (!chooseStockSettings(settings, category)) return false;
+                openHudSettings(settings);
             } else {
                 toggleHudSetting(settings);
                 settings.manualSave();
@@ -878,10 +870,15 @@ public final class UpstreamSinglePlayerApp {
         Planet previousPlanet = null;
         boolean gridLogged = false, arcsLogged = false;
         int stableFrames = 0;
+        long previousFrame = openedAt;
 
         try {
             while (true) {
-                long nextFrame = System.nanoTime() + FRAME_NS;
+                long frame = System.nanoTime();
+                long nextFrame = frame + FRAME_NS;
+                // Match the 60 Hz rotation rate across slower draw frames without a large jump after a stall.
+                float rotationTicks = Math.min(8f, (frame - previousFrame) / (float)FRAME_NS);
+                previousFrame = frame;
                 int input = pollCampaignInput();
                 if (input == -1) return null;
                 if ((input & UpstreamSinglePlayerInput.B_PRESSED) != 0) {
@@ -894,9 +891,21 @@ public final class UpstreamSinglePlayerApp {
                     cursorX = 200;
                     cursorY = 120;
                 }
+                if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) {
+                    Planet chosen = chooseCampaignSystem(globe.planet());
+                    if (pickerExitRequested) return null;
+                    if (chosen != null) {
+                        globe.focus(chosen.getStartSector());
+                        preview = null;
+                        cursorX = 200;
+                        cursorY = 120;
+                    }
+                    stableFrames = 0;
+                    previousFrame = System.nanoTime();
+                }
                 if ((input & (1 << 26)) != 0) globe.zoom(0.9f);
                 if ((input & (1 << 27)) != 0) globe.zoom(1 / 0.9f);
-                globe.rotate((byte)input, (byte)(input >> 8));
+                globe.rotate((byte)input, (byte)(input >> 8), rotationTicks);
                 int touch = UpstreamSinglePlayerInput.touch();
                 if (touch != -1) {
                     cursorX = (touch & 0xffff) * 400f / 320f;
@@ -936,7 +945,8 @@ public final class UpstreamSinglePlayerApp {
                         : hovered == null ? null : "sectors.select";
                     rows = encodeMenuRows(new String[]{
                         globe.planet().localizedName + label,
-                        "Y " + Core.bundle.get("planet", "Planet") + "   B "
+                        "X " + Core.bundle.get("planets", "Planets") + "   Y "
+                            + Core.bundle.get("planet", "Planet") + "   B "
                             + Core.bundle.get(preview == null ? "back" : "cancel"),
                         action == null ? "" : "A " + Core.bundle.get(action),
                     });
@@ -981,12 +991,17 @@ public final class UpstreamSinglePlayerApp {
                 // The 20x12 framing gives the globe the full 400x240 top screen.
                 target.begin(0, 0, 20, 12);
                 try {
+                    target.drawCampaignSkybox(globe.camera);
                     if (!target.drawCampaignPlanet(globe.meshIndex(), globe.projection.val, globe.lighting,
-                            overlay.vertices.items, overlayVertices, sectorVertices, surfaceFaces,
-                            markers.ids.items, markers.planes.items, globe.camera.combined.val, markers.ids.size / 2)) {
+                            overlay.vertices.items, overlayVertices, sectorVertices, surfaceFaces)) {
                         System.out.println("UPSTREAM_CAMPAIGN_GLOBE_ERROR planet=" + globe.planet().name);
                         return null;
                     }
+                    if (!target.drawCampaignAtmosphere(globe.meshIndex(), globe.planet(), globe.camera)) {
+                        System.out.println("UPSTREAM_CAMPAIGN_ATMOSPHERE_ERROR planet=" + globe.planet().name);
+                    }
+                    target.drawCampaignMarkers(globe.meshIndex(), globe.camera.combined.val,
+                        markers.ids.items, markers.planes.items, markers.ids.size / 2);
                     if (planetChanged) {
                         System.out.println("UPSTREAM_CAMPAIGN_SECTOR_OVERLAY planet=" + globe.planet().name
                             + " vertices=" + sectorVertices + " shadowed=" + overlay.shadowed
@@ -1015,6 +1030,77 @@ public final class UpstreamSinglePlayerApp {
                     System.out.println("UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=" + globe.planet().name
                         + " sector=" + (sector == null ? -1 : sector.id)
                         + " selection=" + (selectedSector == null ? -1 : selectedSector.id) + " surface=" + liveSurface);
+                }
+                while (System.nanoTime() < nextFrame) Thread.yield();
+            }
+        } finally {
+            target.releaseCampaignPlanet();
+        }
+    }
+
+    private Planet chooseCampaignSystem(Planet current) {
+        var system = new UpstreamCampaignSystem(current);
+        try {
+            system.loadClouds(new Fi("/romfs/planet-meshes"));
+        } catch (IOException failure) {
+            System.out.println("UPSTREAM_CAMPAIGN_SYSTEM_ERROR " + failure.getMessage());
+            return null;
+        }
+        int previousDirection = 0, frames = 0;
+        Planet previous = null;
+        MenuRows rows = null;
+        UpstreamCampaignSystem.BodyDrawer draw = target::drawCampaignBody;
+        UpstreamCampaignSystem.AtmosphereDrawer atmosphere = target::drawCampaignAtmosphere;
+        try {
+            while (true) {
+                long nextFrame = System.nanoTime() + FRAME_NS;
+                int input = pollCampaignInput();
+                if (input == -1 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return null;
+                int x = (byte)input;
+                int direction = x > 60 ? 1 : x < -60 ? -1 : 0;
+                if (direction != 0 && direction != previousDirection) system.select(direction);
+                previousDirection = direction;
+                if ((input & UpstreamLiveBuildControls.ZOOM_IN_PRESSED) != 0) system.zoom(0.9f);
+                if ((input & UpstreamLiveBuildControls.ZOOM_OUT_PRESSED) != 0) system.zoom(1 / 0.9f);
+                system.update();
+                int touch = UpstreamSinglePlayerInput.touch();
+                if (touch != -1) system.pick((touch & 0xffff) * 400f / 320f, touch >>> 16);
+                Planet selected = system.selected();
+                if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
+                    System.out.println("UPSTREAM_CAMPAIGN_SYSTEM_SELECTED planet=" + selected.name);
+                    return selected;
+                }
+                if (selected != previous) {
+                    rows = encodeMenuRows(new String[]{selected.localizedName,
+                        "A " + Core.bundle.get("sectors.select") + "   B " + Core.bundle.get("back")});
+                    previous = selected;
+                    frames = 0;
+                }
+                target.begin(0, 0, 20, 12);
+                try {
+                    target.drawCampaignSkybox(system.camera);
+                    system.updateOrbits();
+                    if (!system.drawBodies(draw, atmosphere) || !target.drawCampaignOrbits(system.camera.combined.val,
+                            system.orbits.items, system.orbits.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX)) {
+                        System.out.println("UPSTREAM_CAMPAIGN_SYSTEM_ERROR");
+                        return null;
+                    }
+                    var point = system.selectedPoint();
+                    float sy = 240 - point.y;
+                    int accent = Integer.reverseBytes(mindustry.graphics.Pal.accent.rgba8888());
+                    target.hudPanel(point.x - 9, sy - 9, 19, 1, accent);
+                    target.hudPanel(point.x - 9, sy + 9, 19, 1, accent);
+                    target.hudPanel(point.x - 9, sy - 8, 1, 17, accent);
+                    target.hudPanel(point.x + 9, sy - 8, 1, 17, accent);
+                    target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
+                    target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
+                } finally {
+                    target.end();
+                }
+                if (frames < 3 && ++frames == 3) {
+                    System.out.println("UPSTREAM_CAMPAIGN_SYSTEM_FRAME bodies=" + system.bodies.size
+                        + " selected=" + selected.name + " orbits=" + system.orbits.size
+                            / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX);
                 }
                 while (System.nanoTime() < nextFrame) Thread.yield();
             }
@@ -1329,11 +1415,15 @@ public final class UpstreamSinglePlayerApp {
                     if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
                         if (settingsMenu.backSelected()) {
                             settingsOpen = false;
-                        } else if (settingsMenu.soundSelected()) {
-                            if (!chooseSoundSettings(Core.settings)) return false;
-                            previousTime = System.nanoTime();
                         } else {
-                            toggleHudSetting(Core.settings);
+                            String category = settingsMenu.categorySelected();
+                            if (category != null) {
+                                if (!chooseStockSettings(Core.settings, category)) return false;
+                                openHudSettings(Core.settings);
+                                previousTime = System.nanoTime();
+                            } else {
+                                toggleHudSetting(Core.settings);
+                            }
                         }
                     } else if ((input & (UpstreamSinglePlayerInput.B_PRESSED
                             | UpstreamSinglePlayerInput.X_PRESSED)) != 0) {
@@ -1353,6 +1443,30 @@ public final class UpstreamSinglePlayerApp {
                         if (action == UpstreamPauseMenu.Action.RESUME) {
                             closePauseMenu();
                         } else if (action == UpstreamPauseMenu.Action.LOAD) {
+                            Fi target = saveFile;
+                            boolean picked = false;
+                            int saveCount = 0;
+                            if (campaignSlot == null) {
+                                // Stock LoadDialog: newest save first, paged, load the chosen slot.
+                                var saves = UpstreamCustomGameSaves.discoverForTitle(Vars.saveDirectory);
+                                saveCount = saves.size();
+                                if (saves.isEmpty()) {
+                                    if (chooseTitleRow(Core.bundle.get("save.none"), "back") == -2) return false;
+                                    previousTime = System.nanoTime();
+                                    accumulator = 0L;
+                                    continue;
+                                }
+                                int chosen = chooseTitlePagedRow(Core.bundle.get("loadgame"), saves.size(), 0,
+                                    index -> saves.get(index).title());
+                                if (chosen == -2) return false;
+                                if (chosen < 0) {
+                                    previousTime = System.nanoTime();
+                                    accumulator = 0L;
+                                    continue;
+                                }
+                                target = saves.get(chosen).file();
+                                picked = true;
+                            }
                             closePauseMenu();
                             var loadSector = Vars.state.rules.sector;
                             // Drop UI and player references before decoding the replacement world.
@@ -1362,14 +1476,17 @@ public final class UpstreamSinglePlayerApp {
                             var slotToReload = campaignSlot;
                             // A failed decode must not let the exit handler overwrite this save.
                             campaignSlot = null;
-                            session.start(sourceMap, saveFile, slotToReload == null ? null : "campaign", loadSector);
+                            session.start(sourceMap, target,
+                                slotToReload == null ? (picked ? "load" : null) : "campaign", loadSector);
                             campaignSlot = slotToReload;
                             weatherLayers.reset();
                             reportWeather();
                             uploadMinimap();
                             previousTime = System.nanoTime();
                             accumulator = 0L;
-                            System.out.println("UPSTREAM_PAUSE_MENU load=true");
+                            System.out.println("UPSTREAM_PAUSE_MENU load=true picker="
+                                + (picked ? "saves" : "current") + " saves=" + saveCount
+                                + " file=" + target.name());
                             continue;
                         } else if (action == UpstreamPauseMenu.Action.RESEARCH) {
                             closePauseMenu();
@@ -1606,6 +1723,12 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawEntities() {
+        // Close a frame abandoned by a throw so the next frame starts clean.
+        port.render.UpstreamBuildingLights.end();
+        // Stock light accumulation spans the whole world pass, so unit and
+        // bullet lights reach the same low-resolution buffer as buildings.
+        port.render.UpstreamBuildingLights.begin(viewport.left, viewport.bottom,
+            viewport.width(), viewport.height());
         buildingLayers.render(viewport, Vars.player.team(), UpstreamSinglePlayerApp::supportsBuildingDraw);
         drawConstructBuilds();
         Draw.sort(true);
@@ -1640,6 +1763,7 @@ public final class UpstreamSinglePlayerApp {
         orders.draw(viewport);
         var schematics = buildingControls.schematics();
         schematics.draw(viewport);
+        port.render.UpstreamBuildingLights.end();
         drawCoreItems();
         drawPositionReadout();
         float hudY = drawStatusHud();
@@ -1676,7 +1800,9 @@ public final class UpstreamSinglePlayerApp {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG : UpstreamTerrainRenderProbe.ITEM_CATALOG);
+                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                    : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
+                    : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {
             drawMenu(inventory.labels(), inventory.iconIds(), -1, inventory.previousPage(), inventory.nextPage(),
                 UpstreamTerrainRenderProbe.ITEM_CATALOG);
@@ -1888,68 +2014,81 @@ public final class UpstreamSinglePlayerApp {
             hudSettingRow("setting.showweather.name", settingsMenu.weather()),
             hudSettingRow("setting.showperformance.name", settingsMenu.performance()),
             hudSettingRow("setting.position.name", settingsMenu.position()),
+            Core.bundle.get("settings.game"),
+            Core.bundle.get("settings.graphics"),
             Core.bundle.get("settings.sound"),
             Core.bundle.get("back")
         };
     }
 
-    private boolean chooseSoundSettings(Settings settings) {
-        String[] keys = {"musicvol", "sfxvol", "ambientvol"};
-        int[] volume = new int[keys.length];
-        for (int i = 0; i < keys.length; i++) volume[i] = Mathf.clamp(settings.getInt(keys[i], 100), 0, 100);
-        byte[] help = ("Left   -\0Right   +\0B   " + Core.bundle.get("back") + "\0")
-            .getBytes(StandardCharsets.UTF_8);
+    /**
+     * Stock preference list for one category, driven by UpstreamStockSettings.
+     * Up/down selects, A toggles a check, left/right steps a slider, B returns.
+     */
+    private boolean chooseStockSettings(Settings settings, String category) {
+        var list = UpstreamStockSettings.entries(category);
+        if (list.isEmpty()) return true;
+        final int pageSize = 6;
         int selected = 0, lastY = 0, lastDirection = 0;
         long repeatAt = 0;
         boolean changed = false;
+        byte[] help = ("Left  -\0Right  +\0A  " + Core.bundle.get("ok") + "\0B  "
+            + Core.bundle.get("back") + "\0").getBytes(StandardCharsets.UTF_8);
         MenuRows rows = null;
         UpstreamSinglePlayerInput.poll();
         while (true) {
             long started = System.nanoTime();
             int input = UpstreamSinglePlayerInput.poll();
-            int touch = UpstreamTerrainRenderProbe.menuHelpAction(UpstreamSinglePlayerInput.touch(), 3);
-            if (input < 0 || touch == 2 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) {
+            if (input < 0 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) {
                 if (changed) settings.manualSave();
                 return input >= 0;
             }
             int y = (byte)(input >> 8);
             if (y > 60 && lastY <= 20) {
-                selected = Math.floorMod(selected - 1, keys.length);
+                selected = Math.floorMod(selected - 1, list.size);
                 rows = null;
             }
             if (y < -60 && lastY >= -20) {
-                selected = (selected + 1) % keys.length;
+                selected = (selected + 1) % list.size;
                 rows = null;
             }
             lastY = y;
+            var entry = list.get(selected);
+            if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0
+                    && entry.kind() == UpstreamStockSettings.Kind.CHECK) {
+                UpstreamStockSettings.toggle(settings, entry);
+                changed = true;
+                rows = null;
+            }
             int x = (byte)input;
             int direction = x < -60 ? -1 : x > 60 ? 1 : 0;
-            int delta = touch == 0 ? -1 : touch == 1 ? 1 : 0;
+            int delta = 0;
             if (direction != lastDirection) {
                 repeatAt = started + 350_000_000L;
-                if (delta == 0) delta = direction;
-            } else if (direction != 0 && started >= repeatAt && delta == 0) {
+                delta = direction;
+            } else if (direction != 0 && started >= repeatAt) {
                 delta = direction;
                 repeatAt = started + 65_000_000L;
             }
             lastDirection = direction;
-            int next = Mathf.clamp(volume[selected] + delta, 0, 100);
-            if (next != volume[selected]) {
-                volume[selected] = next;
-                settings.put(keys[selected], next);
+            if (delta != 0 && entry.kind() == UpstreamStockSettings.Kind.SLIDER) {
+                UpstreamStockSettings.adjust(settings, entry, delta);
                 changed = true;
                 rows = null;
             }
             if (rows == null) {
-                var captions = new String[keys.length + 1];
-                captions[0] = Core.bundle.get("settings.sound");
-                for (int i = 0; i < keys.length; i++) {
-                    captions[i + 1] = (i == selected ? "> " : "  ") + Core.bundle.get("setting." + keys[i] + ".name")
-                        + "  " + volume[i] + "%";
+                int page = selected / pageSize;
+                int start = page * pageSize, end = Math.min(start + pageSize, list.size);
+                var captions = new String[1 + (end - start) + 1];
+                captions[0] = UpstreamStockSettings.categoryName(category);
+                for (int i = start; i < end; i++) {
+                    captions[1 + i - start] = (i == selected ? "> " : "  ")
+                        + UpstreamStockSettings.row(settings, list.get(i));
                 }
+                captions[captions.length - 1] = Core.bundle.get("back");
                 rows = encodeMenuRows(captions);
             }
-            drawMenuRows(rows, help, 3);
+            drawMenuRows(rows, help, 4);
             while (System.nanoTime() < started + FRAME_NS) Thread.yield();
         }
     }
