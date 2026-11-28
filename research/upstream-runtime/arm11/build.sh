@@ -214,14 +214,19 @@ case "$mode" in
     --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
+# ARM11 is Thumb-1: a conditional branch only reaches a few hundred bytes. GCC
+# at -Os inlines once-called wrappers (main -> offline -> run) into single
+# functions that then exceed the range, so keep those calls out of line.
+teavm_opt_flags=(-fno-inline-functions-called-once -fno-inline-small-functions)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
-    python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" "${compile_flags[@]}"
+    python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
+        "${compile_flags[@]}" "${teavm_opt_flags[@]}"
     teavm_sources=("$output"/objects/*.o)
 else
     # Keep the assembly so an oversized Thumb-1 function reports its generated name.
-    if ! "$compiler" "${compile_flags[@]}" -c "$output/all.c" -o "$output/all.o" \
-        -save-temps=obj 2> "$output/teavm-compile.log"; then
+    if ! "$compiler" "${compile_flags[@]}" "${teavm_opt_flags[@]}" -c "$output/all.c" \
+        -o "$output/all.o" -save-temps=obj 2> "$output/teavm-compile.log"; then
         python3 "$root/report_branch_range.py" "$output/all.s" "$output/teavm-compile.log" || true
         cat "$output/teavm-compile.log" >&2
         exit 1
