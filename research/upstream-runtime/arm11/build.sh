@@ -230,11 +230,6 @@ case "$mode" in
     --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
-# Let the linker place veneers between functions when the unified C
-# translation unit grows past the ARM branch range.
-if [[ "$mode" == --unified ]]; then
-    compile_flags+=(-ffunction-sections)
-fi
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" "${compile_flags[@]}"
