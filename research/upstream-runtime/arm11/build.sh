@@ -226,9 +226,7 @@ if grep -q 'inline static void teavm_gc_writeBarrier' "$output/core.h"; then
     sed -i 's/inline static void teavm_gc_writeBarrier/inline static __attribute__((always_inline)) void teavm_gc_writeBarrier/' \
         "$output/core.h"
 fi
-teavm_opt_flags=(-ffunction-sections -fdata-sections
-    -fno-inline-functions-called-once
-    -fno-unwind-tables -fno-asynchronous-unwind-tables)
+teavm_opt_flags=(-fno-inline-functions-called-once)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
