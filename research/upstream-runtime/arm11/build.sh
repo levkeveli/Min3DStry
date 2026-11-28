@@ -218,14 +218,18 @@ esac
 # branches are only a few hundred bytes and ARM-mode calls are also distance
 # limited, so build this unit as ARM with long calls: conditional branches then
 # reach the whole address space and calls go through the literal pool.
-# The runtime keeps hot accessors (instanceof, checkcast, class init, the GC
-# write barrier) as static inline helpers. In the very large generated
-# functions GCC stops inlining them and emits direct calls to the single
-# out-of-line copies at the end of the unit, beyond the ARM11 branch range.
-# Force every teavm_ inline helper inline; they are small by construction.
-sed -i -E 's/^(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
-    "$output/core.h"
-teavm_opt_flags=(-fno-inline-functions-called-once)
+# The runtime keeps hot accessors (instanceof, checkcast, bounds checks, class
+# init, the GC write barrier) as static inline helpers across several headers.
+# In the very large generated functions GCC stops inlining them and emits
+# direct calls to the single out-of-line copies at the end of the unit, beyond
+# the ARM11 branch range. Force every teavm_ inline helper inline; they are
+# small by construction.
+for header in "$output"/*.h; do
+    sed -i -E 's/^(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
+        "$header"
+done
+# Partial inlining leaves .part.0 copies that direct branches cannot reach.
+teavm_opt_flags=(-fno-partial-inlining -fno-inline-functions-called-once)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
