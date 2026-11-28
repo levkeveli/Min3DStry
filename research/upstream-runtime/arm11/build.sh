@@ -214,11 +214,11 @@ case "$mode" in
     --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
-# The generated Java unit is far larger than one method, and both Thumb and ARM
-# branch/call displacements ran out once the merged campaign code grew it.
-# Optimize this unit for size and route calls through the literal pool so the
-# entry wrappers stay in range.
-teavm_opt_flags=(-Oz -mlong-calls -fno-inline-functions-called-once -fno-inline-small-functions
+# The generated Java unit is far larger than one method. Thumb-1 conditional
+# branches are only a few hundred bytes and ARM-mode calls are also distance
+# limited, so build this unit as ARM with long calls: conditional branches then
+# reach the whole address space and calls go through the literal pool.
+teavm_opt_flags=(-marm -mlong-calls -fno-inline-functions-called-once -fno-inline-small-functions
     -fno-unwind-tables -fno-asynchronous-unwind-tables)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
