@@ -214,11 +214,12 @@ case "$mode" in
     --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
-# ARM11 has a limited PC-relative call range. The generated text is far larger
-# than a Java method: once the merged campaign code pushed it past the range,
-# the assembler rejected calls in run_0/run/offline/main. -mlong-calls routes
-# calls through the literal pool so distance no longer matters.
-teavm_opt_flags=(-mlong-calls -fno-inline-functions-called-once -fno-inline-small-functions)
+# The generated Java unit is far larger than one method, and both Thumb and ARM
+# branch/call displacements ran out once the merged campaign code grew it.
+# Optimize this unit for size and route calls through the literal pool so the
+# entry wrappers stay in range.
+teavm_opt_flags=(-Oz -mlong-calls -fno-inline-functions-called-once -fno-inline-small-functions
+    -fno-unwind-tables -fno-asynchronous-unwind-tables)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
