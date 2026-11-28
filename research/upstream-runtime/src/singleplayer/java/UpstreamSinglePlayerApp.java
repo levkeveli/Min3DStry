@@ -869,18 +869,11 @@ public final class UpstreamSinglePlayerApp {
         var grid = new UpstreamCampaignGrid();
         var arcs = new UpstreamCampaignArcs();
         var markers = new UpstreamCampaignMarkers();
-        UpstreamCampaignSurface surface = null;
-        boolean checkedSurface = false;
-        boolean liveSurface = false;
+        var view = new GlobeFrameState();
         long openedAt = System.nanoTime();
         float cursorX = 200, cursorY = 120;
         MenuRows rows = null;
-        Sector previous = null;
-        Sector previousSelection = null;
         UpstreamSinglePlayerSession.SectorSlot preview = null;
-        Planet previousPlanet = null;
-        boolean gridLogged = false, arcsLogged = false;
-        int stableFrames = 0;
         long previousFrame = openedAt;
 
         try {
@@ -911,7 +904,7 @@ public final class UpstreamSinglePlayerApp {
                         cursorX = 200;
                         cursorY = 120;
                     }
-                    stableFrames = 0;
+                    view.stableFrames = 0;
                     previousFrame = System.nanoTime();
                 }
                 TechNode researchRoot = globe.planet().techTree;
@@ -968,111 +961,139 @@ public final class UpstreamSinglePlayerApp {
                     }
                 }
                 Sector selectedSector = preview == null ? null : preview.sector;
-                boolean planetChanged = previousPlanet != globe.planet();
-                if (planetChanged) gridLogged = arcsLogged = false;
-                if (rows == null || previous != sector || previousSelection != selectedSector || planetChanged) {
-                    stableFrames = 0;
-                    Sector labelSector = selectedSector == null ? sector : selectedSector;
-                    String label = labelSector == null ? "" : " / " + Strings.stripColors(labelSector.name());
-                    String action = preview != null
-                        ? (hovered != null && hovered != preview ? "sectors.select"
-                            : preview.origin == null ? "sectors.resume" : "sectors.launch")
-                        : hovered == null ? null : "sectors.select";
-                    rows = encodeMenuRows(new String[]{
-                        globe.planet().localizedName + label,
-                        "X " + Core.bundle.get("planets", "Planets") + "   Y "
-                            + Core.bundle.get("planet", "Planet") + "   B "
-                            + Core.bundle.get(preview == null ? "back" : "cancel"),
-                        action == null ? "" : "A " + Core.bundle.get(action),
-                        researchRoot == null ? "" : "R " + Core.bundle.get("techtree"),
-                    });
-                    previous = sector;
-                    previousSelection = selectedSector;
-                    previousPlanet = globe.planet();
+                boolean planetChanged = view.previousPlanet != globe.planet();
+                if (planetChanged) view.gridLogged = view.arcsLogged = false;
+                if (rows == null || view.previous != sector || view.previousSelection != selectedSector
+                        || planetChanged) {
+                    view.stableFrames = 0;
+                    rows = campaignGlobeRows(globe, sector, selectedSector, preview, hovered, researchRoot);
+                    view.previous = sector;
+                    view.previousSelection = selectedSector;
+                    view.previousPlanet = globe.planet();
                     if (sector != null) {
                         System.out.println("UPSTREAM_CAMPAIGN_GLOBE planet=" + globe.planet().name
                             + " sector=" + sector.id + " available=" + (hovered != null));
                     }
                 }
-                float ticks = (System.nanoTime() - openedAt) * (60f / 1_000_000_000f);
-                Sector active = Vars.state.getSector();
-                if (globe.planet() == Planets.serpulo) {
-                    if (!checkedSurface) {
-                        checkedSurface = true;
-                        try {
-                            surface = UpstreamCampaignSurface.open(Planets.serpulo,
-                                new Fi("/romfs/planet-meshes/serpulo.m3ps"));
-                            if (surface != null) Vars.content.loadColors(new Fi("/romfs/block_colors.png"));
-                        } catch (IOException failure) {
-                            System.out.println("UPSTREAM_CAMPAIGN_SURFACE_ERROR " + failure.getMessage());
-                        }
-                    }
-                    if (surface != null) surface.update(192);
-                }
-                int[] surfaceFaces = UpstreamCampaignSurface.packedFaces(
-                    globe.planet() == Planets.serpulo ? surface : null);
-                boolean updatedSurface = surfaceFaces.length != 0;
-                if (liveSurface != updatedSurface) {
-                    liveSurface = updatedSurface;
-                    stableFrames = 0;
-                }
-                overlay.update(globe.planet(), active, sector, selectedSector, ticks);
-                int sectorVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX;
-                int gridEdges = grid.append(globe.planet(), globe.projection, globe.gridCursor, overlay.vertices);
-                int gridVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX - sectorVertices;
-                int routeCount = arcs.append(globe.planet(), active, sector, selectedSector,
-                    ticks, globe.projection, overlay.vertices);
-                int overlayVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX;
-                markers.update(globe, sector, ticks);
-                // The 20x12 framing gives the globe the full 400x240 top screen.
-                target.begin(0, 0, 20, 12);
-                try {
-                    target.drawCampaignSkybox(globe.camera);
-                    if (!target.drawCampaignPlanet(globe.meshIndex(), globe.projection.val, globe.lighting,
-                            overlay.vertices.items, overlayVertices, sectorVertices, surfaceFaces)) {
-                        System.out.println("UPSTREAM_CAMPAIGN_GLOBE_ERROR planet=" + globe.planet().name);
-                        return null;
-                    }
-                    if (!target.drawCampaignAtmosphere(globe.meshIndex(), globe.planet(), globe.camera)) {
-                        System.out.println("UPSTREAM_CAMPAIGN_ATMOSPHERE_ERROR planet=" + globe.planet().name);
-                    }
-                    target.drawCampaignMarkers(globe.meshIndex(), globe.camera.combined.val,
-                        markers.ids.items, markers.planes.items, markers.ids.size / 2);
-                    if (planetChanged) {
-                        System.out.println("UPSTREAM_CAMPAIGN_SECTOR_OVERLAY planet=" + globe.planet().name
-                            + " vertices=" + sectorVertices + " shadowed=" + overlay.shadowed
-                            + " outlined=" + overlay.outlined + " marked=" + overlay.marked);
-                    }
-                    if (!gridLogged && gridEdges > 0) {
-                        gridLogged = true;
-                        System.out.println("UPSTREAM_CAMPAIGN_SECTOR_GRID planet=" + globe.planet().name
-                            + " edges=" + gridEdges + " vertices=" + gridVertices);
-                    }
-                    if (!arcsLogged && routeCount > 0) {
-                        arcsLogged = true;
-                        System.out.println("UPSTREAM_CAMPAIGN_SECTOR_ARCS planet=" + globe.planet().name
-                            + " routes=" + routeCount);
-                    }
-                    target.hudPanel(cursorX - 4, cursorY, 9, 1, -1);
-                    target.hudPanel(cursorX, cursorY - 4, 1, 9, -1);
-                    target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
-                    target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
-                    if (rows.characters[2].length > 0) target.drawObjective(rows.labels[2], rows.characters[2], null, 192);
-                    if (rows.characters[3].length > 0) target.drawObjective(rows.labels[3], rows.characters[3], null, 174);
-                } finally {
-                    target.end();
-                }
-                if (stableFrames < 3 && ++stableFrames == 3) {
-                    // FrameBegin has synchronized earlier draws in this same selection state.
-                    System.out.println("UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=" + globe.planet().name
-                        + " sector=" + (sector == null ? -1 : sector.id)
-                        + " selection=" + (selectedSector == null ? -1 : selectedSector.id) + " surface=" + liveSurface);
+                if (!drawCampaignGlobeFrame(globe, overlay, grid, arcs, markers, view, rows,
+                        sector, selectedSector, planetChanged, cursorX, cursorY, openedAt)) {
+                    return null;
                 }
                 while (System.nanoTime() < nextFrame) Thread.yield();
             }
         } finally {
             target.releaseCampaignPlanet();
         }
+    }
+
+    /** Per-frame state retained across the campaign globe loop. */
+    private static final class GlobeFrameState {
+        UpstreamCampaignSurface surface;
+        boolean checkedSurface, liveSurface, gridLogged, arcsLogged;
+        Sector previous, previousSelection;
+        Planet previousPlanet;
+        int stableFrames;
+    }
+
+    private MenuRows campaignGlobeRows(UpstreamCampaignGlobe globe, Sector sector, Sector selectedSector,
+            UpstreamSinglePlayerSession.SectorSlot preview,
+            UpstreamSinglePlayerSession.SectorSlot hovered, TechNode researchRoot) {
+        Sector labelSector = selectedSector == null ? sector : selectedSector;
+        String label = labelSector == null ? "" : " / " + Strings.stripColors(labelSector.name());
+        String action = preview != null
+            ? (hovered != null && hovered != preview ? "sectors.select"
+                : preview.origin == null ? "sectors.resume" : "sectors.launch")
+            : hovered == null ? null : "sectors.select";
+        return encodeMenuRows(new String[]{
+            globe.planet().localizedName + label,
+            "X " + Core.bundle.get("planets", "Planets") + "   Y "
+                + Core.bundle.get("planet", "Planet") + "   B "
+                + Core.bundle.get(preview == null ? "back" : "cancel"),
+            action == null ? "" : "A " + Core.bundle.get(action),
+            researchRoot == null ? "" : "R " + Core.bundle.get("techtree"),
+        });
+    }
+
+    /** Draws one campaign globe frame; false stops the picker when the planet pass fails. */
+    private boolean drawCampaignGlobeFrame(UpstreamCampaignGlobe globe, UpstreamCampaignSectorOverlay overlay,
+            UpstreamCampaignGrid grid, UpstreamCampaignArcs arcs, UpstreamCampaignMarkers markers,
+            GlobeFrameState view, MenuRows rows, Sector sector, Sector selectedSector,
+            boolean planetChanged, float cursorX, float cursorY, long openedAt) {
+        float ticks = (System.nanoTime() - openedAt) * (60f / 1_000_000_000f);
+        Sector active = Vars.state.getSector();
+        if (globe.planet() == Planets.serpulo) {
+            if (!view.checkedSurface) {
+                view.checkedSurface = true;
+                try {
+                    view.surface = UpstreamCampaignSurface.open(Planets.serpulo,
+                        new Fi("/romfs/planet-meshes/serpulo.m3ps"));
+                    if (view.surface != null) Vars.content.loadColors(new Fi("/romfs/block_colors.png"));
+                } catch (IOException failure) {
+                    System.out.println("UPSTREAM_CAMPAIGN_SURFACE_ERROR " + failure.getMessage());
+                }
+            }
+            if (view.surface != null) view.surface.update(192);
+        }
+        int[] surfaceFaces = UpstreamCampaignSurface.packedFaces(
+            globe.planet() == Planets.serpulo ? view.surface : null);
+        boolean updatedSurface = surfaceFaces.length != 0;
+        if (view.liveSurface != updatedSurface) {
+            view.liveSurface = updatedSurface;
+            view.stableFrames = 0;
+        }
+        overlay.update(globe.planet(), active, sector, selectedSector, ticks);
+        int sectorVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX;
+        int gridEdges = grid.append(globe.planet(), globe.projection, globe.gridCursor, overlay.vertices);
+        int gridVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX - sectorVertices;
+        int routeCount = arcs.append(globe.planet(), active, sector, selectedSector,
+            ticks, globe.projection, overlay.vertices);
+        int overlayVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX;
+        markers.update(globe, sector, ticks);
+        // The 20x12 framing gives the globe the full 400x240 top screen.
+        target.begin(0, 0, 20, 12);
+        try {
+            target.drawCampaignSkybox(globe.camera);
+            if (!target.drawCampaignPlanet(globe.meshIndex(), globe.projection.val, globe.lighting,
+                    overlay.vertices.items, overlayVertices, sectorVertices, surfaceFaces)) {
+                System.out.println("UPSTREAM_CAMPAIGN_GLOBE_ERROR planet=" + globe.planet().name);
+                return false;
+            }
+            if (!target.drawCampaignAtmosphere(globe.meshIndex(), globe.planet(), globe.camera)) {
+                System.out.println("UPSTREAM_CAMPAIGN_ATMOSPHERE_ERROR planet=" + globe.planet().name);
+            }
+            target.drawCampaignMarkers(globe.meshIndex(), globe.camera.combined.val,
+                markers.ids.items, markers.planes.items, markers.ids.size / 2);
+            if (planetChanged) {
+                System.out.println("UPSTREAM_CAMPAIGN_SECTOR_OVERLAY planet=" + globe.planet().name
+                    + " vertices=" + sectorVertices + " shadowed=" + overlay.shadowed
+                    + " outlined=" + overlay.outlined + " marked=" + overlay.marked);
+            }
+            if (!view.gridLogged && gridEdges > 0) {
+                view.gridLogged = true;
+                System.out.println("UPSTREAM_CAMPAIGN_SECTOR_GRID planet=" + globe.planet().name
+                    + " edges=" + gridEdges + " vertices=" + gridVertices);
+            }
+            if (!view.arcsLogged && routeCount > 0) {
+                view.arcsLogged = true;
+                System.out.println("UPSTREAM_CAMPAIGN_SECTOR_ARCS planet=" + globe.planet().name
+                    + " routes=" + routeCount);
+            }
+            target.hudPanel(cursorX - 4, cursorY, 9, 1, -1);
+            target.hudPanel(cursorX, cursorY - 4, 1, 9, -1);
+            target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
+            target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
+            if (rows.characters[2].length > 0) target.drawObjective(rows.labels[2], rows.characters[2], null, 192);
+            if (rows.characters[3].length > 0) target.drawObjective(rows.labels[3], rows.characters[3], null, 174);
+        } finally {
+            target.end();
+        }
+        if (view.stableFrames < 3 && ++view.stableFrames == 3) {
+            // FrameBegin has synchronized earlier draws in this same selection state.
+            System.out.println("UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=" + globe.planet().name
+                + " sector=" + (sector == null ? -1 : sector.id)
+                + " selection=" + (selectedSector == null ? -1 : selectedSector.id) + " surface=" + view.liveSurface);
+        }
+        return true;
     }
 
     private Planet chooseCampaignSystem(Planet current) {
