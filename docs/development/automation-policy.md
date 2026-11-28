@@ -59,4 +59,142 @@ If CI fails or `AI review` flags critical/major findings, return the task to the
 - **Azahar full-build retry:** `verify_azahar.py` retries a model once only when both FPS counters are zero (`Non-positive FPS`), the observed Azahar startup race. Other telemetry, parity, audio or screenshot failures fail immediately.
 - **TeaVM C compilation:** the full app’s loader, standalone ARM11 probes, and generated-C host probes compile TeaVM classes in size-balanced batches with up to four compiler workers by default. The runtime and native platform glue stay in one translation unit. The unified ROM, single-player ROM, and campaign-background ARM11 probe default to one translation unit because a split unified ROM exhausted the stack during the Ground Zero save replay. Each probe keeps its existing compiler, optimization flags, and verification. The build logs print the TeaVM compile time. Set `M3DS_TEAVM_JOBS=1` at the compiler invocation (inside the container for ARM11) to compare with the original single translation unit.
 - **Unified ARM11 branch range:** the single translation unit is compiled with function sections so the linker can resolve long branches between functions. This keeps the stock save-writing compiler layout and optimization level.
-- **Hosted unified ARM11 build memory:** the unified smoke build adds 4 GiB of swap on the ephemeral GitHub-hosted runner to give the serial TeaVM C compile more room when GCC peaks. The ROM uses the same compiler and optimization flags.
+- **Hosted unified ARM11 build memory:** the unified smoke build adds 4 GiB of swap on the ephemeral GitHub-hosted runner for the serial TeaVM C compile.
+- **Dependency registry retries:** `build_unified_arm11_smoke.sh` retries the Gradle configure/generate step only when the log shows HTTP `429` or `Could not resolve` artifacts, up to three attempts with backoff. Compile errors and other failures fail immediately.
+- **Self-service task claiming:** Agents do not wait for human assignment. To claim a `status:ready` issue from [Min3DStry Roadmap](https://github.com/orgs/levkeveli/projects/1), check that no open PR or recent claim comment exists, comment on the issue with the agent handle and dedicated branch name, swap `status:ready` -> `status:in-progress` (and `status:in-review` once the PR is open), reference `Closes #N` in the PR body, and let CI + `AI review` auto-merge.
+
+## Workstation CI runners
+
+When repository variable `M3DS_PRIORITY_BOOTSTRAP` is `true`, same-repository
+Bootstrap checks route to `levyathan-priority` via `min3dstry-priority`. That
+runner uses CPU 0 (one performance core) and CPUs 8–19 (12 efficiency cores).
+Unset the variable before taking it offline to route new Bootstrap jobs to
+`min3dstry-fast` on `wings02`.
+
+`levyathan-arm11` adds one slot to the shared `min3dstry` pool used by ARM11
+builds and probes. It uses the seven other performance cores (CPUs 1–7).
+The runner uses a dedicated Linux account and runs the pinned build images
+with rootless Podman. Build containers inherit the runner's CPU affinity.
+GitHub assigns these jobs to any available runner with the shared label.
+Fork PRs continue to use GitHub-hosted runners.
+
+The full ARM11 build and smoke workflows use the same pinned-input fetcher.
+On runners with `M3DS_UPSTREAM_CACHE` configured, it stages the local pinned
+Mindustry and Arc checkouts and the checksum-verified server JAR on each job.
+Missing or mismatched inputs use the normal upstream downloads.
+
+## Live runner status
+
+The Pages dashboard reads the [runner status record](https://github.com/levkeveli/Min3DStry/issues/424)
+every 150 seconds. It shows GitHub Actions self-hosted runners, their
+GitHub-reported availability, and links to matching active jobs. Unavailable job
+details are shown separately from runner availability.
+
+On `wings01`, `min3ds-runner-status.timer` runs
+`tools/publish_runner_status.py` about once a minute. The publisher uses the
+server's authenticated GitHub CLI and updates that record in place when status
+changes or after five minutes without an update. It publishes runner names and
+public Actions job metadata. The dashboard flags a snapshot older than ten
+minutes. Check the timer and `journalctl -u min3ds-runner-status.service` if the
+feed is stale. Run `python3 tools/publish_runner_status.py --print` to inspect a
+snapshot using an authenticated GitHub CLI without publishing it.
+
+The full embedded-loader build excludes edits confined to standalone terrain,
+live network, and single-player source sets that the save-rows target does
+not compile. Shared world, content, Gradle and ARM11 tooling changes still
+trigger the full build, as do default C app changes. The smoke workflow
+continues to select its own checks for the standalone runtime.
+
+## ARM11 smoke scope
+
+The scope job selects checks from the changed paths on PRs and main pushes.
+Shared runtime changes run three smoke jobs. The unified build stages pinned
+v160.8 inputs, verifies packaged stock audio, and publishes one ROM with the
+matching server JAR and atlas metadata. The offline job replays Ground Zero
+and saves and reloads it. Campaign save or fixture changes also replay
+Frozen Forest from its stock backup and check that the replacement preserves
+that backup. The stock Java server reopens the resulting save. The multiplayer
+and audio job checks a stock-server session and replays stock campaign audio. Both replay jobs download the same
+ROM and use checksum-pinned Azahar 2126.2 in New 3DS mode on separate GitHub-hosted runners.
+
+Live audio changes select the multiplayer and audio job. Live graphics and
+client changes select both replay jobs. Narrow changes to standalone probes
+still select their corresponding checks. Runtime Markdown updates alone
+skip the workflow's heavy jobs. Shared inputs, workflow edits, and unavailable
+change lists select both unified replay jobs. Manual dispatch defaults to
+`full_suite=true` and also runs the standalone matrix, including the
+independent JVM and generated-C reference comparisons. Set
+`full_suite=false` to run only the unified build and both replays.
+
+The unified New 3DS multiplayer replay holds START for five emulated seconds
+after the movement inputs. It requires both the client leave marker and the
+stock server disconnect after the wave and movement checks. The
+[New 3DS replay evidence](https://github.com/levkeveli/Min3DStry/actions/runs/45700048301/artifacts/15063885096)
+records both disconnect events after reusing the ROM from main run
+`45695100973` (SHA-256
+`a4c8c6d843ab3cef6b3d334de080b0ec5aa8c762160b09ba86d6e597f3c11373`).
+
+CircleCI and Daytona can run independent builds and emulator replays on their
+own compute. Keep required GitHub status contexts and record the exact source
+commit for any artifact or evidence produced on another service. The scope
+classifier and host suite passed in a disposable Daytona sandbox on the
+initial scope PR revision `75160c6`.
+
+## CircleCI playable offline builds
+
+Min3DStry's optional [CircleCI project](https://app.circleci.com/pipelines/github/levkeveli/Min3DStry)
+has an experimental workflow for the standalone offline ARM11 game with
+pinned upstream sources, maps, and assets. It fetches the exact pipeline
+commit from the public repository over HTTPS. Trigger a pipeline on the desired branch with the boolean
+parameter `build_playable_arm11` set to `true`. Routine pushes leave the workflow
+off. The job uses a single Linux Docker executor and uploads the playable
+`min3dstry-offline.3dsx`, commit SHA, and ROM checksum under **Artifacts →
+playable-arm11**. Source and port instructions are in the
+[offline gameplay guide](../gameplay/offline-singleplayer.md).
+
+The job packages the offline campaign and Custom Game target. GitHub Actions still
+owns the required checks, AI review, and Pages deployment.
+
+## Two-lane CI gating
+
+The fast lane requires `Bootstrap checks`, `PR policy gate`, and `AI review`.
+`3DS full build` and `Upstream ARM11 smoke` run on relevant PRs as non-required
+checks and on every push to `main`. Strict branch protection requires PR
+branches to be up to date with `main` before merging.
+
+The policy gate and `main-verify-alert.yml` both check the latest same-repo
+push or manual run for each heavy workflow on the current `main` HEAD. The
+gate fails until both runs succeed. A missing, pending, cancelled or failed
+run blocks ordinary PRs, as does an API error in the policy gate. Results from
+older commits are ignored.
+
+The alert checks main after either heavy workflow completes, hourly, and on
+manual dispatch. While verification is blocked, it opens a tracking issue
+and applies `main-verify-blocked` to open PRs targeting `main`, except for the
+repair PR. Once both workflows pass on the current HEAD, it removes the
+automation labels, retries failed policy gates on open non-draft PRs without
+maintainer holds, and closes the tracking issue. If a push produces no run,
+the alert dispatches the missing workflow on `main` to verify the current
+commit. This also covers pushes generated by the workflow token. Automatic
+ARM11 smoke recovery passes `full_suite=false` so the routine merge gate does
+not wait for the standalone diagnostic matrix.
+
+### Repairing main
+
+The TeaVM compiler overlay needs the pinned 0.16.0 source JAR. Gradle
+caches the checksum-verified archive and tries the Maven Central mirror
+if the primary endpoint fails, including on HTTP 429. Builds with an
+explicit `-PteavmCompilerSources=/path/to/archive.jar` verify the same
+checksum before applying the patches.
+
+Fix or revert a regression via a PR labeled `main-verify-fix`. The title or
+body must mention “revert” or “Main verification failed”. This exempts the PR
+from the main verification hold, including any existing
+`main-verify-blocked` label. Required checks and maintainer hold labels still
+apply. The alert creates both verification labels and clears them once main
+is green.
+
+Separately, `pr-triage.yml` checks open PRs targeting `main` every six hours.
+It retries failed, timed-out, or startup-failed heavy PR workflows once per
+head SHA, using a comment to record the attempt. It moves PRs with more than
+seven days of inactivity to draft.
