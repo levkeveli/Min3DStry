@@ -218,8 +218,16 @@ esac
 # branches are only a few hundred bytes and ARM-mode calls are also distance
 # limited, so build this unit as ARM with long calls: conditional branches then
 # reach the whole address space and calls go through the literal pool.
+# The runtime keeps the GC write barrier as a static inline helper. In the very
+# large generated functions GCC stops inlining it and emits a direct call to the
+# out-of-line copy at the end of the unit, which is beyond the ARM11 branch
+# range. Force it inline; it is three instructions and is normally inlined.
+if grep -q 'inline static void teavm_gc_writeBarrier' "$output/core.h"; then
+    sed -i 's/inline static void teavm_gc_writeBarrier/inline static __attribute__((always_inline)) void teavm_gc_writeBarrier/' \
+        "$output/core.h"
+fi
 teavm_opt_flags=(-marm -mlong-calls -fno-optimize-sibling-calls
-    -fno-inline-functions-called-once -fno-inline-small-functions
+    -fno-inline-functions-called-once
     -fno-unwind-tables -fno-asynchronous-unwind-tables)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
