@@ -218,14 +218,13 @@ esac
 # branches are only a few hundred bytes and ARM-mode calls are also distance
 # limited, so build this unit as ARM with long calls: conditional branches then
 # reach the whole address space and calls go through the literal pool.
-# The runtime keeps the GC write barrier as a static inline helper. In the very
-# large generated functions GCC stops inlining it and emits a direct call to the
-# out-of-line copy at the end of the unit, which is beyond the ARM11 branch
-# range. Force it inline; it is three instructions and is normally inlined.
-if grep -q 'inline static void teavm_gc_writeBarrier' "$output/core.h"; then
-    sed -i 's/inline static void teavm_gc_writeBarrier/inline static __attribute__((always_inline)) void teavm_gc_writeBarrier/' \
-        "$output/core.h"
-fi
+# The runtime keeps hot accessors (instanceof, checkcast, class init, the GC
+# write barrier) as static inline helpers. In the very large generated
+# functions GCC stops inlining them and emits direct calls to the single
+# out-of-line copies at the end of the unit, beyond the ARM11 branch range.
+# Force every teavm_ inline helper inline; they are small by construction.
+sed -i -E 's/^(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
+    "$output/core.h"
 teavm_opt_flags=(-fno-inline-functions-called-once)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
