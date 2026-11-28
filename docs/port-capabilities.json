@@ -377,7 +377,7 @@
       "category": "Maps, Campaign & Saves",
       "name": "Tech Tree & Sector Progression",
       "weight": 4,
-      "stage": "emulator-tested",
+      "stage": "complete",
       "issue": 41,
       "evidence": [
         "include/platform/sd_paths.h",
@@ -413,7 +413,20 @@
         "docs/gameplay/offline-singleplayer.md",
         "research/upstream-runtime/src/unified/java/UpstreamUnifiedApp.java",
         "research/upstream-runtime/README.md",
-        "research/upstream-runtime/src/campaign-saves-load/java/UpstreamCampaignSavesLoadProbe.java"
+        "research/upstream-runtime/src/campaign-saves-load/java/UpstreamCampaignSavesLoadProbe.java",
+        "tools/verify_upstream_campaign_research.py",
+        "tools/campaign_research_fixture.py",
+        "tools/verify_upstream_campaign_globe.py",
+        "research/upstream-runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java",
+        "research/upstream-runtime/src/singleplayer/java/UpstreamCampaignResearchTree.java",
+        "research/upstream-runtime/src/singleplayer/java/UpstreamCampaignGlobe.java",
+        "research/upstream-runtime/src/singleplayer/java/UpstreamCampaignSystem.java",
+        "research/upstream-runtime/src/singleplayer-campaign-host/java/UpstreamCampaignGlobeReference.java",
+        "research/upstream-runtime/arm11/m3ds_campaign_skybox.c",
+        "research/upstream-runtime/arm11/m3ds_planet_atmosphere.c",
+        "research/upstream-runtime/arm11/m3ds_planet_mesh.c",
+        "tests/render/test_campaign_skybox.c",
+        "tests/render/test_planet_atmosphere.c"
       ]
     },
     {
