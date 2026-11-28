@@ -214,12 +214,11 @@ case "$mode" in
     --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
-# ARM11 is Thumb-1: a conditional branch only reaches a few hundred bytes.
-# The generated entry chain (main -> offline -> run -> run_0) exceeds that even
-# after keeping once-called wrappers out of line, so build the generated Java
-# translation unit in ARM mode, where conditional branches reach the whole
-# address space. Native C and the bridge stay Thumb.
-teavm_opt_flags=(-marm -fno-inline-functions-called-once -fno-inline-small-functions)
+# ARM11 has a limited PC-relative call range. The generated text is far larger
+# than a Java method: once the merged campaign code pushed it past the range,
+# the assembler rejected calls in run_0/run/offline/main. -mlong-calls routes
+# calls through the literal pool so distance no longer matters.
+teavm_opt_flags=(-mlong-calls -fno-inline-functions-called-once -fno-inline-small-functions)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
