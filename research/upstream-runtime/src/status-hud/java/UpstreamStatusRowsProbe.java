@@ -336,6 +336,13 @@ public final class UpstreamStatusRowsProbe {
         if (minimapView.panX() != 0f || minimapView.panY() != 0f) {
             throw new IllegalStateException("Minimap view reset mismatch");
         }
+        if (UpstreamMinimapView.screenX(0f, 100f, 10f, 240f) != 10f
+                || UpstreamMinimapView.screenX(100f, 100f, 10f, 240f) != 250f
+                || UpstreamMinimapView.screenY(0f, 100f, 10f, 240f) != 250f
+                || UpstreamMinimapView.screenY(100f, 100f, 10f, 240f) != 10f) {
+            throw new IllegalStateException("Minimap entity mapping mismatch");
+        }
+        System.out.println("UPSTREAM_MINIMAP_VIEW_ENTITIES cases=4 ok");
         System.out.println("UPSTREAM_MINIMAP_VIEW cases=5 ok");
         var shortPage = UpstreamSavePicker.page(3, 0);
         if (shortPage.previous() || shortPage.next() || shortPage.rows() != 3
