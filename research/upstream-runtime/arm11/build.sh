@@ -228,8 +228,11 @@ for header in "$output"/*.h; do
     sed -i -E 's/^(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
         "$header"
 done
-# Partial inlining leaves .part.0 copies that direct branches cannot reach.
-teavm_opt_flags=(-fno-partial-inlining -fno-inline-functions-called-once)
+# Partial inlining leaves .part.0 copies, and sibling-call optimization turns
+# returns into plain b instructions; both can exceed ARM11 range. Long calls
+# route the remaining extern/libc calls through the literal pool.
+teavm_opt_flags=(-mlong-calls -fno-optimize-sibling-calls -fno-partial-inlining
+    -fno-inline-functions-called-once)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
