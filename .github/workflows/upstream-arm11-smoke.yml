@@ -1335,6 +1335,16 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
+      - name: Add swap for the unified TeaVM C compile
+        if: runner.environment == 'github-hosted'
+        run: |
+          free -h
+          swap_file="$RUNNER_TEMP/min3dstry-unified.swap"
+          sudo fallocate -l 4G "$swap_file"
+          sudo chmod 600 "$swap_file"
+          sudo mkswap "$swap_file"
+          sudo swapon "$swap_file"
+
       - name: Build stock v160.8 ARM11 ROM and verify packaged audio
         run: bash .github/scripts/build_unified_arm11_smoke.sh
       - name: Verify stock power and liquid draw registries on the JVM
