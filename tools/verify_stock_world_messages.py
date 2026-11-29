@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import verify_upstream_singleplayer as sp
@@ -68,12 +69,19 @@ def read_stock(server, log, live):
 
 def capture(log, proc, rpc, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=announce text=\[accent\]World signal\[\] font=v160\.8", 60)
-    frame = rpc.screenshot(res_scale=1)
-    (output / "announcement.png").write_bytes(frame)
     points = tuple((x, y) for x in range(166, 235) for y in range(111, 131))
-    colors = sp.az.inspect_png(frame, points)["samples"].values()
-    if sum(r > 180 and 120 <= g < r and b < 170 for r, g, b in colors) < 10:
-        raise AssertionError("The announcement did not draw its stock accent text near screen center")
+    # Wait through the opening fade so the captured frame contains the accent color.
+    deadline = time.monotonic() + 4
+    while True:
+        frame = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(frame, points)["samples"].values()
+        if sum(r > 180 and 120 <= g < r and b < 170 for r, g, b in colors) >= 10:
+            (output / "announcement.png").write_bytes(frame)
+            break
+        if time.monotonic() >= deadline:
+            (output / "announcement-failed.png").write_bytes(frame)
+            raise AssertionError("The announcement did not draw its stock accent text near screen center")
+        time.sleep(0.15)
     sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=toast text=Retry accepted font=v160\.8", 30)
     sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=notify text=Back font=v160\.8", 20)
     (output / "toast-notification.png").write_bytes(rpc.screenshot(res_scale=1))
@@ -93,9 +101,10 @@ def main():
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture = create_fixture(args)
     for live in (False, True):
-        buttons = {0: sp.KEY_X, 97: sp.KEY_START} if live else {85: sp.KEY_SELECT, 97: sp.KEY_START}
+        exit_at = 65 if live else 97
+        buttons = {0: sp.KEY_X, exit_at: sp.KEY_START} if live else {85: sp.KEY_SELECT, exit_at: sp.KEY_START}
         replay(args, "new3ds", fixture, live, taps={}, buttons=buttons,
-               button_durations={97: 5}, movie_seconds=110, verify_input=capture,
+               button_durations={exit_at: 5}, movie_seconds=110, verify_input=capture,
                read_stock=lambda server, log: read_stock(server, log, live))
         print(f"UPSTREAM_WORLD_MESSAGES_PASS model=new3ds live={live} retry=ok localization=ok", flush=True)
 
