@@ -398,11 +398,13 @@ test SD directory and select the save from the title. Pan or zoom to keep
 the turrets, enemies and conveyor lines in view. Capture the screen at the
 measured camera position and confirm the cargo is moving.
 
-The New 3DS Azahar replay on `87cc375` reached a sample with 80 enemies,
-14 shooting turrets, 14 turret projectiles and 48 belt items in wave two.
-The screenshot shows the 80-enemy HUD and loaded conveyor lines. These
-results verify the workload fixture in Azahar.
-[Save, trace and screenshot](https://github.com/levkeveli/Min3DStry/actions/runs/45691124391/artifacts/15059941289)
+The New 3DS Azahar replay on `482c2b6` recorded 64 live enemies in wave two.
+In window 8, the viewport contained 30 enemies, 14 firing Duos, nine turret
+projectiles and 48 items on belts at camera tile (121, 49). Window 9 also
+contained all four kinds of activity. The captured frame shows the turret
+line, combat and loaded conveyors. The fixture SHA-256 is
+`be7bf2e52798c1c0f846678f7a944bc45305adeb8342133ae02054710c5d7764`.
+[Save, trace and screenshot](https://github.com/levkeveli/Min3DStry/actions/runs/46316797457/artifacts/15332964328)
 
 The New 3DS Azahar Ground Zero script checks the trace format and timing
 arithmetic. The stock workload replay additionally requires at least 20 live
