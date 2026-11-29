@@ -29,8 +29,9 @@ def report(log, commit, min_seconds, min_enemies, min_turrets, min_items):
     if any("end_ns" not in row or row["end_ns"] < row["elapsed_ns"] for row in windows):
         raise AssertionError("Each frame window needs a valid end timestamp")
 
-    view_keys = ("view_enemies", "view_turrets", "view_projectiles", "view_belt_items")
-    if any(not all(key in row for key in view_keys) for row in windows):
+    view_minimums = {"view_enemies": min_enemies, "view_turrets": min_turrets,
+                     "view_projectiles": 1, "view_belt_items": min_items}
+    if any(not all(key in row for key in view_minimums) for row in windows):
         raise AssertionError("Each physical frame window needs viewport workload counts")
 
     spans = []
@@ -42,9 +43,7 @@ def report(log, commit, min_seconds, min_enemies, min_turrets, min_items):
 
         if current and current[-1]["end_ns"] != row["end_ns"] - row["elapsed_ns"]:
             current = []
-        under_load = (row["enemies"] >= min_enemies and row["shooting_turrets"] >= min_turrets
-                      and row["turret_projectiles"] > 0 and row["belt_items"] >= min_items
-                      and all(row[key] > 0 for key in view_keys))
+        under_load = all(row[key] >= minimum for key, minimum in view_minimums.items())
         if not under_load or row["fps"] < 24:
             current = []
             continue
@@ -59,7 +58,8 @@ def report(log, commit, min_seconds, min_enemies, min_turrets, min_items):
         "map": loads[0]["map"],
         "criteria": {"fps": 24, "seconds": min_seconds, "enemies": min_enemies,
                      "firing_turrets": min_turrets, "belt_items": min_items, "turret_projectiles": 1,
-                     "in_view": {"enemies": 1, "firing_turrets": 1, "turret_projectiles": 1, "belt_items": 1}},
+                     "in_view": {"enemies": min_enemies, "firing_turrets": min_turrets,
+                                 "turret_projectiles": 1, "belt_items": min_items}},
         "windows": windows,
         "continuous_span": {"seconds": duration, "window_ids": [row["window"] for row in best],
                             "min_fps": min((row["fps"] for row in best), default=None),
@@ -76,9 +76,9 @@ def main():
     cli.add_argument("--commit", required=True, help="Full git SHA of the clean ROM build")
     cli.add_argument("--model", required=True, choices=("New 3DS", "New 3DS XL", "New 2DS XL"))
     cli.add_argument("--min-seconds", type=float, required=True, help="Minimum continuous seconds under load")
-    cli.add_argument("--min-enemies", type=int, required=True)
-    cli.add_argument("--min-turrets", type=int, required=True)
-    cli.add_argument("--min-items", type=int, required=True)
+    cli.add_argument("--min-enemies", type=int, required=True, help="Minimum visible enemies")
+    cli.add_argument("--min-turrets", type=int, required=True, help="Minimum visible firing turrets")
+    cli.add_argument("--min-items", type=int, required=True, help="Minimum visible items on belts")
     cli.add_argument("--output", type=Path, required=True)
     args = cli.parse_args()
     if not math.isfinite(args.min_seconds) or min(args.min_seconds, args.min_enemies, args.min_turrets, args.min_items) <= 0:

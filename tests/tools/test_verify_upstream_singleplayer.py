@@ -74,21 +74,23 @@ class VerifyUpstreamSingleplayerTests(unittest.TestCase):
                 f"UPSTREAM_PLAYABLE_APP_MEM window={index} used=76000000\n"
             )
         capture += "UPSTREAM_PLAYABLE_CAPTURE end\n"
-        result = hardware.report(capture, commit, 10, 50, 8, 40)
+        result = hardware.report(capture, commit, 10, 20, 8, 36)
         self.assertTrue(result["pass"])
         self.assertEqual(result["continuous_span"]["window_ids"], [1, 2])
-        self.assertFalse(hardware.report(capture, commit, 15, 50, 8, 40)["pass"])
-        self.assertFalse(hardware.report(capture, commit, 5, 90, 8, 40)["pass"])
-        hidden = capture.replace("view_enemies=20", "view_enemies=0", 1)
-        self.assertFalse(hardware.report(hidden, commit, 10, 50, 8, 40)["pass"])
+        self.assertFalse(hardware.report(capture, commit, 15, 20, 8, 36)["pass"])
+        for enemies, turrets, items in ((21, 8, 36), (20, 11, 36), (20, 8, 37)):
+            with self.subTest(enemies=enemies, turrets=turrets, items=items):
+                self.assertFalse(hardware.report(capture, commit, 5, enemies, turrets, items)["pass"])
+        hidden = capture.replace("view_projectiles=5", "view_projectiles=0", 1)
+        self.assertFalse(hardware.report(hidden, commit, 10, 20, 8, 36)["pass"])
         with self.assertRaisesRegex(AssertionError, "impossible viewport counts"):
-            hardware.report(capture.replace("view_enemies=20", "view_enemies=81", 1), commit, 10, 50, 8, 40)
+            hardware.report(capture.replace("view_enemies=20", "view_enemies=81", 1), commit, 10, 20, 8, 36)
         with self.assertRaisesRegex(AssertionError, "needs viewport workload"):
             hardware.report(capture.replace(" view_enemies=20 view_turrets=10 view_projectiles=5 view_belt_items=36", "", 1),
-                            commit, 10, 50, 8, 40)
+                            commit, 10, 20, 8, 36)
         emulator = capture.replace("app_mem=130023424", "app_mem=100663296")
         with self.assertRaisesRegex(AssertionError, "physical New 3DS"):
-            hardware.report(emulator, commit, 10, 50, 8, 40)
+            hardware.report(emulator, commit, 10, 20, 8, 36)
 
     def test_dense_resave_keeps_separate_save_and_exit_windows(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

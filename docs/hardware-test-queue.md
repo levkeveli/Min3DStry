@@ -376,8 +376,9 @@ python3 tools/report_playable_hardware.py \
 
 The report requires the clean build SHA, paired application-memory records,
 and at least 24 FPS in every window of the uninterrupted high-load span.
-Each qualifying window also needs enemies, firing turrets, turret projectiles,
-and belt cargo inside the viewport.
+Each qualifying window needs the specified minimum counts of enemies,
+firing turrets, and items on belts inside the viewport, plus at least one
+visible turret projectile.
 Include the physical console model, screenshot at the recorded camera
 position, and operator notes with the JSON and raw SD log.
 
