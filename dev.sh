@@ -202,6 +202,16 @@ case "${1:-}" in
       src/render/minimap.c tests/render/test_minimap.c -o build/host/test_minimap
     ./build/host/test_minimap
 
+    "$host_cc" -std=c11 -Wall -Wextra -Werror -Iresearch/upstream-runtime/arm11 \
+      research/upstream-runtime/arm11/m3ds_planet_atmosphere.c tests/render/test_planet_atmosphere.c \
+      -lm -o build/host/test_planet_atmosphere
+    ./build/host/test_planet_atmosphere
+
+    cc -std=c11 -Wall -Wextra -Werror -Iresearch/upstream-runtime/arm11 \
+      research/upstream-runtime/arm11/m3ds_campaign_skybox.c tests/render/test_campaign_skybox.c \
+      -lm -o build/host/test_campaign_skybox
+    ./build/host/test_campaign_skybox
+
     "$host_cc" -std=c11 -Wall -Wextra -Werror -Iinclude \
       src/render/save_world_preview.c tests/render/test_save_world_preview.c \
       -o build/host/test_save_world_preview
@@ -344,7 +354,8 @@ case "${1:-}" in
     ./build/host/test_audio_vorbis_stream
 
     "$host_cc" -std=c11 -Wall -Wextra -Werror -Iinclude \
-      src/net/mindustry_net.c tests/net/test_mindustry_net.c -o build/host/test_mindustry_net
+      src/net/mindustry_net.c src/net/mindustry_host_transport.c \
+      tests/net/test_mindustry_net.c -o build/host/test_mindustry_net
     ./build/host/test_mindustry_net
 
     "$host_cc" -std=c11 -Wall -Wextra -Werror -Iinclude \

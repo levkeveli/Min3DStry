@@ -18,6 +18,27 @@ save. The [multiplayer replay](https://github.com/levkeveli/Min3DStry/actions/ru
 retained the stock German locale and joined and left an unmodified v160.8
 Java server from the title's Join Game route.
 
+## Stock settings
+
+Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock
+Game, Graphics and Sound categories. Each category is driven by
+`UpstreamStockSettings`, the mobile-applicable subset of
+`SettingsMenuDialog.addSettings()` at the pinned revision: checks toggle with A,
+sliders step with Left/Right using the stock ranges and formatting (`%`, `x`,
+seconds), and every change is written through `arc.Settings` and saved. The
+category list, keys and defaults are asserted on the host and the marker is
+grep-enforced in the smoke job:
+
+```
+UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok format=ok clamp=ok toggle=ok
+```
+
+The [offline replay](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076074292)
+also reopens a saved HUD setting on Azahar, covering the handheld persistence
+path. Mod handling is not part of this shell: v160.8 loads mods as JVM code via
+`Mods.platform.loadJar` (a `URLClassLoader`), which the TeaVM/ARM11 runtime
+cannot execute.
+
 ## Unified ARM11 Core Database
 
 Open the Core Database from the offline pause menu with Y or from the unified
@@ -231,6 +252,12 @@ when present. Saving an edit writes the current stock format and migrates
 the old value. An incomplete legacy list is preserved for recovery.
 [Pinned desktop loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/ui/dialogs/JoinDialog.java#L628-L639).
 
+The grouped New 3DS replay at `4a5c714` opened a legacy list of two saved
+addresses, deleted one, joined stock Java Glacier through the remaining
+entry, used both movement controls and left the session. The stock v160.8
+settings reader confirmed the rewritten list held exactly one entry on
+port 16686. [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46049884043/artifacts/15224498826)
+
 libctru handles the sockets, while the pinned Mindustry NetworkIO reader
 decodes the same bytes as the Java PC client. The loopback host reference
 checks a real stock v160.8 server reply, duplicate suppression, malformed
@@ -243,6 +270,11 @@ the German Join Game route discovered one stock v160.8 Glacier session.
 The details screen showed the stock mode, player count, version and
 advertised address. The server log recorded the same client connecting and
 disconnecting after the gameplay replay.
+
+The [integrated replay at `879dd83`](https://github.com/levkeveli/Min3DStry/actions/runs/46044023907/artifacts/15222303071)
+repeated the German title route and the stock server's movement, wave, and
+leave checks. The details capture shows Glacier, Attack, build 160, and the
+advertised port 6567.
 
 ## Community server directory
 
