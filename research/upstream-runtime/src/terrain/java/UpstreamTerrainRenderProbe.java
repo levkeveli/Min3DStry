@@ -9,6 +9,7 @@ import arc.util.Align;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import mindustry.Vars;
+import mindustry.graphics.g3d.PlanetParams;
 import mindustry.maps.Map;
 import mindustry.type.Planet;
 import mindustry.world.Tiles;
@@ -35,6 +36,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     private Tiles minimapTiles;
     private int minimapFrames;
     private float cameraTileX, cameraTileY;
+    private UpstreamMapPlanetBackground planetBackground;
 
     UpstreamTerrainRenderProbe(boolean reportFrame) {
         this(reportFrame, false);
@@ -185,13 +187,18 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         campaignCamera[6] = (float)Math.tan(Math.toRadians(camera.fov * 0.5f));
     }
 
-    void drawCampaignSkybox(Camera3D camera) {
+    boolean drawCampaignSkybox(Camera3D camera) {
         setCampaignCamera(camera);
-        NativeTerrain.drawCampaignSkybox(Address.ofData(campaignCamera));
+        return NativeTerrain.drawCampaignSkybox(Address.ofData(campaignCamera)) != 0;
     }
 
     boolean drawCampaignAtmosphere(int index, Planet planet, Camera3D camera) {
-        if (planet.parent == null || !planet.hasAtmosphere || !Core.settings.getBool("atmosphere", true)
+        return drawCampaignAtmosphere(index, planet, camera, false);
+    }
+
+    boolean drawCampaignAtmosphere(int index, Planet planet, Camera3D camera, boolean alwaysDrawAtmosphere) {
+        if (planet.parent == null || !planet.hasAtmosphere
+            || (!alwaysDrawAtmosphere && !Core.settings.getBool("atmosphere", true))
             || !camera.frustum.containsSphere(planet.position, planet.clipRadius)) return true;
         setCampaignCamera(camera);
         atmosphereProjection.set(camera.combined).mul(planet.getTransform(atmosphereModel));
@@ -313,6 +320,24 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     @Override
     public void drawMapBackground(float u, float v, float u2, float v2) {
         NativeTerrain.drawMapBackground(u, v, u2, v2);
+    }
+
+    @Override
+    public void drawPlanetBackground(PlanetParams params, int worldGeneration) {
+        if (planetBackground == null) planetBackground = new UpstreamMapPlanetBackground(this);
+        planetBackground.draw(params, worldGeneration);
+    }
+
+    boolean beginPlanetBackground() {
+        return NativeTerrain.beginPlanetBackground() != 0;
+    }
+
+    void endPlanetBackground(boolean complete) {
+        NativeTerrain.endPlanetBackground(complete ? 1 : 0);
+    }
+
+    void drawPlanetBackgroundImage() {
+        NativeTerrain.drawPlanetBackground();
     }
 
     @Override
@@ -498,6 +523,15 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_draw_map_background")
         static native void drawMapBackground(float u, float v, float u2, float v2);
+
+        @Import(name = "m3ds_terrain_begin_planet_background")
+        static native int beginPlanetBackground();
+
+        @Import(name = "m3ds_terrain_end_planet_background")
+        static native void endPlanetBackground(int complete);
+
+        @Import(name = "m3ds_terrain_draw_planet_background")
+        static native void drawPlanetBackground();
 
         @Import(name = "m3ds_terrain_finish_terrain")
         static native void finishTerrain();

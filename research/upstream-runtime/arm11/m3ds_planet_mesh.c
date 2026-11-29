@@ -43,7 +43,7 @@ static struct {
     M3dsAtmosphereVertex *projected;
     bool ready;
     bool reported;
-    float camera[7];
+    float camera[7], aspect;
     float parameters[11];
 } atmospheres[2];
 static DVLB_s *atmosphere_shader;
@@ -334,8 +334,9 @@ static unsigned atmosphere_texel(unsigned x, unsigned y) {
     return ((y / 8) * (texture_width / 8) + x / 8) * 64 + morton;
 }
 
-static bool update_atmosphere_texture(int planet, const float *camera, const float *parameters) {
-    if (atmospheres[planet].ready && !memcmp(atmospheres[planet].camera, camera, sizeof(atmospheres[planet].camera))
+static bool update_atmosphere_texture(int planet, const float *camera, const float *parameters, float aspect) {
+    if (atmospheres[planet].ready && atmospheres[planet].aspect == aspect
+            && !memcmp(atmospheres[planet].camera, camera, sizeof(atmospheres[planet].camera))
             && !memcmp(atmospheres[planet].parameters, parameters, sizeof(atmospheres[planet].parameters))) return true;
     C3D_Tex *texture = &atmospheres[planet].texture;
     if (!texture->data) {
@@ -352,7 +353,8 @@ static bool update_atmosphere_texture(int planet, const float *camera, const flo
     M3dsAtmosphereVector dx = {camera[1] * camera[5] - camera[2] * camera[4],
         camera[2] * camera[3] - camera[0] * camera[5], camera[0] * camera[4] - camera[1] * camera[3]};
     const float step = 2 * camera[6] / atmosphere_height;
-    dx = (M3dsAtmosphereVector){dx.x * step, dx.y * step, dx.z * step};
+    const float step_x = 2 * camera[6] * aspect / atmosphere_width;
+    dx = (M3dsAtmosphereVector){dx.x * step_x, dx.y * step_x, dx.z * step_x};
     const M3dsAtmosphereVector dy = {-camera[3] * step, -camera[4] * step, -camera[5] * step};
     const float x = -0.5f * (atmosphere_width - 1), y = -0.5f * (atmosphere_height - 1);
     const M3dsAtmosphereVector first = {camera[0] + dx.x * x + dy.x * y,
@@ -372,12 +374,13 @@ static bool update_atmosphere_texture(int planet, const float *camera, const flo
     free(rgb);
     memcpy(atmospheres[planet].camera, camera, sizeof(atmospheres[planet].camera));
     memcpy(atmospheres[planet].parameters, parameters, sizeof(atmospheres[planet].parameters));
+    atmospheres[planet].aspect = aspect;
     atmospheres[planet].ready = true;
     return true;
 }
 
 int32_t m3ds_planet_draw_atmosphere(int32_t planet, const float *matrix,
-    const float *camera, const float *parameters) {
+    const float *camera, const float *parameters, float aspect) {
     if (planet < serpulo || planet > erekir) return 0;
     PlanetFaces *shell = &bodies[atmosphere_mesh];
     if (!load_faces(shell, atmosphere_mesh) || !load_atmosphere_shader()) return 0;
@@ -397,7 +400,7 @@ int32_t m3ds_planet_draw_atmosphere(int32_t planet, const float *matrix,
             (float)atmosphere_height / texture_height, projected + count);
     }
     if (!count) return 1;
-    if (!update_atmosphere_texture(planet, camera, parameters)) return 0;
+    if (!update_atmosphere_texture(planet, camera, parameters, aspect)) return 0;
     GSPGPU_FlushDataCache(projected, count * sizeof(*projected));
     C3D_BindProgram(&atmosphere_program);
     C3D_SetAttrInfo(&atmosphere_attributes);

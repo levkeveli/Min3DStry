@@ -22,6 +22,7 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.gen.Building;
 import mindustry.graphics.CacheLayer;
+import mindustry.graphics.g3d.PlanetParams;
 import mindustry.world.Tile;
 import mindustry.world.blocks.environment.Floor;
 import mindustry.world.blocks.units.UnitCargoLoader;
@@ -44,6 +45,7 @@ public final class UpstreamTerrainDrawProbe {
         void begin(int left, int bottom, int width, int height);
         default boolean setMapBackground(Pixmap pixmap) { return false; }
         default void drawMapBackground(float u, float v, float u2, float v2) {}
+        default void drawPlanetBackground(PlanetParams params, int worldGeneration) {}
         default void finishTerrain() {}
         void draw(int page, int left, int top, int width, int height,
                   float x, float y, float originX, float originY, float drawWidth, float drawHeight,

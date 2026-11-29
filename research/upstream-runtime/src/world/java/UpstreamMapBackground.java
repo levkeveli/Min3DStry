@@ -33,8 +33,13 @@ final class UpstreamMapBackground {
             if (selected != null) load(target, selected);
             if (region.texture == null) target.setMapBackground(null);
         }
-        if (region.texture == null) return;
+        if (selected != null && region.texture == null) return;
+        if (region.texture != null) drawTexture(target, left, bottom, width, height);
+        if (rules.planetBackground != null) target.drawPlanetBackground(rules.planetBackground, worldGeneration);
+    }
 
+    private void drawTexture(UpstreamTerrainDrawProbe.TerrainTarget target, int left, int bottom, int width, int height) {
+        var rules = Vars.state.rules;
         float viewWidth = width * Vars.tilesize;
         float viewHeight = height * Vars.tilesize;
         float centerX = (left - 0.5f) * Vars.tilesize + viewWidth / 2f;

@@ -31,7 +31,7 @@ static M3dsSkyboxRay cross(M3dsSkyboxRay a, M3dsSkyboxRay b) {
     return (M3dsSkyboxRay){a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
-bool m3ds_skybox_render(const char *directory, const float camera[7], uint8_t *rgb) {
+bool m3ds_skybox_render(const char *directory, const float camera[7], float aspect, uint8_t *rgb) {
     uint32_t *addresses = malloc(viewport_pixels * sizeof(*addresses));
     uint8_t *face_rgb = malloc(face_pixels * 3);
     bool ok = addresses && face_rgb;
@@ -44,10 +44,11 @@ bool m3ds_skybox_render(const char *directory, const float camera[7], uint8_t *r
         unsigned used_faces = 0;
         // Camera view rays originate at the center of the skybox as in PlanetRenderer.
         const float step = 2 * camera[6] / M3DS_SKYBOX_HEIGHT;
+        const float step_x = 2 * camera[6] * aspect / M3DS_SKYBOX_WIDTH;
         for (int y = 0; y < M3DS_SKYBOX_HEIGHT; y++) {
             float v = (0.5f * (M3DS_SKYBOX_HEIGHT - 1) - y) * step;
             for (int x = 0; x < M3DS_SKYBOX_WIDTH; x++) {
-                float u = (x - 0.5f * (M3DS_SKYBOX_WIDTH - 1)) * step;
+                float u = (x - 0.5f * (M3DS_SKYBOX_WIDTH - 1)) * step_x;
                 M3dsSkyboxRay direction = {forward.x + right.x * u + up.x * v,
                     forward.y + right.y * u + up.y * v, forward.z + right.z * u + up.z * v};
                 uint32_t address = m3ds_skybox_texel(direction);

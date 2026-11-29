@@ -33,6 +33,9 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
 int32_t m3ds_terrain_set_map_background(const uint32_t *pixels, int32_t width, int32_t height);
 void m3ds_terrain_release_map_background(void);
 void m3ds_terrain_draw_map_background(float u, float v, float u2, float v2);
+int32_t m3ds_terrain_begin_planet_background(void);
+void m3ds_terrain_end_planet_background(int32_t complete);
+void m3ds_terrain_draw_planet_background(void);
 void m3ds_terrain_finish_terrain(void);
 int32_t m3ds_terrain_end(void);
 void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height);

@@ -328,3 +328,10 @@ lead=1234, silicon=30`, batch fixture `move=1, wave=1, core=1`, and a separate
 
 Fixes from the batch: pause-overlay placement/label stripping (#535) and
 notification-above-item-list draw order (#542).
+
+
+## World map backgrounds
+
+Offline play and the multiplayer client draw map backgrounds before terrain in the shared viewport. The port uses the pinned v160.8 background scale, offsets and scroll speed with Arc's original texture-coordinate scroll. The PICA200 backend uses linear filtering and mirrored repeat over the original PNG dimensions. The planet pass reuses the pinned campaign meshes, clouds, atmosphere and skybox, with a cached square render target and the camera selected by the map's `PlanetParams`.
+
+The JVM reference checks PNG upload, panning, map reload, missing textures, skybox precedence and the square planet camera. Stock Java save and multiplayer fixtures and New 3DS emulator captures are tracked in [#767](https://github.com/levkeveli/Min3DStry/issues/767). Embedded save assets and multiplayer asset transfer are tracked in [#497](https://github.com/levkeveli/Min3DStry/issues/497) and [#487](https://github.com/levkeveli/Min3DStry/issues/487).
