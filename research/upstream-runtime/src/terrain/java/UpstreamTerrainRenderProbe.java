@@ -33,6 +33,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     private Map minimapMap;
     private Tiles minimapTiles;
     private int minimapFrames;
+    private boolean fullscreenMinimap;
     private float cameraTileX, cameraTileY;
 
     UpstreamTerrainRenderProbe(boolean reportFrame) {
@@ -374,9 +375,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
     @Override
     public void overlay() {
-        if (Core.settings != null && !Core.settings.getBool("minimap", true)) return;
+        if (fullscreenMinimap || (Core.settings != null && !Core.settings.getBool("minimap", true))) return;
         if (minimapPixels == null || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
-            NativeTerrain.minimapDraw(336f, 8f, 56f);
+            NativeTerrain.minimapDraw(336f, 8f, 56f, 0);
             return;
         }
         boolean changed = minimapMap != Vars.state.map || minimapTiles != Vars.world.tiles;
@@ -384,7 +385,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             minimapFrames = 0;
             var region = UpstreamMinimap.region(Vars.world.width(), Vars.world.height(), cameraTileX, cameraTileY);
             UpstreamMinimap.sampleRegion(minimapPixels, MINIMAP_SIZE, region);
-            NativeTerrain.minimapUpload(Address.ofData(minimapPixels), MINIMAP_SIZE, MINIMAP_SIZE);
+            NativeTerrain.minimapUpload(Address.ofData(minimapPixels), MINIMAP_SIZE, MINIMAP_SIZE, 0);
             if (changed) {
                 minimapMap = Vars.state.map;
                 minimapTiles = Vars.world.tiles;
@@ -393,15 +394,19 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
                     + " map=" + (minimapMap == null ? "unknown" : minimapMap.name()));
             }
         }
-        NativeTerrain.minimapDraw(336f, 8f, 56f);
+        NativeTerrain.minimapDraw(336f, 8f, 56f, 0);
     }
 
-    void minimapUpload(byte[] pixels, int width, int height) {
-        NativeTerrain.minimapUpload(Address.ofData(pixels), width, height);
+    void fullscreenMinimap(boolean open) {
+        fullscreenMinimap = open;
+    }
+
+    void uploadFullscreenMinimap(byte[] pixels, int size) {
+        NativeTerrain.minimapUpload(Address.ofData(pixels), size, size, 1);
     }
 
     void drawMinimapAt(float x, float y, float size) {
-        NativeTerrain.minimapDraw(x, y, size);
+        NativeTerrain.minimapDraw(x, y, size, 1);
     }
 
     private static int blendMode(Blending blending) {
@@ -553,9 +558,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
                                          int horizontal, int vertical, int lines);
 
         @Import(name = "m3ds_terrain_minimap_upload")
-        static native void minimapUpload(Address pixels, int width, int height);
+        static native void minimapUpload(Address pixels, int width, int height, int fullscreen);
 
         @Import(name = "m3ds_terrain_minimap_draw")
-        static native void minimapDraw(float x, float y, float size);
+        static native void minimapDraw(float x, float y, float size, int fullscreen);
     }
 }
