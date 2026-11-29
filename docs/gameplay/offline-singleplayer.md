@@ -379,12 +379,14 @@ screen, matching the stock research menu. Unlocking a node reveals
 its descendants in their original positions. The stock JVM reference
 compares the complete Serpulo and Erekir layouts, and the emulator verifier
 captures the tree before examining the node details and stock save readback.
-The [New 3DS replay at `072bc13`](https://github.com/levkeveli/Min3DStry/actions/runs/45742351182/artifacts/15083329350)
-partially researched Conveyor on Serpulo and unlocked Duct on Erekir.
-Stock Java reopened both saves and checked their inventory and research
-settings. The globe replay zoomed to 90%, switched from Serpulo to Erekir
-and back, and contributed to Conveyor without rewriting the stored sector.
-The replay checks that the original root icons render inside their nodes.
+The [re-landed New 3DS replay](https://github.com/levkeveli/Min3DStry/actions/runs/46213501005)
+partially researched Conveyor on Serpulo and unlocked Duct on Erekir against
+the stock unified build flags (Thumb, `-ffunction-sections` link-time veneers),
+not the earlier custom layout. Stock Java reopened both saves and checked their
+inventory and research settings. The globe replay zoomed to 90%, switched from
+Serpulo to Erekir and back, and contributed to Conveyor without rewriting the
+stored sector. The replay checks that the original root icons render inside
+their nodes.
 
 ## Serpulo background production and exports
 
