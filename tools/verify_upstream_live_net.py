@@ -869,7 +869,8 @@ def verify_constructor_cargo(screenshot):
         # Use the liquid container's solid frame and green band away from the icon edge.
         (205, 18): (152, 154, 164), (200, 30): (146, 221, 126),
         (262, 23): (110, 112, 128), (277, 38): (82, 83, 93),
-        (322, 23): (82, 83, 93), (337, 38): (78, 79, 88),
+        # The camera-relative minimap overlays the right edge of the Beam Node.
+        (322, 23): (82, 83, 93), (328, 31): (78, 79, 88),
     }
     observed = az.inspect_png(screenshot, tuple(expected))["samples"]
     mismatches = {point: (color, observed.get(point)) for point, color in expected.items()
