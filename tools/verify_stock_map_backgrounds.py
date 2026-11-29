@@ -28,11 +28,17 @@ PALETTE = ((214, 64, 82), (67, 207, 118), (72, 115, 223), (220, 184, 60))
 # Avoid the persistent HUD along the left edge and the core at the center.
 POINTS = tuple((x, y) for x in range(145, 348, 11) for y in range(75, 210, 11))
 SETUP = (
-    "const r=Vars.state.rules, core=r.defaultTeam.core(); "
+    "const r=Vars.state.rules; "
     "r.waves=false; r.fog=false; r.lighting=false; r.weather.clear(); "
-    "for (let y=9; y<=43; y++) for (let x=67; x<=130; x++) { "
-    "const tile=Vars.world.tile(x,y); if (tile===null || tile.build===core) continue; "
-    "tile.setBlock(Blocks.air); tile.setOverlay(Blocks.air); tile.setFloor(Blocks.empty.asFloor()); } "
+    "var changed=0; "
+    "for (var y=9; y<=43; y++) { for (var x=67; x<=130; x++) { "
+    "var tile=Vars.world.tile(x,y); "
+    "if (tile!==null && tile.block()!==Blocks.coreNucleus) { "
+    "tile.setBlock(Blocks.air); tile.setOverlay(Blocks.air); tile.setFloor(Blocks.empty.asFloor()); changed++; "
+    "} } } "
+    "if (changed<2100 || Vars.world.tile(75,22).floorID()!==Blocks.empty.id || "
+    "Vars.world.tile(81,26).block()!==Blocks.coreNucleus) "
+    "throw 'Expected a transparent floor patch around the intact Glacier core, changed='+changed; "
 )
 
 
