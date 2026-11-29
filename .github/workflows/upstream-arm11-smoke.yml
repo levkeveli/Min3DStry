@@ -1622,7 +1622,7 @@ jobs:
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/live-crafting/connected-sources --connected-sources
       - name: Replay the original scrap-to-silicon production chain offline and live
-        if: needs.changes.outputs.run_net == 'true'
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
         run: |
           xvfb-run -a python3 tools/verify_stock_crafter_chain.py \
             --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \

@@ -157,7 +157,7 @@ def verify_live(args, server, server_log):
     directory = (output / "sdmc/3ds/min3dstry").resolve()
     directory.mkdir(parents=True)
     (directory / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
-    (directory / "conveyor-trace.txt").write_text("\n".join(INTAKE + OUTPUT) + "\n", encoding="ascii")
+    (directory / "conveyor-trace.txt").write_bytes(" ".join(INTAKE + OUTPUT).encode("ascii"))
     movie = output / "factory-chain.ctm"
     write_controls_replay(movie, model="new3ds", unified_boot=True, stationary=True)
     emulator = sp.az.resolve_azahar_bin(args.azahar)
@@ -172,6 +172,8 @@ def verify_live(args, server, server_log):
         try:
             wait_for(server_log, server, r"Min3DStry ARM11 has connected", 120)
             sp._wait_for_log(log, proc, r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1", 120)
+            count = len(INTAKE + OUTPUT)
+            sp._wait_for_log(log, proc, rf"UPSTREAM_CONVEYOR_TRACE_READY tiles={count}\b", 10)
             previous_frame = 0
 
             def capture(phase):

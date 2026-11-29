@@ -126,7 +126,7 @@ The New 3DS replay stages the same save on the stock Java server and changes
 the inputs through original item-source configurations. It checks the original
 cargo IDs at more than one position along each visible belt, then checks that
 output belts empty after starvation. The optional `conveyor-trace.txt` file
-selects the fixture belt coordinates so the replay can match screenshots and
+lists up to eight `x,y` tile coordinates separated by spaces. The replay matches screenshots and
 the cargo arrays used by the stock draw path. The offline replay starts
 with the same empty Container and both stock sources enabled. After a save
 on New 3DS, the stock Java reader loads that exact file and measures the
