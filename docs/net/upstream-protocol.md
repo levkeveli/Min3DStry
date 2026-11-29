@@ -298,7 +298,11 @@ while clearing the previous entities and result state. The separate
 directly if only the decoding path needs verification. The local New 3DS
 Azahar replay at `b52871da` retained the same server player and connection
 through rotation, sent input on the replacement map, and received wave 2.
-External asset-transfer streams remain open.
+The [grouped New 3DS replay](https://github.com/levkeveli/Min3DStry/actions/runs/46307384648/job/141491695857)
+records the sequence in its [replay artifact](https://github.com/levkeveli/Min3DStry/actions/runs/46307384648/artifacts/15329348515).
+While the replacement stream loads, the native client dispatches stream and kick
+packets and discards other packets received in the transition window, including
+chat. External asset-transfer streams remain open.
 
 Use `tools/verify_stock_live_rotation.py` with the unified ROM, the pinned
 server and atlas, and the pinned New 3DS Azahar executable. It stages
