@@ -57,8 +57,10 @@ def verify(args):
     # Preview and launch The Onset through its stock sector slot.
     windows = [(0, 24, 1 << 8), (44, 49, sp.KEY_X), (114, 119, 1 << 4),
                (135, 140, sp.KEY_X), (152, 156, sp.KEY_RIGHT), (170, 175, sp.KEY_A),
-               (194, 199, sp.KEY_A), (215, 220, sp.KEY_A), (372, 387, sp.KEY_START)]
-    write_input_replay(movie, "new3ds", windows, 400, b"Min3DStry Planet Map")
+               (194, 199, sp.KEY_A), (215, 220, sp.KEY_A), (372, 377, sp.KEY_X),
+               (386, 391, sp.KEY_UP), (398, 403, sp.KEY_UP), (410, 415, sp.KEY_A),
+               (438, 445, sp.KEY_B), (459, 470, sp.KEY_START)]
+    write_input_replay(movie, "new3ds", windows, 480, b"Min3DStry Planet Map")
 
     emulator = sp.az.resolve_azahar_bin(args.azahar)
     config, log = sp.az.resolve_azahar_paths(emulator)
@@ -115,7 +117,15 @@ def verify(args):
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_SELECTED slot=sector-erekir-10\.msav .*source=planet-map\b", 60)
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=campaign-new map=The_Onset size=512x512\b", 180)
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GENERATION_DONE planet=erekir sector=10\b", 20)
-            sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 145)
+            sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU open=true selected=0 options=7\b", 165)
+            (args.output / "new3ds-pause-menu.png").write_bytes(rpc.screenshot(res_scale=1))
+            action = r"UPSTREAM_PAUSE_MENU planetmap=true sector=10\b"
+            current_globe = r"UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=erekir sector=10 selection=-1"
+            sp._wait_for_log(log, proc, rf"{action}(?s:.*?){current_globe}", 75)
+            capture_globe(rpc, args.output / "new3ds-pause-planet.png")
+            sp._wait_for_log(log, proc, rf"{action}(?s:.*?){current_globe}(?s:.*?)UPSTREAM_CAMPAIGN_WORLD_RESUME sector=10\b",
+                             80)
+            sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 50)
         finally:
             rpc.close()
             sp._stop_proc(proc, emulator)

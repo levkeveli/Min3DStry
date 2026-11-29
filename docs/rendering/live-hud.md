@@ -338,8 +338,8 @@ notification-above-item-list draw order (#542).
 
 ## Campaign Planet Map from Pause
 
-The campaign pause menu opens the current planet through the existing
-in-world selector. The port uses the original `planetmap` label and saves
+The campaign pause menu opens the globe focused on the current sector
+through the existing campaign selector. The port uses the original `planetmap` label and saves
 the current sector before opening the map. Cancel returns to the same
 world, and an eligible destination uses the original campaign launch
 flow. The standalone menu keeps its existing actions. New 3DS replay

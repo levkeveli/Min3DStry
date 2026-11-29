@@ -28,8 +28,8 @@ def write_replay(path: Path, model: str, planet: str, manual_cargo: bool = False
     confirm, end = 50, 120
     if in_game_index is not None:
         # Open the current planet from Pause, cancel, then launch through the original shortcut.
-        windows = [(37, 39, sp.KEY_A), (76, 78, sp.KEY_X), (83, 85, 1 << 6),
-                   (89, 91, 1 << 6), (97, 99, sp.KEY_A), (112, 114, sp.KEY_B),
+        windows = [(37, 39, sp.KEY_A), (76, 78, sp.KEY_X), (83, 85, sp.KEY_UP),
+                   (89, 91, sp.KEY_UP), (97, 99, sp.KEY_A), (112, 114, sp.KEY_B),
                    (125, 127, (1 << 8) | sp.KEY_SELECT)]
         windows.extend((141 + i * 4, 143 + i * 4, sp.KEY_DOWN) for i in range(in_game_index))
         select = 141 + in_game_index * 4
@@ -123,7 +123,10 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                     raise AssertionError(f"{prefix}: campaign pause menu did not render")
                 (output / f"{prefix}-pause.png").write_bytes(screenshot)
                 action = r"UPSTREAM_PAUSE_MENU planetmap=true sector=170\b"
-                sp._wait_for_log(log, proc, rf"{action}(?s:.*?){menu}(?s:.*?)UPSTREAM_CAMPAIGN_CANCEL(?s:.*?){menu}", 100)
+                globe = r"UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=serpulo sector=170 selection=-1"
+                resume = r"UPSTREAM_CAMPAIGN_WORLD_RESUME sector=170\b"
+                sp._wait_for_log(log, proc, rf"{action}(?s:.*?){menu}(?s:.*?){globe}(?s:.*?){resume}(?s:.*?){menu}",
+                                 120)
             if in_game:
                 launch = r"UPSTREAM_CAMPAIGN_LOADOUT sector=(\d+) origin=170 affordable=true\b"
                 text = sp._wait_for_log(log, proc, launch, 120)
