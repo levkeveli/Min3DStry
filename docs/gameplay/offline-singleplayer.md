@@ -309,6 +309,13 @@ heap less the same 22 MiB native reserve. The release replay requires the
 full native reserve in addition to the managed allocation.
 [Targeted reload and trace](https://github.com/levkeveli/Min3DStry/actions/runs/46308675383)
 
+With the 64 MiB managed cap, the targeted New 3DS Azahar replay at `d36ee5e`
+passed the Serpulo 242 manual save, pause reload, and stock backup. The
+unmodified v160.8 Java reader reopened the primary and backup as 600 × 600
+worlds with the original content patch. The recorded application heap was
+91,570,176 bytes with a managed limit of 67,108,864 bytes.
+[Captured frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46311215930/artifacts/15331610264)
+
 Physical New 3DS performance remains open.
 
 The [ARM11 build from `1390790`](https://github.com/levkeveli/Min3DStry/actions/runs/45035851013)
