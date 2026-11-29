@@ -360,7 +360,6 @@ public final class UpstreamSinglePlayerApp {
         previousVisualFrame = 0;
         weatherLayers.reset();
         UpstreamNotification.clear();
-        port.logic.UpstreamWorldMessages.install();
         audio.leaveWorld();
         Vars.logic.reset();
         session.application().runPosted();
@@ -383,6 +382,7 @@ public final class UpstreamSinglePlayerApp {
                 System.out.println("UPSTREAM_SP_REMOVED x=" + event.tile.x + " y=" + event.tile.y);
             }
         });
+        port.logic.UpstreamWorldMessages.install();
         UpstreamSectorCapture.install();
         if (!buildingBarResetInstalled) {
             buildingBarResetInstalled = true;
