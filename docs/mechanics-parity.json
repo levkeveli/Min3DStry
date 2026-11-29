@@ -296,7 +296,7 @@
         "tools/verify_minimap_azahar.py",
         "tools/verify_stock_fullscreen_minimap.py"
       ],
-      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. Independent core-marker pixel evidence and the full stock panel remain open."
+      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. The e56b7b4 replay also verified rectangular Glacier, player-centered zoom, the stock black backdrop and the restored corner view. Evidence is linked in docs/rendering/live-hud.md. Independent core-marker pixel evidence and the full stock panel remain open."
     },
     {
       "id": "minimap-pause-overlay",

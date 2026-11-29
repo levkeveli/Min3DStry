@@ -62,6 +62,14 @@ save with a stock terrain strip extending beyond the corner map's footprint.
 The local replay passed in New 3DS Azahar on the ARM11 ROM from `8fd2f16`,
 and the unmodified stock server reopened the resulting save. [#818](https://github.com/levkeveli/Min3DStry/issues/818).
 
+The local New 3DS replay of `e56b7b4` checked Glacier's 150 by 250 tile
+aspect ratio, player-centered 1.5x zoom and the black backdrop across the
+top screen. The sand strip moved from screen X 115.5 to 154.5 during the
+D-pad pan. Closing restored the regional map, and unmodified v160.8 Java
+reopened the resulting save.
+[Exact ROM and smoke run](https://github.com/levkeveli/Min3DStry/actions/runs/46321784169)
+
+
 The minimap is a native citro2d texture. TeaVM samples the live world into an
 RGBA8 grid using the two tile-color methods extracted at build time from the
 pinned v160.8 MinimapRenderer. The host reference compares all 4,096 Glacier
