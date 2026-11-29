@@ -62,8 +62,9 @@ def verify_bar(log, emulator, rpc, output, block, key, fill, label):
     tint = tuple((packed >> shift) & 255 for shift in (24, 16, 8))
     expected = STOCK_TINTS[key]
     expected_packed = (expected[0] << 24) | (expected[1] << 16) | (expected[2] << 8) | 255
-    if packed != expected_packed:
-        raise AssertionError(f"{block} {key} stock bar tint changed: {tint} expected {expected}")
+    # The live log prints an int, but the expected RGBA value is unsigned.
+    if (packed & 0xffffffff) != expected_packed:
+        raise AssertionError(f"{block} {key} stock bar tint changed: {packed & 0xffffffff:08x} expected {expected_packed:08x}")
     # Bars begin 4 pixels inside the 320-wide viewport. Probe away from their text.
     points = tuple((x, y + dy) for x in range(52, 99, 3) for dy in (4, 7, 10, 13))
     deadline = time.monotonic() + 7
