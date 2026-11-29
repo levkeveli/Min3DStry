@@ -252,6 +252,9 @@ All C wire/framing code in `src/net/mindustry_net.c` and `src/platform/3ds/net_3
 
 ### Multiplayer match results
 
+> Status: **experimental**. Host JVM replay and stock Java readback pass; the
+> graphical handheld replay for these three protocol extensions is pending.
+
 The live client handles the original v160.8 `UpdateGameOverCallPacket`
 from a dedicated server and `GameOverCallPacket` from a desktop host. The
 pinned Logic handlers keep the authoritative winning team and match state.

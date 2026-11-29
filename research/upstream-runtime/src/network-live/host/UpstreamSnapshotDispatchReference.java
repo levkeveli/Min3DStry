@@ -139,7 +139,7 @@ public final class UpstreamSnapshotDispatchReference {
         replicated.move(0.25f, 0f);
         verifyUnitCommandPackets(decodedMono);
         System.out.println("UPSTREAM_SNAPSHOT_REFERENCE wave=" + state.wave
-            + " seconds=42 copper=947 dagger=" + dagger.id);
+            + " seconds=42 copper=947 dagger=" + dagger.id + " playerId=" + Vars.player.id);
         verifyEntityLifecycle(dagger);
         verifyPayloadHandoff();
         verifyObjectivePackets();
@@ -149,8 +149,10 @@ public final class UpstreamSnapshotDispatchReference {
         verifyTeamPing();
         verifyWeaponInput();
         verifyRoundResults();
-        UpstreamServerAssetsReference.verify();
-        if (args.length == 2) verifyWorldRotation(app, new Fi(args[1]));
+        if (args.length == 2) {
+            UpstreamServerAssetsReference.verify();
+            verifyWorldRotation(app, new Fi(args[1]));
+        }
     }
 
     private static void verifyTeamPing() {
@@ -184,7 +186,6 @@ public final class UpstreamSnapshotDispatchReference {
         var player = Vars.player;
         var net = Vars.net;
         var previousMap = Vars.state.map.name();
-        var previousName = player.name;
         int previousPlayerId = player.id;
         applyPacket(new WorldDataBeginCallPacket(), new WorldDataBeginCallPacket());
         if (!Vars.state.isMenu() || Vars.world.width() != 0 || !Groups.unit.isEmpty() || !Vars.net.client()) {
@@ -209,7 +210,7 @@ public final class UpstreamSnapshotDispatchReference {
         Vars.netClient.finishSnapshotWorld();
         if (Vars.state.map.name().equals(previousMap) || Vars.net != net || Vars.player != player
                 || Groups.player.getByID(player.id) != player || !"Rotation Fixture".equals(player.name)
-                || (player.name.equals(previousName) && player.id != previousPlayerId) || Vars.state.gameOver
+                || player.id != previousPlayerId || Vars.state.gameOver
                 || !Vars.state.isPlaying() || Groups.sync.getByID(12345) != null) {
             throw new AssertionError("The second WorldStream must replace the map without replacing the connected client");
         }

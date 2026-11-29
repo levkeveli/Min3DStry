@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--map", type=Path, required=True, help="original v160.8 map")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--player-id", type=int, default=137, help="stock player id preserved across rotation")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="m3ds-stock-rotation-") as temp:
         root = Path(temp)
@@ -38,6 +39,7 @@ def main():
             stream.close();
             return 'STOCK_ROTATION_STREAM_WRITTEN';
         """
+        script = script.replace("player.id = 137;", "player.id = %d;" % args.player_id)
         stock_console(args.java, args.server, root, " ".join(script.splitlines()), "STOCK_ROTATION_STREAM_WRITTEN")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / "world.bin", args.output)
