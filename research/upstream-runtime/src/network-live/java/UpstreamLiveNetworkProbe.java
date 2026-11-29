@@ -266,6 +266,8 @@ public final class UpstreamLiveNetworkProbe {
 
     private void connect(byte[] host, int port, UpstreamWorldLoadProbe.ProbeApplication app, int join)
             throws IOException {
+        awaitingWorld = false;
+        worldRequestTime = 0;
         int result = open(host, port, BUILD);
         if (result != ACCEPTED || Native.streamType() != Net.packetIdWorldStream || Native.streamTotal() <= 0) {
             throw new IOException("Expected a live multiplayer WorldStream, status=" + result

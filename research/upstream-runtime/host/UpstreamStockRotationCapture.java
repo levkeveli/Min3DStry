@@ -35,7 +35,7 @@ public final class UpstreamStockRotationCapture implements NetListener {
     @Override
     public void connected(Connection connection) {
         var packet = new Packets.ConnectPacket();
-        packet.version = 160;
+        packet.version = Version.build;
         packet.versionType = "official";
         packet.name = "Rotation Fixture";
         packet.locale = "en";
@@ -88,7 +88,7 @@ public final class UpstreamStockRotationCapture implements NetListener {
     }
 
     public static void main(String[] args) throws Exception {
-        Version.build = 160;
+        Version.init();
         Vars.net = new Net(null);
         var listener = new UpstreamStockRotationCapture(Path.of(args[1]));
         int port = Integer.parseInt(args[0]);
