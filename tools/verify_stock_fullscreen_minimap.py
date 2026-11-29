@@ -78,10 +78,10 @@ def verify(expected, log, proc, rpc, output):
     # Let the corner minimap's normal every-other-frame refresh elapse.
     time.sleep(2)
     frame = capture(rpc, output, "full-map", strip_points(140, 152), expected)
-    corner = tuple((x, y) for x in range(340, 389, 4) for y in range(12, 61, 4))
-    colors = sp.az.inspect_png(frame, corner)["samples"].values()
-    if sum(max(rgb) <= 55 for rgb in colors) < len(corner) * 0.85:
-        raise AssertionError("The corner minimap still covers the full-world view")
+    backdrop = tuple((x, y) for x in (10, 30, 340, 380, 390) for y in range(34, 172, 8))
+    colors = sp.az.inspect_png(frame, backdrop)["samples"].values()
+    if any(max(rgb) > 3 for rgb in colors):
+        raise AssertionError("The fullscreen backdrop did not cover the world and corner minimap")
 
     sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW zoom=1\.5", 30)
     zoomed = capture(rpc, output, "zoomed-map", strip_points(105, 120), expected)
@@ -130,7 +130,7 @@ def main():
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture, expected = create_fixture(args)
     buttons = {37: 1 << 8, 51: sp.KEY_Y, 65: 1 << 5, 88: sp.KEY_B, 94: sp.KEY_SELECT, 105: sp.KEY_START}
-    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 1},
+    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 2},
            movie_seconds=122, verify_input=lambda *params: verify(expected, *params),
            read_stock=read_stock_minimap)
     print("UPSTREAM_FULLSCREEN_MINIMAP_PASS model=new3ds layout=ok pan=ok zoom=ok close=ok", flush=True)

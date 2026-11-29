@@ -2101,7 +2101,6 @@ public final class UpstreamSinglePlayerApp {
 
     private void drawFullscreenMinimap() {
         if (!minimapView.open()) return;
-        target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xFF000000);
         target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.width(), minimapView.height());
         if (minimapViewTitle == null) {
             String title = Core.bundle.get("minimap");
