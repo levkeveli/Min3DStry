@@ -2941,7 +2941,7 @@ teavm {
         // Large offline maps allocate the original Pathfinder grid while the
         // decoded world is live, then still need to load the world atlas.
         c {
-            maxHeapSize = probe == "unified" ? 56 : 32
+            maxHeapSize = probe == "unified" ? 64 : 32
             if (probe == "unified") {
                 // The executable shares the application memory budget with the stock world.
                 optimization = org.teavm.gradle.api.OptimizationLevel.BALANCED

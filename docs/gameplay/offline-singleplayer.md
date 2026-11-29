@@ -242,7 +242,7 @@ embedded patch. The combined globe build at `9038fee` ran out of managed
 memory during the second decode at a ceiling of 57,356,288 bytes.
 [Reload evidence](https://github.com/levkeveli/Min3DStry/actions/runs/45742897355/artifacts/15082579642)
 
-The unified ROM allows up to 56 MiB of managed heap after reserving
+The unified ROM requests up to 64 MiB of managed heap after reserving
 22 MiB for native allocations. It uses the page-aligned portion of the
 application's regular heap above that reserve, with the existing 32 MiB
 baseline on lower-memory launches. The globe has a separate 8 MiB GPU
@@ -301,6 +301,13 @@ reset, versus 27,596,828 in the earlier passing replay. The reset adapters
 now release the retired ore index and pathfinder caches before loading the
 next save. Stock WorldLoadEvent handlers rebuild them from the loaded world.
 [Integrated Serpulo 242 replay](https://github.com/levkeveli/Min3DStry/actions/runs/46306128541/artifacts/15328487764)
+
+The targeted Serpulo 242 follow-up reduced live memory after reset to
+34,968,004 bytes. The reload still exhausted the 56 MiB limit. The unified
+build now requests up to 64 MiB and caps that request to the actual application
+heap less the same 22 MiB native reserve. The release replay requires the
+full native reserve in addition to the managed allocation.
+[Targeted reload and trace](https://github.com/levkeveli/Min3DStry/actions/runs/46308675383)
 
 Physical New 3DS performance remains open.
 
