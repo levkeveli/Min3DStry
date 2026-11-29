@@ -211,28 +211,25 @@ compile_flags=(-std=gnu11 -g "$arm11_opt" -fwrapv -D__3DS__ -mword-relocations
 # Keep the original compiler layout for stock JSON writes. A split unified
 # ROM exhausted the 3DS stack during the Ground Zero save replay.
 case "$mode" in
-    --unified) default_jobs=2 ;;
-    --singleplayer|--campaign-background) default_jobs=1 ;;
+    --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
-# The generated Java unit is far larger than one method. Thumb-1 conditional
-# branches are only a few hundred bytes and ARM-mode calls are also distance
-# limited, so build this unit as ARM with long calls: conditional branches then
-# reach the whole address space and calls go through the literal pool.
-# The runtime keeps hot accessors (instanceof, checkcast, bounds checks, class
-# init, the GC write barrier) as static inline helpers across several headers.
-# In the very large generated functions GCC stops inlining them and emits
-# direct calls to the single out-of-line copies at the end of the unit, beyond
-# the ARM11 branch range. Force every teavm_ inline helper inline; they are
-# small by construction.
+# The generated Java unit is far larger than one method. The runtime keeps hot
+# accessors (instanceof, checkcast, bounds checks, class init, the GC write
+# barrier) as static inline helpers across several headers, some indented inside
+# #if blocks. In the very large generated functions GCC stops inlining them and
+# emits direct calls to the single out-of-line copies at the end of the unit,
+# beyond the ARM11 branch range. Force every teavm_ inline helper inline; they
+# are small by construction.
 for header in "$output"/*.h; do
-    sed -i -E 's/^(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
+    sed -i -E 's/(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
         "$header"
 done
-# Split the unit so cross-group calls become linker relocations, and use ARM
-# mode for the generated code: each balanced group is tens of MiB, beyond the
-# Thumb BL range but inside the ARM one.
-teavm_opt_flags=(-marm -fno-partial-inlining -fno-inline-functions-called-once)
+# Partial inlining leaves .part.0 copies, and sibling-call optimization turns
+# returns into plain b instructions; both can exceed ARM11 range. Long calls
+# route the remaining extern/libc calls through the literal pool.
+teavm_opt_flags=(-mlong-calls -fno-optimize-sibling-calls -fno-partial-inlining
+    -fno-inline-functions-called-once)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
