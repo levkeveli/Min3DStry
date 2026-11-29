@@ -56,7 +56,7 @@ through `drawObjectivePlain`/`drawObjective` before the objective rows.
 The regional HUD minimap and full-world view use separate native textures. Opening
 the full-world view refreshes its world sample and hides the corner map until
 the view closes. The New 3DS replay checks open, zoom, pan and close on a Glacier
-save with a stock terrain strip outside the corner map's footprint. [#818](https://github.com/levkeveli/Min3DStry/issues/818).
+save with a stock terrain strip extending beyond the corner map's footprint. [#818](https://github.com/levkeveli/Min3DStry/issues/818).
 
 The minimap is a native citro2d texture. TeaVM samples the live world into an
 RGBA8 grid using the two tile-color methods extracted at build time from the

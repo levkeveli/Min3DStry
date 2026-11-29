@@ -13,8 +13,8 @@ from verify_upstream_factory_plans import stock_command
 from verify_upstream_live_net import SERVER_SHA256, stop
 
 
-# Paint a strip left of the corner map's region using stock sand. Centered
-# at the Glacier core (81, 26), the corner map cannot contain this strip.
+# Paint a stock sand strip that starts west of the regional map's footprint.
+# The full sample displays the complete strip at the starting camera.
 SETUP = (
     "Vars.state.rules.fog=false; Vars.state.rules.waves=false; "
     "var width=Vars.world.width(), height=Vars.world.height(); "
@@ -63,21 +63,41 @@ def capture(rpc, output, name, points, expected, *, present=True, timeout=9):
         time.sleep(0.2)
 
 
+def sand_center(frame, expected):
+    xs = tuple(range(36, 365, 3))
+    ys = tuple(range(82, 152, 6))
+    points = tuple((x, y) for x in xs for y in ys)
+    colors = sp.az.inspect_png(frame, points)["samples"]
+    columns = [x for x in xs if sum(max(abs(a - b) for a, b in zip(colors[x, y], expected)) <= 18
+                                    for y in ys) >= len(ys) * 0.75]
+    return sum(columns) / len(columns) if len(columns) >= 5 else None
+
+
 def verify(expected, log, proc, rpc, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW open=true", 55)
     # Let the corner minimap's normal every-other-frame refresh elapse.
     time.sleep(2)
-    frame = capture(rpc, output, "full-map", strip_points(102, 125), expected)
+    frame = capture(rpc, output, "full-map", strip_points(101, 113), expected)
     corner = tuple((x, y) for x in range(340, 389, 4) for y in range(12, 61, 4))
     colors = sp.az.inspect_png(frame, corner)["samples"].values()
     if sum(max(rgb) <= 55 for rgb in colors) < len(corner) * 0.85:
         raise AssertionError("The corner minimap still covers the full-world view")
 
     sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW zoom=1\.5", 30)
-    capture(rpc, output, "zoomed-map", strip_points(48, 64), expected)
-    # The scheduled pan moves the strip rightwards. The current point-set
-    # is outside its unpanned extent, so the old zoomed capture cannot pass.
-    capture(rpc, output, "panned-map", strip_points(185, 204), expected, timeout=34)
+    zoomed = capture(rpc, output, "zoomed-map", strip_points(48, 64), expected)
+    left = sand_center(zoomed, expected)
+    deadline = time.monotonic() + 29
+    while True:
+        frame = rpc.screenshot(res_scale=1)
+        center = sand_center(frame, expected)
+        if center is not None and left is not None and center >= left + 30:
+            (output / "panned-map.png").write_bytes(frame)
+            print(f"UPSTREAM_FULLSCREEN_MINIMAP_PAN center={left:.1f}->{center:.1f}", flush=True)
+            break
+        if time.monotonic() >= deadline:
+            (output / "panned-map-failed.png").write_bytes(frame)
+            raise AssertionError(f"The sand strip did not move right: {left} to {center}")
+        time.sleep(0.2)
 
     sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW open=false", 35)
     time.sleep(1)
@@ -109,8 +129,8 @@ def main():
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture, expected = create_fixture(args)
-    buttons = {37: 1 << 8, 51: sp.KEY_Y, 85: sp.KEY_B, 94: sp.KEY_SELECT, 105: sp.KEY_START}
-    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, circle={second: (-125, 0) for second in range(65, 68)},
+    buttons = {37: 1 << 8, 51: sp.KEY_Y, 65: 1 << 5, 88: sp.KEY_B, 94: sp.KEY_SELECT, 105: sp.KEY_START}
+    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 4},
            movie_seconds=122, verify_input=lambda *params: verify(expected, *params),
            read_stock=read_stock_minimap)
     print("UPSTREAM_FULLSCREEN_MINIMAP_PASS model=new3ds pan=ok zoom=ok close=ok", flush=True)
