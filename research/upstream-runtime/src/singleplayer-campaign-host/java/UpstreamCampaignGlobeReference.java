@@ -137,7 +137,7 @@ public final class UpstreamCampaignGlobeReference {
             var stock = planet.cloudMeshLoader.get();
             try {
                 var layers = (GenericMesh[])children.get(stock);
-                var speeds = UpstreamCampaignSystem.readCloudSpeeds(assets.child(planet.name + ".m3pc"));
+                var speeds = UpstreamPlanetBodies.readCloudSpeeds(assets.child(planet.name + ".m3pc"));
                 if (layers.length != speeds.length) throw new AssertionError("Stock cloud layer count changed");
                 for (int i = 0; i < layers.length; i++) {
                     if (!(layers[i] instanceof HexSkyMesh cloud) || cloud.speed != speeds[i]) {

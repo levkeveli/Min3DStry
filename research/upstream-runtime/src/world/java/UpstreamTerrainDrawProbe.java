@@ -2,6 +2,7 @@ import arc.Core;
 import arc.files.Fi;
 import arc.graphics.Blending;
 import arc.graphics.Color;
+import arc.graphics.Pixmap;
 import arc.graphics.Texture;
 import arc.graphics.g2d.Batch;
 import arc.graphics.g2d.Draw;
@@ -21,6 +22,7 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.gen.Building;
 import mindustry.graphics.CacheLayer;
+import mindustry.graphics.g3d.PlanetParams;
 import mindustry.world.Tile;
 import mindustry.world.blocks.environment.Floor;
 import mindustry.world.blocks.units.UnitCargoLoader;
@@ -41,6 +43,9 @@ public final class UpstreamTerrainDrawProbe {
 
     interface TerrainTarget {
         void begin(int left, int bottom, int width, int height);
+        default boolean setMapBackground(Pixmap pixmap) { return false; }
+        default void drawMapBackground(float u, float v, float u2, float v2) {}
+        default void drawPlanetBackground(PlanetParams params, int worldGeneration) {}
         default void finishTerrain() {}
         void draw(int page, int left, int top, int width, int height,
                   float x, float y, float originX, float originY, float drawWidth, float drawHeight,
@@ -164,6 +169,7 @@ public final class UpstreamTerrainDrawProbe {
         private int height = zoomHeight(1f);
         private float zoom = 1f;
         private final TerrainBatch batch;
+        private final UpstreamMapBackground background = new UpstreamMapBackground();
         private final boolean drawStaticBlocks;
 
         Viewport(int left, int bottom, TerrainBatch batch, boolean drawStaticBlocks) {
@@ -219,7 +225,10 @@ public final class UpstreamTerrainDrawProbe {
         }
 
         void draw(Runnable debris, Runnable buildings) {
-            if (batch.target != null) batch.target.begin(left, bottom, width, height);
+            if (batch.target != null) {
+                batch.target.begin(left, bottom, width, height);
+                background.draw(batch.target, left, bottom, width, height);
+            }
             Draw.reset();
             Draw.z(0f);
             int top = Math.min(bottom + height, Vars.world.height());

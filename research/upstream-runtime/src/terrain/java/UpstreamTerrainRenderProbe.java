@@ -1,6 +1,7 @@
 import arc.Core;
 import arc.graphics.Blending;
 import arc.graphics.Color;
+import arc.graphics.Pixmap;
 import arc.graphics.g2d.TextureRegion;
 import arc.graphics.g3d.Camera3D;
 import arc.math.geom.Mat3D;
@@ -8,6 +9,7 @@ import arc.util.Align;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import mindustry.Vars;
+import mindustry.graphics.g3d.PlanetParams;
 import mindustry.maps.Map;
 import mindustry.type.Planet;
 import mindustry.world.Tiles;
@@ -35,6 +37,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     private int minimapFrames;
     private boolean fullscreenMinimap;
     private float cameraTileX, cameraTileY;
+    private UpstreamMapPlanetBackground planetBackground;
 
     UpstreamTerrainRenderProbe(boolean reportFrame) {
         this(reportFrame, false);
@@ -185,13 +188,18 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         campaignCamera[6] = (float)Math.tan(Math.toRadians(camera.fov * 0.5f));
     }
 
-    void drawCampaignSkybox(Camera3D camera) {
+    boolean drawCampaignSkybox(Camera3D camera) {
         setCampaignCamera(camera);
-        NativeTerrain.drawCampaignSkybox(Address.ofData(campaignCamera));
+        return NativeTerrain.drawCampaignSkybox(Address.ofData(campaignCamera)) != 0;
     }
 
     boolean drawCampaignAtmosphere(int index, Planet planet, Camera3D camera) {
-        if (planet.parent == null || !planet.hasAtmosphere || !Core.settings.getBool("atmosphere", true)
+        return drawCampaignAtmosphere(index, planet, camera, false);
+    }
+
+    boolean drawCampaignAtmosphere(int index, Planet planet, Camera3D camera, boolean alwaysDrawAtmosphere) {
+        if (planet.parent == null || !planet.hasAtmosphere
+            || (!alwaysDrawAtmosphere && !Core.settings.getBool("atmosphere", true))
             || !camera.frustum.containsSphere(planet.position, planet.clipRadius)) return true;
         setCampaignCamera(camera);
         atmosphereProjection.set(camera.combined).mul(planet.getTransform(atmosphereModel));
@@ -291,6 +299,46 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         if (result != 1) {
             throw new IllegalStateException("Unable to start Citro2D terrain frame: " + result);
         }
+    }
+
+    @Override
+    public boolean setMapBackground(Pixmap pixmap) {
+        if (pixmap == null) {
+            NativeTerrain.releaseMapBackground();
+            return false;
+        }
+        if (pixmap.width > 1024 || pixmap.height > 1024) return false;
+
+        int[] pixels = new int[pixmap.width * pixmap.height];
+        for (int y = 0; y < pixmap.height; y++) {
+            for (int x = 0; x < pixmap.width; x++) {
+                pixels[y * pixmap.width + x] = pixmap.get(x, y);
+            }
+        }
+        return NativeTerrain.setMapBackground(Address.ofData(pixels), pixmap.width, pixmap.height) != 0;
+    }
+
+    @Override
+    public void drawMapBackground(float u, float v, float u2, float v2) {
+        NativeTerrain.drawMapBackground(u, v, u2, v2);
+    }
+
+    @Override
+    public void drawPlanetBackground(PlanetParams params, int worldGeneration) {
+        if (planetBackground == null) planetBackground = new UpstreamMapPlanetBackground(this);
+        planetBackground.draw(params, worldGeneration);
+    }
+
+    boolean beginPlanetBackground() {
+        return NativeTerrain.beginPlanetBackground() != 0;
+    }
+
+    void endPlanetBackground(boolean complete) {
+        NativeTerrain.endPlanetBackground(complete ? 1 : 0);
+    }
+
+    void drawPlanetBackgroundImage() {
+        NativeTerrain.drawPlanetBackground();
     }
 
     @Override
@@ -471,6 +519,24 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_draw_logic_display")
         static native int drawLogicDisplay(int id, int revision, int width, int height, Address pixels,
                                            Address vertices, int offset, int blendMode);
+
+        @Import(name = "m3ds_terrain_set_map_background")
+        static native int setMapBackground(Address pixels, int width, int height);
+
+        @Import(name = "m3ds_terrain_release_map_background")
+        static native void releaseMapBackground();
+
+        @Import(name = "m3ds_terrain_draw_map_background")
+        static native void drawMapBackground(float u, float v, float u2, float v2);
+
+        @Import(name = "m3ds_terrain_begin_planet_background")
+        static native int beginPlanetBackground();
+
+        @Import(name = "m3ds_terrain_end_planet_background")
+        static native void endPlanetBackground(int complete);
+
+        @Import(name = "m3ds_terrain_draw_planet_background")
+        static native void drawPlanetBackground();
 
         @Import(name = "m3ds_terrain_finish_terrain")
         static native void finishTerrain();

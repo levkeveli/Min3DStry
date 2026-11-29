@@ -19,6 +19,8 @@ on:
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
+      - "tools/verify_stock_map_backgrounds.py"
+      - "tools/VerifyStockMapBackgroundDesktop.java"
       - "tools/verify_stock_live_crafting.py"
       - "tests/tools/test_audio_assets.py"
       - "tests/tools/test_stage_music_assets.py"
@@ -1389,6 +1391,17 @@ jobs:
             --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/sprites.aatls $PWD/build/smoke-assets/block_colors.png" \
             | tee "$RUNNER_TEMP/light-lines.log"
           grep -Fx 'UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1' "$RUNNER_TEMP/light-lines.log"
+      - name: Verify the stock map background rules on the JVM
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runMapBackgroundJvm \
+            | tee "$RUNNER_TEMP/map-background-jvm.log"
+          grep -Fx 'UPSTREAM_MAP_BACKGROUND_REFERENCE repeats=ok pan=ok fallback=ok skybox=ok planetCamera=ok' \
+            "$RUNNER_TEMP/map-background-jvm.log"
       - name: Verify stock Erekir duct transport in the port tick loop
         run: |
           set -o pipefail
@@ -1648,4 +1661,39 @@ jobs:
             build/building-bar-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
+            ${{ runner.temp }}/smoke-data/azahar-emu/log/
+
+  map-background-smoke:
+    name: ARM11 smoke - stock map backgrounds
+    needs: [changes, unified-build]
+    if: needs.changes.outputs.run_net == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: unified-arm11-smoke
+          path: build/unified-smoke
+      - run: bash .github/scripts/setup_smoke_azahar.sh
+      - name: Compare offline and live backgrounds with the pinned desktop renderer
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/Mindustry.jar" \
+            https://github.com/Anuken/Mindustry/releases/download/v160.8/Mindustry.jar
+          xvfb-run -a python3 tools/verify_stock_map_backgrounds.py \
+            --server build/unified-smoke/server-release.jar --desktop "$RUNNER_TEMP/Mindustry.jar" \
+            --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --output build/map-background-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm11-map-background-evidence
+          path: |
+            build/map-background-smoke/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

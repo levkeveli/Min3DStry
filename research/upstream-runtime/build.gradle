@@ -466,6 +466,11 @@ if (probe in ['network-render', 'unified']) {
             args glacierPath, atlasPath, colorsPath
         }
     }
+    tasks.register('runMapBackgroundJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamMapBackgroundReference'
+    }
     tasks.register('runCameraZoomJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath

@@ -14,12 +14,14 @@ public final class WorldReflectionPolicy extends SimpleReflectionPolicy {
             "mindustry.game.CampaignRules",
             "mindustry.game.Rules",
             "mindustry.game.Rules$TeamRule",
+            "mindustry.graphics.g3d.PlanetParams",
             "mindustry.game.SectorInfo",
             "mindustry.game.SectorInfo$ExportStat",
             "mindustry.type.Planet$PlanetData",
             "mindustry.type.Weather$WeatherEntry",
             "arc.math.geom.Point2",
-            "arc.math.geom.Vec2"
+            "arc.math.geom.Vec2",
+            "arc.math.geom.Vec3"
         }) {
             selectClass(type).reflectableMethods(withParameterCount(0).and(IntrospectMethod::isConstructor))
                 .reflectableFields(field -> INSTANCE.test(field) && !TRANSIENT.test(field));

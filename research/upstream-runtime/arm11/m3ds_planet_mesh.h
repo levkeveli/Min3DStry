@@ -8,5 +8,5 @@ void m3ds_planet_release(void);
 void m3ds_planet_draw_sector_markers(int32_t planet, const float *matrix,
     const int32_t *ids, const float *planes, int32_t markers);
 int32_t m3ds_planet_draw_atmosphere(int32_t planet, const float *matrix,
-    const float *camera, const float *parameters);
+    const float *camera, const float *parameters, float aspect);
 int32_t m3ds_planet_draw_orbits(const float *matrix, const float *overlay, int32_t vertices);

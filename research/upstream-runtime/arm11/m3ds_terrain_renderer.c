@@ -99,6 +99,12 @@ static bool frame_open;
 static C2D_SpriteSheet sheet;
 static C2D_SpriteSheet weather_noise[2];
 static C3D_RenderTarget *target;
+#ifdef M3DS_CAMPAIGN_PLANETS
+enum { planet_background_size = 512 };
+static C3D_RenderTarget *planet_background_target;
+static C3D_Tex planet_background_texture;
+static bool recording_planet_background, planet_background_ready;
+#endif
 static C3D_RenderTarget *palette;
 static C2D_TextBuf palette_buffer;
 enum { palette_label_count = 16 };
@@ -119,6 +125,8 @@ static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int32_t draws;
 static int32_t world_blend = -1;
 static u32 world_fade;
+static C3D_Tex map_background_texture;
+static int map_background_width, map_background_height;
 typedef struct {
     C3D_Tex texture;
     Tex3DS_SubTexture subtexture;
@@ -239,6 +247,16 @@ int32_t m3ds_terrain_initialize(void) {
 }
 
 static void begin_world_scene(void) {
+#ifdef M3DS_CAMPAIGN_PLANETS
+    if (recording_planet_background) {
+        C2D_SceneBegin(planet_background_target);
+        C2D_SceneSize(planet_background_size, planet_background_size, true);
+        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+        C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+        C2D_SetTintMode(C2D_TintMult);
+        return;
+    }
+#endif
     C2D_SceneBegin(target);
     // The top framebuffer stores screen X along its rotated Y axis.
     u32 x_margin = (u32)lroundf(fmaxf(0.0f, screen_left));
@@ -666,13 +684,106 @@ int32_t m3ds_terrain_draw(int32_t page, int32_t left, int32_t top, int32_t width
 #endif
 }
 
-#ifdef M3DS_WORLD_ATLAS
 static int texture_dimension(int size) {
     int dimension = 8;
     while (dimension < size) dimension *= 2;
     return dimension;
 }
 
+void m3ds_terrain_release_map_background(void) {
+    if (!map_background_texture.data) return;
+    C3D_TexDelete(&map_background_texture);
+    memset(&map_background_texture, 0, sizeof(map_background_texture));
+}
+
+int32_t m3ds_terrain_set_map_background(const uint32_t *pixels, int32_t width, int32_t height) {
+    if (!frame_open || width < 1 || height < 1 || width > 1024 || height > 1024) return 0;
+
+    // The previous frame has completed before the world background is replaced.
+    m3ds_terrain_release_map_background();
+    int tex_width = texture_dimension(width), tex_height = texture_dimension(height);
+    if (!C3D_TexInit(&map_background_texture, tex_width, tex_height, GPU_RGBA8)) return 0;
+
+    uint32_t *tiled = map_background_texture.data;
+    for (int y = 0; y < tex_height; y++) {
+        const uint32_t *row = pixels + (y < height ? y : height - 1) * width;
+        for (int x = 0; x < tex_width; x++) {
+            tiled[raster_texel(x, y, tex_width)] = row[x < width ? x : width - 1];
+        }
+    }
+    C3D_TexFlush(&map_background_texture);
+    C3D_TexSetFilter(&map_background_texture, GPU_LINEAR, GPU_LINEAR);
+    GPU_TEXTURE_WRAP_PARAM wrap = width == tex_width && height == tex_height
+        ? GPU_MIRRORED_REPEAT : GPU_CLAMP_TO_EDGE;
+    C3D_TexSetWrap(&map_background_texture, wrap, wrap);
+    map_background_width = width;
+    map_background_height = height;
+    return 1;
+}
+
+static double background_span_end(double start, double end) {
+    return end > start ? fmin(end, floor(start) + 1.0) : fmax(end, ceil(start) - 1.0);
+}
+
+static float background_mirror(double uv) {
+    double phase = uv - 2.0 * floor(uv / 2.0);
+    return (float)(1.0 - fabs(phase - 1.0));
+}
+
+static bool draw_background_quad(float x, float y, float width, float height,
+                                 float u, float v, float u2, float v2) {
+    // Tex3DS reserves inverted V bounds for a rotated atlas entry.
+    Tex3DS_SubTexture region = {
+        .width = map_background_width, .height = map_background_height,
+        .left = u, .top = 1.0f - fminf(v, v2), .right = u2, .bottom = 1.0f - fmaxf(v, v2),
+    };
+    C2D_DrawParams params = {
+        .pos = {x, y, width, v > v2 ? -height : height}, .depth = 0.5f,
+    };
+    bool drawn = C2D_DrawImage((C2D_Image){&map_background_texture, &region}, &params, NULL);
+    if (drawn) draws++;
+    return drawn;
+}
+
+void m3ds_terrain_draw_map_background(float u, float v, float u2, float v2) {
+    if (!frame_open || !map_background_texture.data
+            || !isfinite(u) || !isfinite(v) || !isfinite(u2) || !isfinite(v2)) return;
+    float left = screen_left, top = 240.0f - screen_bottom;
+    float width = 400.0f - 2.0f * left, height = 240.0f - 2.0f * top;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+
+    float usable_u = (float)map_background_width / map_background_texture.width;
+    float usable_v = (float)map_background_height / map_background_texture.height;
+    if (usable_u == 1.0f && usable_v == 1.0f) {
+        draw_background_quad(left, top, width, height, u, v, u2, v2);
+        return;
+    }
+
+    // The hardware wraps on the padded extent. Split at mirror boundaries
+    // to keep the original repeat period and linear filtering for NPOT PNGs.
+    double du = (double)u2 - u, dv = (double)v2 - v;
+    for (double y = v;;) {
+        double next_y = background_span_end(y, v2);
+        float y0 = dv == 0.0 ? 0.0f : (float)((y - v) / dv);
+        float y1 = dv == 0.0 ? 1.0f : (float)((next_y - v) / dv);
+        for (double x = u;;) {
+            double next_x = background_span_end(x, u2);
+            float x0 = du == 0.0 ? 0.0f : (float)((x - u) / du);
+            float x1 = du == 0.0 ? 1.0f : (float)((next_x - u) / du);
+            if (!draw_background_quad(left + x0 * width, top + y0 * height,
+                    (x1 - x0) * width, (y1 - y0) * height,
+                    background_mirror(x) * usable_u, background_mirror(y) * usable_v,
+                    background_mirror(next_x) * usable_u, background_mirror(next_y) * usable_v)) return;
+            if (next_x == u2) break;
+            x = next_x;
+        }
+        if (next_y == v2) break;
+        y = next_y;
+    }
+}
+
+#ifdef M3DS_WORLD_ATLAS
 static C3D_Tex *upload_raster(int32_t id, int32_t revision, int width, int height, const uint32_t *pixels) {
     int victim = -1;
     for (int i = 0; i < canvas_texture_slots; i++) {
@@ -1030,6 +1141,76 @@ int32_t m3ds_terrain_end(void) {
     return draws;
 }
 
+int32_t m3ds_terrain_begin_planet_background(void) {
+#ifdef M3DS_CAMPAIGN_PLANETS
+    if (!frame_open) return 0;
+    if (!planet_background_target) {
+        if (!C3D_TexInitVRAM(&planet_background_texture, planet_background_size, planet_background_size, GPU_RGBA8)) {
+            return 0;
+        }
+        planet_background_target = C3D_RenderTargetCreateFromTex(&planet_background_texture,
+            GPU_TEXFACE_2D, 0, GPU_RB_DEPTH16);
+        if (!planet_background_target) {
+            C3D_TexDelete(&planet_background_texture);
+            memset(&planet_background_texture, 0, sizeof(planet_background_texture));
+            return 0;
+        }
+        C3D_TexSetFilter(&planet_background_texture, GPU_LINEAR, GPU_LINEAR);
+        C3D_TexSetWrap(&planet_background_texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    }
+    C2D_Flush();
+    C3D_RenderTargetClear(planet_background_target, C3D_CLEAR_ALL, 0, 0);
+    recording_planet_background = true;
+    planet_background_ready = false;
+    begin_world_scene();
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+void m3ds_terrain_end_planet_background(int32_t complete) {
+#ifdef M3DS_CAMPAIGN_PLANETS
+    if (!recording_planet_background) return;
+    C2D_Flush();
+    recording_planet_background = false;
+    planet_background_ready = complete != 0;
+    C2D_Prepare();
+    world_blend = -1;
+    begin_world_scene();
+    if (planet_background_ready) {
+        static const char record[] = "UPSTREAM_PLANET_BACKGROUND_CAPTURE square=512\n";
+        svcOutputDebugString(record, sizeof(record) - 1);
+    }
+#else
+    (void)complete;
+#endif
+}
+
+void m3ds_terrain_draw_planet_background(void) {
+#ifdef M3DS_CAMPAIGN_PLANETS
+    if (!frame_open || !planet_background_ready) return;
+    const float size = fmaxf(400.0f - 2.0f * screen_left, 2.0f * screen_bottom - 240.0f);
+    // Undo the PICA render target's screen tilt when sampling the cached square.
+    static const Tex3DS_SubTexture bounds = {
+        .width = planet_background_size, .height = planet_background_size,
+        .left = 1, .right = 0, .top = 0, .bottom = 1,
+    };
+    C2D_DrawParams params = {
+        .pos = {200.0f - size / 2, 120.0f - size / 2, size, -size},
+        .depth = 0.5f,
+    };
+    set_world_mix(0, 0);
+    C2D_Flush();
+    // The offscreen pass stores premultiplied color, including the atmosphere.
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ONE_MINUS_SRC_ALPHA,
+        GPU_ONE, GPU_ONE_MINUS_SRC_ALPHA);
+    if (C2D_DrawImage((C2D_Image){&planet_background_texture, &bounds}, &params, NULL)) draws++;
+    world_blend = -1;
+    set_world_blend(0);
+#endif
+}
+
 int32_t m3ds_terrain_campaign_planet_available(void) {
 #ifdef M3DS_CAMPAIGN_PLANETS
     return 1;
@@ -1080,7 +1261,7 @@ void m3ds_terrain_draw_campaign_markers(int32_t planet, const float *matrix,
 #ifdef M3DS_CAMPAIGN_SKYBOX
 enum { skybox_texture_width = 512, skybox_texture_height = 256 };
 static C3D_Tex skybox_texture;
-static float skybox_camera[7];
+static float skybox_camera[7], skybox_aspect;
 static bool skybox_valid;
 static bool skybox_reported;
 
@@ -1091,10 +1272,10 @@ static void release_campaign_skybox(void) {
     skybox_reported = false;
 }
 
-static bool update_campaign_skybox(const float *camera) {
+static bool update_campaign_skybox(const float *camera, float aspect) {
     uint8_t *rgb = malloc(M3DS_SKYBOX_WIDTH * M3DS_SKYBOX_HEIGHT * 3);
     if (!rgb) return false;
-    bool ok = m3ds_skybox_render("romfs:/cubemaps/stars", camera, rgb);
+    bool ok = m3ds_skybox_render("romfs:/cubemaps/stars", camera, aspect, rgb);
     if (ok && !skybox_texture.data) {
         ok = C3D_TexInit(&skybox_texture, skybox_texture_width, skybox_texture_height, GPU_RGBA8);
         if (ok) {
@@ -1115,6 +1296,7 @@ static bool update_campaign_skybox(const float *camera) {
         }
         C3D_TexFlush(&skybox_texture);
         memcpy(skybox_camera, camera, sizeof(skybox_camera));
+        skybox_aspect = aspect;
         skybox_valid = true;
     }
     free(rgb);
@@ -1125,14 +1307,23 @@ static bool update_campaign_skybox(const float *camera) {
 int32_t m3ds_terrain_draw_campaign_skybox(const float *camera) {
 #ifdef M3DS_CAMPAIGN_SKYBOX
     if (!frame_open) return 0;
-    if ((!skybox_valid || memcmp(skybox_camera, camera, sizeof(skybox_camera)))
-            && !update_campaign_skybox(camera)) return 0;
+    float aspect = (float)M3DS_SKYBOX_WIDTH / M3DS_SKYBOX_HEIGHT;
+    float sx = 1.0f, sy = 1.0f;
+#ifdef M3DS_CAMPAIGN_PLANETS
+    if (recording_planet_background) {
+        aspect = 1.0f;
+        sx = (float)planet_background_size / M3DS_SKYBOX_WIDTH;
+        sy = (float)planet_background_size / M3DS_SKYBOX_HEIGHT;
+    }
+#endif
+    if ((!skybox_valid || skybox_aspect != aspect || memcmp(skybox_camera, camera, sizeof(skybox_camera)))
+            && !update_campaign_skybox(camera, aspect)) return 0;
     static const Tex3DS_SubTexture bounds = {
         .width = M3DS_SKYBOX_WIDTH, .height = M3DS_SKYBOX_HEIGHT,
         .left = 0, .top = 1, .right = (float)M3DS_SKYBOX_WIDTH / skybox_texture_width,
         .bottom = 1 - (float)M3DS_SKYBOX_HEIGHT / skybox_texture_height
     };
-    bool ok = C2D_DrawImageAt((C2D_Image){&skybox_texture, &bounds}, 0, 0, 0, NULL, 1, 1);
+    bool ok = C2D_DrawImageAt((C2D_Image){&skybox_texture, &bounds}, 0, 0, 0, NULL, sx, sy);
     if (ok && !skybox_reported) {
         skybox_reported = true;
         static const char record[] = "UPSTREAM_CAMPAIGN_SKYBOX_DRAW width=400 height=240\n";
@@ -1150,7 +1341,8 @@ int32_t m3ds_terrain_draw_campaign_atmosphere(int32_t planet, const float *matri
 #ifdef M3DS_CAMPAIGN_PLANETS
     if (!frame_open) return 0;
     C2D_Flush();
-    int32_t drawn = m3ds_planet_draw_atmosphere(planet, matrix, camera, parameters);
+    float aspect = recording_planet_background ? 1.0f : 400.0f / 240.0f;
+    int32_t drawn = m3ds_planet_draw_atmosphere(planet, matrix, camera, parameters, aspect);
     C2D_Prepare();
     begin_world_scene();
     return drawn;
@@ -1728,7 +1920,14 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
 void m3ds_terrain_fini(void) {
     if (frame_open) m3ds_terrain_end();
     if (gpu_ready && C3D_FrameBegin(0)) C3D_FrameEnd(0);
+    m3ds_terrain_release_map_background();
 #ifdef M3DS_CAMPAIGN_PLANETS
+    if (planet_background_target) {
+        C3D_RenderTargetDelete(planet_background_target);
+        C3D_TexDelete(&planet_background_texture);
+        planet_background_target = NULL;
+        planet_background_ready = false;
+    }
     m3ds_planet_release();
 #ifdef M3DS_CAMPAIGN_SKYBOX
     release_campaign_skybox();

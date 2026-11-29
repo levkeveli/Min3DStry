@@ -65,11 +65,12 @@ int main(void) {
     M3dsAtmosphereVertex clipped[6];
     assert(m3ds_atmosphere_project_triangle(triangle, perspective, 0.75f, 0.8f, clipped) == 6);
     // Clipping W before dividing keeps the new near-plane edge at the correct depth.
-    assert(fabsf(clipped[0].x - 1.0f / 3.0f) < 1e-6f && clipped[0].z == 0);
+    assert(m3ds_planet_clip_depth(-2, 2) == -2 && m3ds_planet_clip_depth(2, 2) == 0);
+    assert(fabsf(clipped[0].x - 1.0f / 3.0f) < 1e-6f && clipped[0].z == -1);
     assert(fabsf(clipped[0].y - 1.0f / 3.0f) < 1e-6f && fabsf(clipped[0].u - 0.25f) < 1e-6f);
-    assert(clipped[1].x == 0 && clipped[1].y == 0.5f && clipped[1].z == -1);
+    assert(clipped[1].x == 0 && clipped[1].y == 0.5f && clipped[1].z == 0);
     assert(clipped[1].u == 0.1875f && clipped[1].v == 0.6f);
-    assert(clipped[4].z == -1 && clipped[5].z == 0);
+    assert(clipped[4].z == 0 && clipped[5].z == -1);
     triangle[0].z = triangle[1].z = 0;
     assert(m3ds_atmosphere_project_triangle(triangle, perspective, 1, 1, clipped) == 0);
     puts("Stock atmosphere scattering reference passed.");

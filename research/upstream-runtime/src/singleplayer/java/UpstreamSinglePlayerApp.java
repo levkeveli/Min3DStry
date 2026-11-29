@@ -1147,8 +1147,8 @@ public final class UpstreamSinglePlayerApp {
         int previousDirection = 0, frames = 0;
         Planet previous = null;
         MenuRows rows = null;
-        UpstreamCampaignSystem.BodyDrawer draw = target::drawCampaignBody;
-        UpstreamCampaignSystem.AtmosphereDrawer atmosphere = target::drawCampaignAtmosphere;
+        UpstreamPlanetBodies.BodyDrawer draw = target::drawCampaignBody;
+        UpstreamPlanetBodies.AtmosphereDrawer atmosphere = target::drawCampaignAtmosphere;
         try {
             while (true) {
                 long nextFrame = System.nanoTime() + FRAME_NS;

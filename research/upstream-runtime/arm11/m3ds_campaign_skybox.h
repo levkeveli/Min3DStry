@@ -22,6 +22,6 @@ uint32_t m3ds_skybox_texel(M3dsSkyboxRay ray);
 enum { M3DS_SKYBOX_WIDTH = 400, M3DS_SKYBOX_HEIGHT = 240 };
 
 /* Draw top-to-bottom RGB rows. The camera contains direction, up, then tan(vertical FOV / 2). */
-bool m3ds_skybox_render(const char *directory, const float camera[7], uint8_t *rgb);
+bool m3ds_skybox_render(const char *directory, const float camera[7], float aspect, uint8_t *rgb);
 
 #endif

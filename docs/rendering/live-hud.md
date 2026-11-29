@@ -335,3 +335,17 @@ lead=1234, silicon=30`, batch fixture `move=1, wave=1, core=1`, and a separate
 
 Fixes from the batch: pause-overlay placement/label stripping (#535) and
 notification-above-item-list draw order (#542).
+
+
+## World map backgrounds
+
+Offline play and the multiplayer client draw map backgrounds before terrain in the shared viewport. The port uses the pinned v160.8 background scale, offsets and scroll speed with Arc's original texture-coordinate scroll. The PICA200 backend uses linear filtering and mirrored repeat over the original PNG dimensions. The planet pass reuses the pinned campaign meshes, clouds, atmosphere and skybox, with a cached square render target and the camera selected by the map's `PlanetParams`. TeaVM retains the stock Arc JSON fields for
+the planet parameters and camera vectors when reading and writing save metadata. The planet mesh and atmosphere use the same Arc-to-PICA depth conversion so the near surface occludes the far side.
+
+The JVM reference checks PNG upload, panning, map reload, missing textures, skybox precedence and the square planet camera. The graphical replay compares the New 3DS viewport with the unmodified v160.8 desktop background pass at the same camera positions. Stock save, multiplayer and paired capture evidence is tracked in [#767](https://github.com/levkeveli/Min3DStry/issues/767). Embedded save assets and multiplayer asset transfer are tracked in [#497](https://github.com/levkeveli/Min3DStry/issues/497) and [#487](https://github.com/levkeveli/Min3DStry/issues/487).
+
+The New 3DS replay at `1dd748e` matched the v160.8 desktop samples for
+both PNG and planet backgrounds at the initial and panned camera positions,
+offline and on a stock Java server. The unmodified server reopened the
+handheld saves and verified their original PNG and planet camera metadata.
+[Desktop and New 3DS captures, stock saves and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46317763677/artifacts/15333723692)
