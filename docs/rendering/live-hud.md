@@ -63,6 +63,16 @@ texture draw rebinds the top screen because the build palette leaves the bottom
 screen selected. The minimap translation unit also compiles without
 `M3DS_WORLD_ATLAS`; its static upload buffer is 64 KiB.
 
+The visible region follows the stock `MinimapRenderer.getRegion()`: a 16-tile
+base at the stock 4x zoom, clamped to the smaller world side and to the camera
+tile position. The host reference compares `UpstreamMinimap.region` and
+`sampleRegion` against the desktop `getRegion()` over 13 camera/world-size
+combinations and projects the local player marker at the sampled cell:
+
+```text
+UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact
+```
+
 The New 3DS smoke at `9607b4b` shows the minimap in the original Ground
 Zero campaign alongside live fog. The stock JVM comparison covers the full
 Glacier sample and both building-visibility states. Multiplayer HUD
@@ -115,6 +125,14 @@ patches and animate their fill. The host building reference checks health,
 power, item, dynamic liquid and keyed liquid states against the pinned
 `Block.setBars` bar keys and order; the **live draw path is pending** the next
 emulator batch.
+
+The minimap is a native citro2d texture. TeaVM samples the live world into an
+RGBA8 grid. The ARM11 renderer reverses the world Y axis as the stock minimap
+does and converts the pixels to the PICA200's ABGR byte order and 8-by-8
+Morton layout before uploading them through an aligned buffer. Uploads happen
+on the first frame of each world and then every two rendered frames. The
+texture draw rebinds the top screen because the build palette leaves the
+bottom screen selected.
 
 ## Verification
 

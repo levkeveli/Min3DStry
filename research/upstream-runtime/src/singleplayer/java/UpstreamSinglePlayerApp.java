@@ -65,7 +65,7 @@ public final class UpstreamSinglePlayerApp {
     private static final float DEAD_ZONE = 20f / 127f;
     private static final float STOP_SPEED = 0.03f;
     private final AudioHooks audio;
-    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false);
+    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
