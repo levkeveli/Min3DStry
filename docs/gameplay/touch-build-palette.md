@@ -26,6 +26,36 @@ full upstream catalog/layout parity remains open.
 - The ARM11 client drew the constructed sprites after each stock-server
   acknowledgement.
 
+## Config tables
+
+The touch config menu now covers every stock table shape the catalog exposes:
+item selectors (Sorter, Unloader, Routers), link blocks (Power Node, Item
+Bridge, Mass Driver, Payload Mass Driver), unit factory plans, the Boolean
+switch toggle and the payload-router block content table.
+
+- **Switch** toggles on tap like the stock block, instead of opening an empty
+  table.
+- **Payload Router** opens the stock block content list and clears it on a
+  second tap of the selected row; the config menu uses the block icon catalog.
+
+Host markers from `runBuildControlsJvm` against a captured stock WorldStream:
+
+```
+UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=graphite-press
+UPSTREAM_CONFIG_TOGGLE x=88 y=26 before=true after=false
+```
+
+The unified-build smoke job also greps the catalog audit that classifies every
+configurable catalog block by its stock config shape:
+
+```
+UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok item=4 content=1 toggle=1 factory=3 link=8 command=4 text=1 color=4 action=2 unclassified=0
+```
+
+`command` covers the reconstructor command table (#449) and `text`/`color`/
+`action` are the stock non-table dialogs (message, illuminator colour, launch
+pads); the logic processor editor remains #688.
+
 ## Stock schematics
 
 Copy Mindustry v160.8 `.msch` files into
@@ -63,11 +93,25 @@ and verified the same results.
 
 To create a file, tap **Schem**, choose **Capture**, and tap two
 opposite corners on the build grid. The top screen marks the
-selection. Press **A** to save or **B** to cancel. The original
+selection. Press **A** to open the naming keyboard or **B** to cancel. The original
 capture routine crops the selection and preserves visible buildings,
-rotations, and configuration. Capture returns to the picker with
-the next free `Schematic-N.msch` filename. That file can be imported
-into the unmodified Java game.
+rotations, and configuration. The picker shows the name stored inside the
+schematic. New captures use the next free `Schematic-N.msch` filename and
+can be imported into the unmodified Java game.
+
+Entering an existing schematic name opens a replacement prompt. Confirm in
+the prompt to replace the layout, or cancel to keep the saved file.
+Replacement preserves the existing description and labels.
+
+To change a saved schematic's metadata, tap **Edit** and choose a row.
+The keyboard opens with the current name and then the current description.
+Confirm both fields to save the changes to the same file. Cancel either
+prompt to keep the previous metadata.
+
+The hosted New 3DS replay used `verify_stock_schematic_capture.py --xdotool
+--edit` to change both fields. Unmodified Mindustry v160.8 Java reopened
+the file and verified the original block layout, bridge link, and Lead filter.
+[New 3DS metadata replay](https://github.com/levkeveli/Min3DStry/actions/runs/45309147560)
 
 The capture check selects two linked Bridge Conveyors and a Lead
 Sorter. It also checks that a cancelled or empty selection creates no
@@ -88,6 +132,10 @@ The unmodified v160.8 reader verified the exact three buildings, the
 Lead selection, and the bridge link. The preexisting file was unchanged
 in all four runs.
 [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/45106252940)
+
+The [New 3DS naming replay](https://github.com/levkeveli/Min3DStry/actions/runs/45300000652)
+entered a name through the 3DS keyboard offline and in a live session.
+The stock Java reader reopened both files and verified the bridge and sorter.
 
 ## Stock item selectors
 
@@ -273,8 +321,11 @@ keeps the progress, accent color, phase, and scan line from the original
 splits the rotating quad at the shader's stripe boundaries.
 
 The JVM rendering reference checks the idle layers, construction
-parameters, scan line, and output payload with Crawler. The host C
-reference covers the shader equations and texture layout.
+parameters, scan line, and output payload with Crawler. It also checks that
+the live client's animation warms up and fades using the factory efficiency
+from the stock snapshot. The factory's progress, plan, and payload stay
+server-authoritative. The host C reference covers the shader equations and
+texture layout.
 
 The emulator verifier creates four Glacier saves with the unmodified
 v160.8 server. It compares the empty footprint, idle factory,
@@ -285,7 +336,15 @@ drew all four states on both the Original and New 3DS profiles. Each
 profile recorded 729 changed pixels from terrain to idle in the factory
 footprint, 105 from idle to construction, and 99 from idle to payload.
 Both construction replays logged the original shader adapter. This replay
-used offline saves. Physical hardware verification remains open in #43.
+used offline saves. Pass `--live` to join an unmodified Java server hosting
+each of the same four stock saves. The construction fixture keeps progress
+at its halfway point so the verifier can check the shader and scan line
+after the handheld joins. The [live ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/45156108781)
+passed all four states on both Azahar profiles against unmodified Java.
+Each profile recorded 729 changed pixels from terrain to idle, 116 from
+idle to construction, and 99 from idle to payload. Both live
+construction captures logged the stock shader. Physical hardware
+verification remains open in #43.
 
 ```bash
 python3 tools/verify_upstream_factory_graphics.py \
@@ -337,6 +396,41 @@ python3 tools/verify_upstream_factory_plans.py \
 
 ## Limits
 
-- The palette is a bounded prototype, not the final upstream layout; not every
-  catalog page or configurable block has an automated replay.
-- Physical touch hardware and the full catalog remain open with #27/#43.
+- The 240 px bottom screen uses the port's six-row icon+name layout instead of
+  the desktop grid; categories, stock unlock order, icons and paging match the
+  pinned `PlacementFragment` data.
+- Physical touch hardware and frame time remain open with #27/#43.
+
+## Host verification
+
+`UpstreamBuildControlsReference` drives the touch adapter against a captured
+stock `WorldStream` and checks the plans the stock server would receive:
+
+```bash
+./gradlew -p research/upstream-runtime -Pprobe=network-live runBuildControlsJvm \
+  --args=/path/to/glacier-world-stream.bin
+UPSTREAM_TOUCH_REFERENCE conveyor=85,26,1 wall=86,26 break=86,26
+UPSTREAM_STOCK_BUILD_PLANS rotations=1,2,3,0 place=ok break=ok
+```
+
+The first marker is the conveyor at `85,26` with rotation `1`, the copper wall
+at `86,26` and its breaking plan. The second cycles the stock rotate input four
+times (rotation advances `1,2,3,0`) and then validates the stock build plan
+through `Build.validPlace`/`Tile.setBlock` (the block and rotation are applied)
+and the breaking plan through `Build.validBreak`, which clears the tile.
+
+## Catalog paging
+
+The building-layer reference walks the stock catalog adapter over every
+unlocked category and page and asserts each page is reachable and terminates at
+the stock entry count:
+
+```
+UPSTREAM_PALETTE_CATALOG categories=10 entries=139 pages=3 paging=ok
+```
+
+The unified-build smoke job greps this next to the live menu-icon replay
+(`UPSTREAM_MENU_ICONS type=block drawn=6`), so the palette pages and their stock
+icons are covered without a handheld run. Physical touch/frame-time residue is
+tracked in [hardware-test-queue.md](../hardware-test-queue.md).
+
