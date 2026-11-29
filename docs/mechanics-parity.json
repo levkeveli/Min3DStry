@@ -287,14 +287,15 @@
       "name": "Upstream Minimap",
       "weight": 1,
       "status": "partial-arm11",
-      "modes": ["offline"],
+      "modes": ["offline", "multiplayer"],
       "issue": 40,
       "evidence": [
         "docs/rendering/live-hud.md",
         "research/upstream-runtime/src/content/java/UpstreamMinimap.java",
         "research/upstream-runtime/src/status-hud/java/UpstreamStatusRowsProbe.java",
         "tools/verify_minimap_azahar.py",
-        "tools/verify_stock_fullscreen_minimap.py"
+        "tools/verify_stock_fullscreen_minimap.py",
+        "research/upstream-runtime/src/network-render/java/UpstreamFullscreenMinimap.java"
       ],
       "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. Independent core-marker pixel evidence and the full stock panel remain open."
     },

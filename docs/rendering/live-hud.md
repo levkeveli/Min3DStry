@@ -52,6 +52,13 @@ off and a campaign sector is active;
   living non-fogged units drawn as their team-colored blips; a dark inset frame
   surrounds the map, refreshed every 60 frames.
 
+The multiplayer Glacier replay at `2d4865e` moved the visible sand strip
+36 pixels. The stock server advanced from snapshot 276 to 464 while the
+same unit stayed at (648, 208.12). After the map closed, D-pad movement
+took the unit to X 965.05 by snapshot 710. The corner minimap returned
+and the stock terrain readback passed.
+[New 3DS screenshots and original server log](https://github.com/levkeveli/Min3DStry/actions/runs/46320574202/artifacts/15335925793)
+
 The status rows use the v160.8 font and inline item glyph pipeline shared with
 the objective HUD. Static rows share one stock-style dark panel and are drawn
 without per-row backgrounds; a temporary notification keeps its own panel.
