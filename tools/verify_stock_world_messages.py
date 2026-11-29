@@ -34,8 +34,12 @@ SETUP = (
     "const rules=Vars.state.rules, team=rules.defaultTeam; rules.waves=false; rules.fog=false; "
     "Vars.world.tile(77,26).setBlock(Blocks.worldProcessor,team); "
     "const p=Vars.world.build(77,26), type=Packages.mindustry.world.blocks.logic.LogicBlock; "
-    f"p.configured(null,type.compress({json.dumps(PROGRAM)},new Seq())); "
-    "if(p.executor.instructions.length!==14) throw 'The stock assembler did not compile every instruction'; "
+    "const allowWorldProcessors=rules.allowEditWorldProcessors; rules.allowEditWorldProcessors=true; "
+    f"const program={json.dumps(PROGRAM)}; "
+    "try { p.configured(null,type.compress(program,new Seq())); } "
+    "finally { rules.allowEditWorldProcessors=allowWorldProcessors; } "
+    "if(String(p.code)!==program || p.executor.instructions.length!==14) "
+    "throw 'Incorrect stock processor code or instruction count: '+p.executor.instructions.length; "
     "return 'STOCK_WORLD_MESSAGE_FIXTURE';"
 )
 
