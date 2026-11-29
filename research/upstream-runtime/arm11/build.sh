@@ -211,7 +211,8 @@ compile_flags=(-std=gnu11 -g "$arm11_opt" -fwrapv -D__3DS__ -mword-relocations
 # Keep the original compiler layout for stock JSON writes. A split unified
 # ROM exhausted the 3DS stack during the Ground Zero save replay.
 case "$mode" in
-    --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
+    --unified) default_jobs=2 ;;
+    --singleplayer|--campaign-background) default_jobs=1 ;;
     *) default_jobs= ;;
 esac
 # The generated Java unit is far larger than one method. The runtime keeps hot
@@ -225,11 +226,11 @@ for header in "$output"/*.h; do
     sed -i -E 's/(static inline|inline static) ([A-Za-z0-9_* ]+ )?(teavm_[A-Za-z0-9_]+)\(/\1 __attribute__((always_inline)) \2\3(/' \
         "$header"
 done
-# Partial inlining leaves .part.0 copies, and sibling-call optimization turns
-# returns into plain b instructions; both can exceed ARM11 range. Long calls
-# route the remaining extern/libc calls through the literal pool.
-teavm_opt_flags=(-mlong-calls -fno-optimize-sibling-calls -fno-partial-inlining
-    -fno-inline-functions-called-once)
+# Split the generated unit into balanced groups and build them as ARM so both
+# cross-group calls (linker relocations) and intra-group calls stay in range.
+# Keep stock inlining: earlier inlining/flag changes raised stack use enough to
+# overflow on the save replay.
+teavm_opt_flags=(-marm)
 teavm_sources=("$output/all.c")
 if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" \
