@@ -32,6 +32,7 @@ on:
       - ".github/scripts/setup_smoke_azahar.sh"
       - "tools/verify_offline_stock_audio.py"
       - "tools/verify_upstream_singleplayer.py"
+      - "tools/verify_stock_fullscreen_minimap.py"
       - "tools/verify_stock_processor_editor.py"
       - "tools/verify_stock_world_messages.py"
       - "tools/verify_stock_command_orders.py"
@@ -1491,10 +1492,18 @@ jobs:
             sleep 2
           done
       - uses: actions/setup-java@v4
-        if: needs.changes.outputs.run_campaign_resume == 'true'
+        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
         with:
           distribution: temurin
           java-version: "17"
+      - name: Replay the original full-world minimap, zoom, and pan
+        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_fullscreen_minimap.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --colors build/unified-smoke/block_colors.png
+          --output build/offline-smoke/fullscreen-minimap
       - name: Recover Frozen Forest from its stock backup after primary truncation
         if: needs.changes.outputs.run_campaign_resume == 'true'
         run: |
