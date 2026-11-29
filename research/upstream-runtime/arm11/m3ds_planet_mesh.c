@@ -252,8 +252,9 @@ static C3D_Mtx screen_projection(const float *matrix) {
     C3D_Mtx projection;
     projection.r[0] = FVec4_New(matrix[1], matrix[5], matrix[9], matrix[13]);
     projection.r[1] = FVec4_New(-matrix[0], -matrix[4], -matrix[8], -matrix[12]);
-    projection.r[2] = FVec4_New(-0.5f * (matrix[2] + matrix[3]), -0.5f * (matrix[6] + matrix[7]),
-        -0.5f * (matrix[10] + matrix[11]), -0.5f * (matrix[14] + matrix[15]));
+    projection.r[2] = FVec4_New(m3ds_planet_clip_depth(matrix[2], matrix[3]),
+        m3ds_planet_clip_depth(matrix[6], matrix[7]), m3ds_planet_clip_depth(matrix[10], matrix[11]),
+        m3ds_planet_clip_depth(matrix[14], matrix[15]));
     projection.r[3] = FVec4_New(matrix[3], matrix[7], matrix[11], matrix[15]);
     return projection;
 }

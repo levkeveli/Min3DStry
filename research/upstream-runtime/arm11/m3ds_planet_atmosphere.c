@@ -164,7 +164,7 @@ unsigned m3ds_atmosphere_project_triangle(const M3dsAtmosphereVector triangle[3]
         float ndc_x = c.x / c.w;
         float ndc_y = c.y / c.w;
         // The top target is rotated. Arc's Z range [-1,1] becomes PICA's [-1,0].
-        projected[i] = (M3dsAtmosphereVertex){ndc_y, -ndc_x, -0.5f * (c.z / c.w + 1.0f),
+        projected[i] = (M3dsAtmosphereVertex){ndc_y, -ndc_x, m3ds_planet_clip_depth(c.z / c.w, 1.0f),
             0.5f * (ndc_x + 1.0f) * u_scale, 1.0f - 0.5f * (1.0f - ndc_y) * v_scale};
     }
     out[0] = projected[0];

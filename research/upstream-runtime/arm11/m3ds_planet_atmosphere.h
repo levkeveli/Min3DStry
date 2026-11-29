@@ -4,6 +4,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Arc clips Z to [-W,W]. PICA clips to [-W,0], and Citro3D maps -Z to GEQUAL depth. */
+static inline float m3ds_planet_clip_depth(float z, float w) {
+    return 0.5f * (z - w);
+}
+
 typedef struct {
     float x, y, z;
 } M3dsAtmosphereVector;
