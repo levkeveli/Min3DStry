@@ -167,6 +167,7 @@
         "src/platform/3ds/citro2d_backend.c",
         "docs/rendering/citro2d-prototype.md",
         "research/upstream-runtime/arm11/m3ds_terrain_renderer.c",
+        "tools/verify_stock_map_backgrounds.py",
         "research/upstream-runtime/arm11/m3ds_world_fragment.h",
         "tests/render/test_world_fragment.c",
         "tools/verify_upstream_factory_graphics.py",

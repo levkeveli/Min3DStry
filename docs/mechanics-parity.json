@@ -65,10 +65,11 @@
       "evidence": [
         "docs/rendering/asset-pipeline.md",
         "research/upstream-runtime/arm11/m3ds_terrain_renderer.c",
+        "tools/verify_stock_map_backgrounds.py",
         "research/upstream-runtime/src/network-render/java/UpstreamBuildingLayers.java",
         "research/upstream-runtime/src/network-render/java/port/render/UpstreamFluidAtlas.java"
       ],
-      "notes": "All 4 upstream atlas pages (5,200 regions), animated fluids, cracks, and BlockRenderer static/dynamic layers render on ARM11. Host: UPSTREAM_STOCK_ATLAS pages=4 regions=5200; software complete."
+      "notes": "All 4 upstream atlas pages (5,200 regions), animated fluids, cracks, and BlockRenderer static/dynamic layers render on ARM11. Host: UPSTREAM_STOCK_ATLAS pages=4 regions=5200; software complete. New 3DS Azahar matched pinned desktop PNG and planet background samples at both camera positions offline and on a stock Java server. The matching saves and captures are linked in docs/rendering/live-hud.md."
     },
     {
       "id": "player-ore-mining",
@@ -292,9 +293,10 @@
       "evidence": [
         "docs/rendering/live-hud.md",
         "research/upstream-runtime/src/content/java/UpstreamMinimap.java",
-        "tools/verify_minimap_azahar.py"
+        "tools/verify_minimap_azahar.py",
+        "tools/verify_stock_fullscreen_minimap.py"
       ],
-      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The fullscreen view and 1x–4x zoom are implemented and host-tested; handheld rendering and interaction for that view, independent core-marker pixel evidence, and the full stock panel remain open."
+      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. Independent core-marker pixel evidence and the full stock panel remain open."
     },
     {
       "id": "minimap-pause-overlay",
