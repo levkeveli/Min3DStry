@@ -27,10 +27,10 @@ import mindustry.ai.BlockIndexer;
 import mindustry.ai.Pathfinder;
 import mindustry.content.Blocks;
 import mindustry.content.UnitTypes;
-import mindustry.core.GameState.State;
 import mindustry.core.NetClient;
 import mindustry.game.FogControl;
 import mindustry.game.MapObjectives.ItemObjective;
+import mindustry.game.Team;
 import mindustry.game.Universe;
 import mindustry.gen.BeginBreakCallPacket;
 import mindustry.gen.BeginPlaceCallPacket;
@@ -49,6 +49,7 @@ import mindustry.gen.ConstructFinishCallPacket;
 import mindustry.gen.DeconstructFinishCallPacket;
 import mindustry.gen.EffectCallPacket;
 import mindustry.gen.EntitySnapshotCallPacket;
+import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
 import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.KickCallPacket;
@@ -80,15 +81,18 @@ import mindustry.gen.UnitControlCallPacket;
 import mindustry.gen.UnitDespawnCallPacket;
 import mindustry.gen.UnitDestroyCallPacket;
 import mindustry.gen.UnitSpawnCallPacket;
+import mindustry.gen.UpdateGameOverCallPacket;
 import mindustry.gen.UpdateMarkerCallPacket;
 import mindustry.gen.UpdateMarkerTextCallPacket;
 import mindustry.gen.UpdateMarkerTextureCallPacket;
+import mindustry.gen.WorldDataBeginCallPacket;
 import mindustry.mod.Mods;
 import mindustry.net.Host;
 import mindustry.net.Net;
 import mindustry.net.NetConnection;
 import mindustry.net.NetworkIO;
 import mindustry.net.Packet;
+import mindustry.net.Packets.StreamBegin;
 import mindustry.net.Packets.StreamChunk;
 import mindustry.net.Packets.KickReason;
 import mindustry.world.blocks.distribution.Sorter;
@@ -112,12 +116,15 @@ public final class UpstreamLiveNetworkProbe {
     private final Runnable reconnecting;
     private final Consumer<String> chat;
     private final UpstreamChatInput chatInput;
+    private final Consumer<Team> roundResult;
     private Runnable deferredGraphics;
     private int nextLiveTransport = 1;
+    private boolean awaitingWorld;
+    private long worldRequestTime;
 
     private UpstreamLiveNetworkProbe(Mode mode, Runnable deferredGraphics, Consumer<Unit> frame,
                                      Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
-                                     UpstreamChatInput chatInput, UpstreamPlayerIdentity identity, Runnable reconnecting) {
+                                     UpstreamChatInput chatInput, UpstreamPlayerIdentity identity, Runnable reconnecting, Consumer<Team> roundResult) {
         this.mode = mode;
         this.deferredGraphics = deferredGraphics;
         this.frame = frame;
@@ -126,11 +133,12 @@ public final class UpstreamLiveNetworkProbe {
         this.chatInput = chatInput;
         this.identity = identity;
         this.reconnecting = reconnecting;
+        this.roundResult = roundResult;
     }
 
     public static void main(String[] args) throws IOException, InterruptedException {
         var endpoint = endpointFile(args);
-        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null);
+        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null, null);
     }
 
     static Fi endpointFile(String[] args) {
@@ -140,7 +148,7 @@ public final class UpstreamLiveNetworkProbe {
     static ServerKick run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
                     Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                     UpstreamChatInput chatInput, Runnable reconnecting, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
-                    Settings settings)
+                    Settings settings, Consumer<Team> roundResult)
                     throws IOException, InterruptedException {
         String[] endpoint = address.trim().split("\\s+");
         if (endpoint.length < 2 || endpoint.length > 3) {
@@ -173,7 +181,7 @@ public final class UpstreamLiveNetworkProbe {
             stage = "profile";
             var identity = UpstreamPlayerIdentity.load(directory, endpoint[0]);
             stage = "session";
-            return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity, reconnecting)
+            return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity, reconnecting, roundResult)
                 .run(host, port, app);
         } catch (IOException | RuntimeException | LinkageError error) {
             Throwable cause = error;
@@ -271,20 +279,15 @@ public final class UpstreamLiveNetworkProbe {
         Vars.player = Player.create();
         if (Native.beginKeepAlive(0) == 0) throw new IOException("Unable to keep the connection open during world loading");
         try {
-            NetworkIO.loadWorld(new InflaterInputStream(stream));
-            app.runPosted();
-            if (stream.remaining != 0 || Groups.player.size() != 1 || Vars.player.name == null || Vars.player.name.isEmpty()
-                    || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
-                throw new IOException("Server world or assigned player did not load");
-            }
+            loadSessionWorld(app, stream);
+            if (stream.remaining != 0) throw new IOException("Incomplete initial stock world stream");
             if (deferredGraphics != null) {
                 System.out.println("UPSTREAM_WORLD_DECODED beforeGraphics=true");
                 deferredGraphics.run();
                 deferredGraphics = null;
             }
             reportReceivedWorld(join, total);
-            Vars.state.set(State.playing);
-            send(new ConnectConfirmCallPacket(), true);
+            confirmSessionWorld();
         } finally {
             Native.endKeepAlive();
         }
@@ -293,6 +296,30 @@ public final class UpstreamLiveNetworkProbe {
         } else {
             waitForWave(join, app);
         }
+    }
+
+    static void loadSessionWorld(UpstreamWorldLoadProbe.ProbeApplication app, InputStream stream) throws IOException {
+        NetworkIO.loadWorld(new InflaterInputStream(stream));
+        app.runPosted();
+        if (Groups.player.size() != 1 || Vars.player.name == null || Vars.player.name.isEmpty()
+                || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
+            throw new IOException("Server world or assigned player did not load");
+        }
+    }
+
+    private static void confirmSessionWorld() throws IOException {
+        Vars.netClient.finishSnapshotWorld();
+        send(new ConnectConfirmCallPacket(), true);
+    }
+
+    static StreamBegin readWorldBegin(Reads reader, int length) throws IOException {
+        if (length != 2 * Integer.BYTES + Byte.BYTES) throw new IOException("Unexpected stock stream header length");
+        var begin = new StreamBegin();
+        begin.read(reader);
+        if ((begin.type & 0xff) != Net.packetIdWorldStream || begin.total <= 0) {
+            throw new IOException("Expected a stock WorldStream for the active server map");
+        }
+        return begin;
     }
 
     private void reportReceivedWorld(int join, int total) {
@@ -528,9 +555,13 @@ public final class UpstreamLiveNetworkProbe {
                     if (!unit.isLocal()) unit.interpolate();
                 }
             }
-            lastWave = receiveLiveUpdates(stateId, entityId, unitSpawnId, unitDespawnId, unitDestroyId, lastWave);
+            lastWave = receiveLiveUpdates(app, controls, stateId, entityId, unitSpawnId, unitDespawnId, unitDestroyId, lastWave);
             app.runPosted();
             now = System.nanoTime();
+            if (awaitingWorld) {
+                if (now - worldRequestTime > 30_000_000_000L) throw new IOException("Timed out waiting for a stock map rotation");
+                continue;
+            }
             controls.update(input, touch, now);
             if (frame != null && now - lastFrame >= 33_333_333L) {
                 var unit = controlledUnit();
@@ -542,7 +573,8 @@ public final class UpstreamLiveNetworkProbe {
         }
     }
 
-    private int receiveLiveUpdates(int stateId, int entityId, int unitSpawnId, int unitDespawnId,
+    private int receiveLiveUpdates(UpstreamWorldLoadProbe.ProbeApplication app, LiveControls controls,
+                                   int stateId, int entityId, int unitSpawnId, int unitDespawnId,
                                    int unitDestroyId, int lastWave) throws IOException {
         // Bound each drain by packet count. The graphical loop needs a larger budget so
         // reliable control packets are not stuck behind stock block snapshots.
@@ -561,6 +593,23 @@ public final class UpstreamLiveNetworkProbe {
             } else if (id == unsignedId(KickCallPacket2.class)) {
                 var reason = decode(new KickCallPacket2(), received).reason;
                 throw new ServerKick(reason.name(), reason);
+            } else if (id == unsignedId(WorldDataBeginCallPacket.class)) {
+                controls.resetBuildWorld();
+                decode(new WorldDataBeginCallPacket(), received).handleClient();
+                awaitingWorld = true;
+                worldRequestTime = System.nanoTime();
+            } else if (awaitingWorld) {
+                if (id == unsignedId(StreamBegin.class)) {
+                    var begin = readWorldBegin(reader(received), received & 0xffff);
+                    var stream = new WorldStreamInput(begin.id, begin.total);
+                    loadSessionWorld(app, stream);
+                    if (stream.remaining != 0) throw new IOException("Incomplete stock map rotation stream");
+                    confirmSessionWorld();
+                    awaitingWorld = false;
+                    lastWave = Vars.state.wave;
+                    System.out.println("UPSTREAM_LIVE_WORLD_RELOAD map=" + Vars.state.map.name()
+                        + " player=" + Vars.player.id + " bytes=" + begin.total + " wave=" + lastWave);
+                }
             } else if (id == stateId) {
                 var unit = controlledUnit();
                 var ore = unit == null || unit.mineTile == null ? null : unit.getMineResult(unit.mineTile);
@@ -603,6 +652,10 @@ public final class UpstreamLiveNetworkProbe {
                 decode(new SetRulesCallPacket(), received).handleClient();
             } else if (id == unsignedId(SetRuleCallPacket.class)) {
                 decode(new SetRuleCallPacket(), received).handleClient();
+            } else if (id == unsignedId(GameOverCallPacket.class)) {
+                handleRoundResult(decode(new GameOverCallPacket(), received));
+            } else if (id == unsignedId(UpdateGameOverCallPacket.class)) {
+                handleRoundResult(decode(new UpdateGameOverCallPacket(), received));
             } else if (chat != null && id == unsignedId(SendMessageCallPacket.class)) {
                 var message = decode(new SendMessageCallPacket(), received);
                 message.handleClient();
@@ -673,6 +726,18 @@ public final class UpstreamLiveNetworkProbe {
     static boolean kickNoticeDismissed() {
         int input = Native.input();
         return input < 0 || (input & ((1 << 17) | (1 << 19))) != 0;
+    }
+
+    private void handleRoundResult(Packet result) {
+        var winner = applyRoundResult(result);
+        System.out.println("UPSTREAM_LIVE_ROUND winner=" + winner.id + " won=" + Vars.state.won
+            + " wave=" + Vars.state.wave);
+        if (roundResult != null) roundResult.accept(winner);
+    }
+
+    static Team applyRoundResult(Packet result) {
+        result.handleClient();
+        return result instanceof GameOverCallPacket desktop ? desktop.winner : ((UpdateGameOverCallPacket) result).winner;
     }
 
     private void receiveChat(String message, String source) {
@@ -837,6 +902,10 @@ public final class UpstreamLiveNetworkProbe {
 
         LiveControls(UpstreamLiveBuildControls buildingControls) {
             this.buildingControls = buildingControls;
+        }
+
+        void resetBuildWorld() {
+            if (buildingControls != null) buildingControls.resetWorld();
         }
 
         void update(int input, int touch, long now) throws IOException {

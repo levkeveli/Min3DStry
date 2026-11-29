@@ -25,6 +25,7 @@ def soundSource = 'arc-core/src/arc/audio/Sound.java'
 def osSource = 'arc-core/src/arc/util/OS.java'
 def networkIoSource = 'core/src/mindustry/net/NetworkIO.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
+def liveLogicSource = 'core/src/mindustry/core/Logic.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
 def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
@@ -192,6 +193,7 @@ def arcPixmapFile = sourceDir.map { it.file('arc/graphics/Pixmap.java') }
 def arcJsonFile = sourceDir.map { it.file('arc/util/serialization/Json.java') }
 def networkIoFile = sourceDir.map { it.file('mindustry/net/NetworkIO.java') }
 def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
+def liveLogicFile = sourceDir.map { it.file('mindustry/core/Logic.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
@@ -292,6 +294,7 @@ if (usesArcSources || usesExecutor) {
     }
     if (usesLiveNetwork) {
         stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
+                              'mindustry/core/Logic.class', 'mindustry/core/Logic$*.class',
                               'mindustry/ai/Pathfinder.class', 'mindustry/ai/Pathfinder$*.class'])
     }
     if (usesSinglePlayer || usesLiveAudio) {
@@ -702,7 +705,7 @@ tasks.register('prepareUpstreamProbe') {
         outputs.files(placementFile, itemChoicesFile, schematicsFile)
     }
     if (usesLiveNetwork) {
-        outputs.files(netClientFile, pathfinderFile)
+        outputs.files(netClientFile, pathfinderFile, liveLogicFile)
     }
     if (probe in ['network-render', 'unified']) {
         outputs.file(sourceDir.map { it.file('mindustry/entities/Effect.java') })
@@ -2383,6 +2386,19 @@ ${barOracle}""")
                     .replace(allocateGrid, 'tiles = new int[net.client() ? 0 : world.width() * world.height()];')
                     .replace(getTile, '        return net.client() ? packTile(world.tile(x, y)) : tiles[x + y * wwidth];'), 'UTF-8')
             }
+            def logic = new String(readUpstream(liveLogicSource), 'UTF-8')
+            def headlessWinner = '''if(!headless){
+            state.won = player.team() == winner;
+        }'''
+            def restartDialog = 'Time.run(60f * 3f, () -> ui.restart.show(winner));'
+            if (logic.count(headlessWinner) != 1 || logic.count(restartDialog) != 1) {
+                throw new GradleException('Pinned multiplayer GameOver dispatch changed')
+            }
+            def adaptedLogic = liveLogicFile.get().asFile
+            adaptedLogic.parentFile.mkdirs()
+            // The rendered 3DS client has a player without the desktop scene.
+            adaptedLogic.setText(logic.replace(headlessWinner, headlessWinner.replace('!headless', 'player != null'))
+                .replace(restartDialog, 'if(ui != null) ' + restartDialog), 'UTF-8')
             def source = new String(readUpstream(netClientSource), 'UTF-8')
             if (usesLiveAudio) {
                 def soundGuard = 'if(sound == null || headless) return;'
@@ -2392,6 +2408,28 @@ ${barOracle}""")
                 source = source.replace(soundGuard,
                     'if(sound == null || (headless && !(Core.audio instanceof port.audio.Arm11Audio))) return;')
             }
+            def loading = '''        net.setClientLoaded(false);
+
+        ui.loadfrag.show("@connecting.establish");
+
+        ui.loadfrag.setButton(() -> {
+            ui.loadfrag.hide();
+
+            netClient.disconnectQuietly();
+        });'''
+            def finish = '    private void finishConnecting(){'
+            if (source.count(loading) != 1 || source.count(finish) != 1) {
+                throw new GradleException('Pinned NetClient world transition changed')
+            }
+            // Native Arc dispatch owns the stream queue and loading screen on 3DS.
+            source = source.replace(loading, '').replace(finish, '''    /** Completes the upstream state transition when the platform owns packet dispatch. */
+    public void finishSnapshotWorld(){
+        state.set(State.playing);
+        connecting = false;
+        lastSnapshotTimestamp = Time.millis();
+    }
+
+''' + finish)
             def buffer = '''private ReusableByteInStream byteStream = new ReusableByteInStream();
     private DataInputStream dataStream = new DataInputStream(byteStream);
     private Reads dataStreamReads = new Reads(dataStream);'''

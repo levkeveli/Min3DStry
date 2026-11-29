@@ -57,6 +57,8 @@ AUDIO_EXACT = {
 NET_EXACT = {
     "tools/verify_upstream_net.py",
     "tools/verify_upstream_live_net.py",
+    "tools/verify_stock_live_rotation.py",
+    "tools/capture_stock_rotating_server.py",
     "tools/verify_stock_building_bars.py",
     "tools/verify_stock_live_crafting.py",
 }
