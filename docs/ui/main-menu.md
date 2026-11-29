@@ -323,3 +323,10 @@ blocked on the runner and fetched 100 groups from the stock HTTPS mirror.
 The same run recovered a stock Glacier listing, joined it, and verified
 the favorite and disclaimer with the unmodified v160.8 settings reader.
 [Primary and mirror logs and Glacier screenshots](https://github.com/levkeveli/Min3DStry/actions/runs/46070418636/artifacts/15233723680)
+
+New 3DS Azahar repeated the recovered-cache join and the public HTTPS
+checks on `159d665` with the integrated saved-server browser. The captured
+Glacier detail and gameplay frames match the stock server advertisement
+and the live session. The stock server received D-pad and Circle Pad
+movement on the same unit before it disconnected.
+[Integrated screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46315740475/artifacts/15333099851)
