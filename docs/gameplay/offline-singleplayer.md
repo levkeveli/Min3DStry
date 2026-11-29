@@ -198,6 +198,13 @@ Campaign Load keeps the current-slot reload because campaign slots must decode
 with their sector context. The paging maths is shared with the title Load Game
 route (`UpstreamSavePicker`) and asserted on the host by the status-hud probe:
 
+In a campaign sector the pause rows also include Planet Map after Research. It
+opens the campaign globe directly, confirms launch cargo when the destination
+needs it, starts the chosen sector, and returns to the pause menu on cancel,
+logging `UPSTREAM_PAUSE_MENU planet=true planet=... sector=...`. The row order
+and action are asserted by the same host probe (`UPSTREAM_PAUSE_MENU cases=25 ok`);
+the globe rendering is the replay-verified campaign globe.
+
 ```
 UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok
 ```

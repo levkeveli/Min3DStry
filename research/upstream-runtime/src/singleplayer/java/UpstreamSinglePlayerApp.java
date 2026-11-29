@@ -1641,6 +1641,48 @@ public final class UpstreamSinglePlayerApp {
                             previousTime = System.nanoTime();
                             accumulator = 0L;
                             continue;
+                        } else if (action == UpstreamPauseMenu.Action.PLANET) {
+                            // Stock Planet Map: return to the campaign globe from the pause menu.
+                            closePauseMenu();
+                            var planetSector = Vars.state.getSector();
+                            var planetSlots = session.campaignSlots(session.sectorSaves(), planetSector);
+                            if (planetSlots.isEmpty()) {
+                                openPauseMenu();
+                                previousTime = System.nanoTime();
+                                accumulator = 0L;
+                                continue;
+                            }
+                            var planetTarget = chooseSectorOnGlobe(planetSlots, planetSector,
+                                new Fi("/romfs/sprites.aatls"));
+                            if (planetTarget == null) {
+                                if (pickerExitRequested) return false;
+                                openPauseMenu();
+                                previousTime = System.nanoTime();
+                                accumulator = 0L;
+                                continue;
+                            }
+                            UpstreamCampaignLoadout planetLoadout = null;
+                            if (planetTarget.origin != null && planetTarget.origin != planetTarget.sector) {
+                                planetLoadout = confirmLaunch(planetTarget);
+                                if (planetLoadout == null) {
+                                    openPauseMenu();
+                                    previousTime = System.nanoTime();
+                                    accumulator = 0L;
+                                    continue;
+                                }
+                            }
+                            unit = null;
+                            resetWorldInput();
+                            Vars.player.clearUnit();
+                            saveFile = openCampaign(new CampaignGame(planetTarget, planetLoadout));
+                            weatherLayers.reset();
+                            reportWeather();
+                            uploadMinimap();
+                            previousTime = System.nanoTime();
+                            accumulator = 0L;
+                            System.out.println("UPSTREAM_PAUSE_MENU planet=true planet="
+                                + planetTarget.sector.planet.name + " sector=" + planetTarget.sector.id);
+                            continue;
                         } else if (action == UpstreamPauseMenu.Action.SETTINGS) {
                             settingsOpen = true;
                             openHudSettings(Core.settings);

@@ -27,17 +27,18 @@ def write_replay(path: Path, model: str, multiple: bool, move_down: bool, dense:
                  resave: bool = False) -> None:
     windows = [(104, 106, sp.KEY_START)] if multiple else [(76, 78, sp.KEY_START)]
     if multiple:
-        # From Resume, move down past Research to Load.
-        windows += [(48, 50, 1), (76, 77, sp.KEY_X), (82, 84, 1 << 7), (88, 90, 1 << 7), (94, 96, 1)]
+        # From Resume, move down past Research and Planet Map to Load.
+        windows += [(48, 50, 1), (76, 77, sp.KEY_X), (82, 84, 1 << 7), (88, 90, 1 << 7),
+                    (91, 93, 1 << 7), (100, 102, 1)]
         if move_down:
             windows += [(43, 45, 1 << 7)]
-    seconds = 114 if multiple else 86
+    seconds = 118 if multiple else 86
     if dense and multiple:
         # Dense ARM11 frames can be many seconds apart. Hold each button long
         # enough to cross an input poll and leave a neutral window for release.
         windows = [(start, end, key) for start, end, key in windows if start < 60]
         windows += [(175, 207, sp.KEY_X), (250, 282, 1 << 7), (325, 357, 1 << 7),
-                    (400, 432, 1), (650, 682, sp.KEY_START)]
+                    (400, 432, 1 << 7), (475, 507, 1), (650, 682, sp.KEY_START)]
         # Keep replay running during the exit save. Azahar pauses when the movie
         # reaches its end, including while the game is compressing the map.
         seconds = 1290

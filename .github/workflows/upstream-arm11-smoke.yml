@@ -1434,7 +1434,7 @@ jobs:
             "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=status-hud runProbeJvm \
             --args="$PWD/build/smoke-assets/bundles/bundle" | tee "$RUNNER_TEMP/pause-load.log"
           grep -Fx 'UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok' "$RUNNER_TEMP/pause-load.log"
-          grep -Fx 'UPSTREAM_PAUSE_MENU cases=24 ok' "$RUNNER_TEMP/pause-load.log"
+          grep -Fx 'UPSTREAM_PAUSE_MENU cases=25 ok' "$RUNNER_TEMP/pause-load.log"
       - name: Verify the stock font rasterizer on the host
         run: |
           set -o pipefail

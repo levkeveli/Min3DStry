@@ -1,8 +1,8 @@
 /** Stock offline pause-menu selection and quit confirmation state. */
 public final class UpstreamPauseMenu {
     public enum Action {
-        NONE(""), RESUME("back"), RESEARCH("research"), LOAD("loadgame"),
-        SAVE("savegame"), SETTINGS("settings"), QUIT("quit");
+        NONE(""), RESUME("back"), RESEARCH("research"), PLANET("planetmap"),
+        LOAD("loadgame"), SAVE("savegame"), SETTINGS("settings"), QUIT("quit");
 
         final String labelKey;
 
@@ -17,7 +17,8 @@ public final class UpstreamPauseMenu {
         Action.RESUME, Action.SETTINGS, Action.SAVE, Action.LOAD, Action.QUIT
     };
     private static final Action[] campaign = {
-        Action.RESUME, Action.RESEARCH, Action.LOAD, Action.SAVE, Action.SETTINGS, Action.QUIT
+        Action.RESUME, Action.RESEARCH, Action.PLANET, Action.LOAD, Action.SAVE,
+        Action.SETTINGS, Action.QUIT
     };
 
     private Action[] actions = standalone;

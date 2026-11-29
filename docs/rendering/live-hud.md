@@ -177,7 +177,7 @@ UPSTREAM_CORE_ITEMS rows=2 ok
 UPSTREAM_MINIMAP_VIEW cases=5 ok
 UPSTREAM_SETTINGS_POSITION ok
 UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok
-UPSTREAM_PAUSE_MENU cases=24 ok
+UPSTREAM_PAUSE_MENU cases=25 ok
 UPSTREAM_BOSS_BAR cases=4 ok
 UPSTREAM_CORE_ATTACK text="< Core is under attack! >" ok
 ```
@@ -230,6 +230,10 @@ Verified on the emulator:
   resumes.
 - In a campaign sector, A on Research opens the stock research screen and B
   returns to play.
+- In a campaign sector the rows are Resume, Research, Planet Map, Load Game, Save Game,
+  Settings and Quit. Planet Map opens the replay-verified campaign globe directly;
+  B returns to the pause menu and choosing a sector starts it with the stock
+  launch confirmation. The row is host-covered (`UPSTREAM_PAUSE_MENU cases=25 ok`).
 - A on Settings opens Display Core Items / Show Minimap / Show Weather /
   Display Performance Metrics / Back; CTM runs toggled all four rows
   (`UPSTREAM_SETTINGS index=0..3`). The core-items and minimap rows changed the

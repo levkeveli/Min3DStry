@@ -196,18 +196,22 @@ public final class UpstreamStatusRowsProbe {
             throw new IllegalStateException("Pause menu load-quit action mismatch");
         }
         pause.open(6);
-        if (pause.options() != 6) throw new IllegalStateException("Pause menu settings options mismatch");
+        if (pause.options() != 7) throw new IllegalStateException("Pause menu settings options mismatch");
         pause.move(1);
         if (pause.activate() != UpstreamPauseMenu.Action.RESEARCH) {
-            throw new IllegalStateException("Pause menu six-row research mismatch");
+            throw new IllegalStateException("Pause menu campaign research mismatch");
+        }
+        pause.move(1);
+        if (pause.activate() != UpstreamPauseMenu.Action.PLANET) {
+            throw new IllegalStateException("Pause menu campaign planet mismatch");
         }
         pause.move(1);
         if (pause.activate() != UpstreamPauseMenu.Action.LOAD) {
-            throw new IllegalStateException("Pause menu six-row load mismatch");
+            throw new IllegalStateException("Pause menu campaign load mismatch");
         }
         pause.move(1);
         if (pause.activate() != UpstreamPauseMenu.Action.SAVE) {
-            throw new IllegalStateException("Pause menu six-row save mismatch");
+            throw new IllegalStateException("Pause menu campaign save mismatch");
         }
         pause.move(1);
         if (pause.activate() != UpstreamPauseMenu.Action.SETTINGS) {
@@ -216,7 +220,7 @@ public final class UpstreamStatusRowsProbe {
         pause.move(1);
         if (pause.activate() != UpstreamPauseMenu.Action.NONE
                 || pause.activate() != UpstreamPauseMenu.Action.QUIT) {
-            throw new IllegalStateException("Pause menu six-row quit mismatch");
+            throw new IllegalStateException("Pause menu campaign quit mismatch");
         }
         // Non-campaign world: stock mobile order is back, settings, save, load, quit.
         pause.openWorld(false);
@@ -239,7 +243,7 @@ public final class UpstreamStatusRowsProbe {
             throw new IllegalStateException("Pause menu world quit mismatch");
         }
         pause.openWorld(true);
-        if (pause.options() != 6) throw new IllegalStateException("Pause menu campaign options mismatch");
+        if (pause.options() != 7) throw new IllegalStateException("Pause menu campaign options mismatch");
         var settings = new UpstreamSettingsMenu();
         settings.open(true, true, true, false, false);
         if (!settings.coreItems() || !settings.minimap() || !settings.weather()
@@ -375,7 +379,7 @@ public final class UpstreamStatusRowsProbe {
             throw new IllegalStateException("Save picker last-page rows mismatch");
         }
         System.out.println("UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok");
-        System.out.println("UPSTREAM_PAUSE_MENU cases=24 ok");
+        System.out.println("UPSTREAM_PAUSE_MENU cases=25 ok");
         System.out.println("UPSTREAM_STATUS_ROWS cases=10 ok");
         System.out.println("UPSTREAM_GUARDIAN_WARNING cases=2 ok");
         System.out.println("UPSTREAM_UNIT_ROWS cases=3 ok");
