@@ -36,7 +36,7 @@ final class UpstreamMapPlanetBackground {
         configureCamera(params, camera, offset);
         var scene = new UpstreamPlanetBodies(params.planet.solarSystem);
         try {
-            scene.loadClouds(new Fi("/romfs/planets"));
+            scene.loadClouds(new Fi("/romfs/planet-meshes"));
         } catch (IOException missingAssets) {
             System.out.println("UPSTREAM_PLANET_BACKGROUND assets=" + missingAssets.getMessage());
             return false;
