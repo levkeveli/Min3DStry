@@ -48,6 +48,7 @@ void m3ds_terrain_draw_hud_label(const char *label, const int32_t *characters, i
 int32_t m3ds_terrain_draw_hud_sprite(int32_t page, int32_t left, int32_t top,
     int32_t width, int32_t height, float x, float y, float draw_width, float draw_height, int32_t color);
 int32_t m3ds_terrain_draw_hud_panel(float x, float y, float width, float height, int32_t color);
+void m3ds_terrain_draw_hud_line(float x1, float y1, float x2, float y2, float thickness, int32_t color);
 float m3ds_terrain_draw_objective_at(const char *label, const int32_t *characters, int32_t count,
                                      int32_t page, int32_t left, int32_t top,
                                      int32_t width, int32_t height, float x, float y,
@@ -65,8 +66,13 @@ int32_t m3ds_terrain_draw_world_label(const char *label, const int32_t *characte
                                      int32_t horizontal, int32_t vertical, int32_t lines);
 int32_t m3ds_terrain_campaign_planet_available(void);
 int32_t m3ds_terrain_draw_campaign_planet(int32_t planet, const float *matrix, const float *lighting,
-    const float *overlay, int32_t vertices, int32_t sector_vertices, const int32_t *surface, int32_t faces,
-    const int32_t *ids, const float *planes, const float *marker_matrix, int32_t markers);
+    const float *overlay, int32_t vertices, int32_t sector_vertices, const int32_t *surface, int32_t faces);
+void m3ds_terrain_draw_campaign_markers(int32_t planet, const float *matrix, const int32_t *ids,
+    const float *planes, int32_t markers);
 void m3ds_terrain_release_campaign_planet(void);
+int32_t m3ds_terrain_draw_campaign_skybox(const float *camera);
+int32_t m3ds_terrain_draw_campaign_atmosphere(int32_t planet, const float *matrix,
+    const float *camera, const float *parameters);
+int32_t m3ds_terrain_draw_campaign_orbits(const float *matrix, const float *vertices, int32_t count);
 int32_t m3ds_terrain_palette_active(void);
 void m3ds_terrain_fini(void);
