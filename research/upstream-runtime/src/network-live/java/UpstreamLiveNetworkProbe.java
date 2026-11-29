@@ -501,12 +501,13 @@ public final class UpstreamLiveNetworkProbe {
         System.out.println("UPSTREAM_LIVE_PACKET_IDS spawn=" + unitSpawnId
             + " despawn=" + unitDespawnId + " destroy=" + unitDestroyId);
         System.out.println(frame == null ? "Circle Pad or D-pad moves. START leaves."
-            : "Tap the build grid to place. R rotates. B toggles removal. Y opens chat. START leaves.");
+            : "Tap the build grid to place. R rotates. B toggles removal. Y opens chat. SELECT opens the minimap. START leaves.");
         while (true) {
             int input = Native.input();
             if (input < 0) return;
             int touch = Native.touch();
-            if (chatInput != null && (chatInput.open() || UpstreamChatInput.requested(input))) {
+            if (chatInput != null && !controls.minimapOpen()
+                    && (chatInput.open() || UpstreamChatInput.requested(input))) {
                 var message = chatInput.update(input, touch);
                 if (message != null) sendChat(message);
                 input = 0;
@@ -839,8 +840,14 @@ public final class UpstreamLiveNetworkProbe {
             this.buildingControls = buildingControls;
         }
 
+        boolean minimapOpen() {
+            return buildingControls != null && buildingControls.minimap().open();
+        }
+
         void update(int input, int touch, long now) throws IOException {
             var unit = controlledUnit();
+            boolean mapInput = buildingControls != null && buildingControls.handleMinimap(unit, input, now);
+            if (mapInput) input = 0;
             if (unit == null) {
                 previousUnit = null;
                 Vars.player.shooting = false;
@@ -857,7 +864,7 @@ public final class UpstreamLiveNetworkProbe {
             }
             // Mirror PlayerComp.update before stock input rules consult the player's position.
             Vars.player.set(unit);
-            if (buildingControls != null) buildingControls.update(unit, input, touch);
+            if (buildingControls != null && !mapInput) buildingControls.update(unit, input, touch);
             if (Vars.player.unit() != unit) return;
             direction.set((byte)input / 127f, (byte)(input >>> 8) / 127f).limit(1f);
             if (direction.len2() < DEAD_ZONE * DEAD_ZONE) direction.setZero();

@@ -21,7 +21,12 @@ final class UpstreamLiveBuildControls {
     private static final int REMOVE_PRESSED = 1 << 19;
     static final int ZOOM_IN_PRESSED = 1 << 26;
     static final int ZOOM_OUT_PRESSED = 1 << 27;
+    private static final int MAP_PRESSED = 1 << 28;
+    private static final int X_PRESSED = 1 << 29;
+    private static final float MAP_PAN_PIXELS_PER_SECOND = 240f;
     private int zoomDelta;
+    private final UpstreamMinimapView minimap = new UpstreamMinimapView();
+    private long lastMapInput;
 
     private enum InventoryAction { none, withdraw, deposit }
 
@@ -67,6 +72,45 @@ final class UpstreamLiveBuildControls {
             tileY = -1;
         }
     }
+
+    boolean handleMinimap(Unit unit, int buttons, long now) {
+        boolean toggle = (buttons & MAP_PRESSED) != 0;
+        if (!minimap.open()) {
+            if (!toggle || blocksWeaponInput() || configuring() || selectingMine
+                    || inventoryAction != InventoryAction.none || !viewportReady) return false;
+            boolean useCamera = unit == null || unit.dead();
+            float focusX = useCamera ? Core.camera.position.x : unit.x();
+            float focusY = useCamera ? Core.camera.position.y : unit.y();
+            minimap.openView(Vars.world.width(), Vars.world.height(),
+                focusX / Vars.tilesize, focusY / Vars.tilesize);
+            lastMapInput = now;
+            System.out.println("UPSTREAM_LIVE_MINIMAP open=true");
+            return true;
+        }
+        if (toggle || (buttons & REMOVE_PRESSED) != 0) {
+            minimap.close();
+            System.out.println("UPSTREAM_LIVE_MINIMAP open=false");
+            return true;
+        }
+        if (UpstreamChatInput.requested(buttons) || (buttons & ZOOM_IN_PRESSED) != 0) {
+            minimap.zoomBy(1.5f);
+            System.out.println("UPSTREAM_LIVE_MINIMAP zoom=" + minimap.zoom());
+        }
+        if ((buttons & (X_PRESSED | ZOOM_OUT_PRESSED)) != 0) {
+            minimap.zoomBy(1f / 1.5f);
+            System.out.println("UPSTREAM_LIVE_MINIMAP zoom=" + minimap.zoom());
+        }
+        float seconds = Math.min(0.05f, (now - lastMapInput) * 1e-9f);
+        lastMapInput = now;
+        float x = (byte)buttons / 127f, y = (byte)(buttons >>> 8) / 127f;
+        if (x * x + y * y >= (20f / 127f) * (20f / 127f)) {
+            float scale = seconds * MAP_PAN_PIXELS_PER_SECOND;
+            minimap.move(-x * scale, y * scale);
+        }
+        return true;
+    }
+
+    UpstreamMinimapView minimap() { return minimap; }
 
     void update(Unit unit, int buttons, int touch) {
         if ((buttons & ZOOM_IN_PRESSED) != 0) zoomDelta = 1;

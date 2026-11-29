@@ -10,7 +10,7 @@ import verify_upstream_singleplayer as sp
 from verify_stock_command_orders import replay
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command
-from verify_upstream_live_net import SERVER_SHA256, stop
+from verify_upstream_live_net import SERVER_SHA256, server_position, stop
 
 
 # Paint a stock sand strip that starts west of the regional map's footprint.
@@ -73,8 +73,9 @@ def sand_center(frame, expected):
     return sum(columns) / len(columns) if len(columns) >= 5 else None
 
 
-def verify(expected, log, proc, rpc, output):
-    sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW open=true", 55)
+def verify(expected, log, proc, rpc, output, bookmark=None):
+    marker = "UPSTREAM_LIVE_MINIMAP" if bookmark else "UPSTREAM_MINIMAP_VIEW"
+    sp._wait_for_log(log, proc, rf"{marker} open=true", 80)
     # Let the corner minimap's normal every-other-frame refresh elapse.
     time.sleep(2)
     frame = capture(rpc, output, "full-map", strip_points(140, 152), expected)
@@ -83,7 +84,10 @@ def verify(expected, log, proc, rpc, output):
     if sum(max(rgb) <= 55 for rgb in colors) < len(corner) * 0.85:
         raise AssertionError("The corner minimap still covers the full-world view")
 
-    sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW zoom=1\.5", 30)
+    if bookmark:
+        baseline = bookmark("STOCK_MINIMAP_BEFORE_PAN").groups()
+
+    sp._wait_for_log(log, proc, rf"{marker} zoom=1\.5", 45)
     zoomed = capture(rpc, output, "zoomed-map", strip_points(105, 120), expected)
     left = sand_center(zoomed, expected)
     deadline = time.monotonic() + 29
@@ -99,7 +103,13 @@ def verify(expected, log, proc, rpc, output):
             raise AssertionError(f"The sand strip did not move right: {left} to {center}")
         time.sleep(0.2)
 
-    sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW open=false", 35)
+    if bookmark:
+        after_pan = bookmark("STOCK_MINIMAP_AFTER_PAN").groups()
+        if (baseline[0] != after_pan[0] or int(after_pan[1]) <= int(baseline[1])
+                or any(abs(float(baseline[i]) - float(after_pan[i])) > 0.05 for i in (2, 3))):
+            raise AssertionError(f"Map panning moved the stock player's unit or froze snapshots: {baseline} to {after_pan}")
+
+    sp._wait_for_log(log, proc, rf"{marker} open=false", 45)
     time.sleep(1)
     frame = capture(rpc, output, "closed-map", strip_points(185, 204), expected, present=False)
     # This part of the corner texture sits past the gameplay viewport edge.
@@ -107,6 +117,14 @@ def verify(expected, log, proc, rpc, output):
     colors = sp.az.inspect_png(frame, restored)["samples"].values()
     if len(set(colors)) < 5:
         raise AssertionError("The regional minimap did not return on close")
+    if bookmark:
+        sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_STOPPED unit=\d+ input=dpad", 45)
+        time.sleep(0.4)
+        resumed = bookmark("STOCK_MINIMAP_AFTER_MOVEMENT").groups()
+        if (resumed[0] != baseline[0] or int(resumed[1]) <= int(after_pan[1])
+                or float(resumed[2]) - float(after_pan[2]) <= 0.05):
+            raise AssertionError(f"Normal movement did not resume on the stock server: {after_pan} to {resumed}")
+        print("UPSTREAM_LIVE_MINIMAP_INPUT snapshots=active map_move=isolated normal_move=ok", flush=True)
 
 
 def read_stock_minimap(server, log):
@@ -121,6 +139,7 @@ def main():
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--colors", type=Path, required=True)
     parser.add_argument("--azahar")
+    parser.add_argument("--live", action="store_true")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16695)
     parser.add_argument("--output", type=Path, required=True)
@@ -129,11 +148,28 @@ def main():
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture, expected = create_fixture(args)
-    buttons = {37: 1 << 8, 51: sp.KEY_Y, 65: 1 << 5, 88: sp.KEY_B, 94: sp.KEY_SELECT, 105: sp.KEY_START}
-    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 1},
-           movie_seconds=122, verify_input=lambda *params: verify(expected, *params),
-           read_stock=read_stock_minimap)
-    print("UPSTREAM_FULLSCREEN_MINIMAP_PASS model=new3ds layout=ok pan=ok zoom=ok close=ok", flush=True)
+    if args.live:
+        bookmark = None
+
+        def prepare_server(server, log):
+            nonlocal bookmark
+            bookmark = lambda marker: server_position(log, server, marker)
+
+        buttons = {0: sp.KEY_X, 67: sp.KEY_SELECT, 84: sp.KEY_Y, 100: 1 << 5,
+                   122: sp.KEY_B, 138: 1 << 4, 158: sp.KEY_START}
+        replay(args, "new3ds", fixture, True, taps={}, buttons=buttons,
+               button_durations={100: 1, 138: 3}, movie_seconds=180,
+               verify_input=lambda *params: verify(expected, *params, bookmark=bookmark),
+               read_stock=read_stock_minimap, prepare_server=prepare_server)
+    else:
+        buttons = {37: 1 << 8, 51: sp.KEY_Y, 65: 1 << 5, 88: sp.KEY_B,
+                   94: sp.KEY_SELECT, 105: sp.KEY_START}
+        replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 1},
+               movie_seconds=122, verify_input=lambda *params: verify(expected, *params),
+               read_stock=read_stock_minimap)
+    mode = "live" if args.live else "offline"
+    print(f"UPSTREAM_FULLSCREEN_MINIMAP_PASS model=new3ds mode={mode} layout=ok pan=ok zoom=ok close=ok",
+          flush=True)
 
 
 if __name__ == "__main__":

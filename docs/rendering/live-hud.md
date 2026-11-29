@@ -41,7 +41,10 @@ off and a campaign sector is active;
   centered on the player, using the camera position when the player is dead.
   The base scale fits the 400 by 240 top screen. The Circle Pad and D-pad pan
   the view. X and Y step through the stock 0.25x to 10x zoom range. R or B closes
-  the view.
+  the view offline. In multiplayer, SELECT opens the fullscreen map and
+  SELECT or B closes it. R continues to rotate build plans. While the map is
+  open, directional input pans the map and X/Y or the C-Stick steps the zoom.
+  The client continues sending stock snapshots while world input is suspended.
 - a live minimap rendered from a 64x64 sample at 56 px in the top-right
   corner, using the stock `MinimapRenderer` color path (`Block.minimapColor`,
   floor/overlay fallback through `MapIO.colorFor`, darkness and liquid/shadow
