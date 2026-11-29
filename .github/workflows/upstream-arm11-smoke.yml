@@ -20,6 +20,7 @@ on:
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
       - "tools/verify_stock_map_backgrounds.py"
+      - "tools/VerifyStockMapBackgroundDesktop.java"
       - "tools/verify_stock_live_crafting.py"
       - "tests/tools/test_audio_assets.py"
       - "tests/tools/test_stage_music_assets.py"
@@ -1672,12 +1673,14 @@ jobs:
           name: unified-arm11-smoke
           path: build/unified-smoke
       - run: bash .github/scripts/setup_smoke_azahar.sh
-      - name: Replay original background rules in offline and multiplayer maps
-        run: >-
-          xvfb-run -a python3 tools/verify_stock_map_backgrounds.py
-          --server build/unified-smoke/server-release.jar
-          --rom build/unified-smoke/upstream-probe.3dsx
-          --azahar "$AZAHAR_BIN" --output build/map-background-smoke
+      - name: Compare offline and live backgrounds with the pinned desktop renderer
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/Mindustry.jar" \
+            https://github.com/Anuken/Mindustry/releases/download/v160.8/Mindustry.jar
+          xvfb-run -a python3 tools/verify_stock_map_backgrounds.py \
+            --server build/unified-smoke/server-release.jar --desktop "$RUNNER_TEMP/Mindustry.jar" \
+            --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --output build/map-background-smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:

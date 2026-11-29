@@ -4,9 +4,11 @@
 import argparse
 import hashlib
 import math
+import os
 from pathlib import Path
 import re
 import struct
+import subprocess
 import time
 import zlib
 
@@ -14,6 +16,7 @@ import verify_upstream_singleplayer as sp
 from verify_stock_command_orders import replay
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command
+from verify_upstream_hosted_world import DESKTOP_SHA256
 from verify_upstream_live_net import SERVER_SHA256, stop
 
 
@@ -146,6 +149,8 @@ def check_frame(log, proc, rpc, output, planet, moved):
 
 
 def run_case(args, planet, live, fixture):
+    captures = []
+
     def verify(log, proc, rpc, output):
         if planet:
             sp._wait_for_log(log, proc, r"UPSTREAM_PLANET_BACKGROUND_CAPTURE square=512", 30)
@@ -154,16 +159,60 @@ def run_case(args, planet, live, fixture):
         after = check_frame(log, proc, rpc, output, planet, True)
         if after[0] <= before[0]:
             raise AssertionError(f"Expected the camera to move right, read {before} and {after}")
+        captures.extend([(before, output / "initial.png"), (after, output / "panned.png")])
 
     buttons = {0: sp.KEY_X, 112: sp.KEY_START} if live else {101: sp.KEY_SELECT, 112: sp.KEY_START}
     replay(args, "new3ds", fixture, live, taps={}, buttons=buttons, button_durations={112: 5},
            circle={70: (80, 0)}, movie_seconds=130, prepare_sd=None if planet else prepare_texture,
            verify_input=verify, read_stock=lambda server, log: read_stock(server, log, planet))
+    return captures
+
+
+def compare_stock_desktop(args, fixture, planet, captures):
+    output = (args.output / "stock-desktop").resolve()
+    output.mkdir()
+    prepare_texture(output)
+    code = Path(__file__).with_name("VerifyStockMapBackgroundDesktop.java").resolve()
+    desktop = args.desktop.resolve()
+    subprocess.run([args.javac, "-cp", str(desktop), "-d", str(output), str(code)], check=True)
+    command = [args.java, f"-Dmindustry.data.dir={output / 'userdata'}", "-cp",
+               f"{output}{os.pathsep}{desktop}", "VerifyStockMapBackgroundDesktop",
+               str(fixture.resolve()), str(output / Path(TEXTURE).name)]
+    reference_paths = []
+    for (left, bottom), actual in captures:
+        reference = output / f"{actual.parent.name}-{actual.stem}.png"
+        command.extend((str(left), str(bottom), str(reference)))
+        reference_paths.append(reference)
+    with (output / "desktop.log").open("wb") as log:
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=80, check=True)
+
+    stock_points = tuple((x - 40, y) for x, y in POINTS)
+    for (position, actual), reference in zip(captures, reference_paths):
+        desktop_colors = sp.az.inspect_png(reference.read_bytes(), stock_points)["samples"]
+        actual_colors = sp.az.inspect_png(actual.read_bytes(), POINTS)["samples"]
+        if planet:
+            # Exclude the core and HUD. Check the shape of the bright stock
+            # planet separately so matching the dark sky alone cannot pass.
+            region = [(x, y) for x, y in POINTS if 156 <= x <= 266 and (y < 112 or y > 150)]
+            stock_body = {p for p in region if max(desktop_colors[p[0] - 40, p[1]]) > 54}
+            arm_body = {p for p in region if max(actual_colors[p]) > 54}
+            overlap = len(stock_body & arm_body)
+            if len(stock_body) < 5 or overlap < 0.62 * max(len(stock_body), len(arm_body)):
+                raise AssertionError(f"Stock planet silhouette differs at {position}: {reference} {actual}")
+        else:
+            interior = expected_colors(*position)
+            match = sum(max(abs(a - b) for a, b in zip(actual_colors[x, y], desktop_colors[x - 40, y])) <= 24
+                        for x, y in interior)
+            if match < 0.72 * len(interior):
+                raise AssertionError(f"Stock mirrored PNG differs at {position}: {reference} {actual}")
+        print(f"UPSTREAM_MAP_BACKGROUND_DESKTOP_MATCH position={position} frame={reference.name}", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
+    parser.add_argument("--desktop", type=Path, required=True)
+    parser.add_argument("--javac", default="javac")
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--azahar")
     parser.add_argument("--java", default="java")
@@ -173,14 +222,19 @@ def main():
     with args.server.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
             raise ValueError("Expected the unmodified v160.8 Java server")
+    with args.desktop.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != DESKTOP_SHA256:
+            raise ValueError("Expected the unmodified v160.8 graphical release")
     output = args.output
     for kind in ("png", "planet"):
         args.output = output / kind
         planet = kind == "planet"
         fixture = create_fixture(args, args.output / "stock-fixture", planet)
+        captures = []
         for live in (False, True):
-            run_case(args, planet, live, fixture)
-            print(f"UPSTREAM_MAP_BACKGROUND_PASS model=new3ds kind={kind} live={live} pan=ok", flush=True)
+            captures.extend(run_case(args, planet, live, fixture))
+        compare_stock_desktop(args, fixture, planet, captures)
+        print(f"UPSTREAM_MAP_BACKGROUND_PASS model=new3ds kind={kind} modes=offline,live pan=ok desktop=ok", flush=True)
 
 
 if __name__ == "__main__":
