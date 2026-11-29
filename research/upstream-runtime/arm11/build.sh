@@ -171,6 +171,10 @@ if [[ $# -gt 0 ]]; then
         "$DEVKITPRO/tools/bin/bin2s" -a 4 -H "$output/nativeinclude/m3ds_planet_shbin.h" \
             "$output/m3ds_planet.shbin" > "$output/m3ds_planet_shader.s"
         terrain_sources+=("$root/m3ds_planet_mesh.c" "$output/m3ds_planet_shader.s")
+        "$DEVKITPRO/tools/bin/picasso" -o "$output/m3ds_atmosphere.shbin" "$root/m3ds_atmosphere.v.pica"
+        "$DEVKITPRO/tools/bin/bin2s" -a 4 -H "$output/nativeinclude/m3ds_atmosphere_shbin.h" \
+            "$output/m3ds_atmosphere.shbin" > "$output/m3ds_atmosphere_shader.s"
+        terrain_sources+=("$root/m3ds_planet_atmosphere.c" "$output/m3ds_atmosphere_shader.s")
         cp -R "$1/planet-meshes" "$output/romfs/planet-meshes"
         if [[ -d "$1/planet-icons" && -d "$1/world-atlas" ]]; then
             terrain_flags+=(-DM3DS_CAMPAIGN_PLANET_MARKERS)
@@ -180,6 +184,13 @@ if [[ $# -gt 0 ]]; then
     fi
     if [[ -d "$1/weather" ]]; then
         cp -R "$1/weather" "$output/romfs/weather"
+    fi
+    if [[ -d "$1/cubemaps/stars" && -d "$1/planet-meshes" ]]; then
+        portlibs="$DEVKITPRO/portlibs/3ds"
+        terrain_flags+=(-DM3DS_CAMPAIGN_SKYBOX -I"$portlibs/include" -L"$portlibs/lib")
+        terrain_sources+=("$root/m3ds_campaign_skybox.c" "$root/m3ds_campaign_skybox_image.c")
+        terrain_libraries+=(-lpng -lz)
+        cp -R "$1/cubemaps" "$output/romfs/cubemaps"
     fi
     "$DEVKITPRO/tools/bin/smdhtool" --create "$title" "$subtitle" \
         "Min3DStry Contributors" "$DEVKITPRO/libctru/default_icon.png" "$output/upstream-probe.smdh"
@@ -192,11 +203,29 @@ pointer_flags=()
 if [[ "${M3DS_RELAX_POINTER_TYPES:-0}" == "1" ]]; then
     pointer_flags=(-Wno-error=incompatible-pointer-types)
 fi
-"$DEVKITARM/bin/arm-none-eabi-gcc" -std=gnu11 -g "$arm11_opt" -fwrapv -D__3DS__ -mword-relocations \
-    -march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -mtp=soft \
-    -I"$output/nativeinclude" -I"$DEVKITPRO/libctru/include" -L"$DEVKITPRO/libctru/lib" \
-    "${terrain_flags[@]}" "${save_rows_flags[@]}" "${pointer_flags[@]}" "${stack_flags[@]}" \
-    -specs=3dsx.specs "$output/all.c" "${native_network[@]}" "${native_input[@]}" \
+compiler="$DEVKITARM/bin/arm-none-eabi-gcc"
+arch_flags=(-march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -mtp=soft)
+compile_flags=(-std=gnu11 -g "$arm11_opt" -fwrapv -D__3DS__ -mword-relocations
+    "${arch_flags[@]}" -I"$output/nativeinclude" -I"$DEVKITPRO/libctru/include"
+    "${terrain_flags[@]}" "${save_rows_flags[@]}" "${pointer_flags[@]}" "${stack_flags[@]}")
+# Keep the original compiler layout for stock JSON writes. A split unified
+# ROM exhausted the 3DS stack during the Ground Zero save replay.
+case "$mode" in
+    --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
+    *) default_jobs= ;;
+esac
+# Let the linker place veneers between functions when the unified C
+# translation unit grows past the ARM branch range.
+if [[ "$mode" == --unified ]]; then
+    compile_flags+=(-ffunction-sections)
+fi
+teavm_sources=("$output/all.c")
+if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
+    python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" "${compile_flags[@]}"
+    teavm_sources=("$output"/objects/*.o)
+fi
+"$compiler" "${compile_flags[@]}" -L"$DEVKITPRO/libctru/lib" \
+    -specs=3dsx.specs "${teavm_sources[@]}" "${native_network[@]}" "${native_input[@]}" \
     "${terrain_sources[@]}" "${save_rows_sources[@]}" \
     "${terrain_libraries[@]}" -lctru -lm -o "$output/upstream-probe.elf"
 "$DEVKITPRO/tools/bin/3dsxtool" "$output/upstream-probe.elf" "$output/upstream-probe.3dsx" "${package_flags[@]}"

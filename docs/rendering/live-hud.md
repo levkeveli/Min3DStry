@@ -52,13 +52,33 @@ Rows are rebuilt only when the rendered status text changes, then submitted
 through `drawObjectivePlain`/`drawObjective` before the objective rows.
 
 The minimap is a native citro2d texture. TeaVM samples the live world into an
-RGBA8 grid using the stock minimap color path. The ARM11 renderer reverses the
+RGBA8 grid using the two tile-color methods extracted at build time from the
+pinned v160.8 MinimapRenderer. The host reference compares all 4,096 Glacier
+terrain samples and dedicated fog, ore, shadow, and liquid-edge tiles with
+the original Java renderer. The ARM11 renderer reverses the
 world Y axis as the stock minimap does and converts the pixels to the PICA200's
 ABGR byte order and 8-by-8 Morton layout before uploading them through an
 aligned buffer. Uploads happen once at startup and every 60 rendered frames. The
 texture draw rebinds the top screen because the build palette leaves the bottom
 screen selected. The minimap translation unit also compiles without
 `M3DS_WORLD_ATLAS`; its static upload buffer is 64 KiB.
+
+The visible region follows the stock `MinimapRenderer.getRegion()`: a 16-tile
+base at the stock 4x zoom, clamped to the smaller world side and to the camera
+tile position. The host reference compares `UpstreamMinimap.region` and
+`sampleRegion` against the desktop `getRegion()` over 13 camera/world-size
+combinations and projects the local player marker at the sampled cell:
+
+```text
+UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact
+```
+
+The New 3DS smoke at `9607b4b` shows the minimap in the original Ground
+Zero campaign alongside live fog. The stock JVM comparison covers the full
+Glacier sample and both building-visibility states. Multiplayer HUD
+integration is tracked in #493.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46052852198)
+· [Offline screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46052852198/artifacts/15228200432)
 
 ## Camera zoom
 
@@ -75,13 +95,18 @@ clamp and span math are host-checked; the **physical draw is pending** the New
 
 ## Dynamic emitter lights
 
-Visible buildings with `emitLight` draw the stock `circle-shadow` region
-additively at their `lightRadius`/`lightColor`. `LightBlock` (for example the
-Illuminator) uses its configured color, brightness, efficiency and smoothing
-time. The host building reference asserts a real additive light sprite from the
-Illuminator. Core glow, per-block `drawLight` overrides (generators, reactors,
-crafters), the full stock light buffer and shadowing remain open; the
-**physical draw is pending** the New 3DS acceptance run.
+Visible buildings with `emitLight` request the stock light through the shared
+light buffer (see [offline-singleplayer](../gameplay/offline-singleplayer.md#world-lighting-and-block-shadows)):
+every `Drawf.light` request in the world pass is rasterized with the pinned
+`circle-shadow` falloff, mixed with `rules.ambientLight` and composited at
+`Layer.light`, so unlit areas darken like the stock shader. `LightBlock` (for
+example the Illuminator) uses its configured color, brightness, efficiency and
+smoothing time; block footprints get the stock `blendShadowColor` shadow at
+`Layer.block - 1`. Host markers: `UPSTREAM_DYNAMIC_LIGHT emitter=illuminator
+additive=ok buffer=ok idle=off warm=on`, `UPSTREAM_LIGHT_PATHS line=ok
+textured=ok buffer=ok quads=1 sprites=1 buffers=1`, `UPSTREAM_BUILDING_SHADOWS
+wall=ok`. The **physical draw and frame time** are pending the New 3DS
+acceptance run.
 
 ## Selected building bars
 
@@ -104,6 +129,14 @@ patches and animate their fill. The JVM reference checks the pinned
 selected a Heat Source at full heat and an Air Factory at 50% progress in
 both offline and multiplayer Glacier sessions. Stock Java reopened the
 offline save and confirmed the values on the live server.
+
+The minimap is a native citro2d texture. TeaVM samples the live world into an
+RGBA8 grid. The ARM11 renderer reverses the world Y axis as the stock minimap
+does and converts the pixels to the PICA200's ABGR byte order and 8-by-8
+Morton layout before uploading them through an aligned buffer. Uploads happen
+on the first frame of each world and then every two rendered frames. The
+texture draw rebinds the top screen because the build palette leaves the
+bottom screen selected.
 
 ## Verification
 
@@ -165,7 +198,8 @@ UPSTREAM_CORE_ITEM_FORMAT text=12k cases=9 ok
 UPSTREAM_CORE_ITEMS rows=2 ok
 UPSTREAM_MINIMAP_VIEW cases=5 ok
 UPSTREAM_SETTINGS_POSITION ok
-UPSTREAM_PAUSE_MENU cases=22 ok
+UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok
+UPSTREAM_PAUSE_MENU cases=24 ok
 UPSTREAM_BOSS_BAR cases=4 ok
 UPSTREAM_CORE_ATTACK text="< Core is under attack! >" ok
 ```
@@ -197,7 +231,7 @@ phase-fabric=12,surge-alloy=9,spore-pod=25,pyratite=50
 The Original 3DS profile passed the same path with three seeded items
 (`items=3 drawn=3 columns=1`). The fixture is removed after the run.
 
-The pause overlay's selection, wrap, save, quit-confirmation and cancel
+The pause overlay's selection, wrap, save, load, quit-confirmation and cancel
 transitions are host-covered. Offline worlds with the stock `pauseDisabled`
 rule keep simulating while the menu is open. The overlay uses the localized
 Menu title in that case. The Ground Zero host probe checks both the normal
@@ -222,8 +256,11 @@ Verified on the emulator:
   Display Performance Metrics / Back; CTM runs toggled all four rows
   (`UPSTREAM_SETTINGS index=0..3`). The core-items and minimap rows changed the
   visible HUD, and the performance row added the `FPS` status row.
-- A on Load Game re-loads the campaign save: `load=true`, then a second
-  `UPSTREAM_SP_LOADED source=campaign`.
+- In a non-campaign world, Load opens the stock save list (newest first, seven
+  rows per page, `<`/`>` page rows); choosing a row emits `load=true` with
+  `picker=saves`, and B returns to the pause menu without leaving it.
+- A on Load Game in a campaign sector re-loads the campaign save: `load=true`,
+  then a second `UPSTREAM_SP_LOADED source=campaign`.
 - A on Save Game emits `UPSTREAM_PAUSE_MENU save=true`.
 - A on Quit, then A on the confirmation, emits `quit=true` and exits.
 - B or X cancels the menu; the HUD and minimap remain readable behind it.

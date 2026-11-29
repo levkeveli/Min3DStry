@@ -21,9 +21,11 @@ import arc.graphics.g2d.SpriteBatch;
 import arc.graphics.g2d.TextureAtlas.AtlasRegion;
 import arc.graphics.g2d.TextureAtlas.TextureAtlasData;
 import arc.graphics.g2d.TextureRegion;
+import arc.math.geom.Vec2;
 import arc.mock.MockAudio;
 import arc.mock.MockGraphics;
 import arc.struct.Seq;
+import arc.struct.ObjectSet;
 import arc.util.Time;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
@@ -41,10 +43,18 @@ import mindustry.Vars;
 import mindustry.ui.Fonts;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
+import mindustry.content.Fx;
 import mindustry.content.Items;
+import mindustry.content.StatusEffects;
 import mindustry.content.Liquids;
 import mindustry.content.UnitTypes;
 import mindustry.ctype.ContentType;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.bullet.ContinuousLaserBulletType;
+import mindustry.entities.bullet.LaserBoltBulletType;
+import mindustry.entities.bullet.LaserBulletType;
+import mindustry.entities.bullet.PointLaserBulletType;
+import mindustry.entities.bullet.ShrapnelBulletType;
 import mindustry.entities.units.BuildPlan;
 import mindustry.gen.Builderc;
 import mindustry.gen.Building;
@@ -53,6 +63,7 @@ import mindustry.gen.Payloadc;
 import mindustry.gen.BlockUnitc;
 import mindustry.gen.Crawlc;
 import mindustry.gen.DisplayCmd;
+import mindustry.gen.EffectCallPacket;
 import mindustry.gen.Player;
 import mindustry.gen.Tankc;
 import mindustry.gen.UnitWaterMove;
@@ -76,6 +87,11 @@ import mindustry.world.Block;
 import mindustry.world.blocks.defense.OverdriveProjector.OverdriveBuild;
 import mindustry.world.blocks.defense.ShockwaveTower.ShockwaveTowerBuild;
 import mindustry.world.blocks.defense.turrets.BaseTurret;
+import mindustry.world.blocks.defense.turrets.ContinuousTurret;
+import mindustry.world.blocks.defense.turrets.ItemTurret;
+import mindustry.world.blocks.defense.turrets.LiquidTurret;
+import mindustry.world.blocks.defense.turrets.PayloadAmmoTurret;
+import mindustry.world.blocks.defense.turrets.PowerTurret;
 import mindustry.world.blocks.defense.turrets.ReloadTurret;
 import mindustry.world.blocks.power.LightBlock;
 import mindustry.world.blocks.production.BeamDrill;
@@ -99,7 +115,12 @@ import mindustry.world.blocks.payloads.UnitPayload;
 import mindustry.world.blocks.payloads.PayloadConveyor;
 import mindustry.world.blocks.payloads.PayloadConveyor.PayloadConveyorBuild;
 import mindustry.world.blocks.units.UnitFactory;
+import mindustry.world.blocks.distribution.ItemBridge;
+import mindustry.world.blocks.distribution.MassDriver;
+import mindustry.world.blocks.payloads.PayloadMassDriver;
+import mindustry.world.blocks.power.PowerNode;
 import mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild;
+import mindustry.type.Item;
 
 public final class UpstreamBuildingLayersReference implements UpstreamTerrainDrawProbe.TerrainTarget {
     private record Sprite(float x, float y, int page, int left, int top, int width, int height, float rotation, int color, int mixColor, Blending blending) {}
@@ -142,6 +163,101 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         System.out.println("UPSTREAM_CHAT_TOUCH_REFERENCE submit=ok cancel=ok stockLimit=" + Vars.maxTextLength);
     }
 
+    /**
+     * Audits the stock catalog against the staged menu icons and classifies every
+     * configurable catalog block by the stock config shape it exposes.
+     */
+    private static void verifyCatalogCoverage(Fi manifest) {
+        var icons = new ObjectSet<String>();
+        for (String line : manifest.readString().split("\n")) {
+            String[] columns = line.split("\t");
+            if (columns.length >= 2 && !"file".equals(columns[0])) icons.add(columns[1]);
+        }
+
+        var catalog = new UpstreamPlacementCatalog();
+        int entries = 0, missingIcons = 0, item = 0, content = 0, toggle = 0, factory = 0,
+            link = 0, command = 0, text = 0, color = 0, action = 0, unclassified = 0;
+        for (var category : Category.all) {
+            for (var block : catalog.getUnlockedByCategory(category)) {
+                entries++;
+                if (!icons.contains(block.name)) missingIcons++;
+                if (!block.configurable) continue;
+                if (block instanceof PowerNode || block instanceof ItemBridge
+                    || block instanceof MassDriver || block instanceof PayloadMassDriver) {
+                    link++;
+                } else if (block instanceof UnitFactory) {
+                    factory++;
+                } else if (block.configurations.containsKey(Item.class)) {
+                    item++;
+                } else if (block.configurations.containsKey(Boolean.class)) {
+                    toggle++;
+                } else if (block.configurations.containsKey(Block.class)
+                    || block.configurations.containsKey(mindustry.type.UnitType.class)) {
+                    content++;
+                } else if (block.configurations.containsKey(Integer.class)) {
+                    color++;
+                } else if (block.configurations.containsKey(String.class)) {
+                    text++;
+                } else if (block.configurations.containsKey(mindustry.ai.UnitCommand.class)) {
+                    command++;
+                } else if (block.configurations.isEmpty()) {
+                    // Stock tap-action configs (launch pads, accelerators).
+                    action++;
+                } else {
+                    unclassified++;
+                }
+            }
+        }
+        if (missingIcons != 0) {
+            throw new AssertionError("Catalog blocks without a staged menu icon: " + missingIcons);
+        }
+        if (toggle == 0 || content == 0) {
+            throw new AssertionError("Catalog audit did not see the switch/payload-router config kinds");
+        }
+        if (unclassified != 0) {
+            throw new AssertionError("Unclassified stock config kinds: " + unclassified);
+        }
+        System.out.println("UPSTREAM_CONFIG_COVERAGE catalog=" + entries + " icons=ok item=" + item
+            + " content=" + content + " toggle=" + toggle + " factory=" + factory + " link=" + link
+            + " command=" + command + " text=" + text + " color=" + color + " action=" + action + " unclassified=0");
+    }
+
+    /**
+     * Walks every unlocked category page through the touch catalog adapter and
+     * fails if a page is unreachable or paging overshoots the stock entry count.
+     */
+    private static void verifyPalettePaging() {
+        var catalog = new UpstreamPlacementCatalog();
+        var menu = new UpstreamBuildMenu();
+        int categories = 0, entries = 0, pages = 1;
+        for (var category : Category.all) {
+            var blocks = catalog.getUnlockedByCategory(category);
+            if (blocks.isEmpty()) continue;
+            categories++;
+            entries += blocks.size;
+            int expected = (blocks.size + UpstreamBuildMenu.ROWS - 1) / UpstreamBuildMenu.ROWS;
+            pages = Math.max(pages, expected);
+            menu.open(blocks.first());
+            int visited = 1;
+            while (menu.nextPage()) {
+                if (visited > 64) throw new AssertionError("Catalog paging did not terminate");
+                menu.tap(276, UpstreamBuildMenu.FOOTER_TOP + 8);
+                if (visited >= expected) {
+                    throw new AssertionError("Catalog paged past " + expected + " pages in "
+                        + category.name());
+                }
+                visited++;
+            }
+            if (visited != expected) {
+                throw new AssertionError("Category " + category.name() + " pages " + visited
+                    + " of " + expected);
+            }
+            menu.tap(160, 218);
+        }
+        System.out.println("UPSTREAM_PALETTE_CATALOG categories=" + categories + " entries=" + entries
+            + " pages=" + pages + " paging=ok");
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length == 3 && args[0].equals("--packaged-graphics")) {
             verifySpriteAtlas(new Fi(args[2]));
@@ -165,6 +281,9 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         UpstreamTerrainDrawProbe.loadAtlas(new Fi(args[1]), UpstreamFluidAtlas::load);
         Vars.content.loadColors(new Fi(args[2]));
         UpstreamCrackAtlas.load();
+        Fi menuIcons = new Fi(args[1]).parent().child("menu-icons.tsv");
+        if (menuIcons.exists()) verifyCatalogCoverage(menuIcons);
+        verifyPalettePaging();
 
         var target = new UpstreamBuildingLayersReference();
         var viewport = UpstreamTerrainDrawProbe.liveViewport(target);
@@ -202,7 +321,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         int moving = target.firstAt(conveyor.drawx(), conveyor.drawy());
         int producing = target.firstAt(drill.drawx(), drill.drawy());
         long visibleWallSprites = target.sprites.stream()
-            .filter(sprite -> sprite.x() == edgeWall.drawx() && sprite.y() == edgeWall.drawy()).count();
+            .filter(sprite -> sprite.x() == edgeWall.drawx() && sprite.y() == edgeWall.drawy() && !shadow(sprite)).count();
         if (visibleWallSprites != 1 || moving < 0 || cached <= moving || producing <= cached
                 || target.firstAt(offscreenWall.drawx(), offscreenWall.drawy()) != -1) {
             throw new AssertionError("Unexpected stock building culling or layer order: " + target.sprites);
@@ -220,6 +339,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         target.verifyFluidDrawing(layers, viewport, viewer);
         target.verifyBuildingEffects(layers, viewport, viewer);
         target.verifyDynamicLight(layers, viewport, viewer);
+        target.verifyShadows(layers, viewport, viewer);
         target.verifyPayloadMix(layers, viewport, viewer);
         target.verifyCarriedBuildings(layers, viewport, viewer);
         target.verifyUnits(viewer);
@@ -230,6 +350,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         target.verifyErekirStarterBlocks(layers, viewport, viewer);
         target.verifyExtractorDraws(layers, viewport, viewer);
         target.verifyLiveBuildingRegistry(layers, viewport, viewer, block -> block instanceof BaseTurret, "TURRET");
+        target.verifyTurretBarrel(layers, viewport, viewer);
         // The stock Liquid Bridge is liquid-category, so the live predicate's
         // Category.liquid branch must keep both bridge blocks drawable.
         if (Blocks.bridgeConduit.category != Category.liquid
@@ -259,6 +380,9 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         if (args.length >= 5) verifyClientProcessor(new Fi(args[4]), viewer);
         if (args.length == 7) target.verifyLogicDisplay(new Fi(args[5]), new Fi(args[6]), viewer);
         target.verifyUnitProjectiles(viewport, viewer);
+        target.verifyClientEffects(viewport);
+        target.verifyTurretBeamBullets(viewport, viewer);
+        target.verifyClientStatus(viewer);
         verifyPositionalAudioDispatch();
         Arm11AudioReference.verifyStockRegistry();
         UpstreamPuddleReference.verify();
@@ -341,6 +465,151 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         System.out.println("UPSTREAM_ORIGINAL_PROJECTILES gamma=burst dagger=remote atlas=ok trail=ok release=ok");
     }
 
+    private void verifyClientEffects(UpstreamTerrainDrawProbe.Viewport viewport) {
+        Vars.net.setClientConnected();
+        UpstreamClientEffects.load();
+        viewport.moveTo(73, 20);
+        UpstreamClientEffects.follow(viewport);
+        Groups.effect.clear();
+        var lightning = Seq.with(new Vec2(600f, 200f), new Vec2(624f, 208f), new Vec2(640f, 196f));
+        Fx.lightning.at(600f, 200f, 0f, Color.white, lightning);
+        Fx.explosion.at(632f, 200f);
+        if (Groups.effect.size() < 2) {
+            throw new AssertionError("Stock effects did not enter Groups.effect: " + Groups.effect.size());
+        }
+        float oldDelta = Time.delta;
+        try {
+            Time.delta = 1f;
+            UpstreamClientEffects.update();
+            UpstreamClientEffects.update();
+            sprites.clear();
+            solidQuads.clear();
+            int drawn = UpstreamClientEffects.draw(viewport);
+            if (drawn < 2 || (sprites.isEmpty() && solidQuads.isEmpty())) {
+                throw new AssertionError("Stock effects did not draw: drawn=" + drawn
+                    + " sprites=" + sprites.size() + " quads=" + solidQuads.size());
+            }
+            var packet = new EffectCallPacket();
+            packet.effect = Fx.explosion;
+            packet.x = 648f;
+            packet.y = 200f;
+            packet.rotation = 0f;
+            packet.color = Color.white;
+            int before = Groups.effect.size();
+            packet.handleClient();
+            if (Groups.effect.size() <= before) {
+                throw new AssertionError("Stock EffectCallPacket did not create a client effect");
+            }
+            for (int i = 0; i < 200; i++) {
+                Time.delta = 1f;
+                UpstreamClientEffects.update();
+            }
+            if (!Groups.effect.isEmpty()) {
+                throw new AssertionError("Stock effects did not expire: " + Groups.effect.size());
+            }
+            System.out.println("UPSTREAM_CLIENT_EFFECTS lightning=arc explosion=impact draw=" + drawn
+                + " packet=ok cleanup=ok");
+        } finally {
+            Time.delta = oldDelta;
+            Groups.effect.clear();
+        }
+    }
+
+    private void verifyTurretBeamBullets(UpstreamTerrainDrawProbe.Viewport viewport, Team viewer) {
+        viewport.moveTo(73, 20);
+        UpstreamClientEffects.follow(viewport);
+        var owner = UnitTypes.dagger.spawn(viewer, 600f, 200f, 0f);
+        float oldDelta = Time.delta;
+        var tested = new StringBuilder();
+        try {
+            Time.delta = 1f;
+            var candidates = new java.util.LinkedHashSet<BulletType>();
+            for (var block : Vars.content.blocks()) {
+                if (block instanceof PowerTurret turret && turret.shootType != null) {
+                    candidates.add(turret.shootType);
+                }
+                if (block instanceof ContinuousTurret turret && turret.shootType != null) {
+                    candidates.add(turret.shootType);
+                }
+                if (block instanceof ItemTurret turret) {
+                    for (var bullet : turret.ammoTypes.values()) if (bullet != null) candidates.add(bullet);
+                }
+                if (block instanceof LiquidTurret turret) {
+                    for (var bullet : turret.ammoTypes.values()) if (bullet != null) candidates.add(bullet);
+                }
+                if (block instanceof PayloadAmmoTurret turret) {
+                    for (var bullet : turret.ammoTypes.values()) if (bullet != null) candidates.add(bullet);
+                }
+            }
+            for (var type : candidates) {
+                String kind = type instanceof LaserBulletType ? "laser"
+                    : type instanceof LaserBoltBulletType ? "laserbolt"
+                    : type instanceof ContinuousLaserBulletType ? "continuous"
+                    : type instanceof ShrapnelBulletType ? "shrapnel"
+                    : type instanceof PointLaserBulletType ? "pointlaser" : null;
+                if (kind == null) continue;
+                Groups.bullet.clear();
+                var bullet = type.create(owner, viewer, 600f, 200f, 0f);
+                if (bullet == null) {
+                    throw new AssertionError("Stock " + kind + " bullet did not create: "
+                        + type.getClass().getName());
+                }
+                UpstreamClientProjectiles.update();
+                sprites.clear();
+                solidQuads.clear();
+                int drawn = UpstreamClientProjectiles.draw(viewport);
+                if (drawn < 1 || (sprites.isEmpty() && solidQuads.isEmpty())) {
+                    throw new AssertionError("Stock " + kind + " bullet did not draw: "
+                        + type.getClass().getName() + " drawn=" + drawn
+                        + " sprites=" + sprites.size() + " quads=" + solidQuads.size());
+                }
+                tested.append(tested.length() == 0 ? "" : ",").append(kind);
+            }
+        } finally {
+            Time.delta = oldDelta;
+            Groups.bullet.clear();
+        }
+        if (tested.length() == 0) throw new AssertionError("No stock turret beam bullet types were verified");
+        System.out.println("UPSTREAM_TURRET_BEAMS tested=" + tested);
+    }
+    private void verifyClientStatus(Team viewer) {
+        var unit = UnitTypes.dagger.spawn(viewer, 600f, 200f, 0f);
+        unit.apply(StatusEffects.burning, 10f);
+        if (!unit.hasEffect(StatusEffects.burning)) {
+            throw new AssertionError("Stock burning status was not applied");
+        }
+        float oldDelta = Time.delta;
+        float oldChance = StatusEffects.burning.effectChance;
+        try {
+            Time.delta = 1f;
+            StatusEffects.burning.effectChance = 1000f;
+            Groups.effect.clear();
+            UpstreamClientStatus.update();
+            if (Groups.effect.isEmpty()) {
+                throw new AssertionError("Stock status Fx did not spawn");
+            }
+            StatusEffects.burning.effectChance = oldChance;
+            for (int i = 0; i < 3; i++) UpstreamClientStatus.update();
+            float remaining = unit.getDuration(StatusEffects.burning);
+            if (!unit.hasEffect(StatusEffects.burning) || remaining > 6.5f || remaining < 5.5f) {
+                throw new AssertionError("Stock status timer did not advance: " + remaining);
+            }
+            for (int i = 0; i < 10; i++) UpstreamClientStatus.update();
+            if (unit.hasEffect(StatusEffects.burning)) {
+                throw new AssertionError("Stock status did not expire");
+            }
+            unit.apply(StatusEffects.boss, 5f);
+            for (int i = 0; i < 10; i++) UpstreamClientStatus.update();
+            if (!unit.hasEffect(StatusEffects.boss)) {
+                throw new AssertionError("Permanent stock status was removed");
+            }
+            unit.setDuration(StatusEffects.boss, 0f);
+        } finally {
+            Time.delta = oldDelta;
+            StatusEffects.burning.effectChance = oldChance;
+        }
+        System.out.println("UPSTREAM_CLIENT_STATUS tick=stock expire=burning permanent=boss fx=ok");
+    }
 
     private void verifyFactory(UpstreamTerrainDrawProbe.Viewport viewport) {
         for (var block : Vars.content.blocks()) {
@@ -369,8 +638,9 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             unitBuilds.clear();
             layers.render(viewport, viewer, build -> build == factory);
             int idleSprites = sprites.size();
-            if (idleSprites != 3 || !unitBuilds.isEmpty()) {
-                throw new AssertionError("Expected the original factory base, output and top layers at rest");
+            if (idleSprites != 4 || !unitBuilds.isEmpty()) {
+                throw new AssertionError("Expected the original factory base, shadow, output and top layers at rest: sprites="
+                    + idleSprites + " units=" + unitBuilds.size() + " quads=" + solidQuads.size());
             }
             factory.currentPlan = 1;
             factory.progress = ((UnitFactory)factory.block).plans.get(1).time / 2f;
@@ -1116,7 +1386,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             if (cargo.unit.isAdded() || cargo.unit.type() != type || cargo.unit.team() != team
                     || cargo.unit.elevation() != original.elevation() || cargo.rotation() != 90f
                     || Math.abs(cargo.x() - belt.x) > 0.001f || Math.abs(cargo.y() - belt.y + 6f) > 0.001f) {
-                throw new AssertionError("Stock unit payload state differed for " + type.name);
+                throw new AssertionError("Stock unit payload state differed for " + type.getClass().getSimpleName());
             }
             requireRegion(type.region);
             requireRegion(type.cellRegion);
@@ -1147,7 +1417,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             // Stock BlockUnit proxies belong to buildings and cannot be added to Groups.unit.
             if (type.sample instanceof BlockUnitc) continue;
             if (!UpstreamRenderedNetworkProbe.loadUnitGraphics(type)) {
-                throw new AssertionError("Could not load stock unit " + type.name);
+                throw new AssertionError("Could not load stock unit " + type.getClass().getSimpleName());
             }
             var unit = type.spawn(Team.crux, 300f, 288f, 90f);
             for (var mount : unit.mounts) mount.heat = 1f;
@@ -1277,7 +1547,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             UpstreamRenderedNetworkProbe.advanceTankTreads(tank);
             UpstreamRenderedNetworkProbe.advanceTankTreads(tank);
             if (tank.treadTime() != 5f || unit.x != 243f || unit.y != 292f) {
-                throw new AssertionError("Unexpected stock tread distance for " + type.name);
+                throw new AssertionError("Unexpected stock tread distance for " + type.getClass().getSimpleName());
             }
             sprites.clear();
             Draw.sort(true);
@@ -1286,7 +1556,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             for (var strip : type.treadRegions) {
                 var expected = strip[5 % type.treadFrames];
                 if (sprites.stream().filter(sprite -> matchesRegion(sprite, expected)).count() != 2) {
-                    throw new AssertionError("Missing both stock tread sides for " + type.name);
+                    throw new AssertionError("Missing both stock tread sides for " + type.getClass().getSimpleName());
                 }
             }
             unit.remove();
@@ -1570,6 +1840,60 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         return moved;
     }
 
+    private void verifyTurretBarrel(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
+                                    Team viewer) {
+        var tile = Vars.world.tile(35, 36);
+        tile.setBlock(Blocks.duo, viewer, 0);
+        var duo = tile.build;
+        var turret = (BaseTurret.BaseTurretBuild)duo;
+        turret.rotation = 37f;
+        sprites.clear();
+        duo.block.drawBase(duo.tile);
+        int baseCount = sprites.size();
+        sprites.clear();
+        layers.render(viewport, viewer, build -> build == duo);
+        if (sprites.size() <= baseCount) {
+            throw new AssertionError("Stock turret draw is missing its barrel: " + baseCount + " -> " + sprites.size());
+        }
+        var left = Core.atlas.find("duo-barrel-l");
+        var right = Core.atlas.find("duo-barrel-r");
+        requireRegion(left);
+        requireRegion(right);
+        boolean barrel = sprites.stream().anyMatch(sprite ->
+            (matchesRegion(sprite, left) || matchesRegion(sprite, right))
+                && Math.abs(sprite.rotation() - (37f - 90f)) < 0.01f);
+        if (!barrel) {
+            throw new AssertionError("Stock turret draw is missing the rotated duo barrels");
+        }
+
+        var heatTile = Vars.world.tile(38, 36);
+        heatTile.setBlock(Blocks.lancer, viewer, 0);
+        var lancer = (mindustry.world.blocks.defense.turrets.Turret.TurretBuild)heatTile.build;
+        lancer.rotation = 0f;
+        lancer.heat = 1f;
+        sprites.clear();
+        layers.render(viewport, viewer, build -> build == lancer);
+        if (sprites.stream().noneMatch(sprite -> sprite.blending() == Blending.additive)) {
+            throw new AssertionError("Stock turret draw is missing the heat layer");
+        }
+        lancer.heat = 0f;
+        heatTile.setBlock(Blocks.air);
+
+        turret.liquids.clear();
+        texturedQuads = 0;
+        layers.render(viewport, viewer, build -> build == duo);
+        int dryQuads = texturedQuads;
+        turret.liquids.set(Liquids.water, 1f);
+        texturedQuads = 0;
+        layers.render(viewport, viewer, build -> build == duo);
+        boolean liquidDrawn = texturedQuads > dryQuads;
+        turret.liquids.clear();
+
+        tile.setBlock(Blocks.air);
+        System.out.println("UPSTREAM_TURRET_DRAW base=" + baseCount + " draw=" + sprites.size()
+            + " barrels=l,r heat=ok liquid=" + (liquidDrawn ? "ok" : "no-region") + " rotation=37");
+    }
+
     private void verifyDynamicLight(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
                                     Team viewer) {
         var tile = Vars.world.tile(37, 34);
@@ -1603,10 +1927,15 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             if (!hasRadialLight(light, region) || hasRadialLight(smelter, region)) {
                 throw new AssertionError("Expected an illuminator light and an idle smelter");
             }
+            if (port.render.UpstreamBuildingLights.coverageAt(light.x, light.y) <= 0f
+                    || port.render.UpstreamBuildingLights.coverageAt(smelter.x, smelter.y) > 0f) {
+                throw new AssertionError("Stock light buffer coverage does not follow the emitters");
+            }
             smelter.warmup = 1f;
             sprites.clear();
             layers.render(viewport, viewer, build -> build == smelter);
-            if (!hasRadialLight(smelter, region)) {
+            if (!hasRadialLight(smelter, region)
+                    || port.render.UpstreamBuildingLights.coverageNear(smelter.x, smelter.y) <= 0f) {
                 throw new AssertionError("The original smelter drawer did not emit a light after warmup");
             }
         } finally {
@@ -1616,13 +1945,42 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             tile.setBlock(Blocks.air);
             smelterTile.setBlock(Blocks.air);
         }
-        System.out.println("UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok idle=off warm=on");
+        System.out.println("UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on");
     }
 
     private boolean hasRadialLight(Building build, TextureRegion region) {
         return sprites.stream().anyMatch(sprite -> sprite.blending() == Blending.additive
             && sprite.page() == UpstreamTerrainDrawProbe.pageIndex(region)
             && Math.abs(sprite.x() - build.x) < 0.1f && Math.abs(sprite.y() - build.y) < 0.1f);
+    }
+
+    private void verifyShadows(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
+                               Team viewer) {
+        var tile = Vars.world.tile(30, 34);
+        tile.setBlock(Blocks.air);
+        tile.setBlock(Blocks.copperWall, viewer, 0);
+        var wall = tile.build;
+        wall.wasVisible = true;
+        boolean hasShadow = Blocks.copperWall.hasShadow;
+        int withShadow;
+        int withoutShadow;
+        sprites.clear();
+        layers.render(viewport, viewer, build -> build == wall);
+        withShadow = sprites.size();
+        Blocks.copperWall.hasShadow = false;
+        try {
+            sprites.clear();
+            layers.render(viewport, viewer, build -> build == wall);
+            withoutShadow = sprites.size();
+        } finally {
+            Blocks.copperWall.hasShadow = hasShadow;
+        }
+        tile.setBlock(Blocks.air);
+        if (withShadow != withoutShadow + 1) {
+            throw new AssertionError("Stock wall shadow quad missing: with=" + withShadow
+                + " without=" + withoutShadow);
+        }
+        System.out.println("UPSTREAM_BUILDING_SHADOWS wall=ok");
     }
 
     private void verifyFluidDrawing(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
@@ -1770,10 +2128,15 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         System.out.println("UPSTREAM_TEXTURED_LINE minelaser=ok");
     }
 
+    /** Stock block shadows are 1x1 overlays with the 0.71 black blend. */
+    private static boolean shadow(Sprite sprite) {
+        return sprite.width() == 1 && sprite.height() == 1 && sprite.color() == 0xB4000000;
+    }
+
     private int firstAt(float x, float y) {
         for (int i = 0; i < sprites.size(); i++) {
             var sprite = sprites.get(i);
-            if (sprite.x() == x && sprite.y() == y) return i;
+            if (sprite.x() == x && sprite.y() == y && !shadow(sprite)) return i;
         }
         return -1;
     }

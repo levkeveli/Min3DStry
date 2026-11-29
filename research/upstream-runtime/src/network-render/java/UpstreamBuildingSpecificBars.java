@@ -13,17 +13,30 @@ import port.render.UpstreamLabelText;
 final class UpstreamBuildingSpecificBars {
     private static final float inset = 4f, width = 148f, height = 19f;
     private final Seq<Row> rows = new Seq<>();
+    private final Seq<Row> lastRows = new Seq<>();
     private final Color tint = new Color();
     private Building current;
+    private Building lastBuilding;
 
     void clear() {
         current = null;
         rows.clear();
+        lastBuilding = null;
+        lastRows.clear();
     }
 
     private void select(Building building) {
-        clear();
+        if (building == lastBuilding) {
+            rows.clear();
+            rows.addAll(lastRows);
+            current = building;
+            return;
+        }
+        lastBuilding = current;
+        lastRows.clear();
+        lastRows.addAll(rows);
         current = building;
+        rows.clear();
         for (String key : building.block.barNames()) {
             if (commonBar(key)) continue;
             Bar bar = building.block.buildBar(key, building);
@@ -36,7 +49,8 @@ final class UpstreamBuildingSpecificBars {
             || key.equals("liquid") || key.startsWith("liquid-");
     }
 
-    float draw(UpstreamTerrainRenderProbe target, UpstreamLiveBuildControls controls, Team viewer, float y) {
+    float draw(UpstreamTerrainRenderProbe target, UpstreamLiveBuildControls controls, Team viewer, float y,
+               float delta) {
         var building = Vars.world.build(controls.cursorX(), controls.cursorY());
         if (building == null || building.team != viewer) {
             clear();
@@ -46,7 +60,7 @@ final class UpstreamBuildingSpecificBars {
         if (changed) select(building);
         for (var row : rows) {
             if (y + height > 236f) break;
-            row.bar.act(0f);
+            row.bar.act(delta);
             row.bar.advanceValue();
             row.updateLabel();
             UpstreamBuildingPowerHud.drawPatch(target, Core.atlas.find("bar"), y, width, 0xff191919);

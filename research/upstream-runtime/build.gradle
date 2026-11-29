@@ -27,6 +27,7 @@ def networkIoSource = 'core/src/mindustry/net/NetworkIO.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
+def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
 def itemSelectionSource = 'core/src/mindustry/world/blocks/ItemSelection.java'
 def logicExecutorSource = 'mindustry/logic/LExecutor.java'
 def planetGridSource = 'core/src/mindustry/graphics/g3d/PlanetGrid.java'
@@ -41,9 +42,11 @@ def arc = providers.gradleProperty('arcCheckout')
 def probe = providers.gradleProperty('probe').getOrElse('logic')
 def entryPoints = [
     logic: 'mindustry.logic.UpstreamLogicProbe',
+    'logic-instructions': 'mindustry.logic.UpstreamLogicInstructionsProbe',
     map: 'mindustry.maps.UpstreamMapProbe',
     'map-sd': 'mindustry.maps.UpstreamSdMapProbe',
     content: 'UpstreamContentBaseline',
+    'stock-settings': 'UpstreamStockSettingsReference',
     resource: 'port.UpstreamResourceProbe',
     executor: 'port.concurrent.UpstreamExecutorProbe',
     'content-init': 'UpstreamContentInitializationProbe',
@@ -57,6 +60,7 @@ def entryPoints = [
     'production-ticks': 'UpstreamProductionTickProbe',
     'wave-routing': 'UpstreamWaveRoutingProbe',
     'audio-ticks': 'UpstreamAudioTickProbe',
+    'erekir-ducts': 'UpstreamErekirDuctProbe',
     'world-stream': 'UpstreamWorldStreamProbe',
     'network-live': 'UpstreamLiveNetworkProbe',
     'network-render': 'UpstreamRenderedNetworkProbe',
@@ -137,7 +141,7 @@ def fluidSources = [
         'renderer.fluidFrames': 'UpstreamFluidAtlas.frames()'
     ]
 ]
-def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks']
+def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks', 'erekir-ducts']
 def usesCampaignSettings = probe == 'campaign-settings'
 def usesCampaignSector = probe == 'campaign-sector'
 def usesCampaignContent = probe == 'campaign-content'
@@ -156,7 +160,7 @@ def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery
 def usesWorldSources = probe in ['world', 'world-save', 'world-roundtrip', 'world-stream',
                                  'terrain-draw', 'save-decode', 'save-rows'] || usesCampaignSector || usesCampaignSlotMeta || usesCampaignLaunch || usesCampaignCapture || usesCampaignSavesLoad || usesCampaignSlotDiscovery || usesLiveNetwork || usesTerrainRenderer || usesSimulation || usesSinglePlayer
 def initializesContent = probe == 'content-init' || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
-def usesContentSources = probe == 'content' || initializesContent || usesStatusHud
+def usesContentSources = probe in ['content', 'stock-settings'] || initializesContent || usesStatusHud
 def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings
 def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
@@ -170,6 +174,9 @@ if (usesWorldSources) {
     pluginsToLoad.add('port.WorldProbeSupport')
 }
 def referenceJar = file(providers.gradleProperty('referenceJar').getOrElse('server-release.jar'))
+def glacierPath = providers.gradleProperty('glacier').getOrElse('')
+def atlasPath = providers.gradleProperty('atlas').getOrElse('')
+def colorsPath = providers.gradleProperty('colors').getOrElse('')
 def sourceDir = layout.buildDirectory.dir("upstream-src/${probe}")
 def sourceFile = sourceDir.map { it.file('mindustry/logic/LogicOp.java') }
 def mapFile = sourceDir.map { it.file('mindustry/maps/GlacierFixture.java') }
@@ -188,6 +195,7 @@ def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
+def minimapColorsFile = sourceDir.map { it.file('UpstreamMinimapColors.java') }
 def itemChoicesFile = sourceDir.map { it.file('UpstreamItemChoices.java') }
 def planetGridFile = sourceDir.map { it.file('mindustry/graphics/g3d/PlanetGrid.java') }
 def contentColorsFile = sourceDir.map { it.file('mindustry/core/ContentLoader.java') }
@@ -202,7 +210,8 @@ def logicDisplaySources = [
 ]
 def shieldModeSources = [
     'mindustry/graphics/Drawf.java': 'renderer',
-    'mindustry/entities/abilities/ForceFieldAbility.java': 'Vars.renderer'
+    'mindustry/entities/abilities/ForceFieldAbility.java': 'Vars.renderer',
+    'mindustry/entities/abilities/ShieldArcAbility.java': 'Vars.renderer'
 ]
 def compilerResources = layout.buildDirectory.dir("compiler-resources/${probe}")
 def pluginFile = compilerResources.map { it.file('META-INF/services/org.teavm.vm.spi.TeaVMPlugin') }
@@ -294,6 +303,11 @@ if (usesArcSources || usesExecutor) {
         stagedClasses.addAll(['mindustry/type/Weather.class', 'mindustry/type/Weather$*.class',
                               'mindustry/type/weather/ParticleWeather.class'])
         stagedClasses.add('mindustry/ui/Bar.class')
+    }
+    if (probe in ['network-render', 'unified']) {
+        // The port renders without the desktop Renderer, so the stock effect gate
+        // consults UpstreamEffectGate instead of Vars.renderer.enableEffects.
+        stagedClasses.addAll(['mindustry/entities/Effect.class', 'mindustry/entities/Effect$*.class'])
     }
     if (usesLiveAudio) {
         stagedClasses.addAll(['arc/audio/Sound.class', 'arc/audio/Sound$*.class',
@@ -387,6 +401,24 @@ if (usesTerrainRenderer) {
 }
 if (usesSimulation) {
     sourceSets.main.java.srcDir('src/gameplay/java')
+    tasks.register('runLogisticsJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamLogisticsProbe'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
+    tasks.register('runCrafterRecipesJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamCrafterRecipesProbe'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
+    tasks.register('runErekirDuctsJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamErekirDuctProbe'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
 }
 if (probe == 'world-stream') {
     sourceSets.main.java.srcDir('src/world-stream/java')
@@ -397,6 +429,11 @@ if (usesLiveNetwork) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
+    }
+    tasks.register('runStockLocalesJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockLocaleReference'
     }
 }
 if (probe in ['network-render', 'unified']) {
@@ -410,6 +447,36 @@ if (probe in ['network-render', 'unified']) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamObjectiveMarkersReference'
+    }
+    tasks.register('runLightLineJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamLightLineReference'
+        if (!glacierPath.isEmpty() && !atlasPath.isEmpty() && !colorsPath.isEmpty()) {
+            args glacierPath, atlasPath, colorsPath
+        }
+    }
+    tasks.register('runCameraZoomJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamCameraZoomReference'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
+    tasks.register('runTurretRecoilJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamTurretRecoilReference'
+        if (!glacierPath.isEmpty() && !atlasPath.isEmpty() && !colorsPath.isEmpty()) {
+            args glacierPath, atlasPath, colorsPath
+        }
+    }
+    tasks.register('runUnitShieldJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamUnitShieldReference'
+        if (!glacierPath.isEmpty() && !atlasPath.isEmpty() && !colorsPath.isEmpty()) {
+            args glacierPath, atlasPath, colorsPath
+        }
     }
 }
 if (usesSinglePlayer) {
@@ -428,6 +495,10 @@ if (usesSinglePlayer) {
         tasks.register('runCustomGameJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamCustomGameReference'
+        }
+        tasks.register('runStockMinimapJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockMinimapReference'
         }
         tasks.register('runOfflineMaterialsJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
@@ -596,7 +667,7 @@ tasks.register('prepareUpstreamProbe') {
         outputs.file(mapFile)
     }
     if (usesContentSources) {
-        outputs.files(blockFile, annotationsFile)
+        outputs.files(blockFile, annotationsFile, minimapColorsFile)
     }
     if (usesWorldSources) {
         outputs.files(tileFile, tilesFile, liquidModuleFile)
@@ -632,6 +703,9 @@ tasks.register('prepareUpstreamProbe') {
     }
     if (usesLiveNetwork) {
         outputs.files(netClientFile, pathfinderFile)
+    }
+    if (probe in ['network-render', 'unified']) {
+        outputs.file(sourceDir.map { it.file('mindustry/entities/Effect.java') })
     }
     if (usesLiveAudio) {
         outputs.files(sourceDir.map { dir ->
@@ -675,6 +749,22 @@ tasks.register('prepareUpstreamProbe') {
         outputs.file(globalVarsFile)
     }
     doLast {
+        if (probe in ['network-render', 'unified']) {
+            def effectPath = 'mindustry/entities/Effect.java'
+            def effectSource = new String(readUpstream("core/src/${effectPath}"), 'UTF-8')
+            def shouldCreate = 'return !headless && this != Fx.none && Vars.renderer.enableEffects;'
+            if (effectSource.count(shouldCreate) != 1) {
+                throw new GradleException('Pinned Effect.shouldCreate gate changed')
+            }
+            effectSource = effectSource.replace(shouldCreate,
+                'return this != Fx.none && (UpstreamEffectGate.enabled() || (!headless && Vars.renderer != null && Vars.renderer.enableEffects));')
+            def effectImports = effectSource.indexOf('import ')
+            effectSource = effectSource.substring(0, effectImports) +
+                'import port.render.UpstreamEffectGate;\n' + effectSource.substring(effectImports)
+            def effectTarget = sourceDir.get().file(effectPath).asFile
+            effectTarget.parentFile.mkdirs()
+            effectTarget.setText(effectSource, 'UTF-8')
+        }
         if (usesSinglePlayerApp) {
             databaseAbilitySources.each { path ->
                 def staged = sourceDir.get().file(path).asFile
@@ -1363,6 +1453,15 @@ import port.audio.Arm11Audio;''')
     public void loadColors(Fi source){
         Pixmap pixmap = new Pixmap(source);'''), 'UTF-8')
             def bar = new String(readUpstream(barSource), 'UTF-8')
+            def nameField = 'private CharSequence name = "";'
+            def nameProviderInit = 'this.name = name.get();'
+            if (bar.count(nameField) != 1 || bar.count(nameProviderInit) != 1) {
+                throw new GradleException('Pinned Bar name provider boundary changed')
+            }
+            bar = bar.replace(nameField,
+                    'private CharSequence name = "";\n    private Prov<CharSequence> nameProvider;')
+                    .replace(nameProviderInit,
+                    'this.nameProvider = name;\n        this.name = name.get();')
             def drawEntry = '''    @Override
     public void draw(){
         if(fraction == null) return;
@@ -1383,7 +1482,7 @@ import port.audio.Arm11Audio;''')
     }
 
     public CharSequence displayName(){
-        return name;
+        return nameProvider != null ? nameProvider.get() : name;
     }
 
     public float displayValue(){
@@ -1413,13 +1512,17 @@ import port.audio.Arm11Audio;''')
             shieldModeSources.each { path, renderer ->
                 def source = new String(readUpstream("core/src/${path}"), 'UTF-8')
                 def animated = "if(${renderer}.animateShields){"
-                if (source.count(animated) != 1) {
+                def negated = "if(!${renderer}.animateShields){"
+                if (source.count(animated) == 1) {
+                    // Use the existing unshaded geometry when the desktop renderer is absent.
+                    source = source.replace(animated, "if(${renderer} != null && ${renderer}.animateShields){")
+                } else if (source.count(negated) == 1) {
+                    source = source.replace(negated, "if(${renderer} == null || !${renderer}.animateShields){")
+                } else {
                     throw new GradleException("Pinned shield rendering mode check changed in ${path}")
                 }
                 def output = sourceDir.get().file(path).asFile
                 output.parentFile.mkdirs()
-                // Use the existing unshaded geometry when the desktop renderer is absent.
-                source = source.replace(animated, "if(${renderer} != null && ${renderer}.animateShields){")
                 if (path == 'mindustry/graphics/Drawf.java') {
                     def radialLight = '''        if(renderer == null) return;
         renderer.lights.add(x, y, radius, color, opacity);'''
@@ -1435,6 +1538,33 @@ import port.audio.Arm11Audio;''')
         }
         renderer.lights.add(x, y, radius, color, opacity);''')
                     source = source.replace(positionLight, '        light(pos.getX(), pos.getY(), radius, color, opacity);')
+                    def lineLightDefault = '''        if(renderer == null) return;
+        renderer.lights.line(x, y, x2, y2, 30, Color.orange, 0.3f);'''
+                    def lineLightCustom = '''        if(renderer == null) return;
+        renderer.lights.line(x, y, x2, y2, stroke, tint, alpha);'''
+                    if (source.count(lineLightDefault) != 1 || source.count(lineLightCustom) != 1) {
+                        throw new GradleException('Pinned line light entry points changed')
+                    }
+                    source = source.replace(lineLightDefault, '''        if(renderer == null){
+            UpstreamBuildingLights.line(x, y, x2, y2, 30, Color.orange, 0.3f);
+            return;
+        }
+        renderer.lights.line(x, y, x2, y2, 30, Color.orange, 0.3f);''')
+                    source = source.replace(lineLightCustom, '''        if(renderer == null){
+            UpstreamBuildingLights.line(x, y, x2, y2, stroke, tint, alpha);
+            return;
+        }
+        renderer.lights.line(x, y, x2, y2, stroke, tint, alpha);''')
+                    def texturedLight = '''        if(renderer == null) return;
+        renderer.lights.add(x, y, region, rotation, color, opacity);'''
+                    if (source.count(texturedLight) != 1) {
+                        throw new GradleException('Pinned textured light entry point changed')
+                    }
+                    source = source.replace(texturedLight, '''        if(renderer == null){
+            UpstreamBuildingLights.textured(x, y, region, rotation, color, opacity);
+            return;
+        }
+        renderer.lights.add(x, y, region, rotation, color, opacity);''')
                     def stockUniforms = '''        Shaders.build.region = region;
         Shaders.build.progress = progress;
         Shaders.build.color.set(color);
@@ -1612,6 +1742,28 @@ final class GlacierFixture {
             stagedItem.setText(source, 'UTF-8')
         }
         if (usesContentSources) {
+            def minimap = new String(readUpstream(minimapSource), 'UTF-8')
+            def realBlock = minimap =~ /(?m)^    private Block realBlock\(Tile tile\)\{[\s\S]*?^    \}/
+            def colorFor = minimap =~ /(?m)^    private int colorFor\(Tile tile\)\{[\s\S]*?^    \}/
+            if (realBlock.count != 1 || colorFor.count != 1) {
+                throw new GradleException('Pinned MinimapRenderer tile-color methods changed')
+            }
+            minimapColorsFile.get().asFile.setText("""// Tile color methods from pinned Mindustry MinimapRenderer.java (GPL-3.0).
+import arc.graphics.Color;
+import arc.math.Mathf;
+import arc.util.Tmp;
+import mindustry.content.Blocks;
+import mindustry.io.MapIO;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import static mindustry.Vars.*;
+
+final class UpstreamMinimapColors {
+${realBlock[0].replace('private Block', 'private static Block')}
+
+${colorFor[0].replace('private int', 'static int')}
+}
+""", 'UTF-8')
             def block = new String(readUpstream(blockSource), 'UTF-8')
             def label = '''buffered ? Core.bundle.format("bar.poweramount", Float.isNaN(entity.power.status * capacity) ? "<ERROR>" : UI.formatAmount((int)(entity.power.status * capacity))) :
                 Core.bundle.get("bar.power")'''
@@ -1854,6 +2006,27 @@ ${barOracle}""")
 
                 def indexerPath = 'mindustry/ai/BlockIndexer.java'
                 def indexer = new String(readUpstream('core/src/' + indexerPath), 'UTF-8')
+                def worldLoaded = '        Events.on(WorldLoadEvent.class, event -> {'
+                if (indexer.count(worldLoaded) != 1) throw new GradleException('Pinned BlockIndexer world load changed')
+                indexer = indexer.replace(worldLoaded, '''        Events.on(ResetEvent.class, event -> {
+            // WorldLoadEvent rebuilds these indexes after decode. Drop their old world references before it.
+            for(var flags : flagMap){
+                for(var buildings : flags){
+                    if(buildings != null) buildings.clear();
+                }
+            }
+            for(var buildings : damagedTiles){
+                if(buildings != null) buildings.clear();
+            }
+            if(floorMap != null){
+                for(var floors : floorMap){
+                    if(floors != null) floors.clear();
+                }
+            }
+            breturnArray.clear();
+        });
+
+''' + worldLoaded)
                 def oreStorage = 'private IntSeq[][][] ores, wallOres;'
                 def oreRead = 'world.tile(arr.first())'
                 def oreLookup = '''                for(int qy = 0; qy < quadHeight; qy++){
