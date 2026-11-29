@@ -57,6 +57,7 @@ AUDIO_EXACT = {
 NET_EXACT = {
     "tools/verify_upstream_net.py",
     "tools/verify_upstream_live_net.py",
+    "tools/verify_stock_building_bars.py",
     "tools/verify_stock_live_crafting.py",
 }
 
@@ -91,6 +92,15 @@ CAMPAIGN_RESUME_EXACT = {
     "research/upstream-runtime/src/singleplayer/java/UpstreamCampaignSave.java",
     "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerSession.java",
     "research/upstream-runtime/src/singleplayer-campaign-host/java/UpstreamCampaignResumeReference.java",
+}
+
+PROCESSOR_EDITOR_EXACT = {
+    "tools/verify_stock_processor_editor.py",
+    "tools/verify_stock_command_orders.py",
+    "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamProcessorConfiguration.java",
+    "research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java",
 }
 
 SINGLEPLAYER_EXACT = {
@@ -131,11 +141,13 @@ def _full_scope() -> dict[str, Any]:
         "run_progression": True,
         "run_combat": True,
         "run_net": True,
+        "run_hosted_world": True,
         "run_production": True,
         "run_factory": True,
         "run_singleplayer": True,
         "run_research_tree": True,
         "run_campaign_resume": True,
+        "run_processor_editor": True,
     }
 
 
@@ -185,6 +197,19 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
         flags["run_audio"] = True
         return "scoped"
 
+    if norm in {"tools/verify_upstream_hosted_world.py", "tools/VerifyHostedDesktop.java"} or norm.startswith((
+        RUNTIME + "src/unified/java/UpstreamHostedSession",
+        RUNTIME + "src/network-live/java/UpstreamHostedNetProvider",
+        RUNTIME + "src/network-live/java/UpstreamHostPacketCodec",
+        RUNTIME + "src/singleplayer/java/port/render/UpstreamRemoteBuildPlans.java",
+        RUNTIME + "arm11/m3ds_host_net_bridge.",
+        "src/net/mindustry_host_",
+        "include/net/mindustry_host_",
+    )):
+        flags["run_net"] = True
+        flags["run_hosted_world"] = True
+        return "scoped"
+
     if (
         norm.startswith("src/net/")
         or norm.startswith("include/net/")
@@ -222,6 +247,11 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
 
     if norm in FACTORY_EXACT:
         flags["run_factory"] = True
+        return "scoped"
+
+    if norm in PROCESSOR_EDITOR_EXACT:
+        flags["run_processor_editor"] = True
+        flags["run_singleplayer"] = True
         return "scoped"
 
     if norm in RESEARCH_TREE_EXACT:
@@ -276,11 +306,13 @@ def classify_smoke_scope(changed_files: list[str], event_name: str) -> dict[str,
         "run_progression": False,
         "run_combat": False,
         "run_net": False,
+        "run_hosted_world": False,
         "run_production": False,
         "run_factory": False,
         "run_singleplayer": False,
         "run_research_tree": False,
         "run_campaign_resume": False,
+        "run_processor_editor": False,
     }
     probes: set[str] = set()
     for raw_path in changed_files:
@@ -301,11 +333,13 @@ def classify_smoke_scope(changed_files: list[str], event_name: str) -> dict[str,
         "run_progression": flags["run_progression"],
         "run_combat": flags["run_combat"],
         "run_net": flags["run_net"],
+        "run_hosted_world": flags["run_hosted_world"],
         "run_production": flags["run_production"],
         "run_factory": flags["run_factory"],
         "run_singleplayer": flags["run_singleplayer"],
         "run_research_tree": flags["run_research_tree"],
         "run_campaign_resume": flags["run_campaign_resume"],
+        "run_processor_editor": flags["run_processor_editor"],
     }
 
 
@@ -371,11 +405,13 @@ def format_outputs(scope: dict[str, Any]) -> dict[str, str]:
         "run_progression": "true" if scope["run_progression"] else "false",
         "run_combat": "true" if scope["run_combat"] else "false",
         "run_net": "true" if scope["run_net"] else "false",
+        "run_hosted_world": "true" if scope["run_hosted_world"] else "false",
         "run_production": "true" if scope["run_production"] else "false",
         "run_factory": "true" if scope["run_factory"] else "false",
         "run_singleplayer": "true" if scope["run_singleplayer"] else "false",
         "run_research_tree": "true" if scope["run_research_tree"] else "false",
         "run_campaign_resume": "true" if scope["run_campaign_resume"] else "false",
+        "run_processor_editor": "true" if scope["run_processor_editor"] else "false",
     }
 
 

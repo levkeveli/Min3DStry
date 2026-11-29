@@ -379,12 +379,14 @@ screen, matching the stock research menu. Unlocking a node reveals
 its descendants in their original positions. The stock JVM reference
 compares the complete Serpulo and Erekir layouts, and the emulator verifier
 captures the tree before examining the node details and stock save readback.
-The [New 3DS replay at `072bc13`](https://github.com/levkeveli/Min3DStry/actions/runs/45742351182/artifacts/15083329350)
-partially researched Conveyor on Serpulo and unlocked Duct on Erekir.
-Stock Java reopened both saves and checked their inventory and research
-settings. The globe replay zoomed to 90%, switched from Serpulo to Erekir
-and back, and contributed to Conveyor without rewriting the stored sector.
-The replay checks that the original root icons render inside their nodes.
+The [re-landed New 3DS replay](https://github.com/levkeveli/Min3DStry/actions/runs/46213501005)
+partially researched Conveyor on Serpulo and unlocked Duct on Erekir against
+the stock unified build flags (Thumb, `-ffunction-sections` link-time veneers),
+not the earlier custom layout. Stock Java reopened both saves and checked their
+inventory and research settings. The globe replay zoomed to 90%, switched from
+Serpulo to Erekir and back, and contributed to Conveyor without rewriting the
+stored sector. The replay checks that the original root icons render inside
+their nodes.
 
 ## Serpulo background production and exports
 
@@ -1012,6 +1014,15 @@ water and nitrogen in the tanks, the configured source, and both bridge
 spans when loading the save offline and after joining the unmodified
 Java v160.8 server.
 
+## Building-specific status bars
+
+The offline and multiplayer status overlays show the selected friendly
+building's stock status bars in addition to health, power, items and
+liquids. The handheld draws their original v160.8 providers, localized
+values, colors and fill animation using the original bar sprites. This
+includes the heat amount on redirectors, the heat and efficiency on
+crucibles, reactor instability, and unit factory progress.
+
 ## Erekir heat and neoplasm
 
 The same world pass now draws the original heat conductors. Their stock
@@ -1103,6 +1114,45 @@ python3 tools/verify_offline_turret_buildings.py \
   --server /path/to/server-release.jar \
   --output build/offline-turret-buildings
 ```
+
+## Stock processor source and connections
+
+Use Config on a reachable, accessible Mindustry processor. Edit opens the
+multiline 3DS keyboard with the current source, and backing out keeps the
+running program. Import File and Export File use plain UTF-8 Mindustry logic
+in `sd:/3ds/min3dstry/logic-clipboard.mlog`. Use the file for programs longer
+than the keyboard can edit. The menu directs you to Import File when the
+source exceeds the keyboard limit. Imported programs follow the stock limits
+of 102,400 UTF-8 bytes and 16,000 compressed bytes. Export explicitly replaces
+the clipboard.
+
+Logic opens the stock instruction list with its original names and available
+instruction types. Add from the original palette, edit an instruction,
+duplicate it, move it up or down, or remove it. Jumps keep their destination
+instructions through rearrangements. Apply sends the resulting stock program;
+backing out keeps the previous source. The stock assembler parses and writes
+the instructions.
+
+The processor keeps its existing stock connections when source changes.
+Link lets the player tap a building to toggle its connection through the
+original processor range and permission checks. The same stock
+configuration path applies edits offline and sends the original
+configured bytes to a Java v160.8 server in multiplayer.
+
+The stock Java reference checks source, preserved links, Canvas execution,
+and input size limits. The grouped New 3DS replay at `d698870` captured
+the processor configuration and instruction menus in both session modes.
+It exercised file import, a fresh export, stock link toggling, duplication
+of an End instruction, and Apply. The unmodified v160.8 Java server
+verified the resulting source byte for byte, both links, and Canvas pixel
+5 in the live session and after reopening the offline save.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46058780743)
+· [Processor screenshots and stock server logs](https://github.com/levkeveli/Min3DStry/actions/runs/46058780743/artifacts/15228822960)
+
+Physical hardware verification and the full desktop visual editor remain
+open.
+The ARM11 workflow reuses the unified ROM for both processor editor replays
+in a dedicated job with its own screenshots and stock-server logs.
 
 ## Original Canvas and Logic Displays
 

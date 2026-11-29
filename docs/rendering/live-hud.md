@@ -35,7 +35,9 @@ off and a campaign sector is active;
 - the stock guardian bar (`state.teams.bosses`) above the bottom edge: one
   boss emoji per guardian (six at most, then `+`), the localized `guardian`
   text and a total-health fill, shown only while wave rules are active;
-- a fullscreen minimap view on `R`: the same stock sampled texture over a dark
+- a fullscreen minimap view on `R` outside build overlays. During schematic
+  placement, `R` rotates the preview. In command mode it toggles order queuing.
+  The view shows the same stock sampled texture over a dark
   backdrop, scaled from 240 px to 960 px with circle-pad/d-pad panning and
   X/Y zoom (1x to 4x), closed with `R` or `B`;
 - a live minimap rendered from a 64x64 sample at 56 px in the top-right
@@ -62,6 +64,16 @@ aligned buffer. Uploads happen once at startup and every 60 rendered frames. The
 texture draw rebinds the top screen because the build palette leaves the bottom
 screen selected. The minimap translation unit also compiles without
 `M3DS_WORLD_ATLAS`; its static upload buffer is 64 KiB.
+
+The visible region follows the stock `MinimapRenderer.getRegion()`: a 16-tile
+base at the stock 4x zoom, clamped to the smaller world side and to the camera
+tile position. The host reference compares `UpstreamMinimap.region` and
+`sampleRegion` against the desktop `getRegion()` over 13 camera/world-size
+combinations and projects the local player marker at the sampled cell:
+
+```text
+UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact
+```
 
 The New 3DS smoke at `9607b4b` shows the minimap in the original Ground
 Zero campaign alongside live fog. The stock JVM comparison covers the full
@@ -102,19 +114,31 @@ acceptance run.
 
 The friendly building under the handheld cursor shows its stock bars below the
 status rows in the base `Block.setBars` order (health, power, items, then
-liquids); subclass-specific extra bars remain open:
+liquids), followed by its building-specific stock rows:
 
 - health (`stat.health`, `Pal.health`) for every building;
 - power for blocks with `consPower`, using the stock power label/fraction;
 - items (`bar.items`) for configurable item blocks;
 - the dynamic `addLiquidBar` bar, then each keyed consumer/generator liquid bar,
-  using the stock liquid label, fraction and color.
+  using the stock liquid label, fraction and color;
+- additional providers from the selected block, including heat, factory
+  progress, unit capacity and reactor instability.
 
 Enemy bars stay hidden. The bars reuse the original `bar`/`bar-top` atlas
-patches and animate their fill. The host building reference checks health,
-power, item, dynamic liquid and keyed liquid states against the pinned
-`Block.setBars` bar keys and order; the **live draw path is pending** the next
-emulator batch.
+patches and animate their fill. The JVM reference checks the pinned
+`Block.setBars` keys and provider values. The [New 3DS Azahar replay at
+`cadf234`](https://github.com/levkeveli/Min3DStry/actions/runs/45731229553/artifacts/15078332109)
+selected a Heat Source at full heat and an Air Factory at 50% progress in
+both offline and multiplayer Glacier sessions. Stock Java reopened the
+offline save and confirmed the values on the live server.
+
+The minimap is a native citro2d texture. TeaVM samples the live world into an
+RGBA8 grid. The ARM11 renderer reverses the world Y axis as the stock minimap
+does and converts the pixels to the PICA200's ABGR byte order and 8-by-8
+Morton layout before uploading them through an aligned buffer. Uploads happen
+on the first frame of each world and then every two rendered frames. The
+texture draw rebinds the top screen because the build palette leaves the
+bottom screen selected.
 
 ## Verification
 

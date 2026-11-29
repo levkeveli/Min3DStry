@@ -33,6 +33,7 @@ import mindustry.core.World;
 import mindustry.entities.bullet.BulletType;
 import mindustry.game.EventType.BlockBuildEndEvent;
 import mindustry.game.EventType.Trigger;
+import mindustry.game.EventType.ResetEvent;
 import mindustry.game.EventType.WaveEvent;
 import mindustry.game.Gamemode;
 import mindustry.graphics.Layer;
@@ -65,11 +66,12 @@ public final class UpstreamSinglePlayerApp {
     private static final float DEAD_ZONE = 20f / 127f;
     private static final float STOP_SPEED = 0.03f;
     private final AudioHooks audio;
-    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false);
+    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
+    private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
     private UpstreamLiveBuildControls buildingControls = createBuildControls();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
@@ -84,6 +86,7 @@ public final class UpstreamSinglePlayerApp {
     private UpstreamSinglePlayerSession session;
     private UpstreamTerrainDrawProbe.Viewport viewport;
     private boolean rendererReady;
+    private boolean buildingBarResetInstalled;
     private boolean interfaceGraphicsReady;
     private Unit controlled;
     private Fi campaignSlot;
@@ -138,11 +141,24 @@ public final class UpstreamSinglePlayerApp {
     }
 
     interface TitleJoin {
-        boolean open(UpstreamWorldLoadProbe.ProbeApplication app, boolean atlasReady, Settings settings) throws IOException;
+        boolean open(UpstreamWorldLoadProbe.ProbeApplication app, boolean atlasReady, Settings settings,
+                     UpstreamSinglePlayerApp menus) throws IOException;
     }
 
-    private UpstreamSinglePlayerApp(AudioHooks audio) {
+    interface SessionHooks {
+        default void open() throws IOException {}
+        default void tick() {}
+        default void close() {}
+        default boolean canHost() { return false; }
+        default boolean hosting() { return false; }
+        default void toggleHosting() throws IOException {}
+    }
+
+    private final SessionHooks sessionHooks;
+
+    private UpstreamSinglePlayerApp(AudioHooks audio, SessionHooks sessionHooks) {
         this.audio = audio;
+        this.sessionHooks = sessionHooks;
     }
 
     public static void main(String[] args) throws IOException {
@@ -150,14 +166,15 @@ public final class UpstreamSinglePlayerApp {
     }
 
     static void run(String[] args, AudioHooks audio) throws IOException {
-        run(args, audio, null);
+        run(args, audio, null, new SessionHooks() {});
     }
 
-    static void run(String[] args, AudioHooks audio, TitleJoin join) throws IOException {
+    static void run(String[] args, AudioHooks audio, TitleJoin join, SessionHooks hooks) throws IOException {
         try {
-            new UpstreamSinglePlayerApp(audio).run(args, join);
+            new UpstreamSinglePlayerApp(audio, hooks).run(args, join);
         } catch (IOException | RuntimeException failure) {
             System.out.println("UPSTREAM_SP_ERROR " + failure.getClass().getName() + ": " + failure.getMessage());
+            if (hooks.canHost()) failure.printStackTrace(System.out);
             throw failure;
         }
     }
@@ -258,7 +275,11 @@ public final class UpstreamSinglePlayerApp {
                         return;
                     }
                 }
-                playWorld(atlas, loadRequested ? null : mapFile, saveFile, customSave, custom, campaign);
+                try {
+                    playWorld(atlas, loadRequested ? null : mapFile, saveFile, customSave, custom, campaign);
+                } finally {
+                    sessionHooks.close();
+                }
                 if (!titleRequested || !returnToTitleRequested) return;
                 returnToTitleRequested = false;
                 campaignSlot = null;
@@ -303,6 +324,8 @@ public final class UpstreamSinglePlayerApp {
         weatherLayers.load();
         reportWeather();
         uploadMinimap();
+        session.ensurePlayerSpawn();
+        sessionHooks.open();
         campaignLoop:
         while (runMainLoop(saveFile)) {
             var origin = Vars.state.rules.sector;
@@ -360,6 +383,10 @@ public final class UpstreamSinglePlayerApp {
             }
         });
         UpstreamSectorCapture.install();
+        if (!buildingBarResetInstalled) {
+            buildingBarResetInstalled = true;
+            Events.on(ResetEvent.class, event -> buildingSpecificBars.clear());
+        }
         Events.on(WaveEvent.class, event -> {
             String warning = UpstreamGuardianWarning.find(Vars.state.rules, Vars.state.wave);
             if (warning != null) UpstreamNotification.show(warning, 5f);
@@ -430,6 +457,9 @@ public final class UpstreamSinglePlayerApp {
             UpstreamTerrainRenderProbe::confirmSchematicReplacement);
         controls.schematics().editWith(UpstreamTerrainRenderProbe::editSchematicName,
             UpstreamTerrainRenderProbe::editSchematicDescription);
+        controls.buildingConfig().editProcessorsWith(
+            code -> UpstreamTerrainRenderProbe.editProcessorText(code, UpstreamProcessorConfiguration.APPLET_CHARACTERS),
+            new Fi("/3ds/min3dstry/logic-clipboard.mlog"));
         return controls;
     }
 
@@ -578,7 +608,8 @@ public final class UpstreamSinglePlayerApp {
                     int route = chooseTitleRow(Core.bundle.get("play"), playKeys);
                     if (route == 0) return new TitleSelection(TitleAction.campaign, null);
                     if (route == 1 && join != null) {
-                        if (join.open(session == null ? null : session.application(), interfaceGraphicsReady, settings)) return null;
+                        if (join.open(session == null ? null : session.application(), interfaceGraphicsReady, settings, this)
+                                || pickerExitRequested) return null;
                         continue;
                     }
                     if (route > 0 && join != null) route--;
@@ -622,12 +653,31 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private boolean chooseTitleSchematics(UpstreamSchematicPlacement library) {
-        Fi[] files = library.libraryFiles();
-        System.out.println("UPSTREAM_TITLE_SCHEMATICS files=" + files.length);
-        return browseTitlePages(Core.bundle.get("schematics"), files.length, index -> {
-            String name = UpstreamSchematicPlacement.readDisplayName(files[index]);
-            return name != null ? name : files[index].nameWithoutExtension();
-        }, index -> showTitleSchematic(library, files[index]));
+        int selected = 0;
+        String title = Core.bundle.get("schematics");
+        System.out.println("UPSTREAM_TITLE_SCHEMATICS files=" + library.libraryFiles().length);
+        while (true) {
+            Fi[] files = library.libraryFiles();
+            selected = chooseTitlePagedRow(title, files.length + 1, Math.min(selected, files.length), index -> {
+                if (index == files.length) return Core.bundle.get("editor.import");
+                String name = UpstreamSchematicPlacement.readDisplayName(files[index]);
+                return name != null ? name : files[index].nameWithoutExtension();
+            });
+            if (selected < 0) return selected == -1;
+            Fi file;
+            if (selected == files.length) {
+                try {
+                    file = library.importClipboard();
+                } catch (IOException | RuntimeException failure) {
+                    System.out.println("UPSTREAM_SCHEMATIC_CLIPBOARD_ERROR import " + failure.getMessage());
+                    if (chooseTitleRow(Core.bundle.get("error"), "back") == -2) return false;
+                    continue;
+                }
+            } else {
+                file = files[selected];
+            }
+            if (!showTitleSchematic(library, file)) return false;
+        }
     }
 
     private boolean showTitleSchematic(UpstreamSchematicPlacement library, Fi file) {
@@ -636,11 +686,14 @@ public final class UpstreamSinglePlayerApp {
             System.out.println("UPSTREAM_TITLE_SCHEMATIC file=" + file.name() + " blocks=" + schematic.tiles.size);
             var details = Core.bundle.format("schematic.info", schematic.width, schematic.height, schematic.tiles.size);
             int action = chooseTitleRow(schematic.name(), 0,
-                new String[]{Core.bundle.get("schematic.edit"), Core.bundle.get("back")},
+                new String[]{Core.bundle.get("schematic.edit"), Core.bundle.get("back"), Core.bundle.get("editor.export")},
                 details, schematic.description());
             if (action == 0) {
                 library.editMetadata(file, UpstreamTerrainRenderProbe::editSchematicName,
                     UpstreamTerrainRenderProbe::editSchematicDescription);
+            } else if (action == 2) {
+                library.exportClipboard(file);
+                return chooseTitleRow(Core.bundle.get("copied"), "back") != -2;
             }
             return action != -2;
         } catch (IOException | RuntimeException failure) {
@@ -673,7 +726,7 @@ public final class UpstreamSinglePlayerApp {
         }
     }
 
-    private int chooseTitlePagedRow(String title, int count, int selected, java.util.function.IntFunction<String> option) {
+    int chooseTitlePagedRow(String title, int count, int selected, java.util.function.IntFunction<String> option) {
         while (true) {
             var page = UpstreamSavePicker.page(count, selected);
             var labels = new java.util.ArrayList<String>(page.end() - page.first());
@@ -734,7 +787,15 @@ public final class UpstreamSinglePlayerApp {
         return chooseTitleRow(title, 0, captions);
     }
 
-    private int chooseTitleRow(String title, int selected, String[] options, String... headings) {
+    void requestTitleExit() {
+        pickerExitRequested = true;
+    }
+
+    void showTitleStatus(String message) {
+        drawMenuRows(encodeMenuRows(new String[]{Strings.stripColors(message)}));
+    }
+
+    int chooseTitleRow(String title, int selected, String[] options, String... headings) {
         int previousY = 0, drawn = -1;
         MenuRows rows = null;
         byte[] controls = ("A  " + Core.bundle.get("ok") + "\0B  " + Core.bundle.get("back") + "\0")
@@ -1003,7 +1064,7 @@ public final class UpstreamSinglePlayerApp {
                             surface = UpstreamCampaignSurface.open(Planets.serpulo,
                                 new Fi("/romfs/planet-meshes/serpulo.m3ps"));
                             if (surface != null) Vars.content.loadColors(new Fi("/romfs/block_colors.png"));
-                        } catch (IOException failure) {
+                        } catch (IOException | RuntimeException failure) {
                             System.out.println("UPSTREAM_CAMPAIGN_SURFACE_ERROR " + failure.getMessage());
                         }
                     }
@@ -1572,6 +1633,20 @@ public final class UpstreamSinglePlayerApp {
                     }
                     moveInput.setZero();
                 } else {
+                    if (sessionHooks.canHost() && !pauseMenu.confirmingQuit()
+                            && (input & UpstreamSinglePlayerInput.R_PRESSED) != 0) {
+                        try {
+                            sessionHooks.toggleHosting();
+                            closePauseMenu();
+                        } catch (IOException failure) {
+                            System.out.println("UPSTREAM_HOST_ERROR " + failure.getMessage());
+                            UpstreamNotification.show(Core.bundle.get("server.error"), 4f);
+                            closePauseMenu();
+                        }
+                        previousTime = System.nanoTime();
+                        accumulator = 0L;
+                        continue;
+                    }
                     if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0 && !pauseMenu.confirmingQuit()) {
                         if (!new UpstreamCoreDatabaseMenu(target).run()) return false;
                         previousTime = System.nanoTime();
@@ -1666,7 +1741,8 @@ public final class UpstreamSinglePlayerApp {
                     moveInput.limit(1f);
                 }
                 boolean mapWasOpen = minimapView.open();
-                if ((input & UpstreamSinglePlayerInput.R_PRESSED) != 0) {
+                if ((input & UpstreamSinglePlayerInput.R_PRESSED) != 0
+                        && (mapWasOpen || !buildingControls.blocksWeaponInput())) {
                     if (mapWasOpen) minimapView.close(); else minimapView.openView();
                     System.out.println("UPSTREAM_MINIMAP_VIEW open=" + minimapView.open());
                 }
@@ -1740,6 +1816,7 @@ public final class UpstreamSinglePlayerApp {
             }
 
             unit = session.ensurePlayerSpawn();
+            sessionHooks.tick();
             updateTelemetry(unit, input);
             render(unit);
             Thread.yield();
@@ -1913,6 +1990,7 @@ public final class UpstreamSinglePlayerApp {
         hudY = buildingPowerHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
+        hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         drawObjectives(hudY);
         drawBossBar();
         if (pauseOpen) drawPauseMenu();
@@ -2079,7 +2157,7 @@ public final class UpstreamSinglePlayerApp {
         openHudSettings(Core.settings);
         settingsOpen = false;
         pauseOpen = true;
-        if (!Vars.state.isPaused()) session.togglePause();
+        if (!Vars.state.isPaused() && !sessionHooks.hosting()) session.togglePause();
         System.out.println("UPSTREAM_PAUSE_MENU open=true selected=0 options=" + pauseMenu.options());
     }
 
@@ -2123,6 +2201,10 @@ public final class UpstreamSinglePlayerApp {
             drawPauseRow(Core.bundle.get("quit.confirm"), 40f, 210f, false);
         } else {
             drawPauseRow("Y  " + Core.bundle.get("database"), 44f, 210f, false);
+            if (sessionHooks.canHost()) {
+                String action = Core.bundle.get(sessionHooks.hosting() ? "close" : "hostserver.mobile");
+                drawPauseRow("R  " + Strings.stripColors(action), 214f, 210f, false);
+            }
         }
     }
 

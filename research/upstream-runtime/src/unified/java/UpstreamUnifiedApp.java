@@ -4,6 +4,7 @@ import arc.Settings;
 import arc.audio.Audio;
 import arc.files.Fi;
 import arc.util.I18NBundle;
+import arc.util.Strings;
 import java.io.IOException;
 import java.util.Arrays;
 import mindustry.game.EventType.WorldLoadEvent;
@@ -27,7 +28,10 @@ public final class UpstreamUnifiedApp {
         if (args.length == 0) {
             int input = UpstreamSinglePlayerInput.poll();
             if (input < 0) return;
-            if ((input & UpstreamSinglePlayerInput.X_HELD) != 0) {
+            final int hostButtons = UpstreamSinglePlayerInput.X_HELD | UpstreamSinglePlayerInput.Y_HELD;
+            if ((input & hostButtons) == hostButtons) {
+                offline(args, new UpstreamHostedSession(true));
+            } else if ((input & UpstreamSinglePlayerInput.X_HELD) != 0) {
                 join(args);
             } else if ((input & (UpstreamSinglePlayerInput.L_HELD | UpstreamSinglePlayerInput.CAMPAIGN_HELD)) != 0
                     || ((input & UpstreamSinglePlayerInput.Y_HELD) == 0 && directStartup())) {
@@ -35,6 +39,8 @@ public final class UpstreamUnifiedApp {
             } else {
                 offline(new String[]{"--title"});
             }
+        } else if (args[0].equals("--host")) {
+            offline(Arrays.copyOfRange(args, 1, args.length), new UpstreamHostedSession(true));
         } else if (args[0].equals("--join")) {
             if (args.length > 2) throw new IllegalArgumentException("Expected --join [endpoint-file]");
             join(Arrays.copyOfRange(args, 1, args.length));
@@ -52,11 +58,12 @@ public final class UpstreamUnifiedApp {
     }
 
     private static void join(String[] endpointArgs) throws IOException, InterruptedException {
-        join(endpointArgs, null, false, null, null);
+        join(endpointArgs, null, false, null, null, null);
     }
 
     private static boolean join(String[] endpointArgs, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
-                                boolean atlasReady, I18NBundle titleBundle, Settings settings) throws IOException, InterruptedException {
+                                boolean atlasReady, I18NBundle titleBundle, Settings settings,
+                                UpstreamSinglePlayerApp menus) throws IOException, InterruptedException {
         var endpoint = UpstreamLiveNetworkProbe.endpointFile(endpointArgs);
         var atlas = new Fi("/romfs/sprites.aatls");
         if (endpoint.exists() && !endpoint.isDirectory()) {
@@ -66,7 +73,7 @@ public final class UpstreamUnifiedApp {
         } else if (endpointArgs.length != 0) {
             System.out.println("No server endpoint file at " + endpoint.path());
         } else {
-            var address = readServerAddress();
+            var address = menus == null ? readServerAddress() : chooseLanAddress(menus);
             if (address != null) {
                 System.out.println("UPSTREAM_BOOT mode=join");
                 UpstreamRenderedNetworkProbe.run(endpoint.parent(), address.host() + " " + address.port(), atlas,
@@ -77,14 +84,81 @@ public final class UpstreamUnifiedApp {
         return false;
     }
 
-    private static boolean joinFromTitle(UpstreamWorldLoadProbe.ProbeApplication preparedApp, boolean atlasReady, Settings settings)
+    private static boolean joinFromTitle(UpstreamWorldLoadProbe.ProbeApplication preparedApp, boolean atlasReady,
+                                         Settings settings, UpstreamSinglePlayerApp menus)
             throws IOException {
         try {
-            return join(new String[0], preparedApp, atlasReady, Core.bundle, settings);
+            return join(new String[0], preparedApp, atlasReady, Core.bundle, settings, menus);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while joining", interrupted);
         }
+    }
+
+    private static UpstreamServerAddress chooseLanAddress(UpstreamSinglePlayerApp menus)
+            throws IOException, InterruptedException {
+        var bundle = Core.bundle;
+        try (var discovery = new UpstreamLanDiscovery()) {
+            boolean refresh = true;
+            int selected = 0;
+            while (true) {
+                if (refresh) {
+                    menus.showTitleStatus(bundle.get("hosts.discovering"));
+                    discovery.start(System.currentTimeMillis());
+                    while (discovery.poll(System.currentTimeMillis())) {
+                        int input = UpstreamSinglePlayerInput.poll();
+                        if (input < 0) menus.requestTitleExit();
+                        if (input < 0 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return null;
+                        Thread.sleep(16);
+                    }
+                    System.out.println("UPSTREAM_LAN_SCAN hosts=" + discovery.results().size());
+                    refresh = false;
+                    selected = 0;
+                }
+                var hosts = discovery.results();
+                String title = Strings.stripColors(bundle.get(hosts.isEmpty() ? "hosts.none" : "servers.local"));
+                selected = menus.chooseTitlePagedRow(title, hosts.size() + 2, selected, index -> switch (index) {
+                    case 0 -> bundle.get("joingame.ip");
+                    case 1 -> bundle.get("hosts.refresh");
+                    default -> oneLine(hosts.get(index - 2).name);
+                });
+                if (selected == -2) menus.requestTitleExit();
+                if (selected < 0) return null;
+                if (selected == 0) {
+                    var address = readServerAddress();
+                    if (address != null) return address;
+                    continue;
+                }
+                if (selected == 1) {
+                    refresh = true;
+                    continue;
+                }
+
+                var host = hosts.get(selected - 2);
+                String players = host.players + (host.playerLimit > 0 ? "/" + host.playerLimit : "");
+                String mode = host.modeName == null ? host.mode.toString() : oneLine(host.modeName);
+                System.out.println("UPSTREAM_LAN_SELECTED address=" + host.address + " port=" + host.port
+                    + " map=" + oneLine(host.mapname) + " players=" + host.players + " version=" + host.version);
+                int build = UpstreamLiveNetworkProbe.BUILD;
+                boolean compatible = host.version == -1 || host.version == build;
+                var details = compatible ? new String[]{oneLine(host.mapname) + " / " + mode,
+                    bundle.format("players", players), oneLine(bundle.format("server.version", host.version, host.versionType)),
+                    host.address + ":" + host.port}
+                    : Strings.stripColors(bundle.format("server.versions", build, host.version)).split("\\n");
+                String[] actions = compatible ? new String[]{bundle.get("joingame.title"), bundle.get("back")}
+                    : new String[]{bundle.get("back")};
+                int action = menus.chooseTitleRow(oneLine(host.name), 0, actions, details);
+                if (action == -2) {
+                    menus.requestTitleExit();
+                    return null;
+                }
+                if (action == 0 && compatible) return new UpstreamServerAddress(host.address, host.port);
+            }
+        }
+    }
+
+    private static String oneLine(String text) {
+        return Strings.stripColors(text).replace('\n', ' ').replace('\r', ' ');
     }
 
     private static UpstreamServerAddress readServerAddress() throws IOException {
@@ -112,6 +186,10 @@ public final class UpstreamUnifiedApp {
     }
 
     private static void offline(String[] args) throws IOException, InterruptedException {
+        offline(args, new UpstreamHostedSession(false));
+    }
+
+    private static void offline(String[] args, UpstreamSinglePlayerApp.SessionHooks session) throws IOException {
         System.out.println("UPSTREAM_BOOT mode=" + (args.length > 0 && args[0].equals("--title") ? "title" : "offline"));
         var hooks = new UpstreamSinglePlayerApp.AudioHooks() {
                 boolean opened;
@@ -141,7 +219,7 @@ public final class UpstreamUnifiedApp {
                 }
         };
         try {
-            UpstreamSinglePlayerApp.run(args, hooks, UpstreamUnifiedApp::joinFromTitle);
+            UpstreamSinglePlayerApp.run(args, hooks, UpstreamUnifiedApp::joinFromTitle, session);
         } finally {
             if (hooks.opened) Arm11Audio.close();
         }

@@ -8,7 +8,9 @@ import arc.util.Align;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import mindustry.Vars;
+import mindustry.maps.Map;
 import mindustry.type.Planet;
+import mindustry.world.Tiles;
 import org.teavm.interop.Import;
 import org.teavm.interop.Address;
 import org.teavm.interop.c.Include;
@@ -26,9 +28,20 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     private final float[] atmosphere = new float[11];
     private final Mat3D atmosphereProjection = new Mat3D(), atmosphereModel = new Mat3D();
     private final int[] stockObjectiveFont = new int[1];
+    private static final int MINIMAP_SIZE = 64;
+    private final byte[] minimapPixels;
+    private Map minimapMap;
+    private Tiles minimapTiles;
+    private int minimapFrames;
+    private float cameraTileX, cameraTileY;
 
     UpstreamTerrainRenderProbe(boolean reportFrame) {
+        this(reportFrame, false);
+    }
+
+    UpstreamTerrainRenderProbe(boolean reportFrame, boolean showMinimap) {
         this.reportFrame = reportFrame;
+        minimapPixels = showMinimap ? new byte[MINIMAP_SIZE * MINIMAP_SIZE * 4] : null;
     }
 
     public static void main(String[] args) throws IOException {
@@ -100,6 +113,16 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     static String editSchematicDescription(String original) {
         System.out.println("UPSTREAM_SCHEMATIC_EDIT_PROMPT field=editor.description");
         return editText(Core.bundle.get("schematic.edit") + " · " + Core.bundle.get("editor.description"), original, 3);
+    }
+
+    static String editProcessorText(String original, int maxCharacters) {
+        byte[] text = new byte[4 * maxCharacters + 1];
+        byte[] initial = original.getBytes(StandardCharsets.UTF_8);
+        if (initial.length >= text.length) return null;
+        System.arraycopy(initial, 0, text, 0, initial.length);
+        byte[] hint = (Core.bundle.get("edit") + "\0").getBytes(StandardCharsets.UTF_8);
+        int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), 3);
+        return length >= 0 && length < text.length ? new String(text, 0, length, StandardCharsets.UTF_8) : null;
     }
 
     static String readDatabaseSearch(String original) {
@@ -261,6 +284,8 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
     @Override
     public void begin(int left, int bottom, int width, int height) {
+        cameraTileX = left + (width - 1) / 2f;
+        cameraTileY = bottom + (height - 1) / 2f;
         int result = NativeTerrain.begin(left, bottom, width, height, Vars.tilesize);
         if (result != 1) {
             throw new IllegalStateException("Unable to start Citro2D terrain frame: " + result);
@@ -346,6 +371,24 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     @Override
     public void overlay() {
         if (Core.settings != null && !Core.settings.getBool("minimap", true)) return;
+        if (minimapPixels == null || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
+            NativeTerrain.minimapDraw(336f, 8f, 56f);
+            return;
+        }
+        boolean changed = minimapMap != Vars.state.map || minimapTiles != Vars.world.tiles;
+        if (changed || ++minimapFrames >= 2) {
+            minimapFrames = 0;
+            var region = UpstreamMinimap.region(Vars.world.width(), Vars.world.height(), cameraTileX, cameraTileY);
+            UpstreamMinimap.sampleRegion(minimapPixels, MINIMAP_SIZE, region);
+            NativeTerrain.minimapUpload(Address.ofData(minimapPixels), MINIMAP_SIZE, MINIMAP_SIZE);
+            if (changed) {
+                minimapMap = Vars.state.map;
+                minimapTiles = Vars.world.tiles;
+                System.out.println("UPSTREAM_MINIMAP size=" + MINIMAP_SIZE + " hash="
+                    + Long.toUnsignedString(UpstreamMinimap.hash(minimapPixels), 16)
+                    + " map=" + (minimapMap == null ? "unknown" : minimapMap.name()));
+            }
+        }
         NativeTerrain.minimapDraw(336f, 8f, 56f);
     }
 
@@ -356,7 +399,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     void drawMinimapAt(float x, float y, float size) {
         NativeTerrain.minimapDraw(x, y, size);
     }
-
 
     private static int blendMode(Blending blending) {
         if (blending == Blending.normal) return 0;

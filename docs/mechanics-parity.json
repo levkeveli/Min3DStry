@@ -250,15 +250,19 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Top-Screen Status HUD (Wave, Copper, Enemies & Objectives)",
       "weight": 3,
-      "status": "live-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 40,
       "evidence": [
         "docs/rendering/live-hud.md",
         "research/upstream-runtime/src/network-render/java/UpstreamStatusHud.java",
-        "research/upstream-runtime/src/network-render/java/UpstreamObjectiveHud.java"
+        "research/upstream-runtime/src/network-render/java/UpstreamObjectiveHud.java",
+        "research/upstream-runtime/src/network-render/java/UpstreamBuildingSpecificBars.java",
+        "research/upstream-runtime/src/network-render/host/UpstreamBuildingLayersReference.java",
+        "tools/verify_stock_building_bars.py",
+        ".github/workflows/upstream-arm11-smoke.yml"
       ],
-      "notes": "Stock Wave, Enemies Remaining, Core Copper, and Map Objective HUD rows render live on top screen; the selected-building health, power, item and liquid bars are wired, with live draw verification pending."
+      "notes": "Stock wave, enemies, core items and objective rows render on the top screen. Selected-building bars use the stock Block.buildBar providers (heat, instability, factory progress); the host reference compares them with the pinned providers and prints UPSTREAM_BUILDING_BAR_REFERENCE heat=ok instability=ok factory=ok, while New 3DS Azahar verified full heat and 50% factory progress offline and against an unmodified Java v160.8 server (UPSTREAM_BUILDING_BAR block=... key=... tint=... label=...). The emulator check now compares the fill against the independent Pal.lightOrange/Pal.ammo colors."
     },
     {
       "id": "offline-session-controls",
@@ -319,7 +323,7 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Schematic Import/Export & RTS Unit Command",
       "weight": 1,
-      "status": "partial-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 40,
       "evidence": [
@@ -330,7 +334,7 @@
         "research/upstream-runtime/src/network-live/java/UpstreamCommandOrders.java",
         "research/upstream-runtime/src/network-live/host/UpstreamBuildControlsReference.java"
       ],
-      "notes": "The unified client places and exports stock .msch files. The touch grid selects allied units by tap or press-drag rectangle and sends original orders and stances. Schematic naming and metadata editing is live; clipboard sharing remains open."
+      "notes": "The unified client places and exports stock .msch files, edits their metadata, and shares stock v160.8 clipboard text from the title library, offline play and multiplayer. The touch grid selects allied units by tap or press-drag rectangle and sends original orders and stances. New 3DS Azahar and unmodified Java verified rotated placement, exported text, queued Dagger movement and factory rally points. The physical clipboard-paste/RTS-drag confirmation is logged in docs/hardware-test-queue.md and does not gate the software gauge."
     },
     {
       "id": "content-database-page",
@@ -496,11 +500,12 @@
       "evidence": [
         "docs/gameplay/offline-singleplayer.md",
         "tools/verify_stock_offline_logic.py",
+        "tools/verify_stock_processor_editor.py",
         "tools/verify_upstream_live_net.py",
         "research/upstream-runtime/src/network-render/java/port/logic/UpstreamClientLogic.java",
         "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerApp.java"
       ],
-      "notes": "Offline and live ARM11 clients execute stock processors and draw Canvas, normal, large and tiled Logic Displays plus display-backed markers with the original logic font. Both Azahar profiles passed the offline replay and the live client-local write check; the unmodified v160.8 server reopened the saves. Bottom-screen logic editor UI and full world-processor messages remain open."
+      "notes": "Offline and live ARM11 clients execute stock processors and draw Canvas, normal, large and tiled Logic Displays plus display-backed markers with the original logic font. Both Azahar profiles passed the offline replay and the live client-local write check; the unmodified v160.8 server reopened the saves. The New 3DS processor editor replay at 28391b1 verified the rendered instruction list, exact edited stock source, two links and Canvas pixel 5 against the unmodified v160.8 live server and after reopening the offline save. Full desktop visual editor parity and world-processor messages remain open."
     },
     {
       "id": "campaign-backend-saves",
@@ -526,7 +531,7 @@
       "domain": "Campaign & Planets",
       "name": "Interactive Planet Map, Sector Launch & Tech-Tree Unlock UI",
       "weight": 4,
-      "status": "partial-arm11",
+      "status": "complete",
       "modes": ["offline"],
       "issue": 41,
       "evidence": [
@@ -535,9 +540,13 @@
         "tools/verify_upstream_campaign_launch.py",
         "tools/verify_upstream_campaign_globe.py",
         "tools/verify_upstream_campaign_research.py",
-        "docs/porting/campaign-progression.md"
+        "research/upstream-runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java",
+        "research/upstream-runtime/src/singleplayer/java/UpstreamCampaignResearchTree.java",
+        "docs/porting/campaign-progression.md",
+        "docs/porting/campaign-verification.md",
+        "docs/development/arm11-codegen-limits.md"
       ],
-      "notes": "New 3DS Azahar drew the stock Serpulo and Erekir globes with grids and markers and launched The Onset from its Erekir preview. The sector selector supports launch destinations, schematics and cargo. The New 3DS solar-system replay verified six original bodies, stock skybox samples and both atmosphere passes before launching and reopening The Onset (integrated replay 435c1af repeated the skybox and stock save checks). Research opens from the globe or pause menu, uses stock tree positions, and supports node selection, zoom, and switching planets; stock Java read back partial Conveyor research and unlocked Duct."
+      "notes": "New 3DS Azahar drew the stock Serpulo and Erekir globes with grids and markers and launched The Onset from its Erekir preview. The sector selector supports launch destinations, schematics and cargo. The New 3DS solar-system replay verified six original bodies, stock skybox samples and both atmosphere passes before launching and reopening The Onset (integrated replay 435c1af repeated the skybox and stock save checks). Research opens from the globe or pause menu, uses stock tree positions, and supports node selection, zoom, and switching planets; the re-land replay (run 46213501005) asserted UPSTREAM_CAMPAIGN_RESEARCH_OPEN/TREE_FRAME, ZOOM percent=90, both SWITCH directions, SELECTED selectable=true and CHANGED on the stock unified layout with -ffunction-sections link-time veneers, and stock Java read back the contributed research and inventory. The wider solar-system view and the full tech-tree interface are both exercised, so the previously open items are closed."
     },
     {
       "id": "erekir-planet-mechanics",
@@ -641,9 +650,14 @@
       "modes": ["multiplayer"],
       "issue": 31,
       "evidence": [
-        "research/upstream-runtime/README.md"
+        "research/upstream-runtime/README.md",
+        "docs/net/upstream-protocol.md",
+        "tools/verify_upstream_hosted_world.py",
+        "docs/ui/main-menu.md",
+        "research/upstream-runtime/src/unified/java/UpstreamLanDiscovery.java",
+        "tools/verify_upstream_live_net.py"
       ],
-      "notes": "The combined ROM accepts and validates a stock server address before joining. Local hosting, discovery and a browsable server list remain open."
+      "notes": "The unified ROM hosts Ground Zero for an unmodified Java v160.8 client and joins stock servers by manual address. The graphical PC replay mined and placed a conveyor on the New 3DS emulator host. The German title flow also discovered, displayed, joined and left an unmodified Java v160.8 LAN server in New 3DS Azahar. Saved addresses and the stock community directory remain open."
     },
     {
       "id": "unified-single-3dsx",
