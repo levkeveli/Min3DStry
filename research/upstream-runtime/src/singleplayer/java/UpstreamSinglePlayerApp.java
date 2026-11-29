@@ -67,6 +67,7 @@ public final class UpstreamSinglePlayerApp {
     private static final float STOP_SPEED = 0.03f;
     private final AudioHooks audio;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
+    private final UpstreamWorldMessageHud worldMessages = new UpstreamWorldMessageHud();
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
@@ -359,6 +360,7 @@ public final class UpstreamSinglePlayerApp {
         previousVisualFrame = 0;
         weatherLayers.reset();
         UpstreamNotification.clear();
+        port.logic.UpstreamWorldMessages.install();
         audio.leaveWorld();
         Vars.logic.reset();
         session.application().runPosted();
@@ -1982,6 +1984,7 @@ public final class UpstreamSinglePlayerApp {
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         drawObjectives(hudY);
+        worldMessages.draw(target);
         drawBossBar();
         if (pauseOpen) drawPauseMenu();
         else drawFullscreenMinimap();

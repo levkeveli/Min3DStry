@@ -242,6 +242,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         return offset / 30;
     }
 
+    boolean drawWorldMessage(byte[] label, int[] characters, int kind, float opacity) {
+        return NativeTerrain.drawWorldMessage(Address.ofData(label), Address.ofData(characters),
+            characters.length / 7, kind, opacity) != 0;
+    }
+
     void hudLabel(byte[] label, int[] characters, float x, float y, float width, float height) {
         NativeTerrain.hudLabel(Address.ofData(label), Address.ofData(characters), characters.length / 7,
             x, y, width, height);
@@ -524,6 +529,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native float drawObjectivePlain(Address label, Address characters, int count,
                                                int page, int x, int y, int width, int height,
                                                float top, Address stockFont);
+
+        @Import(name = "m3ds_terrain_draw_world_message")
+        static native int drawWorldMessage(Address label, Address characters, int count, int kind, float opacity);
 
         @Import(name = "m3ds_terrain_draw_hud_label")
         static native void hudLabel(Address label, Address characters, int count,

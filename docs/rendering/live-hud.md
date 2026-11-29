@@ -328,3 +328,10 @@ lead=1234, silicon=30`, batch fixture `move=1, wave=1, core=1`, and a separate
 
 Fixes from the batch: pause-overlay placement/label stripping (#535) and
 notification-above-item-list draw order (#542).
+
+
+## World processor messages
+
+The original v160.8 `message` instruction now reaches the handheld HUD in offline and multiplayer sessions. The stage adapter supplies platform calls for centered announcements, top-screen toasts and sliding notifications. The stock executor still formats icons, resolves bundle keys, consumes the text buffer and decides whether a busy presentation retries through `@wait` or returns a failed result. Mission text keeps the original `Rules.mission` save field and replaces the wave status display.
+
+The New 3DS replay uses a world processor saved by unmodified Java v160.8. It captures the announcement, retries a busy toast, localizes a notification and checks the original mission and code after Java readback. Evidence is tracked in [#814](https://github.com/levkeveli/Min3DStry/issues/814).

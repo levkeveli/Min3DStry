@@ -32,11 +32,13 @@ final class UpstreamStatusHud {
                 if (data.team != playerTeam) enemyCores += data.cores.size;
             }
         }
-        var texts = UpstreamStatusRows.texts(Core.bundle, rules.waves, state.isCampaign(),
-            rules.attackMode, rules.waveTimer, rules.waveTimer && Vars.logic.isWaitingWave(),
-            state.wave, rules.winWave, Math.max(0, state.enemies), enemyCores,
-            (int)(state.wavetime / 60f));
-        for (String text : texts) add(rows, text);
+        if (rules.mission == null || rules.mission.isEmpty()) {
+            var texts = UpstreamStatusRows.texts(Core.bundle, rules.waves, state.isCampaign(),
+                rules.attackMode, rules.waveTimer, rules.waveTimer && Vars.logic.isWaitingWave(),
+                state.wave, rules.winWave, Math.max(0, state.enemies), enemyCores,
+                (int)(state.wavetime / 60f));
+            for (String text : texts) add(rows, text);
+        }
 
         int copper = copper();
         var item = Items.copper;
