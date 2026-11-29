@@ -123,6 +123,13 @@ The subsequent grouped run at `a5e500d` passed the offline Ground Zero
 save replay with an original light marker and the multiplayer ambient-rule
 and overlapping-light replay. [Offline frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46069788824/artifacts/15234761567) · [Multiplayer frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46069788824/artifacts/15234095509).
 
+The `26cc6f5` integration repeated the Ground Zero save comparison and the
+live stock-server replay, including overlap, emitter removal, and changes to
+ambient rules.
+[Offline lighting step](https://github.com/levkeveli/Min3DStry/actions/runs/46316306809/job/141519607468) ·
+[Multiplayer frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46316306809/artifacts/15333690061).
+
+
 Physical draw remains part of the New 3DS acceptance run.
 
 ## Selected building bars
