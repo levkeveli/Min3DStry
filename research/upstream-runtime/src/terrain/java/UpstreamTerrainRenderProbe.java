@@ -1,6 +1,7 @@
 import arc.Core;
 import arc.graphics.Blending;
 import arc.graphics.Color;
+import arc.graphics.Pixmap;
 import arc.graphics.g2d.TextureRegion;
 import arc.graphics.g3d.Camera3D;
 import arc.math.geom.Mat3D;
@@ -293,6 +294,28 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     @Override
+    public boolean setMapBackground(Pixmap pixmap) {
+        if (pixmap == null) {
+            NativeTerrain.releaseMapBackground();
+            return false;
+        }
+        if (pixmap.width > 1024 || pixmap.height > 1024) return false;
+
+        int[] pixels = new int[pixmap.width * pixmap.height];
+        for (int y = 0; y < pixmap.height; y++) {
+            for (int x = 0; x < pixmap.width; x++) {
+                pixels[y * pixmap.width + x] = pixmap.get(x, y);
+            }
+        }
+        return NativeTerrain.setMapBackground(Address.ofData(pixels), pixmap.width, pixmap.height) != 0;
+    }
+
+    @Override
+    public void drawMapBackground(float u, float v, float u2, float v2) {
+        NativeTerrain.drawMapBackground(u, v, u2, v2);
+    }
+
+    @Override
     public void finishTerrain() {
         NativeTerrain.finishTerrain();
     }
@@ -466,6 +489,15 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_draw_logic_display")
         static native int drawLogicDisplay(int id, int revision, int width, int height, Address pixels,
                                            Address vertices, int offset, int blendMode);
+
+        @Import(name = "m3ds_terrain_set_map_background")
+        static native int setMapBackground(Address pixels, int width, int height);
+
+        @Import(name = "m3ds_terrain_release_map_background")
+        static native void releaseMapBackground();
+
+        @Import(name = "m3ds_terrain_draw_map_background")
+        static native void drawMapBackground(float u, float v, float u2, float v2);
 
         @Import(name = "m3ds_terrain_finish_terrain")
         static native void finishTerrain();

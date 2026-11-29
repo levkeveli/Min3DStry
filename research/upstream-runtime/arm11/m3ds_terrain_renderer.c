@@ -119,6 +119,8 @@ static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int32_t draws;
 static int32_t world_blend = -1;
 static u32 world_fade;
+static C3D_Tex map_background_texture;
+static int map_background_width, map_background_height;
 static C3D_Tex minimap_texture;
 static C2D_Image minimap_image;
 static Tex3DS_SubTexture minimap_subtexture;
@@ -665,13 +667,105 @@ int32_t m3ds_terrain_draw(int32_t page, int32_t left, int32_t top, int32_t width
 #endif
 }
 
-#ifdef M3DS_WORLD_ATLAS
 static int texture_dimension(int size) {
     int dimension = 8;
     while (dimension < size) dimension *= 2;
     return dimension;
 }
 
+void m3ds_terrain_release_map_background(void) {
+    if (!map_background_texture.data) return;
+    C3D_TexDelete(&map_background_texture);
+    memset(&map_background_texture, 0, sizeof(map_background_texture));
+}
+
+int32_t m3ds_terrain_set_map_background(const uint32_t *pixels, int32_t width, int32_t height) {
+    if (!frame_open || width < 1 || height < 1 || width > 1024 || height > 1024) return 0;
+
+    // The previous frame has completed before the world background is replaced.
+    m3ds_terrain_release_map_background();
+    int tex_width = texture_dimension(width), tex_height = texture_dimension(height);
+    if (!C3D_TexInit(&map_background_texture, tex_width, tex_height, GPU_RGBA8)) return 0;
+
+    uint32_t *tiled = map_background_texture.data;
+    for (int y = 0; y < tex_height; y++) {
+        const uint32_t *row = pixels + (y < height ? y : height - 1) * width;
+        for (int x = 0; x < tex_width; x++) {
+            tiled[raster_texel(x, y, tex_width)] = row[x < width ? x : width - 1];
+        }
+    }
+    C3D_TexFlush(&map_background_texture);
+    C3D_TexSetFilter(&map_background_texture, GPU_LINEAR, GPU_LINEAR);
+    GPU_TEXTURE_WRAP_PARAM wrap = width == tex_width && height == tex_height
+        ? GPU_MIRRORED_REPEAT : GPU_CLAMP_TO_EDGE;
+    C3D_TexSetWrap(&map_background_texture, wrap, wrap);
+    map_background_width = width;
+    map_background_height = height;
+    return 1;
+}
+
+static double background_span_end(double start, double end) {
+    return end > start ? fmin(end, floor(start) + 1.0) : fmax(end, ceil(start) - 1.0);
+}
+
+static float background_mirror(double uv) {
+    double phase = uv - 2.0 * floor(uv / 2.0);
+    return (float)(1.0 - fabs(phase - 1.0));
+}
+
+static bool draw_background_quad(float x, float y, float width, float height,
+                                 float u, float v, float u2, float v2) {
+    Tex3DS_SubTexture region = {
+        .width = map_background_width, .height = map_background_height,
+        .left = u, .top = 1.0f - v, .right = u2, .bottom = 1.0f - v2,
+    };
+    C2D_DrawParams params = {
+        .pos = {x, y, width, height}, .depth = 0.5f,
+    };
+    bool drawn = C2D_DrawImage((C2D_Image){&map_background_texture, &region}, &params, NULL);
+    if (drawn) draws++;
+    return drawn;
+}
+
+void m3ds_terrain_draw_map_background(float u, float v, float u2, float v2) {
+    if (!frame_open || !map_background_texture.data
+            || !isfinite(u) || !isfinite(v) || !isfinite(u2) || !isfinite(v2)) return;
+    float left = screen_left, top = 240.0f - screen_bottom;
+    float width = 400.0f - 2.0f * left, height = 240.0f - 2.0f * top;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+
+    float usable_u = (float)map_background_width / map_background_texture.width;
+    float usable_v = (float)map_background_height / map_background_texture.height;
+    if (usable_u == 1.0f && usable_v == 1.0f) {
+        draw_background_quad(left, top, width, height, u, v, u2, v2);
+        return;
+    }
+
+    // The hardware wraps on the padded extent. Split at mirror boundaries
+    // to keep the original repeat period and linear filtering for NPOT PNGs.
+    double du = (double)u2 - u, dv = (double)v2 - v;
+    for (double y = v;;) {
+        double next_y = background_span_end(y, v2);
+        float y0 = dv == 0.0 ? 0.0f : (float)((y - v) / dv);
+        float y1 = dv == 0.0 ? 1.0f : (float)((next_y - v) / dv);
+        for (double x = u;;) {
+            double next_x = background_span_end(x, u2);
+            float x0 = du == 0.0 ? 0.0f : (float)((x - u) / du);
+            float x1 = du == 0.0 ? 1.0f : (float)((next_x - u) / du);
+            if (!draw_background_quad(left + x0 * width, top + y0 * height,
+                    (x1 - x0) * width, (y1 - y0) * height,
+                    background_mirror(x) * usable_u, background_mirror(y) * usable_v,
+                    background_mirror(next_x) * usable_u, background_mirror(next_y) * usable_v)) return;
+            if (next_x == u2) break;
+            x = next_x;
+        }
+        if (next_y == v2) break;
+        y = next_y;
+    }
+}
+
+#ifdef M3DS_WORLD_ATLAS
 static C3D_Tex *upload_raster(int32_t id, int32_t revision, int width, int height, const uint32_t *pixels) {
     int victim = -1;
     for (int i = 0; i < canvas_texture_slots; i++) {
@@ -1727,6 +1821,7 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
 void m3ds_terrain_fini(void) {
     if (frame_open) m3ds_terrain_end();
     if (gpu_ready && C3D_FrameBegin(0)) C3D_FrameEnd(0);
+    m3ds_terrain_release_map_background();
 #ifdef M3DS_CAMPAIGN_PLANETS
     m3ds_planet_release();
 #ifdef M3DS_CAMPAIGN_SKYBOX
