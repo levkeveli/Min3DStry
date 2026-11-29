@@ -53,6 +53,13 @@ without per-row backgrounds; a temporary notification keeps its own panel.
 Rows are rebuilt only when the rendered status text changes, then submitted
 through `drawObjectivePlain`/`drawObjective` before the objective rows.
 
+The regional HUD minimap and full-world view use separate native textures. Opening
+the full-world view refreshes its world sample and hides the corner map until
+the view closes. The New 3DS replay checks open, zoom, pan and close on a Glacier
+save with a stock terrain strip extending beyond the corner map's footprint.
+The local replay passed in New 3DS Azahar on the ARM11 ROM from `8fd2f16`,
+and the unmodified stock server reopened the resulting save. [#818](https://github.com/levkeveli/Min3DStry/issues/818).
+
 The minimap is a native citro2d texture. TeaVM samples the live world into an
 RGBA8 grid using the two tile-color methods extracted at build time from the
 pinned v160.8 MinimapRenderer. The host reference compares all 4,096 Glacier
@@ -369,3 +376,8 @@ The build at `60b202b` also passed the pinned JVM reference for enemy
 shadow memory per viewing team and for the original arkyic-boulder
 shadow variant, tint and order. It compiled the unified devkitARM ROM.
 [Build and reference log](https://github.com/levkeveli/Min3DStry/actions/runs/46066212647/job/140733018132)
+
+The integrated `46ffc51` New 3DS multiplayer run repeated both shadow
+placement and removal cases. The archived screenshots show the clear
+scene, both kinds of shadow, and the restored floor after removal.
+[Integrated frames and stock server log](https://github.com/levkeveli/Min3DStry/actions/runs/46318038486/artifacts/15334012919)
