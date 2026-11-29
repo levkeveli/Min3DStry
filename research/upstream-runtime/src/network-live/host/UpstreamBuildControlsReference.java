@@ -36,7 +36,9 @@ import mindustry.world.blocks.distribution.MassDriver;
 import mindustry.world.blocks.distribution.Sorter;
 import mindustry.world.blocks.environment.Floor;
 import mindustry.world.blocks.defense.turrets.ItemTurret;
+import mindustry.world.blocks.logic.SwitchBlock;
 import mindustry.world.blocks.payloads.PayloadMassDriver;
+import mindustry.world.blocks.payloads.PayloadRouter;
 import mindustry.world.blocks.payloads.UnitPayload;
 import mindustry.world.blocks.units.UnitFactory;
 
@@ -109,9 +111,11 @@ public final class UpstreamBuildControlsReference {
         verifyStockDragSelection(unit);
         verifyCameraZoom(unit);
         verifyFactoryConfiguration(controls, unit);
+        verifyConfigTables(controls, unit);
         verifyStockLinks(unit);
         verifySchematicPlacement(unit);
         verifySchematicCapture(unit);
+        verifySchematicClipboard();
         System.out.println("UPSTREAM_TOUCH_REFERENCE conveyor=85,26,1 wall=86,26 break=86,26");
     }
 
@@ -432,6 +436,53 @@ public final class UpstreamBuildControlsReference {
             + " team=ok range=ok cooldown=ok");
     }
 
+    /**
+     * Covers the two stock config shapes the touch menu previously ignored: the
+     * Boolean switch that toggles on tap and the payload-router content table.
+     */
+    private static void verifyConfigTables(UpstreamLiveBuildControls controls, Unit unit) {
+        var config = controls.buildingConfig();
+        var team = unit.team();
+
+        Vars.world.tile(88, 26).setBlock(Blocks.air);
+        Vars.world.tile(88, 26).setBlock(Blocks.switchBlock, team, 0);
+        var switchBuild = (SwitchBlock.SwitchBuild)Vars.world.tile(88, 26).build;
+        if (switchBuild == null) throw new AssertionError("The stock switch did not build");
+        var oldAudio = Core.audio;
+        Core.audio = new MockAudio();
+        try {
+            boolean before = switchBuild.enabled;
+            config.open(switchBuild);
+            if (config.isOpen() || switchBuild.enabled == before) {
+                throw new AssertionError("Stock switch tap did not toggle the block");
+            }
+            config.open(switchBuild);
+            if (switchBuild.enabled != before) {
+                throw new AssertionError("Stock switch tap did not toggle back");
+            }
+        } finally {
+            Core.audio = oldAudio;
+        }
+
+        Vars.world.tile(90, 26).setBlock(Blocks.air);
+        Vars.world.tile(90, 26).setBlock(Blocks.payloadRouter, team, 0);
+        var router = (PayloadRouter.PayloadRouterBuild)Vars.world.tile(90, 26).build;
+        if (router == null) throw new AssertionError("The stock payload router did not build");
+        config.open(router);
+        if (!config.isOpen() || config.unitPlans() || !config.blockPlans() || config.iconIds()[0] < 0) {
+            throw new AssertionError("Payload router must open its block content table");
+        }
+        controls.update(unit, 0, touch(160, UpstreamBuildMenu.ROW_TOP));
+        if (router.sorted == null) throw new AssertionError("Payload router did not take a sorted block");
+        var selected = router.sorted;
+        config.open(router);
+        int row = config.selectedRow();
+        if (row < 0) throw new AssertionError("Payload router lost its selected row");
+        controls.update(unit, 0, touch(160, UpstreamBuildMenu.ROW_TOP + row * UpstreamBuildMenu.ROW_HEIGHT));
+        if (router.sorted != null) throw new AssertionError("Payload router did not clear its sorted block");
+        System.out.println("UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=" + selected.name);
+    }
+
     private static void verifyFactoryConfiguration(UpstreamLiveBuildControls controls, Unit unit) throws Exception {
         var block = (UnitFactory)Blocks.groundFactory;
         var tile = Vars.world.tile(78, 22);
@@ -686,6 +737,76 @@ public final class UpstreamBuildControlsReference {
             Files.deleteIfExists(factory);
             Files.deleteIfExists(broken);
             Files.deleteIfExists(folder);
+        }
+    }
+
+    private static void verifySchematicClipboard() throws Exception {
+        var folder = Files.createTempDirectory("min3dstry-schematic-clipboard");
+        var clipboard = folder.resolve("clipboard.txt");
+        var destination = folder.resolve("Schematic-1.msch");
+        try {
+            var tiles = Seq.with(
+                new Schematic.Stile(Blocks.itemBridge, 0, 0, new Point2(2, 0), (byte)1),
+                new Schematic.Stile(Blocks.sorter, 1, 0, Items.lead, (byte)2),
+                new Schematic.Stile(Blocks.itemBridge, 2, 0, null, (byte)3)
+            );
+            var tags = StringMap.of("name", "Linked transport", "description", "Retain this description");
+            var stock = new Schematic(tiles, tags, 3, 1);
+            stock.tags.put("steamid", "1234");
+            stock.labels.add("factory");
+            var encoder = new Schematics();
+            Files.writeString(clipboard, encoder.writeBase64(stock) + "\n");
+            var picker = new UpstreamSchematicPlacement(new Fi(folder.toString()));
+            picker.open();
+            picker.tap(120, 21);
+            picker.tap(184, 21);
+            requireSchematicNoticeRows(picker, Core.bundle.get("schematic.saved"), stock.name());
+
+            byte[] imported = Files.readAllBytes(destination);
+            Files.writeString(clipboard, "invalid clipboard text");
+            picker.tap(184, 21);
+            requireSchematicNoticeRows(picker, Core.bundle.get("error"), stock.name());
+            if (Files.exists(folder.resolve("Schematic-2.msch"))
+                    || !java.util.Arrays.equals(imported, Files.readAllBytes(destination))) {
+                throw new AssertionError("Malformed clipboard text changed an existing schematic");
+            }
+
+            picker.tap(140, 55);
+            requireSchematicNoticeRows(picker, Core.bundle.get("copied"), stock.name());
+            var result = Schematics.readBase64(Files.readString(clipboard));
+            if (result.width != 3 || result.height != 1 || result.tiles.size != 3 || result.hasSteamID()
+                    || !stock.name().equals(result.name()) || !stock.description().equals(result.description())
+                    || result.labels.size != 1 || !result.labels.first().equals("factory")) {
+                throw new AssertionError("The stock clipboard round trip changed metadata or dimensions");
+            }
+            for (int i = 0; i < tiles.size; i++) {
+                var expected = tiles.get(i);
+                var actual = result.tiles.get(i);
+                if (actual.block != expected.block || actual.x != expected.x || actual.y != expected.y
+                        || actual.rotation != expected.rotation || !java.util.Objects.equals(actual.config, expected.config)) {
+                    throw new AssertionError("The stock clipboard round trip changed tile " + i);
+                }
+            }
+            System.out.println("UPSTREAM_SCHEMATIC_CLIPBOARD stock=ok tiles=3 malformed=unchanged");
+        } finally {
+            Files.deleteIfExists(clipboard);
+            Files.deleteIfExists(destination);
+            Files.deleteIfExists(folder);
+        }
+    }
+
+    private static void requireSchematicNoticeRows(UpstreamSchematicPlacement picker, String notice, String schematic) {
+        int buttons = 1 + UpstreamBuildMenu.ROWS;
+        String[] labels = new String(picker.labels(), java.nio.charset.StandardCharsets.UTF_8).split("\0", -1);
+        if (labels.length != buttons + 4 || !labels[0].equals(notice) || !labels[1].equals(schematic)
+                || !labels[buttons].equals(Core.bundle.get("back"))
+                || !labels[buttons + 1].equals(Core.bundle.get("editor.import", "Import"))
+                || !labels[buttons + 2].equals(Core.bundle.get("schematic.capture", "Capture"))
+                || !labels[buttons + 3].isEmpty()) {
+            throw new AssertionError("Invalid native schematic notice labels: " + java.util.Arrays.toString(labels));
+        }
+        for (int row = 2; row < buttons; row++) {
+            if (!labels[row].isEmpty()) throw new AssertionError("Expected an empty schematic row at " + row);
         }
     }
 
@@ -1031,9 +1152,13 @@ public final class UpstreamBuildControlsReference {
     private static void verifyCatalog(UpstreamLiveBuildControls controls, Unit unit) {
         var upstream = new UpstreamPlacementCatalog();
         var menu = controls.catalog();
-        int verified = 0;
+        int verified = 0, categories = 0, pages = 1;
         for (var category : Category.all) {
             var blocks = upstream.getUnlockedByCategory(category);
+            if (!blocks.isEmpty()) {
+                categories++;
+                pages = Math.max(pages, (blocks.size + UpstreamBuildMenu.ROWS - 1) / UpstreamBuildMenu.ROWS);
+            }
             for (int index = 0; index < blocks.size; index++) {
                 var block = blocks.get(index);
                 menu.open(block);
@@ -1044,6 +1169,20 @@ public final class UpstreamBuildControlsReference {
                     throw new AssertionError("Catalog selection lost upstream block " + block.name);
                 }
                 verified++;
+            }
+            if (!blocks.isEmpty()) {
+                int expectedPages = (blocks.size + UpstreamBuildMenu.ROWS - 1) / UpstreamBuildMenu.ROWS;
+                menu.open(blocks.first());
+                int visited = 1;
+                while (menu.nextPage()) {
+                    if (visited > 64) throw new AssertionError("Catalog paging did not terminate");
+                    menu.tap(276, UpstreamBuildMenu.FOOTER_TOP + 8);
+                    visited++;
+                }
+                if (visited != expectedPages) {
+                    throw new AssertionError("Category " + category.name() + " paged "
+                        + visited + " of " + expectedPages + " pages");
+                }
             }
         }
         var distribution = upstream.getUnlockedByCategory(Category.distribution);
@@ -1083,7 +1222,8 @@ public final class UpstreamBuildControlsReference {
             throw new AssertionError("Catalog choice did not reach the original construction queue");
         }
         System.out.println("UPSTREAM_CATALOG_REFERENCE entries=" + verified
-            + " routerPage=" + (routerIndex / UpstreamBuildMenu.ROWS + 1) + " routerRow=" + row);
+            + " routerPage=" + (routerIndex / UpstreamBuildMenu.ROWS + 1) + " routerRow=" + row
+            + " categories=" + categories + " pages=" + pages + " paging=ok");
     }
 
     private static int touch(int x, int y) {
