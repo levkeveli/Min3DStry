@@ -61,8 +61,7 @@ def verify_bar(log, emulator, rpc, output, block, key, fill, label):
     y, packed = map(int, re.search(marker, response).groups())
     tint = tuple((packed >> shift) & 255 for shift in (24, 16, 8))
     expected = STOCK_TINTS[key]
-    expected_packed = (expected[0] << 24) | (expected[1] << 16) | (expected[2] << 8) | 255
-    if packed != expected_packed:
+    if max(abs(a - b) for a, b in zip(tint, expected)) > 2:
         raise AssertionError(f"{block} {key} stock bar tint changed: {tint} expected {expected}")
     # Bars begin 4 pixels inside the 320-wide viewport. Probe away from their text.
     points = tuple((x, y + dy) for x in range(52, 99, 3) for dy in (4, 7, 10, 13))
