@@ -61,15 +61,28 @@ def stock_rules(planet):
 def create_fixture(args, output, planet):
     server, log = stock_session(args, output)
     try:
+        ready = "STOCK_MAP_BACKGROUND_READY"
+        result = 'return "' + ready + '";'
+        if planet:
+            result = ('return "' + ready + ' camera=" + [r.planetBackground.camPos.x, '
+                      'r.planetBackground.camPos.y, r.planetBackground.camPos.z].join(",");')
         stock_command(server, log, "js (() => { " + SETUP + stock_rules(planet)
-                      + 'return "STOCK_MAP_BACKGROUND_READY"; })()', "STOCK_MAP_BACKGROUND_READY")
+                      + result + " })()", ready)
         stock_command(server, log, "save background", r"Saved to .*background\.msav")
     finally:
         stop(server)
-    return output / "config/saves/background.msav"
+    camera = None
+    if planet:
+        marker = re.search(r"STOCK_MAP_BACKGROUND_READY camera=([-+0-9.eE,]+)", log.read_text(encoding="utf-8"))
+        if marker is None:
+            raise AssertionError("Missing the original stock planet camera")
+        camera = tuple(float(axis) for axis in marker.group(1).split(","))
+        if len(camera) != 3:
+            raise AssertionError("Expected three axes for the stock planet camera")
+    return output / "config/saves/background.msav", camera
 
 
-def read_stock(server, log, planet):
+def read_stock(server, log, planet, camera):
     rules = (
         "r.planetBackground===null || r.planetBackground.planet!==Planets.serpulo || "
         "!r.planetBackground.drawSkybox || Math.abs(r.planetBackground.zoom-1.15)>0.00001"
@@ -78,10 +91,16 @@ def read_stock(server, log, planet):
         f"r.backgroundSpeed!=={SPEED} || r.backgroundOffsetX!=={OFFSET[0]} || "
         f"r.backgroundOffsetY!=={OFFSET[1]}"
     )
+    if planet:
+        rules += " || " + " || ".join(
+            f"Math.abs(r.planetBackground.camPos.{axis}-({value!r}))>0.00001"
+            for axis, value in zip("xyz", camera, strict=True)
+        )
     result = (
         "const r=Vars.state.rules; "
         f"if ({rules} || Vars.world.tile(75,22).floor()!==Blocks.empty) "
-        'throw "Original background settings or transparent tiles changed"; '
+        'throw "Original background settings or transparent tiles changed: " + '
+        'Packages.mindustry.io.JsonIO.write(r.planetBackground); '
         'return "STOCK_MAP_BACKGROUND_READBACK";'
     )
     stock_command(server, log, "js (() => { " + result + " })()", "STOCK_MAP_BACKGROUND_READBACK")
@@ -166,7 +185,7 @@ def check_frame(log, proc, rpc, output, planet, moved):
     raise AssertionError(f"Wrong {'planet' if planet else 'mirrored PNG'} pixels at viewport {(left, bottom)} in {output}")
 
 
-def run_case(args, planet, live, fixture):
+def run_case(args, planet, live, fixture, camera):
     captures = []
 
     def verify(log, proc, rpc, output):
@@ -182,7 +201,7 @@ def run_case(args, planet, live, fixture):
     buttons = {0: sp.KEY_X, 112: sp.KEY_START} if live else {101: sp.KEY_SELECT, 112: sp.KEY_START}
     replay(args, "new3ds", fixture, live, taps={}, buttons=buttons, button_durations={112: 5},
            circle={70: (80, 0)}, movie_seconds=130, prepare_sd=None if planet else prepare_texture,
-           verify_input=verify, read_stock=lambda server, log: read_stock(server, log, planet))
+           verify_input=verify, read_stock=lambda server, log: read_stock(server, log, planet, camera))
     return captures
 
 
@@ -248,10 +267,10 @@ def main():
     for kind in ("png", "planet"):
         args.output = output / kind
         planet = kind == "planet"
-        fixture = create_fixture(args, args.output / "stock-fixture", planet)
+        fixture, camera = create_fixture(args, args.output / "stock-fixture", planet)
         captures = []
         for live in (False, True):
-            captures.extend(run_case(args, planet, live, fixture))
+            captures.extend(run_case(args, planet, live, fixture, camera))
         compare_stock_desktop(args, fixture, planet, captures)
         print(f"UPSTREAM_MAP_BACKGROUND_PASS model=new3ds kind={kind} modes=offline,live pan=ok desktop=ok", flush=True)
 
