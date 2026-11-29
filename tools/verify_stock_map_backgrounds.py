@@ -26,7 +26,7 @@ SPEED = 104
 OFFSET = (0.1875, -0.25)
 PALETTE = ((214, 64, 82), (67, 207, 118), (72, 115, 223), (220, 184, 60))
 # Avoid the persistent HUD along the left edge and the core at the center.
-POINTS = tuple((x, y) for x in range(145, 348, 11) for y in range(75, 210, 11))
+POINTS = tuple((x, y) for x in range(145, 348, 11) for y in range(47, 210, 11))
 SETUP = (
     "const r=Vars.state.rules; "
     "r.waves=false; r.fog=false; r.lighting=false; r.weather.clear(); "
@@ -111,11 +111,22 @@ def mirror(value):
     return 1 - abs(value % 2 - 1)
 
 
+def background_visible(point, left, bottom):
+    x, y = point
+    if (x <= 166 and y < 114) or (x >= 332 and y < 66):
+        return False
+    core_x = 40 + (81 - left + 0.5) * 20
+    core_y = 240 - (26 - bottom + 0.5) * 20
+    return abs(x - core_x) > 61 or abs(y - core_y) > 61
+
+
 def expected_colors(left, bottom):
     u0 = math.fmod((left + 7.5) * 8 / SPEED + OFFSET[0], 1)
     v0 = math.fmod(-(bottom + 5.5) * 8 / SPEED + OFFSET[1], 1)
     result = {}
     for x, y in POINTS:
+        if not background_visible((x, y), left, bottom):
+            continue
         u = mirror(u0 + SPAN * (x + 0.5 - 40) / 320)
         v = mirror(v0 + SPAN * (y + 0.5) / 320)
         # Skip samples on the bilinear boundary between quadrant colors.
@@ -136,16 +147,17 @@ def check_frame(log, proc, rpc, output, planet, moved):
     while time.monotonic() < deadline:
         positions = origin.findall(log.read_text(encoding="utf-8", errors="replace"))
         left, bottom = map(int, positions[-1]) if positions else (73, 20)
-        frame = rpc.screenshot()
+        frame = rpc.screenshot(res_scale=1)
         samples = sp.az.inspect_png(frame, POINTS)["samples"]
         if planet:
-            body = sum(max(samples[x, y]) > 52 for x, y in POINTS if 167 <= x <= 233 and y < 110)
-            space = sum(max(samples[x, y]) < 38 for x, y in POINTS if x >= 310 or y >= 195)
-            ok = body >= 7 and space >= 20
+            visible = [p for p in POINTS if background_visible(p, left, bottom)]
+            body = sum(max(samples[x, y]) > 52 for x, y in visible if (x - 200)**2 + (y - 120)**2 < 73**2)
+            space = sum(max(samples[x, y]) < 38 for x, y in visible if x >= 310 or y >= 195)
+            ok = body >= 5 and space >= 20
         else:
             expected = expected_colors(left, bottom)
             matching = sum(max(abs(a - b) for a, b in zip(samples[p], rgb)) <= 24 for p, rgb in expected.items())
-            ok = matching >= 0.72 * len(expected)
+            ok = len(expected) >= 90 and matching >= 0.9 * len(expected)
         if ok:
             (output / ("panned.png" if moved else "initial.png")).write_bytes(frame)
             return left, bottom
@@ -199,7 +211,8 @@ def compare_stock_desktop(args, fixture, planet, captures):
         if planet:
             # Exclude the core and HUD. Check the shape of the bright stock
             # planet separately so matching the dark sky alone cannot pass.
-            region = [(x, y) for x, y in POINTS if 156 <= x <= 266 and (y < 112 or y > 150)]
+            region = [(x, y) for x, y in POINTS if background_visible((x, y), *position)
+                      and 115 <= x <= 285 and 42 <= y <= 198]
             stock_body = {p for p in region if max(desktop_colors[p[0] - 40, p[1]]) > 54}
             arm_body = {p for p in region if max(actual_colors[p]) > 54}
             overlap = len(stock_body & arm_body)
@@ -209,7 +222,7 @@ def compare_stock_desktop(args, fixture, planet, captures):
             interior = expected_colors(*position)
             match = sum(max(abs(a - b) for a, b in zip(actual_colors[x, y], desktop_colors[x - 40, y])) <= 24
                         for x, y in interior)
-            if match < 0.72 * len(interior):
+            if len(interior) < 90 or match < 0.9 * len(interior):
                 raise AssertionError(f"Stock mirrored PNG differs at {position}: {reference} {actual}")
         print(f"UPSTREAM_MAP_BACKGROUND_DESKTOP_MATCH position={position} frame={reference.name}", flush=True)
 

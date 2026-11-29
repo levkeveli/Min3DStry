@@ -1,5 +1,6 @@
 import arc.Core;
 import arc.Events;
+import arc.assets.AssetManager;
 import arc.files.Fi;
 import arc.graphics.Color;
 import arc.graphics.PixmapIO;
@@ -36,8 +37,12 @@ public final class VerifyStockMapBackgroundDesktop {
 
     private static void capture(String[] args) throws Exception {
         Vars.state.rules = SaveIO.getMeta(new Fi(args[0])).rules;
-        if (Vars.state.rules.backgroundTexture != null) {
-            Vars.tree.addFile(Vars.state.rules.backgroundTexture, new Fi(args[1]));
+        String name = Vars.state.rules.backgroundTexture;
+        if (name != null) {
+            var fixture = new Fi(args[1]);
+            var stockResolver = Core.assets.getFileHandleResolver();
+            // Map the fixture's handheld pathname to the identical desktop file.
+            Core.assets = new AssetManager(path -> name.equals(path) ? fixture : stockResolver.resolve(path), true);
         }
         Vars.universe.updateGlobal();
         var drawBackground = Renderer.class.getDeclaredMethod("drawBackground");
