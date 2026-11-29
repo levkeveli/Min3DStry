@@ -116,7 +116,7 @@ final class UpstreamBuildingLayers {
                 if (!build.block.drawDynamic) drawCracks(build);
             }
             drawTurrets(visible);
-            drawLights(visible);
+            drawLights(visible, viewport);
         } finally {
             try {
                 Draw.sort(false);
@@ -136,16 +136,19 @@ final class UpstreamBuildingLayers {
         }
     }
 
-    private static void drawLights(Seq<Building> visible) {
+    private static void drawLights(Seq<Building> visible, UpstreamTerrainDrawProbe.Viewport viewport) {
         var rules = Vars.state.rules;
         if (!Vars.enableLight || !rules.lighting || rules.ambientLight.a <= 0.0001f) return;
-        UpstreamBuildingLights.begin();
+        boolean owned = !UpstreamBuildingLights.active();
+        if (owned) {
+            UpstreamBuildingLights.begin(viewport.left, viewport.bottom, viewport.width(), viewport.height());
+        }
         try {
             for (var build : visible) {
                 if (build.block.emitLight || build.block.drawLiquidLight) build.drawLight();
             }
         } finally {
-            UpstreamBuildingLights.end();
+            if (owned) UpstreamBuildingLights.end();
         }
     }
 
