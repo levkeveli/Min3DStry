@@ -9,6 +9,7 @@ import re
 import shutil
 import time
 
+from verify_stock_command_orders import replay
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command
 import verify_upstream_singleplayer as sp
@@ -31,12 +32,14 @@ place(78, 21, Blocks.itemSource);
 place(77, 23, Blocks.powerSource);
 place(80, 22, Blocks.conveyor);
 place(81, 22, Blocks.conveyor);
-place(82, 22, Blocks.container);
+place(82, 22, Blocks.conveyor);
+place(83, 22, Blocks.conveyor);
+place(84, 22, Blocks.container);
 return "STOCK_CRAFTER_CHAIN_READY";
 """
 STATE_FIELDS = ("tick", "sand", "silicon", "stored", "warmup")
 INTAKE = ("76,22", "77,22")
-OUTPUT = ("80,22", "81,22")
+OUTPUT = ("80,22", "81,22", "82,22", "83,22")
 TRACE = re.compile(r"UPSTREAM_CONVEYOR_TRACE frame=(\d+) tile=(\d+,\d+) "
                    r"(?:cargo=(\w[\w-]*) progress=(\d+)|(empty=true))")
 
@@ -73,8 +76,9 @@ def read_state(server, log, sequence):
         'throw "Wrong stock crafter layout"; '
         f'return "{marker} tick=" + Vars.state.updateId '
         '+ " sand=" + (build(76,22).items.get(Items.sand) + build(77,22).items.get(Items.sand)) '
-        '+ " silicon=" + (build(80,22).items.get(Items.silicon) + build(81,22).items.get(Items.silicon)) '
-        '+ " stored=" + build(82,22).items.get(Items.silicon) '
+        '+ " silicon=" + (build(80,22).items.get(Items.silicon) + build(81,22).items.get(Items.silicon) '
+        '+ build(82,22).items.get(Items.silicon) + build(83,22).items.get(Items.silicon)) '
+        '+ " stored=" + build(84,22).items.get(Items.silicon) '
         '+ " warmup=" + Math.round(smelter.warmup*1000); })()\n'
     )
     server.stdin.flush()
@@ -197,19 +201,71 @@ def verify_live(args, server, server_log):
                 path.write_bytes(previous)
 
 
+def read_handheld_chain_save(server, log):
+    # Load and inspect in one original Java console callback before Logic can advance the save.
+    stock_command(
+        server, log,
+        'js (() => { const file = Packages.arc.files.Fi.get("config/saves/inventory.msav"); '
+        'Packages.mindustry.io.SaveIO.load(file); '
+        'const store = Vars.world.build(84,22); '
+        'if (store.block !== Blocks.container) throw "Original Container was lost"; '
+        'const silicon = store.items.get(Items.silicon); '
+        'if (silicon < 1) throw "Expected silicon produced inside the handheld save, got " + silicon; '
+        'return "STOCK_OFFLINE_CHAIN_READBACK silicon=" + silicon; })()',
+        r"STOCK_OFFLINE_CHAIN_READBACK silicon=[1-9]\d*\b",
+    )
+
+
+def verify_offline(args, fixture):
+    staging = args.output / "active-fixture"
+    server, log = stock_session(args, staging, fixture)
+    active = staging / "factory-chain-active.msav"
+    try:
+        stock_command(
+            server, log,
+            'js (() => { const starting = Vars.world.build(84,22).items.total(); '
+            'if (starting > 0) throw "The starting Container had " + starting + " items"; '
+            'Vars.world.build(74,22).configure(Items.scrap); '
+            'Vars.world.build(78,21).configure(Items.coal); '
+            'Packages.mindustry.io.SaveIO.write(Packages.arc.files.Fi.get("factory-chain-active.msav")); '
+            'return "STOCK_OFFLINE_CHAIN_READY"; })()',
+            r"\bSTOCK_OFFLINE_CHAIN_READY\b",
+        )
+    finally:
+        stop(server)
+
+    def capture_save(azahar_log, proc, rpc, output):
+        sp._wait_for_log(azahar_log, proc, r"UPSTREAM_SP_SAVED ", 220)
+        image = rpc.screenshot(res_scale=1)
+        if sp.az.inspect_png(image)["top_distinct_colors"] < 8:
+            raise AssertionError("Blank screenshot after the offline chain save")
+        (output / "stock-chain-after-save.png").write_bytes(image)
+
+    buttons = {156: sp.KEY_SELECT, 171: sp.KEY_START}
+    replay(args, "new3ds", active, False, taps={}, buttons=buttons, movie_seconds=190,
+           verify_input=capture_save, read_stock=read_handheld_chain_save)
+    print("UPSTREAM_CRAFTER_CHAIN_PASS model=new3ds mode=offline stock_save=ok", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--rom", type=Path)
+    parser.add_argument("--offline", action="store_true")
     parser.add_argument("--azahar")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16704)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.offline and not args.rom:
+        parser.error("--offline requires --rom")
     with args.server.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture = create_fixture(args)
+    if args.offline:
+        verify_offline(args, fixture)
+        return
     server, log = stock_session(args, args.output / "stock-result", fixture)
     try:
         if args.rom:

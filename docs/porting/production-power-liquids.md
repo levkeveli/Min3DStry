@@ -117,8 +117,8 @@ acceptance run. Keyed consumer and generator bars use the same stock
 ## Stock production chain replay
 
 The Glacier fixture routes scrap through a Pulverizer and two conveyors to a
-Silicon Smelter. A separate source delivers coal. Two output conveyors carry the
-silicon into a Container. The unmodified v160.8 server verified sand and silicon
+Silicon Smelter. A separate source delivers coal. Four output conveyors carry
+the silicon into a Container outside the core's storage footprint. The unmodified v160.8 server verified sand and silicon
 in transit, delivery to storage, and stable output for 90 ticks after the queued
 inputs drained. [Fixture and host results](https://github.com/levkeveli/Min3DStry/issues/824#issuecomment-7264139131)
 
@@ -127,8 +127,14 @@ the inputs through original item-source configurations. It checks the original
 cargo IDs at more than one position along each visible belt, then checks that
 output belts empty after starvation. The optional `conveyor-trace.txt` file
 selects the fixture belt coordinates so the replay can match screenshots and
-the cargo arrays used by the stock draw path. The replay is part of the
-multiplayer smoke workflow. Its ARM11 result is pending.
+the cargo arrays used by the stock draw path. The offline replay starts
+with the same empty Container and both stock sources enabled. After a save
+on New 3DS, the stock Java reader loads that exact file and measures the
+stored silicon before advancing the simulation. In the local replay of
+`bdf1041`, the stock reader found one silicon in the Container at (84, 22)
+in the handheld save. The saved file SHA-256 was
+`94fe548263a51aab6f41f1f63ed4bcb44885d988f96d6af48f831c50f6d8f736`.
+Both replays run in the grouped smoke workflow.
 
 ## Remaining scope for issue #39
 

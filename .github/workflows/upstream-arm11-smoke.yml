@@ -1621,13 +1621,15 @@ jobs:
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/live-crafting/connected-sources --connected-sources
-      - name: Replay the original scrap-to-silicon production chain
+      - name: Replay the original scrap-to-silicon production chain offline and live
         if: needs.changes.outputs.run_net == 'true'
-        run: >-
-          xvfb-run -a python3 tools/verify_stock_crafter_chain.py
-          --server build/unified-smoke/server-release.jar
-          --rom build/unified-smoke/upstream-probe.3dsx
-          --azahar "$AZAHAR_BIN" --output build/live-crafter-chain
+        run: |
+          xvfb-run -a python3 tools/verify_stock_crafter_chain.py \
+            --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --output build/live-crafter-chain
+          xvfb-run -a python3 tools/verify_stock_crafter_chain.py --offline \
+            --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --output build/offline-crafter-chain
       - name: Stock heat and factory progress bars in both game modes
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1663,5 +1665,6 @@ jobs:
             build/building-bar-smoke/
             build/live-crafting/
             build/live-crafter-chain/
+            build/offline-crafter-chain/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
