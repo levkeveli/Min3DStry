@@ -652,9 +652,12 @@
       "evidence": [
         "research/upstream-runtime/README.md",
         "docs/net/upstream-protocol.md",
-        "tools/verify_upstream_hosted_world.py"
+        "tools/verify_upstream_hosted_world.py",
+        "docs/ui/main-menu.md",
+        "research/upstream-runtime/src/unified/java/UpstreamLanDiscovery.java",
+        "tools/verify_upstream_live_net.py"
       ],
-      "notes": "The combined ROM joins a stock Java server and hosts Ground Zero in New 3DS Azahar. The same ARM11 ROM passed stock Java join/rejoin, state snapshots, chat, UDP core updates, and a graphical v160.8 replay that mined and placed a conveyor on the host. LAN discovery and the full server browser are tracked separately."
+      "notes": "The unified ROM hosts Ground Zero for an unmodified Java v160.8 client and joins stock servers by manual address. The graphical PC replay mined and placed a conveyor on the New 3DS emulator host. The German title flow also discovered, displayed, joined and left an unmodified Java v160.8 LAN server in New 3DS Azahar. Saved addresses and the stock community directory remain open."
     },
     {
       "id": "unified-single-3dsx",
