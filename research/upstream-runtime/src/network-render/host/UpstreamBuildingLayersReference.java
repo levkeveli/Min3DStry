@@ -327,7 +327,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         int moving = target.firstAt(conveyor.drawx(), conveyor.drawy());
         int producing = target.firstAt(drill.drawx(), drill.drawy());
         long visibleWallSprites = target.sprites.stream()
-            .filter(sprite -> sprite.x() == edgeWall.drawx() && sprite.y() == edgeWall.drawy() && !shadow(sprite)).count();
+            .filter(sprite -> sprite.x() == edgeWall.drawx() && sprite.y() == edgeWall.drawy()).count();
         if (visibleWallSprites != 1 || moving < 0 || cached <= moving || producing <= cached
                 || target.firstAt(offscreenWall.drawx(), offscreenWall.drawy()) != -1) {
             throw new AssertionError("Unexpected stock building culling or layer order: " + target.sprites);
@@ -800,9 +800,14 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             unitBuilds.clear();
             layers.render(viewport, viewer, build -> build == factory);
             int idleSprites = sprites.size();
-            if (idleSprites != 4 || !unitBuilds.isEmpty()) {
-                throw new AssertionError("Expected the original factory base, shadow, output and top layers at rest: sprites="
+            if (idleSprites != 3 || !unitBuilds.isEmpty()) {
+                throw new AssertionError("Expected the original factory base, output and top layers at rest: sprites="
                     + idleSprites + " units=" + unitBuilds.size() + " quads=" + solidQuads.size());
+            }
+            byte[] factoryMask = new byte[9];
+            if (!UpstreamTileShadows.sample(Vars.world, Vars.state.rules, viewer, tile.x, tile.y, 1, 1, factoryMask)
+                    || Byte.toUnsignedInt(factoryMask[4]) != 182) {
+                throw new AssertionError("The stock factory tile is missing from the world shadow mask");
             }
             factory.currentPlan = 1;
             factory.progress = ((UnitFactory)factory.block).plans.get(1).time / 2f;
@@ -2261,15 +2266,10 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         System.out.println("UPSTREAM_TEXTURED_LINE minelaser=ok");
     }
 
-    /** Stock block shadows are 1x1 overlays with the 0.71 black blend. */
-    private static boolean shadow(Sprite sprite) {
-        return sprite.width() == 1 && sprite.height() == 1 && sprite.color() == 0xB4000000;
-    }
-
     private int firstAt(float x, float y) {
         for (int i = 0; i < sprites.size(); i++) {
             var sprite = sprites.get(i);
-            if (sprite.x() == x && sprite.y() == y && !shadow(sprite)) return i;
+            if (sprite.x() == x && sprite.y() == y) return i;
         }
         return -1;
     }
