@@ -316,6 +316,15 @@ worlds with the original content patch. The recorded application heap was
 91,570,176 bytes with a managed limit of 67,108,864 bytes.
 [Captured frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46311215930/artifacts/15331610264)
 
+The integrated `e7241f4` New 3DS matrix passed five cases. Serpulo 242,
+Littoral Shipyard and Origin each passed their individual dense-sector
+replays. A single process switched from Littoral Shipyard to Origin and
+preserved the stock saves for both planets. Frozen Forest recovered from
+its stock backup after truncation. The stock v160.8 JVM reopened the
+resulting files.
+[Exact five-case replay and artifacts](https://github.com/levkeveli/Min3DStry/actions/runs/46314493046)
+
+
 Physical New 3DS performance remains open.
 
 The [ARM11 build from `1390790`](https://github.com/levkeveli/Min3DStry/actions/runs/45035851013)
