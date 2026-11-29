@@ -1713,6 +1713,10 @@ public final class UpstreamSinglePlayerApp {
                             previousTime = System.nanoTime();
                             accumulator = 0L;
                             continue;
+                        } else if (action == UpstreamPauseMenu.Action.PLANET_MAP && campaignSlot != null) {
+                            closePauseMenu();
+                            System.out.println("UPSTREAM_PAUSE_MENU planetmap=true sector=" + Vars.state.rules.sector.id);
+                            return true;
                         } else if (action == UpstreamPauseMenu.Action.SETTINGS) {
                             settingsOpen = true;
                             openHudSettings(Core.settings);
@@ -2198,11 +2202,12 @@ public final class UpstreamSinglePlayerApp {
             return;
         }
         float y = 80f;
+        float rowHeight = pauseMenu.options() > 6 ? 18f : 24f;
         for (int i = 0; i < pauseMenu.options(); i++) {
             boolean selected = i == pauseMenu.selected();
             String label = Core.bundle.get(pauseMenu.actionAt(i).labelKey);
             drawPauseRow((selected ? "> " : "  ") + label, 170f, y, selected);
-            y += 24f;
+            y += rowHeight;
         }
         if (pauseMenu.confirmingQuit()) {
             drawPauseRow(Core.bundle.get("quit.confirm"), 40f, 210f, false);

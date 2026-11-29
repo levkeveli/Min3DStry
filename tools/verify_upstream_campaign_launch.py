@@ -27,10 +27,12 @@ def write_replay(path: Path, model: str, planet: str, manual_cargo: bool = False
     windows = [(0, 24, 1 << 8)]
     confirm, end = 50, 120
     if in_game_index is not None:
-        windows = [(37, 39, 1), (76, 78, (1 << 8) | sp.KEY_SELECT), (91, 93, 1 << 1),
-                   (102, 104, (1 << 8) | sp.KEY_SELECT)]
-        windows.extend((118 + i * 4, 120 + i * 4, 1 << 7) for i in range(in_game_index))
-        select = 118 + in_game_index * 4
+        # Open the current planet from Pause, cancel, then launch through the original shortcut.
+        windows = [(37, 39, sp.KEY_A), (76, 78, sp.KEY_X), (83, 85, 1 << 6),
+                   (89, 91, 1 << 6), (97, 99, sp.KEY_A), (112, 114, sp.KEY_B),
+                   (125, 127, (1 << 8) | sp.KEY_SELECT)]
+        windows.extend((141 + i * 4, 143 + i * 4, sp.KEY_DOWN) for i in range(in_game_index))
+        select = 141 + in_game_index * 4
         windows.append((select, select + 2, 1))
         if manual_cargo:
             windows.extend([(select + 6, select + 8, 1 << 10), (select + 11, select + 13, 1 << 11),
@@ -113,8 +115,15 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             menu_marker = (rf"UPSTREAM_CAMPAIGN_LOADOUT sector={sector_id} origin=170 affordable=true\b"
                            if departure else r"UPSTREAM_CAMPAIGN_MENU slots=2\b")
             if in_game:
+                pause = r"UPSTREAM_PAUSE_MENU open=true selected=0 options=7\b"
                 menu = r"UPSTREAM_CAMPAIGN_WORLD_MENU sector=170\b"
-                sp._wait_for_log(log, proc, rf"{menu}(?s:.*?)UPSTREAM_CAMPAIGN_CANCEL(?s:.*?){menu}", 170)
+                sp._wait_for_log(log, proc, pause, 150)
+                screenshot = rpc.screenshot()
+                if sp.az.inspect_png(screenshot)["top_distinct_colors"] < 8:
+                    raise AssertionError(f"{prefix}: campaign pause menu did not render")
+                (output / f"{prefix}-pause.png").write_bytes(screenshot)
+                action = r"UPSTREAM_PAUSE_MENU planetmap=true sector=170\b"
+                sp._wait_for_log(log, proc, rf"{action}(?s:.*?){menu}(?s:.*?)UPSTREAM_CAMPAIGN_CANCEL(?s:.*?){menu}", 100)
             if in_game:
                 launch = r"UPSTREAM_CAMPAIGN_LOADOUT sector=(\d+) origin=170 affordable=true\b"
                 text = sp._wait_for_log(log, proc, launch, 120)

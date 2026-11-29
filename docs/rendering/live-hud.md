@@ -335,3 +335,12 @@ lead=1234, silicon=30`, batch fixture `move=1, wave=1, core=1`, and a separate
 
 Fixes from the batch: pause-overlay placement/label stripping (#535) and
 notification-above-item-list draw order (#542).
+
+## Campaign Planet Map from Pause
+
+The campaign pause menu opens the current planet through the existing
+in-world selector. The port uses the original `planetmap` label and saves
+the current sector before opening the map. Cancel returns to the same
+world, and an eligible destination uses the original campaign launch
+flow. The standalone menu keeps its existing actions. New 3DS replay
+verification is tracked in [#828](https://github.com/levkeveli/Min3DStry/issues/828).

@@ -2,7 +2,7 @@
 public final class UpstreamPauseMenu {
     public enum Action {
         NONE(""), RESUME("back"), RESEARCH("research"), LOAD("loadgame"),
-        SAVE("savegame"), SETTINGS("settings"), QUIT("quit");
+        SAVE("savegame"), SETTINGS("settings"), PLANET_MAP("planetmap"), QUIT("quit");
 
         final String labelKey;
 
@@ -17,7 +17,7 @@ public final class UpstreamPauseMenu {
         Action.RESUME, Action.SETTINGS, Action.SAVE, Action.LOAD, Action.QUIT
     };
     private static final Action[] campaign = {
-        Action.RESUME, Action.RESEARCH, Action.LOAD, Action.SAVE, Action.SETTINGS, Action.QUIT
+        Action.RESUME, Action.RESEARCH, Action.LOAD, Action.SAVE, Action.SETTINGS, Action.PLANET_MAP, Action.QUIT
     };
 
     private Action[] actions = standalone;
@@ -35,7 +35,7 @@ public final class UpstreamPauseMenu {
             case 3 -> standalone;
             case 4 -> new Action[]{Action.RESUME, Action.RESEARCH, Action.SAVE, Action.QUIT};
             case 5 -> new Action[]{Action.RESUME, Action.RESEARCH, Action.LOAD, Action.SAVE, Action.QUIT};
-            default -> campaign;
+            default -> new Action[]{Action.RESUME, Action.RESEARCH, Action.LOAD, Action.SAVE, Action.SETTINGS, Action.QUIT};
         });
     }
 
