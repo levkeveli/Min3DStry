@@ -287,6 +287,14 @@ sector. Frozen Forest also passed truncated-primary recovery.
 · [Littoral Shipyard](https://github.com/levkeveli/Min3DStry/actions/runs/46060649292/artifacts/15229704034)
 · [Frozen Forest](https://github.com/levkeveli/Min3DStry/actions/runs/46056868459/artifacts/15228390195)
 
+A single New 3DS Azahar process then opened the original Littoral Shipyard
+and Origin in succession. The replay saved Serpulo 204, returned to the
+campaign list, loaded Erekir 12, and saved again. Unmodified Java v160.8
+reopened both resulting saves and confirmed their stock map identities.
+The process retained the 56 MiB managed cap. The artifact includes both
+gameplay captures and the raw emulator log.
+[Consecutive 600 × 600 campaign replay](https://github.com/levkeveli/Min3DStry/actions/runs/46068707837/artifacts/15232988722)
+
 Physical New 3DS performance remains open.
 
 The [ARM11 build from `1390790`](https://github.com/levkeveli/Min3DStry/actions/runs/45035851013)
