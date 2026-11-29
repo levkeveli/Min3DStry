@@ -1,4 +1,5 @@
 import arc.Core;
+import arc.Settings;
 import arc.files.Fi;
 import arc.func.Cons;
 import arc.math.Mathf;
@@ -46,12 +47,15 @@ import mindustry.gen.CreateWeatherCallPacket;
 import mindustry.gen.CreateBulletCallPacket;
 import mindustry.gen.ConstructFinishCallPacket;
 import mindustry.gen.DeconstructFinishCallPacket;
+import mindustry.gen.EffectCallPacket;
 import mindustry.gen.EntitySnapshotCallPacket;
 import mindustry.gen.Groups;
+import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.KickCallPacket;
 import mindustry.gen.KickCallPacket2;
 import mindustry.gen.Mechc;
 import mindustry.gen.Player;
+import mindustry.gen.PlayerDisconnectCallPacket;
 import mindustry.gen.RemoveMarkerCallPacket;
 import mindustry.gen.RemoveQueueBlockCallPacket;
 import mindustry.gen.SendChatMessageCallPacket;
@@ -103,6 +107,7 @@ public final class UpstreamLiveNetworkProbe {
     private final Mode mode;
     private final UpstreamPlayerIdentity identity;
     private final Consumer<Unit> frame;
+    private boolean loggedHiddenEntity;
     private final Supplier<UpstreamLiveBuildControls> building;
     private final Runnable reconnecting;
     private final Consumer<String> chat;
@@ -125,7 +130,7 @@ public final class UpstreamLiveNetworkProbe {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         var endpoint = endpointFile(args);
-        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null);
+        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null);
     }
 
     static Fi endpointFile(String[] args) {
@@ -134,7 +139,8 @@ public final class UpstreamLiveNetworkProbe {
 
     static ServerKick run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
                     Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
-                    UpstreamChatInput chatInput, Runnable reconnecting)
+                    UpstreamChatInput chatInput, Runnable reconnecting, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
+                    Settings settings)
                     throws IOException, InterruptedException {
         String[] endpoint = address.trim().split("\\s+");
         if (endpoint.length < 2 || endpoint.length > 3) {
@@ -149,15 +155,18 @@ public final class UpstreamLiveNetworkProbe {
         int port = Integer.parseInt(endpoint[1]);
         String stage = "content";
         try {
-            var app = UpstreamWorldLoadProbe.initialize(directory);
-            stage = "services";
-            Vars.mods = new Mods();
-            Vars.universe = new Universe();
-            if (frame != null) {
-                if (Core.audio == null) Core.audio = new MockAudio();
-                Vars.indexer = new BlockIndexer();
-                Vars.pathfinder = new Pathfinder();
-                Vars.fogControl = new FogControl();
+            var app = preparedApp;
+            if (app == null) {
+                app = UpstreamWorldLoadProbe.initialize(directory, settings == null ? new Settings() : settings);
+                stage = "services";
+                Vars.mods = new Mods();
+                Vars.universe = new Universe();
+                if (frame != null) {
+                    if (Core.audio == null) Core.audio = new MockAudio();
+                    Vars.indexer = new BlockIndexer();
+                    Vars.pathfinder = new Pathfinder();
+                    Vars.fogControl = new FogControl();
+                }
             }
             stage = "client setup";
             if (beforeConnect != null) beforeConnect.run();
@@ -474,6 +483,7 @@ public final class UpstreamLiveNetworkProbe {
 
     private void driveLiveClient(UpstreamWorldLoadProbe.ProbeApplication app) throws IOException {
         var controls = new LiveControls(building == null ? null : building.get());
+        loggedHiddenEntity = false;
         int lastWave = -1;
         // A slow first presentation must not postpone the stock TCP heartbeat.
         if (frame != null && Native.beginKeepAlive(1) == 0) {
@@ -577,6 +587,8 @@ public final class UpstreamLiveNetworkProbe {
                 handleUnitDestroy(received);
             } else if (frame != null && id == unsignedId(CreateBulletCallPacket.class)) {
                 decode(new CreateBulletCallPacket(), received).handleClient();
+            } else if (frame != null && id == unsignedId(EffectCallPacket.class)) {
+                decode(new EffectCallPacket(), received).handleClient();
             } else if (id == unsignedId(CompleteObjectiveCallPacket.class)) {
                 var completion = decode(new CompleteObjectiveCallPacket(), received);
                 completion.handleClient();
@@ -609,9 +621,27 @@ public final class UpstreamLiveNetworkProbe {
                 // and state. Creating a second entity here can claim an ID used by a stock unit.
                 System.out.println("UPSTREAM_LIVE_WEATHER name=" + weather.weather.name);
             } else {
-                var marker = markerPacket(id);
-                if (marker != null) {
-                    decode(marker, received).handleClient();
+                Packet update = markerPacket(id);
+                if (update == null) update = entityLifecyclePacket(id);
+                if (update != null) {
+                    decode(update, received);
+                    if (update instanceof HiddenSnapshotCallPacket hidden && !loggedHiddenEntity && hidden.ids.size > 0) {
+                        int idHidden = hidden.ids.first();
+                        boolean present = Groups.sync.getByID(idHidden) != null;
+                        update.handleClient();
+                        loggedHiddenEntity = true;
+                        System.out.println("UPSTREAM_LIVE_HIDDEN_ENTITY id=" + idHidden
+                            + " present=" + present + " absent=" + (Groups.sync.getByID(idHidden) == null)
+                            + " eligible=" + !Vars.netClient.isEntityUsed(idHidden));
+                    } else if (update instanceof PlayerDisconnectCallPacket logout) {
+                        boolean present = Groups.player.getByID(logout.playerid) != null;
+                        update.handleClient();
+                        System.out.println("UPSTREAM_LIVE_PLAYER_LEFT id=" + logout.playerid
+                            + " present=" + present + " absent=" + (Groups.player.getByID(logout.playerid) == null)
+                            + " retired=" + Vars.netClient.isEntityUsed(logout.playerid));
+                    } else {
+                        update.handleClient();
+                    }
                 } else if (frame != null) {
                     applyBuildingUpdate(id, received);
                 }
@@ -656,6 +686,12 @@ public final class UpstreamLiveNetworkProbe {
         packet.message = message;
         send(packet, true);
         System.out.println("UPSTREAM_LIVE_CHAT_SENT chars=" + message.length());
+    }
+
+    static Packet entityLifecyclePacket(int id) {
+        if (id == unsignedId(HiddenSnapshotCallPacket.class)) return new HiddenSnapshotCallPacket();
+        if (id == unsignedId(PlayerDisconnectCallPacket.class)) return new PlayerDisconnectCallPacket();
+        return null;
     }
 
     static Packet markerPacket(int id) {

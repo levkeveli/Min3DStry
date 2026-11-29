@@ -26,7 +26,7 @@ with raw `sector-serpulo-170.msav` and zlib `sector-erekir-64.msav` staged in
 `sdmc:/3ds/min3dstry`, both profiles report `SECTOR_CATALOG count=2`, the two
 sorted `SECTOR_SLOT` lines, and the matching bottom-HUD `Sectors:`/`Sector`
 lines. Upstream `Saves.load()` now runs on the live path. Live campaign
-UI/launch dialogs, capture rewards, and physical Old/New 3DS verification
+UI/launch dialogs, capture rewards, and physical New 3DS verification
 remain open.
 
 ## Stock campaign map archive
@@ -79,3 +79,16 @@ Offline resume restores player position, team, controlled unit and control
 groups from the metadata of the save that actually loaded. If the primary
 save has readable metadata but fails later in the stock loader, the backup
 world receives the backup player metadata.
+
+The planet map exposes the stock Tech Tree with R and opens the selected
+planet's research tree. X cycles eligible stock trees inside the research
+screen. With no active world, contributions debit saved sector inventories
+and flush the original Arc settings. In a running campaign, contributions
+also save the active sector through the existing campaign save path.
+
+The [re-landed New 3DS replay](https://github.com/levkeveli/Min3DStry/actions/runs/46213501005)
+captured the Serpulo and Erekir root trees and the planet-map entry with the
+stock unified build flags (Thumb, `-ffunction-sections` link-time veneers). The
+stock Java reader reopened both campaign saves and verified the research
+and inventory. The globe contribution check also compared the stored
+sector file before and after research.

@@ -100,12 +100,13 @@ jobs:
           docker run --rm "${docker_numa_args[@]}" -u "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -v "$RUNNER_TEMP/Mindustry:/upstream/Mindustry:ro" \
             -w /work "$image" bash -lc '
+            set -e -o pipefail
             source /opt/devkitpro/3dsvars.sh
             python3 --version
             tex3ds --version
             bash tools/build_teavm_loader.sh \
               research/upstream-runtime/build/generated/teavm/c build/teavm-loader
-            make NO_AUDIO_ROMFS=1 PYTHON=python3 TEAVM_LOADER_DIR=/work/build/teavm-loader \
+            make -j"$(nproc)" NO_AUDIO_ROMFS=1 PYTHON=python3 TEAVM_LOADER_DIR=/work/build/teavm-loader \
               UPSTREAM_MINDUSTRY=/upstream/Mindustry all
             test -s build/min3dstry.3dsx
             test -s build/min3dstry.smdh
@@ -119,7 +120,7 @@ jobs:
             # The strong embedded-loader symbol must win over the weak stub,
             # otherwise the app silently falls back to the native parser.
             arm-none-eabi-nm build/min3dstry.elf \
-              | grep -q " T m3ds_teavm_world_load$"
+              | grep " T m3ds_teavm_world_load$"
             # Build (do not run) the loader smoke variants so the test file is
             # compiled by CI instead of only being referenced by a path filter.
             arm-none-eabi-gcc -std=gnu11 -g -Os -fwrapv -D__3DS__ \
@@ -160,7 +161,7 @@ jobs:
     needs: build
     # A fresh full build is only useful evidence if the packaged audio RomFS
     # and embedded loader actually boot. Reuse the pinned Azahar setup from the
-    # upstream smoke workflow and check both console profiles.
+    # upstream smoke workflow and check the New 3DS profile.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -175,12 +176,12 @@ jobs:
 
       - run: bash .github/scripts/setup_smoke_azahar.sh
 
-      - name: Boot New and Original 3DS profiles
+      - name: Boot the New 3DS profile
         run: |
           xvfb-run -a python3 tools/verify_azahar.py \
             --rom build/artifact/min3dstry.3dsx \
             --out-dir build/emu-verify \
-            --models new3ds,old3ds \
+            --models new3ds \
             --timeout 180
 
       - name: Check the verified artifact matches the build output

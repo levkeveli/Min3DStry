@@ -6,6 +6,7 @@ import port.render.UpstreamLabelText;
 import port.logic.UpstreamClientLogic;
 import arc.Core;
 import arc.Events;
+import arc.Settings;
 import arc.files.Fi;
 import arc.graphics.Camera;
 import arc.graphics.g2d.Draw;
@@ -14,6 +15,7 @@ import arc.math.Mathf;
 import arc.struct.IntSet;
 import arc.struct.ObjectSet;
 import arc.struct.Seq;
+import arc.util.I18NBundle;
 import arc.util.Time;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +25,7 @@ import mindustry.content.Blocks;
 import mindustry.content.UnitTypes;
 import mindustry.core.World;
 import mindustry.core.UI;
+import mindustry.game.EventType.ResetEvent;
 import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.gen.Building;
 import mindustry.gen.Groups;
@@ -52,11 +55,12 @@ public final class UpstreamRenderedNetworkProbe {
     private static final int VISIBLE_CHAT_MESSAGES = 10;
     private static final ObjectSet<UnitType> drawableUnits = new ObjectSet<>();
     private final Fi atlas;
-    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false);
+    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
+    private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
@@ -69,6 +73,7 @@ public final class UpstreamRenderedNetworkProbe {
     private Unit controlled;
     private int draws;
     private boolean projectilesVisible, projectilesActive;
+    private boolean effectsVisible, effectsActive;
     private long previousVisualFrame;
     private long frameId;
     private float frameSeconds;
@@ -101,6 +106,10 @@ public final class UpstreamRenderedNetworkProbe {
         buildingControls.schematics().editWith(
             name -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editSchematicName(name)),
             description -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editSchematicDescription(description)));
+        buildingControls.buildingConfig().editProcessorsWith(
+            code -> UpstreamLiveNetworkProbe.whileKeepingAlive(() ->
+                UpstreamTerrainRenderProbe.editProcessorText(code, UpstreamProcessorConfiguration.APPLET_CHARACTERS)),
+            new Fi("/3ds/min3dstry/logic-clipboard.mlog"));
     }
 
     public static void main(String[] args) throws IOException, InterruptedException {
@@ -113,24 +122,36 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     static void run(Fi directory, String address, Fi atlas) throws IOException, InterruptedException {
+        run(directory, address, atlas, null, false, null, null);
+    }
+
+    static void run(Fi directory, String address, Fi atlas, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
+                    boolean atlasReady, I18NBundle titleBundle, Settings settings) throws IOException, InterruptedException {
         var view = new UpstreamRenderedNetworkProbe(atlas);
         int language = view.target.mountAssets();
-        var preference = directory.child("locale.txt");
-        String requested = preference.exists() && preference.length() <= 16 ? preference.readString("UTF-8").trim() : "";
-        Core.bundle = UpstreamInterfaceLocale.loadForStockClient(new Fi("/romfs/bundles/bundle"), language, requested);
+        if (preparedApp == null) {
+            if (titleBundle == null) {
+                var preference = directory.child("locale.txt");
+                String requested = preference.exists() && preference.length() <= 16
+                    ? preference.readString("UTF-8").trim() : "";
+                Core.bundle = UpstreamInterfaceLocale.loadForStockClient(new Fi("/romfs/bundles/bundle"), language, requested);
+            } else {
+                Core.bundle = titleBundle;
+            }
+            CacheLayer.init();
+        }
         var locale = Core.bundle.getLocale();
         System.out.println("UPSTREAM_INTERFACE_LOCALE system=" + language + " bundle="
             + (locale.getLanguage().isEmpty() ? "en" : locale) + " router=" + Core.bundle.get("block.router.name")
             + " copper=" + Core.bundle.get("item.copper.name"));
-        CacheLayer.init();
         try {
-            Arm11Audio.open();
-            var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, view::loadGraphics,
+            if (preparedApp == null) Arm11Audio.open();
+            var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
                 view::render, view::newSessionControls, view::receiveChat, view.chatInput,
-                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")));
+                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")), preparedApp, settings);
             if (kick != null) view.showServerKick(kick);
         } finally {
-            Arm11Audio.close();
+            if (preparedApp == null) Arm11Audio.close();
         }
     }
 
@@ -180,6 +201,7 @@ public final class UpstreamRenderedNetworkProbe {
     private void prepareClient() {
         if (Core.camera == null) Core.camera = new Camera();
         Arm11Audio.prepareMusicControl();
+        Events.on(ResetEvent.class, event -> buildingSpecificBars.clear());
         Events.on(WorldLoadEvent.class, event -> {
             Arm11Audio.reset();
             weatherLayers.reset();
@@ -196,16 +218,17 @@ public final class UpstreamRenderedNetworkProbe {
         Core.settings.put("locale", locale.getLanguage().isEmpty() ? "en" : locale.toString());
     }
 
-    private void loadGraphics() {
+    private void loadGraphics(boolean atlasReady) {
         var locale = Core.bundle.getLocale();
         System.out.println("UPSTREAM_INTERFACE_GRAPHICS atlas");
-        UpstreamTerrainDrawProbe.loadAtlas(atlas, UpstreamFluidAtlas::load);
+        if (!atlasReady) UpstreamTerrainDrawProbe.loadAtlas(atlas, UpstreamFluidAtlas::load);
         weatherLayers.load();
         UpstreamLogicGraphics.load(new Fi("/romfs"));
         Vars.content.loadColors(new Fi("/romfs/block_colors.png"));
         UpstreamCrackAtlas.load();
         drawableUnits.clear();
         UpstreamClientProjectiles.load();
+        UpstreamClientEffects.load();
         viewport = UpstreamTerrainDrawProbe.liveViewport(target);
         target.initialize();
         boolean stock = target.loadStockFont(locale.getLanguage().equals("ja"));
@@ -306,7 +329,9 @@ public final class UpstreamRenderedNetworkProbe {
                 if (unit instanceof UnitWaterMove boat) boat.advanceWake();
                 if (unit instanceof Tankc tank) advanceTankTreads(tank);
             }
+            UpstreamClientEffects.follow(viewport);
             UpstreamClientProjectiles.update();
+            UpstreamClientEffects.update();
         } finally {
             Time.delta = oldDelta;
         }
@@ -329,6 +354,9 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     private void drawEntities() {
+        port.render.UpstreamBuildingLights.end();
+        port.render.UpstreamBuildingLights.begin(viewport.left, viewport.bottom,
+            viewport.width(), viewport.height());
         buildingLayers.render(viewport, Vars.player.team(), UpstreamRenderedNetworkProbe::supportsBuildingDraw);
         for (var building : Groups.build) {
             if (building.block == Blocks.conveyor && viewport.contains(building)
@@ -361,6 +389,14 @@ public final class UpstreamRenderedNetworkProbe {
             }
             projectilesVisible = bullets > 0;
             projectilesActive = active;
+            int effects = UpstreamClientEffects.draw(viewport);
+            boolean effectsActiveNow = !Groups.effect.isEmpty();
+            if (effectsVisible != (effects > 0) || effectsActive != effectsActiveNow) {
+                System.out.println("UPSTREAM_NETWORK_EFFECTS visible=" + effects
+                    + " active=" + Groups.effect.size());
+            }
+            effectsVisible = effects > 0;
+            effectsActive = effectsActiveNow;
         } finally {
             Draw.sort(false);
         }
@@ -378,12 +414,14 @@ public final class UpstreamRenderedNetworkProbe {
         var schematics = buildingControls.schematics();
         schematics.draw(viewport);
         weatherLayers.drawOver();
+        port.render.UpstreamBuildingLights.end();
         float hudY = drawStatusHud();
         // Base Block.setBars order: health, power, items, then liquids.
         hudY = buildingBasicBars.drawHealth(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingPowerHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
+        hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         drawObjectives(hudY);
         drawChat();
         if (chatInput.open()) {
@@ -414,7 +452,9 @@ public final class UpstreamRenderedNetworkProbe {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG : UpstreamTerrainRenderProbe.ITEM_CATALOG);
+                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                    : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
+                    : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {
             drawMenu(inventory.labels(), inventory.iconIds(), -1, inventory.previousPage(), inventory.nextPage(),
                 UpstreamTerrainRenderProbe.ITEM_CATALOG);

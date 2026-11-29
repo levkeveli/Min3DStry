@@ -73,6 +73,7 @@ public final class UpstreamSinglePlayerSession {
     private final UpstreamWorldLoadProbe.ProbeApplication app;
     private final Vec2 tmpMove = new Vec2();
     private Saves campaignSaves;
+    private Fi recoveredCampaignSlot;
     private float deltaSeconds = FIXED_STEP_SECONDS;
     private long playtimeMillis, playtimeRemainderNanos, playtimeFrameNanos;
     private UnitType savedControlledType;
@@ -191,11 +192,12 @@ public final class UpstreamSinglePlayerSession {
 
     boolean start(Fi mapFile, Fi saveFile, String sourceTagOverride, Sector sector) throws IOException {
         String source;
-        boolean loadedFromSave = saveFile != null && saveFile.exists() && SaveIO.isSaveValid(saveFile);
+        Fi sourceSave = sector != null && saveFile != null ? UpstreamCampaignSave.readableFile(saveFile) : saveFile;
+        boolean loadedFromSave = sourceSave != null && sourceSave.exists() && SaveIO.isSaveValid(sourceSave);
         if (loadedFromSave) {
             var playerTags = new StringMap();
-            var context = sector == null ? Vars.world.context : Vars.world.makeSectorContext(sector);
-            SaveIO.load(saveFile, context, playerTags);
+            if (sector == null) SaveIO.load(sourceSave, Vars.world.context, playerTags);
+            else loadCampaignSave(saveFile, sector, playerTags);
             resetPlaytime(playerTags.getLong("playtime"));
             restorePlayerMetadata(playerTags);
             app.runPosted();
@@ -222,6 +224,11 @@ public final class UpstreamSinglePlayerSession {
         return loadedFromSave;
     }
 
+    private void loadCampaignSave(Fi slot, Sector sector, StringMap playerTags) {
+        Fi loaded = SaveIO.load(UpstreamCampaignSave.readableFile(slot), Vars.world.makeSectorContext(sector), playerTags);
+        recoveredCampaignSlot = loaded.equals(slot) ? null : slot;
+    }
+
     void launchNewSector(Sector origin, Sector sector, Fi saveFile) throws IOException {
         launchNewSector(origin, sector, saveFile, null);
     }
@@ -243,7 +250,7 @@ public final class UpstreamSinglePlayerSession {
         if (!sector.planet.clearSectorOnLose && !sector.planet.campaignRules.clearSectorOnLose) {
             Vars.logic.reset();
             try {
-                SaveIO.load(slot.file, Vars.world.makeSectorContext(sector));
+                loadCampaignSave(slot.file, sector, null);
                 app.runPosted();
                 recovery = UpstreamCampaignRecovery.prepare(sector, params);
             } finally {
@@ -461,13 +468,20 @@ public final class UpstreamSinglePlayerSession {
     private void readSectorSaves(Fi directory, Seq<SectorSlot> result, ObjectSet<Sector> found) {
         if (!directory.isDirectory()) return;
         // Scan only the sector paths accepted by the launcher. Saves.load() also remaps campaign files.
-        for (Fi file : directory.list()) {
-            String name = file.name();
-            if (file.isDirectory() || !name.startsWith("sector-") || !name.endsWith(".msav")
-                    || name.endsWith("-backup.msav") || !SaveIO.isSaveValid(file)) continue;
+        for (Fi entry : directory.list()) {
+            String name = entry.name();
+            if (entry.isDirectory() || !name.startsWith("sector-") || !name.endsWith(".msav")) continue;
+            Fi file = entry;
+            if (name.endsWith("-backup.msav")) {
+                String primary = name.substring(0, name.length() - "-backup.msav".length());
+                if (!primary.endsWith(".msav")) continue;
+                file = entry.sibling(primary);
+                if (file.exists()) continue;
+            }
+            if (!SaveIO.isSaveValid(entry)) continue;
             SaveMeta meta;
             try {
-                meta = SaveIO.getMeta(file);
+                meta = SaveIO.getMeta(entry);
             } catch (ArcRuntimeException ignored) {
                 continue;
             }
@@ -594,6 +608,11 @@ public final class UpstreamSinglePlayerSession {
         return Vars.player.unit();
     }
 
+    int coreCopper() {
+        var core = core();
+        return core == null ? 0 : core.items.get(Items.copper);
+    }
+
     CoreBuild core() {
         return (Vars.player == null ? Vars.state.rules.defaultTeam : Vars.player.team()).core();
     }
@@ -678,12 +697,18 @@ public final class UpstreamSinglePlayerSession {
         var type = Vars.player == null || Vars.player.dead() ? savedControlledType : Vars.player.unit().type;
         options.extraTags = StringMap.of("playtime", playtimeMillis, "controlGroups", savedControlGroups,
             "controlledType", type == null ? "null" : type.name);
-        SaveIO.save(saveFile, options);
         SaveMeta written;
-        try (var input = SaveIO.getStream(saveFile)) {
-            written = SaveIO.getMeta(input);
-        } catch (RuntimeException failure) {
-            throw new IOException("Written offline save failed validation: " + saveFile.path(), failure);
+        if (Vars.state.rules.sector != null) {
+            boolean preserveBackup = saveFile.equals(recoveredCampaignSlot);
+            written = UpstreamCampaignSave.write(saveFile, options, preserveBackup);
+            if (preserveBackup) recoveredCampaignSlot = null;
+        } else {
+            SaveIO.save(saveFile, options);
+            try (var input = SaveIO.getStream(saveFile)) {
+                written = SaveIO.getMeta(input);
+            } catch (RuntimeException failure) {
+                throw new IOException("Written offline save failed validation: " + saveFile.path(), failure);
+            }
         }
         if (Vars.state.rules.sector != null) {
             bindSectorSave(Vars.state.rules.sector, saveFile, written);
@@ -928,6 +953,9 @@ public final class UpstreamSinglePlayerSession {
                 throw new IllegalStateException("Enemy wave unit did not advance: wave=" + Vars.state.wave
                     + " y=" + enemyStartY + "->" + enemy.y());
             }
+            // Measured pathfinding advance, reused by the combat marker below.
+            int advanceTiles = Math.round((enemyStartY - enemy.y()) / Vars.tilesize);
+            if (advanceTiles <= 0) throw new IllegalStateException("Enemy did not advance a full tile");
             byte[] unitMap = UpstreamMinimap.sample(64);
             int enemyCell = UpstreamMinimap.cellIndex(64, Vars.world.width(), Vars.world.height(),
                 enemy.tileX(), enemy.tileY());
@@ -960,6 +988,90 @@ public final class UpstreamSinglePlayerSession {
                 throw new IllegalStateException("Save/reload mismatch after Ground Zero .msav load");
             }
             String fingerprint = UpstreamWorldLoadProbe.reportTerrain(false);
+            if (!saveFile.exists() || saveFile.length() == 0) {
+                throw new IllegalStateException("The quick-save did not reach disk");
+            }
+            System.out.println("UPSTREAM_SP_CONTROLS pause=ok pauseDisabled=ok wave=" + Vars.state.wave
+                + " save=ok reload=ok");
+
+            // 8. Live-session combat: a stock Duo inside the session tick loop
+            // kills the wave unit that the reload restored.
+            var combatTeam = Vars.player.team();
+            var reloadedEnemy = Groups.unit.find(u -> u.team == Vars.state.rules.waveTeam && !u.dead);
+            if (reloadedEnemy == null) {
+                throw new IllegalStateException("The reloaded save lost its wave unit");
+            }
+            int turretX = -1, turretY = -1, turretRotation = 0;
+            var coreTile = session.core().tile;
+            search:
+            for (int radius = 2; radius <= 8; radius++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    for (int dy = -radius; dy <= radius; dy++) {
+                        if (dx * dx + dy * dy > radius * radius) continue;
+                        int x = coreTile.x + dx, y = coreTile.y + dy;
+                        for (int rotation = 0; rotation < 4; rotation++) {
+                            if (mindustry.world.Build.validPlace(Blocks.duo, combatTeam, x, y, rotation)) {
+                                turretX = x;
+                                turretY = y;
+                                turretRotation = rotation;
+                                break search;
+                            }
+                        }
+                    }
+                }
+            }
+            if (turretX < 0) throw new IllegalStateException("No stock turret site beside the core");
+            Vars.world.tile(turretX, turretY).setBlock(Blocks.duo, combatTeam, turretRotation);
+            var turret = (mindustry.world.blocks.defense.turrets.ItemTurret.ItemTurretBuild)
+                Vars.world.build(turretX, turretY);
+            if (turret == null) throw new IllegalStateException("The stock Duo did not build");
+            // The reloaded unit is brought next to the turret; its pathfinding
+            // advance already ran before the save and is reported as advanced=.
+            reloadedEnemy.set(turret.x + 24f, turret.y);
+            for (int i = 0; i < 40; i++) turret.handleItem(null, Items.copper);
+            int turretAmmo = turret.totalAmmo;
+            if (turretAmmo <= 0) throw new IllegalStateException("The stock Duo took no copper ammo");
+            boolean killed = false;
+            for (int tick = 1; tick <= 900; tick++) {
+                session.stepSimulation(0f, 0f);
+                if (!reloadedEnemy.isValid() || reloadedEnemy.dead) {
+                    killed = true;
+                    break;
+                }
+            }
+            int fired = turretAmmo - turret.totalAmmo;
+            if (!killed) {
+                throw new IllegalStateException("The live-session Duo did not kill the wave unit: ammo="
+                    + turret.totalAmmo + " hp=" + reloadedEnemy.health);
+            }
+            if (fired <= 0) throw new IllegalStateException("The live-session Duo never fired");
+            System.out.println("UPSTREAM_SP_COMBAT wave=" + Vars.state.wave + " turret=duo ammo=" + turretAmmo
+                + " fired=" + fired + " advanced=" + advanceTiles + " enemy=dead");
+
+            // 9. In-app logistics: container -> unloader -> conveyor -> core in
+            // the session tick loop, proving the factory chain executes in-app.
+            int logisticsBefore = session.core().items.get(Items.copper);
+            Vars.world.tile(131, 55).setBlock(Blocks.conveyor, combatTeam, 2);
+            Vars.world.tile(132, 55).setBlock(Blocks.unloader, combatTeam, 2);
+            Vars.world.tile(133, 55).setBlock(Blocks.container, combatTeam, 0);
+            var container = Vars.world.tile(133, 55).build;
+            if (container == null) throw new IllegalStateException("The stock container did not build");
+            container.items.add(Items.copper, 40);
+            int deliveryTick = -1;
+            for (int tick = 1; tick <= 300; tick++) {
+                session.stepSimulation(0f, 0f);
+                if (session.core().items.get(Items.copper) > logisticsBefore) {
+                    deliveryTick = tick;
+                    break;
+                }
+            }
+            if (deliveryTick < 0) {
+                throw new IllegalStateException("The in-app logistics chain delivered no copper");
+            }
+            int delivered = session.core().items.get(Items.copper) - logisticsBefore;
+            System.out.println("UPSTREAM_SP_LOGISTICS chain=container>unloader>conveyor delivered="
+                + delivered + " tick=" + deliveryTick);
+
             System.out.println("UPSTREAM_SP_SIM_PASS world=256x256 mine=" + mineTicks + ":" + minedCopper
                 + " build=conveyor+wall deconstruct=air pause=" + pausedBefore
                 + " wave=2 enemies=" + preReloadEnemies + " copper=" + preReloadCopper

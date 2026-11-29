@@ -57,6 +57,10 @@ If CI fails or `AI review` flags critical/major findings, return the task to the
 - **Main failure alerts:** `main-failure-alert.yml` opens or comments on a `[main] <workflow> failed` issue when `Upstream ARM11 smoke` or `3DS full build` fails on a `main` push or dispatch, with the run URL and commit. Pull-request runs and fork repositories are ignored.
 - **Live building registry gate:** the unified smoke runs `runBuildingLayersJvm` against the staged Glacier map and atlas and fails if the stock draw set loses any POWER (26), DISTRIBUTION (28), LIQUID (21) or MATERIAL (52) building. The offline CTM starts at 40s, after the hosted `UPSTREAM_SP_READY` window (~32s).
 - **Azahar full-build retry:** `verify_azahar.py` retries a model once only when both FPS counters are zero (`Non-positive FPS`), the observed Azahar startup race. Other telemetry, parity, audio or screenshot failures fail immediately.
+- **TeaVM C compilation:** the full app’s loader, standalone ARM11 probes, and generated-C host probes compile TeaVM classes in size-balanced batches with up to four compiler workers by default. The runtime and native platform glue stay in one translation unit. The unified ROM, single-player ROM, and campaign-background ARM11 probe default to one translation unit because a split unified ROM exhausted the stack during the Ground Zero save replay. Each probe keeps its existing compiler, optimization flags, and verification. The build logs print the TeaVM compile time. Set `M3DS_TEAVM_JOBS=1` at the compiler invocation (inside the container for ARM11) to compare with the original single translation unit.
+- **Unified ARM11 branch range:** the single translation unit is compiled with function sections so the linker can resolve long branches between functions. This keeps the stock save-writing compiler layout and optimization level.
+- **Hosted unified ARM11 build memory:** the unified smoke build adds 4 GiB of swap on the ephemeral GitHub-hosted runner to give the serial TeaVM C compile more room when GCC peaks. The ROM uses the same compiler and optimization flags.
+- **Offline ARM11 smoke timeout:** the grouped offline replay has a 45-minute job timeout so the save, globe, and research replays can finish on hosted runners. Individual replay timeouts still apply.
 - **Dependency registry retries:** `build_unified_arm11_smoke.sh` retries the Gradle configure/generate step only when the log shows HTTP `429` or `Could not resolve` artifacts, up to three attempts with backoff. Compile errors and other failures fail immediately.
 - **Self-service task claiming:** Agents do not wait for human assignment. To claim a `status:ready` issue from [Min3DStry Roadmap](https://github.com/orgs/levkeveli/projects/1), check that no open PR or recent claim comment exists, comment on the issue with the agent handle and dedicated branch name, swap `status:ready` -> `status:in-progress` (and `status:in-review` once the PR is open), reference `Closes #N` in the PR body, and let CI + `AI review` auto-merge.
 
@@ -108,17 +112,28 @@ The scope job selects checks from the changed paths on PRs and main pushes.
 Shared runtime changes run three smoke jobs. The unified build stages pinned
 v160.8 inputs, verifies packaged stock audio, and publishes one ROM with the
 matching server JAR and atlas metadata. The offline job replays Ground Zero
-and saves and reloads it. The multiplayer and audio job checks a stock-server
-session and replays stock campaign audio. Both replay jobs download the same
-ROM and use checksum-pinned Azahar 2126.2 on separate GitHub-hosted runners.
+and saves and reloads it. Campaign save or fixture changes also replay
+Frozen Forest from its stock backup and check that the replacement preserves
+that backup. The stock Java server reopens the resulting save. The multiplayer
+and audio job checks a stock-server session and replays stock campaign audio. Both replay jobs download the same
+ROM and use checksum-pinned Azahar 2126.2 in New 3DS mode on separate GitHub-hosted runners.
 
 Live audio changes select the multiplayer and audio job. Live graphics and
 client changes select both replay jobs. Narrow changes to standalone probes
 still select their corresponding checks. Runtime Markdown updates alone
 skip the workflow's heavy jobs. Shared inputs, workflow edits, and unavailable
-change lists select both unified replay jobs. Use `workflow_dispatch` to
-also run the full standalone matrix, including the independent JVM and
-generated-C reference comparisons.
+change lists select both unified replay jobs. Manual dispatch defaults to
+`full_suite=true` and also runs the standalone matrix, including the
+independent JVM and generated-C reference comparisons. Set
+`full_suite=false` to run only the unified build and both replays.
+
+The unified New 3DS multiplayer replay holds START for five emulated seconds
+after the movement inputs. It requires both the client leave marker and the
+stock server disconnect after the wave and movement checks. The
+[New 3DS replay evidence](https://github.com/levkeveli/Min3DStry/actions/runs/45700048301/artifacts/15063885096)
+records both disconnect events after reusing the ROM from main run
+`45695100973` (SHA-256
+`a4c8c6d843ab3cef6b3d334de080b0ec5aa8c762160b09ba86d6e597f3c11373`).
 
 CircleCI and Daytona can run independent builds and emulator replays on their
 own compute. Keep required GitHub status contexts and record the exact source
@@ -161,9 +176,17 @@ repair PR. Once both workflows pass on the current HEAD, it removes the
 automation labels, retries failed policy gates on open non-draft PRs without
 maintainer holds, and closes the tracking issue. If a push produces no run,
 the alert dispatches the missing workflow on `main` to verify the current
-commit. This also covers pushes generated by the workflow token.
+commit. This also covers pushes generated by the workflow token. Automatic
+ARM11 smoke recovery passes `full_suite=false` so the routine merge gate does
+not wait for the standalone diagnostic matrix.
 
 ### Repairing main
+
+The TeaVM compiler overlay needs the pinned 0.16.0 source JAR. Gradle
+caches the checksum-verified archive and tries the Maven Central mirror
+if the primary endpoint fails, including on HTTP 429. Builds with an
+explicit `-PteavmCompilerSources=/path/to/archive.jar` verify the same
+checksum before applying the patches.
 
 Fix or revert a regression via a PR labeled `main-verify-fix`. The title or
 body must mention “revert” or “Main verification failed”. This exempts the PR
