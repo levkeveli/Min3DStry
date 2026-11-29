@@ -14,7 +14,7 @@ from verify_upstream_live_net import SERVER_SHA256, stop
 
 
 # Paint a stock sand strip that starts west of the regional map's footprint.
-# The full sample displays the complete strip at the starting camera.
+# Glacier is 150 by 250 tiles, and the starting player is at (81, 26).
 SETUP = (
     "Vars.state.rules.fog=false; Vars.state.rules.waves=false; "
     "var width=Vars.world.width(), height=Vars.world.height(); "
@@ -45,7 +45,7 @@ def create_fixture(args):
 
 
 def strip_points(left, right):
-    return tuple((x, y) for x in range(left, right, 3) for y in range(82, 152, 4))
+    return tuple((x, y) for x in range(left, right, 3) for y in range(27, 59, 4))
 
 
 def capture(rpc, output, name, points, expected, *, present=True, timeout=9):
@@ -65,7 +65,7 @@ def capture(rpc, output, name, points, expected, *, present=True, timeout=9):
 
 def sand_center(frame, expected):
     xs = tuple(range(36, 365, 3))
-    ys = tuple(range(82, 152, 6))
+    ys = tuple(range(27, 59, 6))
     points = tuple((x, y) for x in xs for y in ys)
     colors = sp.az.inspect_png(frame, points)["samples"]
     columns = [x for x in xs if sum(max(abs(a - b) for a, b in zip(colors[x, y], expected)) <= 18
@@ -77,14 +77,14 @@ def verify(expected, log, proc, rpc, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW open=true", 55)
     # Let the corner minimap's normal every-other-frame refresh elapse.
     time.sleep(2)
-    frame = capture(rpc, output, "full-map", strip_points(101, 113), expected)
+    frame = capture(rpc, output, "full-map", strip_points(140, 152), expected)
     corner = tuple((x, y) for x in range(340, 389, 4) for y in range(12, 61, 4))
     colors = sp.az.inspect_png(frame, corner)["samples"].values()
     if sum(max(rgb) <= 55 for rgb in colors) < len(corner) * 0.85:
         raise AssertionError("The corner minimap still covers the full-world view")
 
     sp._wait_for_log(log, proc, r"UPSTREAM_MINIMAP_VIEW zoom=1\.5", 30)
-    zoomed = capture(rpc, output, "zoomed-map", strip_points(48, 64), expected)
+    zoomed = capture(rpc, output, "zoomed-map", strip_points(105, 120), expected)
     left = sand_center(zoomed, expected)
     deadline = time.monotonic() + 29
     while True:
@@ -130,10 +130,10 @@ def main():
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture, expected = create_fixture(args)
     buttons = {37: 1 << 8, 51: sp.KEY_Y, 65: 1 << 5, 88: sp.KEY_B, 94: sp.KEY_SELECT, 105: sp.KEY_START}
-    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 4},
+    replay(args, "new3ds", fixture, False, taps={}, buttons=buttons, button_durations={65: 1},
            movie_seconds=122, verify_input=lambda *params: verify(expected, *params),
            read_stock=read_stock_minimap)
-    print("UPSTREAM_FULLSCREEN_MINIMAP_PASS model=new3ds pan=ok zoom=ok close=ok", flush=True)
+    print("UPSTREAM_FULLSCREEN_MINIMAP_PASS model=new3ds layout=ok pan=ok zoom=ok close=ok", flush=True)
 
 
 if __name__ == "__main__":

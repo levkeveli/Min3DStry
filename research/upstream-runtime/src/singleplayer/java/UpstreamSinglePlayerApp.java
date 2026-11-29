@@ -1746,7 +1746,11 @@ public final class UpstreamSinglePlayerApp {
                     if (mapWasOpen) {
                         minimapView.close();
                     } else {
-                        minimapView.openView();
+                        boolean useCamera = unit == null || unit.dead();
+                        float focusX = useCamera ? Core.camera.position.x : unit.x();
+                        float focusY = useCamera ? Core.camera.position.y : unit.y();
+                        minimapView.openView(Vars.world.width(), Vars.world.height(),
+                            focusX / Vars.tilesize, focusY / Vars.tilesize);
                         minimapFrame = 0;
                         uploadMinimap();
                     }
@@ -1757,8 +1761,8 @@ public final class UpstreamSinglePlayerApp {
                         minimapView.close();
                         System.out.println("UPSTREAM_MINIMAP_VIEW open=false");
                     }
-                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(-0.5f);
-                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(0.5f);
+                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
+                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
                     if ((input & (UpstreamSinglePlayerInput.X_PRESSED
                             | UpstreamSinglePlayerInput.WAVE_PRESSED)) != 0) {
                         System.out.println("UPSTREAM_MINIMAP_VIEW zoom=" + minimapView.zoom());
@@ -2097,8 +2101,8 @@ public final class UpstreamSinglePlayerApp {
 
     private void drawFullscreenMinimap() {
         if (!minimapView.open()) return;
-        target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xF0080A0C);
-        target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.size());
+        target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xFF000000);
+        target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.width(), minimapView.height());
         if (minimapViewTitle == null) {
             String title = Core.bundle.get("minimap");
             minimapViewTitle = (title + "\0").getBytes(StandardCharsets.UTF_8);

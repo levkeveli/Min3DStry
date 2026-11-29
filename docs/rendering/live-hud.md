@@ -37,9 +37,11 @@ off and a campaign sector is active;
   text and a total-health fill, shown only while wave rules are active;
 - a fullscreen minimap view on `R` outside build overlays. During schematic
   placement, `R` rotates the preview. In command mode it toggles order queuing.
-  The view shows the same stock sampled texture over a dark
-  backdrop, scaled from 240 px to 960 px with circle-pad/d-pad panning and
-  X/Y zoom (1x to 4x), closed with `R` or `B`;
+  The view draws the stock terrain sample at the world's aspect ratio and opens
+  centered on the player, using the camera position when the player is dead.
+  The base scale fits the 400 by 240 top screen. The Circle Pad and D-pad pan
+  the view. X and Y step through the stock 0.25x to 10x zoom range. R or B closes
+  the view.
 - a live minimap rendered from a 64x64 sample at 56 px in the top-right
   corner, using the stock `MinimapRenderer` color path (`Block.minimapColor`,
   floor/overlay fallback through `MapIO.colorFor`, darkness and liquid/shadow
