@@ -16,6 +16,7 @@ on:
       - "tools/stage_music_assets.py"
       - "tools/verify_upstream_net.py"
       - "tools/verify_upstream_live_net.py"
+      - "tools/verify_stock_crafter_chain.py"
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
@@ -1620,6 +1621,13 @@ jobs:
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/live-crafting/connected-sources --connected-sources
+      - name: Replay the original scrap-to-silicon production chain
+        if: needs.changes.outputs.run_net == 'true'
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_crafter_chain.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/live-crafter-chain
       - name: Stock heat and factory progress bars in both game modes
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1654,5 +1662,6 @@ jobs:
             build/hosted-world-smoke/
             build/building-bar-smoke/
             build/live-crafting/
+            build/live-crafter-chain/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

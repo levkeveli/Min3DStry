@@ -52,6 +52,7 @@ public final class UpstreamRenderedNetworkProbe {
     private static final int VISIBLE_CHAT_MESSAGES = 10;
     private static final ObjectSet<UnitType> drawableUnits = new ObjectSet<>();
     private final Fi atlas;
+    private final UpstreamConveyorTrace conveyorTrace;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
@@ -92,8 +93,9 @@ public final class UpstreamRenderedNetworkProbe {
     private int[][] objectiveCharacters = new int[0][];
     private boolean[] reportedStockObjectives = new boolean[0];
 
-    private UpstreamRenderedNetworkProbe(Fi atlas) {
+    private UpstreamRenderedNetworkProbe(Fi atlas, Fi directory) {
         this.atlas = atlas;
+        conveyorTrace = UpstreamConveyorTrace.open(directory.child("conveyor-trace.txt"));
     }
 
     private void configureSchematicPrompts() {
@@ -124,7 +126,7 @@ public final class UpstreamRenderedNetworkProbe {
 
     static void run(Fi directory, String address, Fi atlas, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
                     boolean atlasReady, I18NBundle titleBundle, Settings settings) throws IOException, InterruptedException {
-        var view = new UpstreamRenderedNetworkProbe(atlas);
+        var view = new UpstreamRenderedNetworkProbe(atlas, directory);
         int language = view.target.mountAssets();
         if (preparedApp == null) {
             if (titleBundle == null) {
@@ -341,6 +343,7 @@ public final class UpstreamRenderedNetworkProbe {
         port.render.UpstreamBuildingLights.begin(viewport.left, viewport.bottom,
             viewport.width(), viewport.height());
         buildingLayers.render(viewport, Vars.player.team(), UpstreamRenderedNetworkProbe::supportsBuildingDraw);
+        if (conveyorTrace != null) conveyorTrace.record(viewport, frameId);
         for (var building : Groups.build) {
             if (building.block == Blocks.conveyor && viewport.contains(building)
                     && reportedConveyors.add(building.pos())) {

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Check the original scrap-to-silicon chain in a stock v160.8 Glacier save."""
+"""Check the original scrap-to-silicon chain in Glacier and on the live New 3DS client."""
 
 import argparse
 import hashlib
 from itertools import count
 from pathlib import Path
 import re
+import shutil
 import time
 
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command
-from verify_upstream_live_net import SERVER_SHA256, stop, wait_for
+import verify_upstream_singleplayer as sp
+from verify_upstream_live_net import SERVER_SHA256, stop, wait_for, write_controls_replay
 
 
 SETUP = """
@@ -33,6 +35,10 @@ place(82, 22, Blocks.container);
 return "STOCK_CRAFTER_CHAIN_READY";
 """
 STATE_FIELDS = ("tick", "sand", "silicon", "stored", "warmup")
+INTAKE = ("76,22", "77,22")
+OUTPUT = ("80,22", "81,22")
+TRACE = re.compile(r"UPSTREAM_CONVEYOR_TRACE frame=(\d+) tile=(\d+,\d+) "
+                   r"(?:cargo=(\w[\w-]*) progress=(\d+)|(empty=true))")
 
 
 def create_fixture(args):
@@ -87,35 +93,115 @@ def wait_for_state(server, log, sequence, predicate, timeout=25):
         time.sleep(0.12)
 
 
-def verify_stock(args, fixture):
-    server, log = stock_session(args, args.output / "stock-result", fixture)
+def exercise_chain(server, log, observe=None):
+    sequence = count()
+    baseline = read_state(server, log, sequence)
+    if any(baseline[field] for field in STATE_FIELDS[1:]):
+        raise AssertionError(f"Expected a cold, empty stock chain: {baseline}")
+    if observe:
+        observe("idle")
+    configure_sources(server, log, "scrap", "Items.scrap", "null")
+    buffered = wait_for_state(server, log, sequence, lambda s: s["sand"] > 0)
+    if buffered["stored"] or buffered["warmup"]:
+        raise AssertionError(f"Smelter operated with only scrap available: {buffered}")
+    if observe:
+        observe("intake")
+    configure_sources(server, log, "production", "Items.scrap", "Items.coal")
+    active = wait_for_state(server, log, sequence, lambda s: s["silicon"] > 0 and s["warmup"] > 0)
+    if observe:
+        observe("active")
+    delivered = wait_for_state(server, log, sequence, lambda s: s["stored"] >= 6)
+    configure_sources(server, log, "starvation", "null", "null")
+    cooled = wait_for_state(server, log, sequence, lambda s: s["warmup"] == s["silicon"] == 0)
+    later = wait_for_state(server, log, sequence, lambda s: s["tick"] >= cooled["tick"] + 90)
+    if later["stored"] != cooled["stored"] or later["warmup"] != 0:
+        raise AssertionError(f"Output continued after starvation: {cooled} to {later}")
+    if observe:
+        observe("cooled")
+    print(f"STOCK_CRAFTER_CHAIN_PASS sand_in_transit={buffered['sand']} "
+          f"silicon_in_transit={active['silicon']} stored={delivered['stored']} "
+          f"cooled={cooled['stored']} stable_ticks={later['tick'] - cooled['tick']}", flush=True)
+
+
+def observe_belts(log, proc, phase, minimum_frame):
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        samples = [match.groups() for match in TRACE.finditer(log.read_text(encoding="utf-8", errors="replace"))
+                   if int(match[1]) > minimum_frame]
+        if phase in ("idle", "cooled"):
+            latest = {tile: (int(frame), empty) for frame, tile, _, _, empty in samples}
+            tiles = INTAKE + OUTPUT if phase == "idle" else OUTPUT
+            if all(tile in latest and latest[tile][1] for tile in tiles):
+                return max(frame for frame, _ in latest.values())
+        else:
+            tiles, cargo = (INTAKE, "sand") if phase == "intake" else (OUTPUT, "silicon")
+            progress = {tile: {int(position) for _, t, name, position, _ in samples
+                               if t == tile and name == cargo} for tile in tiles}
+            if all(len(positions) >= 2 for positions in progress.values()):
+                last_frame = max(int(frame) for frame, _, _, _, _ in samples)
+                print(f"UPSTREAM_CHAIN_BELTS phase={phase} item={cargo} "
+                      + " ".join(f"{tile}={len(progress[tile])}" for tile in tiles), flush=True)
+                return last_frame
+        if proc.poll() is not None:
+            raise RuntimeError(f"Azahar exited with status {proc.returncode} during {phase}")
+        time.sleep(0.15)
+    raise AssertionError(f"Expected live conveyor trace during {phase} after frame {minimum_frame}")
+
+
+def verify_live(args, server, server_log):
+    output = args.output / "new3ds"
+    directory = (output / "sdmc/3ds/min3dstry").resolve()
+    directory.mkdir(parents=True)
+    (directory / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
+    (directory / "conveyor-trace.txt").write_text("\n".join(INTAKE + OUTPUT) + "\n", encoding="ascii")
+    movie = output / "factory-chain.ctm"
+    write_controls_replay(movie, model="new3ds", unified_boot=True, stationary=True)
+    emulator = sp.az.resolve_azahar_bin(args.azahar)
+    config, log = sp.az.resolve_azahar_paths(emulator)
+    originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
+    isolated = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": directory.parents[1].as_posix() + "/"}}
     try:
-        sequence = count()
-        baseline = read_state(server, log, sequence)
-        if any(baseline[field] for field in STATE_FIELDS[1:]):
-            raise AssertionError(f"Expected a cold, empty stock chain: {baseline}")
-        configure_sources(server, log, "scrap", "Items.scrap", "null")
-        buffered = wait_for_state(server, log, sequence, lambda s: s["sand"] > 0)
-        if buffered["stored"] or buffered["warmup"]:
-            raise AssertionError(f"Smelter operated with only scrap available: {buffered}")
-        configure_sources(server, log, "production", "Items.scrap", "Items.coal")
-        active = wait_for_state(server, log, sequence, lambda s: s["silicon"] > 0 and s["warmup"] > 0)
-        delivered = wait_for_state(server, log, sequence, lambda s: s["stored"] >= 6)
-        configure_sources(server, log, "starvation", "null", "null")
-        cooled = wait_for_state(server, log, sequence, lambda s: s["warmup"] == s["silicon"] == 0)
-        later = wait_for_state(server, log, sequence, lambda s: s["tick"] >= cooled["tick"] + 90)
-        if later["stored"] != cooled["stored"] or later["warmup"] != 0:
-            raise AssertionError(f"Output continued after starvation: {cooled} to {later}")
-        print(f"STOCK_CRAFTER_CHAIN_PASS sand_in_transit={buffered['sand']} "
-              f"silicon_in_transit={active['silicon']} stored={delivered['stored']} "
-              f"cooled={cooled['stored']} stable_ticks={later['tick'] - cooled['tick']}", flush=True)
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), isolated),
+                          encoding="utf-8")
+        proc, rpc = sp._launch_azahar("new3ds", args.rom, emulator, config, log, movie)
+        try:
+            wait_for(server_log, server, r"Min3DStry ARM11 has connected", 120)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1", 120)
+            previous_frame = 0
+
+            def capture(phase):
+                nonlocal previous_frame
+                if phase == "cooled":
+                    text = log.read_text(encoding="utf-8", errors="replace")
+                    previous_frame = max((int(match[1]) for match in TRACE.finditer(text)), default=previous_frame)
+                previous_frame = observe_belts(log, proc, phase, previous_frame)
+                image = rpc.screenshot(res_scale=1)
+                if sp.az.inspect_png(image)["top_distinct_colors"] < 8:
+                    raise AssertionError(f"Blank factory-chain screenshot during {phase}")
+                (output / f"{phase}.png").write_bytes(image)
+
+            exercise_chain(server, server_log, capture)
+            print("UPSTREAM_CRAFTER_CHAIN_PASS model=new3ds sand=visible silicon=visible cooled=empty",
+                  flush=True)
+        finally:
+            rpc.close()
+            sp._stop_proc(proc, emulator)
+            if log.is_file():
+                shutil.copyfile(log, output / "azahar.log")
     finally:
-        stop(server)
+        for path, previous in originals.items():
+            if previous is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(previous)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
+    parser.add_argument("--rom", type=Path)
+    parser.add_argument("--azahar")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16704)
     parser.add_argument("--output", type=Path, required=True)
@@ -123,7 +209,15 @@ def main():
     with args.server.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
             raise ValueError("Expected the unmodified v160.8 Java server")
-    verify_stock(args, create_fixture(args))
+    fixture = create_fixture(args)
+    server, log = stock_session(args, args.output / "stock-result", fixture)
+    try:
+        if args.rom:
+            verify_live(args, server, log)
+        else:
+            exercise_chain(server, log)
+    finally:
+        stop(server)
 
 
 if __name__ == "__main__":

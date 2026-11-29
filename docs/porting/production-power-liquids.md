@@ -114,12 +114,25 @@ wired in the offline and live clients and is included in the New 3DS
 acceptance run. Keyed consumer and generator bars use the same stock
 `addLiquidBar` list and are drawn in stock order.
 
-## Remaining Scope for Issue #39
+## Stock production chain replay
 
-Software scope is closed. The two remaining items need physical New Nintendo
-3DS/2DS hardware and are tracked in
-[hardware-test-queue.md](../hardware-test-queue.md); they do not gate the
-software gauge:
+The Glacier fixture routes scrap through a Pulverizer and two conveyors to a
+Silicon Smelter. A separate source delivers coal. Two output conveyors carry the
+silicon into a Container. The unmodified v160.8 server verified sand and silicon
+in transit, delivery to storage, and stable output for 90 ticks after the queued
+inputs drained. [Fixture and host results](https://github.com/levkeveli/Min3DStry/issues/824#issuecomment-7264139131)
 
-- Reduce the ARM11 footprint within the Old 3DS XL (`64 MiB` AppMem) budget.
-- Verify production, power and liquid execution on physical New Nintendo 3DS/2DS hardware.
+The New 3DS replay stages the same save on the stock Java server and changes
+the inputs through original item-source configurations. It checks the original
+cargo IDs at more than one position along each visible belt, then checks that
+output belts empty after starvation. The optional `conveyor-trace.txt` file
+selects the fixture belt coordinates so the replay can match screenshots and
+the cargo arrays used by the stock draw path. The replay is part of the
+multiplayer smoke workflow. Its ARM11 result is pending.
+
+## Remaining scope for issue #39
+
+Broader live recipe and production-chain coverage is tracked in
+[issue #39](https://github.com/levkeveli/Min3DStry/issues/39). The physical
+production, power and liquid checks target New Nintendo 3DS/2DS under the
+[hardware test queue](../hardware-test-queue.md).
