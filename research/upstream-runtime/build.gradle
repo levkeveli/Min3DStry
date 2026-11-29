@@ -10,6 +10,7 @@ repositories { mavenCentral() }
 def revision = '19a0f40d44514f4802a8b79770456e7e32e34da0'
 def upstreamFile = 'core/src/mindustry/logic/LogicOp.java'
 def blockSource = 'core/src/mindustry/world/Block.java'
+def barSource = 'core/src/mindustry/ui/Bar.java'
 def tileSource = 'core/src/mindustry/world/Tile.java'
 def tilesSource = 'core/src/mindustry/world/Tiles.java'
 def liquidModuleSource = 'core/src/mindustry/world/modules/LiquidModule.java'
@@ -25,7 +26,9 @@ def osSource = 'arc-core/src/arc/util/OS.java'
 def networkIoSource = 'core/src/mindustry/net/NetworkIO.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
+def netServerSource = 'core/src/mindustry/core/NetServer.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
+def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
 def itemSelectionSource = 'core/src/mindustry/world/blocks/ItemSelection.java'
 def logicExecutorSource = 'mindustry/logic/LExecutor.java'
 def planetGridSource = 'core/src/mindustry/graphics/g3d/PlanetGrid.java'
@@ -44,6 +47,7 @@ def entryPoints = [
     map: 'mindustry.maps.UpstreamMapProbe',
     'map-sd': 'mindustry.maps.UpstreamSdMapProbe',
     content: 'UpstreamContentBaseline',
+    'stock-settings': 'UpstreamStockSettingsReference',
     resource: 'port.UpstreamResourceProbe',
     executor: 'port.concurrent.UpstreamExecutorProbe',
     'content-init': 'UpstreamContentInitializationProbe',
@@ -157,7 +161,7 @@ def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery
 def usesWorldSources = probe in ['world', 'world-save', 'world-roundtrip', 'world-stream',
                                  'terrain-draw', 'save-decode', 'save-rows'] || usesCampaignSector || usesCampaignSlotMeta || usesCampaignLaunch || usesCampaignCapture || usesCampaignSavesLoad || usesCampaignSlotDiscovery || usesLiveNetwork || usesTerrainRenderer || usesSimulation || usesSinglePlayer
 def initializesContent = probe == 'content-init' || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
-def usesContentSources = probe == 'content' || initializesContent || usesStatusHud
+def usesContentSources = probe in ['content', 'stock-settings'] || initializesContent || usesStatusHud
 def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings
 def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
@@ -190,8 +194,10 @@ def arcJsonFile = sourceDir.map { it.file('arc/util/serialization/Json.java') }
 def networkIoFile = sourceDir.map { it.file('mindustry/net/NetworkIO.java') }
 def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
+def netServerFile = sourceDir.map { it.file('mindustry/core/NetServer.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
+def minimapColorsFile = sourceDir.map { it.file('UpstreamMinimapColors.java') }
 def itemChoicesFile = sourceDir.map { it.file('UpstreamItemChoices.java') }
 def planetGridFile = sourceDir.map { it.file('mindustry/graphics/g3d/PlanetGrid.java') }
 def contentColorsFile = sourceDir.map { it.file('mindustry/core/ContentLoader.java') }
@@ -290,6 +296,9 @@ if (usesArcSources || usesExecutor) {
         stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
                               'mindustry/ai/Pathfinder.class', 'mindustry/ai/Pathfinder$*.class'])
     }
+    if (probe == 'unified') {
+        stagedClasses.addAll(['mindustry/core/NetServer.class', 'mindustry/core/NetServer$*.class'])
+    }
     if (usesSinglePlayer || usesLiveAudio) {
         stagedClasses.addAll(['mindustry/logic/GlobalVars.class', 'mindustry/logic/GlobalVars$*.class'])
     }
@@ -298,6 +307,7 @@ if (usesArcSources || usesExecutor) {
                               'mindustry/entities/bullet/BulletType.class', 'mindustry/entities/bullet/BulletType$*.class'])
         stagedClasses.addAll(['mindustry/type/Weather.class', 'mindustry/type/Weather$*.class',
                               'mindustry/type/weather/ParticleWeather.class'])
+        stagedClasses.add('mindustry/ui/Bar.class')
     }
     if (probe in ['network-render', 'unified']) {
         // The port renders without the desktop Renderer, so the stock effect gate
@@ -428,6 +438,16 @@ if (usesLiveNetwork) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
     }
+    tasks.register('runStockHostPacketCodecJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamHostPacketCodecReference'
+    }
+    tasks.register('runStockLocalesJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockLocaleReference'
+    }
 }
 if (probe in ['network-render', 'unified']) {
     sourceSets.main.java.srcDirs('src/network-render/java', 'src/network-render/host')
@@ -488,6 +508,10 @@ if (usesSinglePlayer) {
         tasks.register('runCustomGameJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamCustomGameReference'
+        }
+        tasks.register('runStockMinimapJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockMinimapReference'
         }
         tasks.register('runOfflineMaterialsJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
@@ -656,7 +680,7 @@ tasks.register('prepareUpstreamProbe') {
         outputs.file(mapFile)
     }
     if (usesContentSources) {
-        outputs.files(blockFile, annotationsFile)
+        outputs.files(blockFile, annotationsFile, minimapColorsFile)
     }
     if (usesWorldSources) {
         outputs.files(tileFile, tilesFile, liquidModuleFile)
@@ -693,6 +717,9 @@ tasks.register('prepareUpstreamProbe') {
     if (usesLiveNetwork) {
         outputs.files(netClientFile, pathfinderFile)
     }
+    if (probe == 'unified') {
+        outputs.file(netServerFile)
+    }
     if (probe in ['network-render', 'unified']) {
         outputs.file(sourceDir.map { it.file('mindustry/entities/Effect.java') })
     }
@@ -721,6 +748,7 @@ tasks.register('prepareUpstreamProbe') {
     }
     if (usesRenderedClient) {
         outputs.files(contentColorsFile, unitTypeFile, bulletTypeFile)
+        outputs.file(sourceDir.map { it.file('mindustry/ui/Bar.java') })
         outputs.file(sourceDir.map { it.file(logicExecutorSource) })
         logicDisplaySources.each { outputs.file(sourceDir.map { dir -> dir.file(it) }) }
         outputs.file(sourceDir.map { it.file('mindustry/type/Weather.java') })
@@ -1440,11 +1468,66 @@ import port.audio.Arm11Audio;''')
 
     public void loadColors(Fi source){
         Pixmap pixmap = new Pixmap(source);'''), 'UTF-8')
+            def bar = new String(readUpstream(barSource), 'UTF-8')
+            def nameField = 'private CharSequence name = "";'
+            def nameProviderInit = 'this.name = name.get();'
+            if (bar.count(nameField) != 1 || bar.count(nameProviderInit) != 1) {
+                throw new GradleException('Pinned Bar name provider boundary changed')
+            }
+            bar = bar.replace(nameField,
+                    'private CharSequence name = "";\n    private Prov<CharSequence> nameProvider;')
+                    .replace(nameProviderInit,
+                    'this.nameProvider = name;\n        this.name = name.get();')
+            def drawEntry = '''    @Override
+    public void draw(){
+        if(fraction == null) return;
+
+        float computed = Mathf.clamp(fraction.get());'''
+            def drawBody = '        Drawable bar = Tex.bar;'
+            if (bar.count(drawEntry) != 1 || bar.count(drawBody) != 1) {
+                throw new GradleException('Pinned Bar animation and draw boundary changed')
+            }
+            bar = bar.replace(drawEntry, '''    public void advanceValue(){
+        if(fraction == null) return;
+
+        float computed = Mathf.clamp(fraction.get());''')
+                .replace(drawBody, '''    }
+
+    public boolean hasValue(){
+        return fraction != null;
+    }
+
+    public CharSequence displayName(){
+        return nameProvider != null ? nameProvider.get() : name;
+    }
+
+    public float displayValue(){
+        return value;
+    }
+
+    public Color displayColor(Color output){
+        return output.set(color).lerp(blinkColor, blink);
+    }
+
+    @Override
+    public void draw(){
+        if(!hasValue()) return;
+        advanceValue();
+        Drawable bar = Tex.bar;''')
+            def stagedBar = sourceDir.get().file('mindustry/ui/Bar.java').asFile
+            stagedBar.parentFile.mkdirs()
+            stagedBar.setText(bar, 'UTF-8')
             def unitType = new String(readUpstream(unitTypeSource), 'UTF-8')
             def localItems = 'if(unit.isLocal() && !renderer.pixelate){'
             if (unitType.count(localItems) != 1) {
                 throw new GradleException('Pinned UnitType item label check changed')
             }
+            def drawBuilding = '            unit.drawBuilding();'
+            if (unitType.count(drawBuilding) != 1) {
+                throw new GradleException('Pinned UnitType builder preview changed')
+            }
+            unitType = unitType.replace('import arc.*;', 'import arc.*;\nimport port.render.UpstreamRemoteBuildPlans;')
+                .replace(drawBuilding, '            UpstreamRemoteBuildPlans.draw(unit);')
             def adaptedUnitType = unitTypeFile.get().asFile
             adaptedUnitType.parentFile.mkdirs()
             adaptedUnitType.setText(unitType.replace(localItems, 'if(renderer != null && Fonts.outline != null && unit.isLocal() && !renderer.pixelate){'), 'UTF-8')
@@ -1681,6 +1764,28 @@ final class GlacierFixture {
             stagedItem.setText(source, 'UTF-8')
         }
         if (usesContentSources) {
+            def minimap = new String(readUpstream(minimapSource), 'UTF-8')
+            def realBlock = minimap =~ /(?m)^    private Block realBlock\(Tile tile\)\{[\s\S]*?^    \}/
+            def colorFor = minimap =~ /(?m)^    private int colorFor\(Tile tile\)\{[\s\S]*?^    \}/
+            if (realBlock.count != 1 || colorFor.count != 1) {
+                throw new GradleException('Pinned MinimapRenderer tile-color methods changed')
+            }
+            minimapColorsFile.get().asFile.setText("""// Tile color methods from pinned Mindustry MinimapRenderer.java (GPL-3.0).
+import arc.graphics.Color;
+import arc.math.Mathf;
+import arc.util.Tmp;
+import mindustry.content.Blocks;
+import mindustry.io.MapIO;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import static mindustry.Vars.*;
+
+final class UpstreamMinimapColors {
+${realBlock[0].replace('private Block', 'private static Block')}
+
+${colorFor[0].replace('private int', 'static int')}
+}
+""", 'UTF-8')
             def block = new String(readUpstream(blockSource), 'UTF-8')
             def label = '''buffered ? Core.bundle.format("bar.poweramount", Float.isNaN(entity.power.status * capacity) ? "<ERROR>" : UI.formatAmount((int)(entity.power.status * capacity))) :
                 Core.bundle.get("bar.power")'''
@@ -1776,6 +1881,11 @@ ${barMethod}""")
         Seq<String> names = new Seq<>();
         for(String name : barMap.keys()) names.add(name);
         return names;
+    }
+
+    public Bar buildBar(String name, Building building){
+        var factory = barMap.get(name);
+        return factory == null ? null : factory.get(building);
     }
 
 ${barOracle}""")
@@ -2279,6 +2389,46 @@ ${barOracle}""")
             // This synchronous path never yields on TeaVM C's single execution lane.
             // Its cache and subdivision stay atomic without the failing Java monitor.
             adaptedGrid.setText(grid.replace(create, 'public static PlanetGrid create(int size){'), 'UTF-8')
+        }
+        if (probe == 'unified') {
+            def source = new String(readUpstream(netServerSource), 'UTF-8')
+            def formattedSize = 'Strings.formatByteCount(stream.size())'
+            if (source.count(formattedSize) != 2) {
+                throw new GradleException('Pinned NetServer stream logs changed')
+            }
+            def outputServer = netServerFile.get().asFile
+            outputServer.parentFile.mkdirs()
+            def worldWrite = '        NetworkIO.writeWorld(player, new FastDeflaterOutputStream(stream));'
+            def worldQueue = '        player.con.sendStream(new WorldStream(), stream);'
+            if (source.count(worldWrite) != 1 || source.count(worldQueue) != 1) {
+                throw new GradleException('Pinned NetServer world stream stages changed')
+            }
+            def syncStart = source.indexOf('    void sync(){')
+            def syncEnd = source.indexOf('    static void clientPlanSnapshotSend(', syncStart)
+            if (syncStart < 0 || syncEnd < 0) throw new GradleException('Pinned NetServer sync boundaries changed')
+            def sync = source.substring(syncStart, syncEnd)
+            def stages = [
+                '    void sync(){': '    void sync(){\n        String syncPhase = "connection-check";',
+                '                writeStateSnapshot();': '                syncPhase = "state-snapshot";\n                writeStateSnapshot();',
+                '                if(Vars.state.rules.fog){': '                syncPhase = "entity-snapshot";\n                if(Vars.state.rules.fog){',
+                '                //write custom player-specific entities': '                syncPhase = "custom-entities";\n                //write custom player-specific entities',
+                '            if(Groups.player.size() > 0 && Core.settings.getBool("blocksync")': '            syncPhase = "block-snapshot";\n            if(Groups.player.size() > 0 && Core.settings.getBool("blocksync")',
+                '            if(Groups.player.size() > 0 && buildHealthChanged.size > 0': '            syncPhase = "building-health";\n            if(Groups.player.size() > 0 && buildHealthChanged.size > 0',
+                '            //TODO: this system is a big bandwidth waster': '            syncPhase = "plan-preview";\n            //TODO: this system is a big bandwidth waster',
+                '        }catch(IOException e){': '''        }catch(RuntimeException failure){
+            System.out.println("UPSTREAM_HOST_SYNC_ERROR phase=" + syncPhase);
+            throw failure;
+        }catch(IOException e){'''
+            ]
+            stages.each { before, after ->
+                if (sync.count(before) != 1) throw new GradleException("Pinned NetServer sync stage changed: ${before}")
+                sync = sync.replace(before, after)
+            }
+            source = source.substring(0, syncStart) + sync + source.substring(syncEnd)
+            outputServer.setText(source.replace(formattedSize, 'stream.size() + " bytes"')
+                .replace(worldWrite, '        System.out.println("UPSTREAM_HOST_WORLD writing=true");\n' + worldWrite)
+                .replace(worldQueue, '        System.out.println("UPSTREAM_HOST_WORLD bytes=" + stream.size());\n'
+                    + worldQueue + '\n        System.out.println("UPSTREAM_HOST_WORLD queued=true");'), 'UTF-8')
         }
         if (usesLiveNetwork) {
             if (!usesSinglePlayer) {
