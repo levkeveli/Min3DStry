@@ -323,7 +323,7 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Schematic Import/Export & RTS Unit Command",
       "weight": 1,
-      "status": "partial-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 40,
       "evidence": [
@@ -334,7 +334,7 @@
         "research/upstream-runtime/src/network-live/java/UpstreamCommandOrders.java",
         "research/upstream-runtime/src/network-live/host/UpstreamBuildControlsReference.java"
       ],
-      "notes": "The unified client places and exports stock .msch files. The touch grid selects allied units by tap or press-drag rectangle and sends original orders and stances. Schematic naming and metadata editing is live; clipboard sharing remains open."
+      "notes": "The unified client places and exports stock .msch files, edits their metadata, and shares stock v160.8 clipboard text from the title library, offline play and multiplayer. The touch grid selects allied units by tap or press-drag rectangle and sends original orders and stances. New 3DS Azahar and unmodified Java verified rotated placement, exported text, queued Dagger movement and factory rally points. The physical clipboard-paste/RTS-drag confirmation is logged in docs/hardware-test-queue.md and does not gate the software gauge."
     },
     {
       "id": "content-database-page",
