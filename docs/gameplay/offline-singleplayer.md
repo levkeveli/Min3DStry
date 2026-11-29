@@ -295,6 +295,13 @@ The process retained the 56 MiB managed cap. The artifact includes both
 gameplay captures and the raw emulator log.
 [Consecutive 600 × 600 campaign replay](https://github.com/levkeveli/Min3DStry/actions/runs/46068707837/artifacts/15232988722)
 
+After integration with main at `55b6dd2`, the Serpulo 242 pause reload
+exhausted the managed heap. The trace measured 37,082,668 live bytes after
+reset, versus 27,596,828 in the earlier passing replay. The reset adapters
+now release the retired ore index and pathfinder caches before loading the
+next save. Stock WorldLoadEvent handlers rebuild them from the loaded world.
+[Integrated Serpulo 242 replay](https://github.com/levkeveli/Min3DStry/actions/runs/46306128541/artifacts/15328487764)
+
 Physical New 3DS performance remains open.
 
 The [ARM11 build from `1390790`](https://github.com/levkeveli/Min3DStry/actions/runs/45035851013)

@@ -2095,6 +2095,11 @@ ${barOracle}""")
                 }
             }
             breturnArray.clear();
+            // The next WorldLoadEvent creates a new ore index.
+            ores = wallOres = null;
+            allPresentOres.clear();
+            allOres.clear();
+            allWallOres.clear();
         });
 
 ''' + worldLoaded)
@@ -2656,6 +2661,43 @@ final class UpstreamItemChoices {
             if (!stagedPathfinder.getText('UTF-8').contains('class CostGrid')) {
                 throw new GradleException('Stock flowfield cost patch did not apply to the staged sources')
             }
+            // The stock workers stop at reset and their world-scoped storage is
+            // rebuilt at WorldLoadEvent. Reclaim it before decoding a dense save.
+            def offlinePaths = stagedPathfinder.getText('UTF-8')
+            def resetPath = 'Events.on(ResetEvent.class, event -> stop());'
+            if (offlinePaths.count(resetPath) != 1) {
+                throw new GradleException('Pinned Pathfinder reset changed')
+            }
+            stagedPathfinder.setText(offlinePaths.replace(resetPath, '''Events.on(ResetEvent.class, event -> {
+            Thread retired = thread;
+            stop();
+            if(retired != null){
+                try{
+                    retired.join();
+                }catch(InterruptedException interrupted){
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            tiles = new CostGrid(0);
+            threadList = new Seq<>();
+            mainList = new Seq<>();
+            clearCache();
+        });'''), 'UTF-8')
+
+            def controlPathsFile = new File(stageRoot, 'mindustry/ai/ControlPathfinder.java')
+            def controlPaths = controlPathsFile.getText('UTF-8')
+            def resetControlPath = 'Events.on(ResetEvent.class, event -> controlPath.stop());'
+            if (controlPaths.count(resetControlPath) != 1) {
+                throw new GradleException('Pinned ControlPathfinder reset changed')
+            }
+            controlPathsFile.setText(controlPaths.replace(resetControlPath, '''Events.on(ResetEvent.class, event -> {
+            controlPath.stop();
+            // Each ControlPathfinder owns its worker and request data. Replacing
+            // the stopped instance leaves a finishing worker with its own data.
+            controlPath = new ControlPathfinder();
+        });'''), 'UTF-8')
+
             def builderFile = new File(stageRoot, 'mindustry/ai/BaseBuilderAI.java')
             def builder = builderFile.getText('UTF-8')
             def picker = '                Seq<BasePart> parts = null;'
