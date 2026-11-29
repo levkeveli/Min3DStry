@@ -12,7 +12,8 @@ import verify_upstream_singleplayer as singleplayer
 ACTIVE_WORKLOAD = (
     r"UPSTREAM_PLAYABLE_LOAD window=\d+ wave=\d+ enemies=(?:[2-9]\d|[1-9]\d{2,})"
     r" shooting_turrets=[1-9]\d* turret_projectiles=[1-9]\d* belt_items=[1-9]\d*"
-    r" camera_tile=-?\d+,-?\d+"
+    r" camera_tile=-?\d+,-?\d+ view_enemies=[1-9]\d* view_turrets=[1-9]\d*"
+    r" view_projectiles=[1-9]\d* view_belt_items=[1-9]\d*"
 )
 
 

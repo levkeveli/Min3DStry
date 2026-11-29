@@ -69,7 +69,8 @@ class VerifyUpstreamSingleplayerTests(unittest.TestCase):
                 f"UPSTREAM_PLAYABLE_BENCH window={index} frames=125 elapsed_ns=5000000000 "
                 f"fps=25 p95_ns=40000000 heap_free=100 heap_committed=1000 end_ns={end * 10**9}\n"
                 f"UPSTREAM_PLAYABLE_LOAD window={index} wave=2 enemies=80 shooting_turrets=14 "
-                "turret_projectiles=12 belt_items=48 camera_tile=121,49\n"
+                "turret_projectiles=12 belt_items=48 camera_tile=121,49 "
+                "view_enemies=20 view_turrets=10 view_projectiles=5 view_belt_items=36\n"
                 f"UPSTREAM_PLAYABLE_APP_MEM window={index} used=76000000\n"
             )
         capture += "UPSTREAM_PLAYABLE_CAPTURE end\n"
@@ -78,6 +79,13 @@ class VerifyUpstreamSingleplayerTests(unittest.TestCase):
         self.assertEqual(result["continuous_span"]["window_ids"], [1, 2])
         self.assertFalse(hardware.report(capture, commit, 15, 50, 8, 40)["pass"])
         self.assertFalse(hardware.report(capture, commit, 5, 90, 8, 40)["pass"])
+        hidden = capture.replace("view_enemies=20", "view_enemies=0", 1)
+        self.assertFalse(hardware.report(hidden, commit, 10, 50, 8, 40)["pass"])
+        with self.assertRaisesRegex(AssertionError, "impossible viewport counts"):
+            hardware.report(capture.replace("view_enemies=20", "view_enemies=81", 1), commit, 10, 50, 8, 40)
+        with self.assertRaisesRegex(AssertionError, "needs viewport workload"):
+            hardware.report(capture.replace(" view_enemies=20 view_turrets=10 view_projectiles=5 view_belt_items=36", "", 1),
+                            commit, 10, 50, 8, 40)
         emulator = capture.replace("app_mem=130023424", "app_mem=100663296")
         with self.assertRaisesRegex(AssertionError, "physical New 3DS"):
             hardware.report(emulator, commit, 10, 50, 8, 40)

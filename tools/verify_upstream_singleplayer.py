@@ -297,7 +297,9 @@ def verify_playable_benchmark(log: str) -> list[dict[str, Any]]:
     loads = list(re.finditer(
         r"UPSTREAM_PLAYABLE_LOAD window=(?P<window>\d+) wave=(?P<wave>\d+) enemies=(?P<enemies>\d+)"
         r" shooting_turrets=(?P<shooting_turrets>\d+) turret_projectiles=(?P<turret_projectiles>\d+)"
-        r" belt_items=(?P<belt_items>\d+) camera_tile=(?P<camera_tile>-?\d+,-?\d+)", log,
+        r" belt_items=(?P<belt_items>\d+) camera_tile=(?P<camera_tile>-?\d+,-?\d+)"
+        r"(?: view_enemies=(?P<view_enemies>\d+) view_turrets=(?P<view_turrets>\d+)"
+        r" view_projectiles=(?P<view_projectiles>\d+) view_belt_items=(?P<view_belt_items>\d+))?", log,
     ))
     if not frames or [int(match["window"]) for match in frames] != list(range(1, len(frames) + 1)):
         raise AssertionError("Playable benchmark is missing complete, sequential frame windows")
@@ -315,6 +317,10 @@ def verify_playable_benchmark(log: str) -> list[dict[str, Any]]:
             raise AssertionError(f"Playable benchmark window {index} ended early")
         if not abs(float(sample["fps"]) - fps) < 0.001:
             raise AssertionError(f"Playable benchmark window {index} has inconsistent FPS")
+        for view, total in (("view_enemies", "enemies"), ("view_turrets", "shooting_turrets"),
+                            ("view_projectiles", "turret_projectiles"), ("view_belt_items", "belt_items")):
+            if view in values and values[view] > values[total]:
+                raise AssertionError(f"Playable benchmark window {index} has impossible viewport counts")
         windows.append({**values, "fps": fps, "camera_tile": load["camera_tile"]})
     invalid_free_samples = sum(not 0 <= row["heap_free"] <= row["heap_committed"] for row in windows)
     print(f"UPSTREAM_PLAYABLE_BENCH_CHECK windows={len(windows)} invalid_heap_free={invalid_free_samples}")

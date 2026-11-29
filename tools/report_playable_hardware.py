@@ -29,6 +29,10 @@ def report(log, commit, min_seconds, min_enemies, min_turrets, min_items):
     if any("end_ns" not in row or row["end_ns"] < row["elapsed_ns"] for row in windows):
         raise AssertionError("Each frame window needs a valid end timestamp")
 
+    view_keys = ("view_enemies", "view_turrets", "view_projectiles", "view_belt_items")
+    if any(not all(key in row for key in view_keys) for row in windows):
+        raise AssertionError("Each physical frame window needs viewport workload counts")
+
     spans = []
     current = []
     for row, (_, used) in zip(windows, memory, strict=True):
@@ -39,7 +43,8 @@ def report(log, commit, min_seconds, min_enemies, min_turrets, min_items):
         if current and current[-1]["end_ns"] != row["end_ns"] - row["elapsed_ns"]:
             current = []
         under_load = (row["enemies"] >= min_enemies and row["shooting_turrets"] >= min_turrets
-                      and row["turret_projectiles"] > 0 and row["belt_items"] >= min_items)
+                      and row["turret_projectiles"] > 0 and row["belt_items"] >= min_items
+                      and all(row[key] > 0 for key in view_keys))
         if not under_load or row["fps"] < 24:
             current = []
             continue
@@ -53,7 +58,8 @@ def report(log, commit, min_seconds, min_enemies, min_turrets, min_items):
         **provenance,
         "map": loads[0]["map"],
         "criteria": {"fps": 24, "seconds": min_seconds, "enemies": min_enemies,
-                     "firing_turrets": min_turrets, "belt_items": min_items, "turret_projectiles": 1},
+                     "firing_turrets": min_turrets, "belt_items": min_items, "turret_projectiles": 1,
+                     "in_view": {"enemies": 1, "firing_turrets": 1, "turret_projectiles": 1, "belt_items": 1}},
         "windows": windows,
         "continuous_span": {"seconds": duration, "window_ids": [row["window"] for row in best],
                             "min_fps": min((row["fps"] for row in best), default=None),

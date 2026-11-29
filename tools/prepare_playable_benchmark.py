@@ -42,10 +42,10 @@ WORKLOAD = """
         tile.setBlock(block, team, 0);
         return tile;
     }
-    place(129, 70, Blocks.air).setOverlay(Blocks.spawn);
+    place(129, 60, Blocks.air).setOverlay(Blocks.spawn);
     for (let x = 123; x <= 136; x++) {
-        place(x, 61, Blocks.duo);
-        place(x, 60, Blocks.itemSource).build.outputItem = Items.copper;
+        place(x, 58, Blocks.duo);
+        place(x, 57, Blocks.itemSource).build.outputItem = Items.copper;
     }
     for (let y = 49; y <= 52; y++) {
         place(120, y, Blocks.itemSource).build.outputItem = Items.copper;
@@ -58,9 +58,9 @@ WORKLOAD = """
     SaveIO.load(save);
     if (Vars.state.rules.sector != null || Vars.state.rules.spawns.first().unitAmount !== 80
         || Vars.state.rules.blockHealthMultiplier !== 100
-        || Vars.world.tile(129, 70).overlay() !== Blocks.spawn
-        || Vars.world.tile(124, 61).build.block !== Blocks.duo
-        || Vars.world.tile(124, 60).build.outputItem !== Items.copper
+        || Vars.world.tile(129, 60).overlay() !== Blocks.spawn
+        || Vars.world.tile(124, 58).build.block !== Blocks.duo
+        || Vars.world.tile(124, 57).build.outputItem !== Items.copper
         || Vars.world.tile(130, 49).build.block !== Blocks.conveyor) {
         throw new Error("Stock server could not reopen the benchmark workload");
     }

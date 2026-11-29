@@ -351,6 +351,7 @@ collections. Use committed heap size and separate application-memory evidence
 for budget checks. Derive used heap only when free is within bounds.
 Match the window IDs to see the wave, live enemies, shooting turrets,
 turret projectiles, belt cargo, and camera tile at the end of the window.
+The same record counts each kind of workload inside the current viewport.
 Use the `UPSTREAM_SP_LOADED` line for map provenance and record the exact ROM
 and save checksums. Confirm cargo is moving during the run and capture the
 active workload. Managed heap data alone does not prove application-memory fit.
@@ -375,6 +376,8 @@ python3 tools/report_playable_hardware.py \
 
 The report requires the clean build SHA, paired application-memory records,
 and at least 24 FPS in every window of the uninterrupted high-load span.
+Each qualifying window also needs enemies, firing turrets, turret projectiles,
+and belt cargo inside the viewport.
 Include the physical console model, screenshot at the recorded camera
 position, and operator notes with the JSON and raw SD log.
 
@@ -385,7 +388,9 @@ python3 tools/prepare_playable_benchmark.py --server /path/to/server-release.jar
 ```
 
 The original Ground Zero terrain hosts 14 copper-fed Duos, four cargo lines,
-and a repeating 80-Dagger wave configuration. The fixture raises the stock
+and a repeating 80-Dagger wave configuration. The turret line and spawn
+are placed near the starting camera so the recorded workload exercises the
+world renderer. The fixture raises the stock
 building health multiplier so a dense wave can keep the factory under load
 without ending the run immediately. The generator reopens the save
 with the stock server and prints its SHA-256. Stage the generated files in a
@@ -402,7 +407,8 @@ results verify the workload fixture in Azahar.
 The New 3DS Azahar Ground Zero script checks the trace format and timing
 arithmetic. The stock workload replay additionally requires at least 20 live
 enemies, firing turrets, turret projectiles, and conveyor cargo at the same
-sample. The workload smoke artifact includes the exact save, log, and screenshot.
+sample, with each activity also present in view. The workload smoke artifact
+includes the exact save, log, and screenshot.
 A physical high-load run is required to advance the hardware gauge.
 
 > New 3DS `a328c70` satisfies the harness FPS and soak half: strict 12/12 over
