@@ -7,22 +7,76 @@ A newer New 3DS run (`a328c70`) passed 12/12 and ran for ~10 minutes
 (132 `BENCH` windows, `fps_min=29.92`, `fps_max=59.84`, `p95_max=33.50 ms`),
 covering the five-minute soak plus pan/zoom, lighting, pause/resume and menu
 input. The operator confirmed the scene, controls, minimap and HUD worked. Still
-not claimed: full upstream campaign gameplay performance, upstream sound
-effects/music (the operator heard the UI "ding", but all seven `AUDIO_EVENT`s
-resolved to `clip=-1 voice=0` with only 2 registered clips), live build-UI
-gameplay, cross-play, and the Old 3DS sector-loader/FPS run. The operator has
-**only the New 3DS**; HWT-06's Old 3DS requirement and
-`physical-hardware-parity` are blocked on Original 3DS hardware. The operator
-also found that the visible touch legend is outside the hit zones; the
-coordinates themselves are correct (`TOUCH action=menu x=288 y=47`), but the
-labels need to be drawn inside the zones (issue #364).
+not claimed: full upstream campaign gameplay performance, audible upstream
+sound effects/music (the newest emulator build resolves nine clips, but physical
+DSP output is unverified), live build-UI gameplay, and cross-play.
+HWT-01 through HWT-06 use New Nintendo 3DS/2DS, the sole supported target.
+Original-model records are historical. The operator
+also found that the visible touch legend was outside the hit zones; the
+coordinates themselves are correct (`TOUCH action=menu x=288 y=47`). The labels
+are now drawn inside the zones by the #364 fix; physical retest is pending.
 
 Latest evidenced builds: New `a328c70` (2026-11-22, FPS PASS), New `de3e249`
 (2026-11-22), and Old `a4a9a96` (2026-11-22). Record the exact commit and ROM
 SHA-256 with every run.
+
+Latest emulator-verified build for the next hardware run: `162e0c8e`
+(2026-11-26), ROM SHA-256
+`e257051fd49f3955a1d0f1802fe44494dc9f7f1ddd7eb9e4e1e77330bf9afb7c`
+(17,304,616 bytes). The
+[full build](https://github.com/levkeveli/Min3DStry/actions/runs/45757767933)
+passed, and the downloaded artifact passed the New 3DS Azahar profile locally
+(parity `0x53a483c7`, 53.88 FPS, nine audio clips), but it has not been run on
+hardware. This is the artifact for the New 3DS-only acceptance run under
+[#663](https://github.com/levkeveli/Min3DStry/pull/663) and
+[#681](https://github.com/levkeveli/Min3DStry/pull/681).
 The procedure and evidence schema are in
 [verification-runbook.md](hardware/verification-runbook.md) and
 [deployment-and-logs.md](hardware/deployment-and-logs.md).
+
+## Hardware hold
+
+**No new New 3DS hardware testing is scheduled until every mechanics entry is
+`live-arm11` (or complete) and the remaining implementation gaps are closed.**
+The artifact below is staged for that point; it is not an active test request.
+
+## Software-complete residue
+
+These mechanics are complete on software evidence. Only the physical-console
+confirmation is outstanding, so it must not hold the software gauges or a
+merge:
+
+- `content-catalog-init`: physical >= 24 FPS with the full content catalog.
+- `content-database-page`: open and exit the database on hardware.
+- `ndsp-mixer-ogg-streamer`: audible DSP output from the live mixer.
+- `live-ingame-sfx-music`: audible in-game DSP output.
+- `production-power-liquids`: physical New 3DS production/power/liquid run and
+  the Old 3DS XL AppMem footprint measurement (software evidence: host JVM,
+  TeaVM C `-O0`/`-O2`, Azahar New/Old).
+- `world-sprite-renderer`: physical New 3DS frame-time sample and visual check
+  of the textured world/unit pass (software evidence: host atlas/region tests,
+  Azahar `ATLAS loaded`, textured screenshots, parity).
+- `combat-waves-ai`: physical New 3DS sustained >= 24 FPS under high combat load
+  and the New 3DS ELF/heap footprint (software evidence: host JVM, TeaVM C
+  `-O0`/`-O2`, Azahar New/Old, offline session turret/wave/AI marker).
+- `world-blocks-logistics`: physical New 3DS >= 24 FPS and app-memory footprint
+  for the full drill/conveyor/router runtime (software evidence: host JVM,
+  TeaVM C `-O0`/`-O2`, Azahar New/Old, offline session logistics marker).
+- `lighting-effects-camera`: physical New 3DS frame-time sample with the light
+  buffer and block shadows active (software evidence: host light-buffer
+  coverage/shadow markers in the smoke job and the Azahar world replays).
+- `lighting-weather-fx-zoom`: physical frame time and draw check for the light
+  buffer, shadows and C-Stick camera zoom (software evidence: host markers plus
+  the merged ARM11 build and Azahar world replays).
+- `menus-schematics-rts`: physical clipboard paste and RTS press-drag selection
+  (software evidence: host schematic/command references, Azahar title/offline/
+  multiplayer replays and unmodified Java readback).
+- `touch-build-palette`: physical touch accuracy and palette frame time with the
+  full catalog paged through (software evidence: host catalog paging/icon
+  markers, Azahar menu-icon replay and the live build queue).
+
+They remain `complete` in `docs/mechanics-parity.json`; a failing physical run
+reopens the corresponding entry.
 
 ## Handoff protocol
 
@@ -34,22 +88,24 @@ The procedure and evidence schema are in
 4. Ingest with `python3 tools/hw_evidence.py ... --strict --out
    docs/hardware/evidence/<target>-<sha>.md`.
 5. Attach the evidence file, raw log, console details and screenshots to a PR
-   or to issue #43. Then remove `"hardware_test": "HARDWARE_TEST_PENDING"` from
-   the proven capabilities in `docs/port-capabilities.json`, update their
-   `stage`, and regenerate the gauge.
+   or to issue #43. Add the New 3DS evidence path to the corresponding
+   `hardware_checks` entry in `docs/port-capabilities.json` once the entire
+   card passes, then run `python3 tools/port_progress.py --write-svg`. The
+   hardware gauge counts each HWT card once. Software and mechanics scores
+   are independent of these cards.
 6. If a run fails, attach the log and file a defect; do not change the ledger
    stage.
 
-Capabilities still marked `HARDWARE_TEST_PENDING`:
+Physical verification checklist and related capabilities:
 
 | Card | Capabilities |
 | --- | --- |
-| HWT-01 | _none for New 3DS — the render capabilities are cleared by `a328c70`; Old 3DS render rerun remains part of HWT-06_ |
+| HWT-01 | _none for New 3DS — the render capabilities are cleared by `a328c70`; previous Original 3DS evidence is historical_ |
 | HWT-02 | `world-blocks-logistics`, `production-power-liquids`, `combat-waves-ai`, `touch-build-palette` |
 | HWT-03 | `campaign-sectors` |
 | HWT-04 | `ndsp-sfx-music` |
 | HWT-05 | `crossplay-net-protocol` |
-| HWT-06 | `physical-hardware-parity`; New 3DS harness FPS + 10-minute soak are verified, **blocked on Original 3DS hardware** for the Old 3DS half |
+| HWT-06 | New 3DS harness FPS and 10-minute soak are verified. Full playable New 3DS acceptance is pending |
 
 Cleared by the `de3e249` New 3DS record: `arm11-toolchain-build`,
 `memory-budget-runtime`, `threading-scheduling` and `msav-map-save-compat`.
@@ -59,18 +115,16 @@ New 3DS run passed 12/12 over ~10 minutes (132 `BENCH` windows,
 capabilities `citro2d-scene-prototype`, `sprite-atlas-pipeline`,
 `world-sprite-renderer` and `lighting-effects-camera`, plus `hud-menus-minimap`
 (HUD/menus/minimap were visually confirmed) and the New 3DS harness FPS +
-input-soak half of HWT-06. HWT-06 remains **blocked on Original 3DS hardware**
-(the operator has only the New 3DS) and on full campaign gameplay. Audio
+input soak. HWT-06 still needs full playable campaign evidence on New 3DS. Audio
 upstream clips/music, live build-UI gameplay and cross-play remain open.
 Preserve those evidence files and do not re-queue cleared capabilities unless
 the evidence is invalidated.
 
-`old-new-3ds-probe` remains **hardware-verified** with both
-`old3ds-xl-a4a9a96.md` and `new3ds-xl-de3e249.md`.
+The hardware probe is **hardware-verified** on [New 3DS XL](hardware/evidence/new3ds-xl-de3e249.md).
 
 ## HWT-01 — Boot, storage, parity, memory and render baseline
 
-Covers the ARM11 build/probe, Old/New hardware detection, 64 MiB allocator,
+Covers the ARM11 build/probe, New 3DS hardware detection, application-memory allocator,
 worker scheduling, Citro2D scene, sprite atlas, world renderer, zoom/lighting
 and `.msav` round-trip.
 
@@ -99,7 +153,7 @@ sd:/3ds/min3dstry/sector-serpulo-170.msav   # tests/fixtures/glacier-v13.msav
 
 **Expected**
 
-- `HW:` reports the correct model/AppMem (`O3DS` `64 MiB`, `N3DS` `124 MiB`).
+- `HW:` reports `N3DS` and `124 MiB` application memory.
 - `STORAGE_ROUNDTRIP status=ok`, `SAVE_SLOT present=1 valid=1 version=13`.
 - `SECTOR_LOADER available=1 loaded=1 tiles=37500 buildings=2`.
 - `SECTOR_ALLOC hash=783fbd80e415dcd7`,
@@ -122,8 +176,7 @@ python3 tools/hw_evidence.py \
   --strict --out docs/hardware/evidence/new3ds-<short-sha>.md
 ```
 
-Repeat with `--profile old3ds --target "Original 3DS"`. Attach both generated
-reports, raw logs, screenshots and console details.
+Attach the New 3DS report, raw log, screenshots and console details.
 
 ## HWT-02 — Live gameplay, build UI and HUD
 
@@ -134,9 +187,9 @@ and waves, touch palette/rotation, HUD/menus/minimap.
 
 > `a328c70` exercised the scripted factory, waves, pause menu and main menu,
 > and the operator confirmed the HUD and minimap. It did not provide user block
-> placement, palette/rotation or config. The visible touch legend is outside
-> the hit zones; issue #364 tracks the UI-label fix. HWT-02 remains open for
-> the live build-UI/palette flow.
+> placement, palette/rotation or config. The visible labels are now drawn
+> inside their hit zones with a host invariant test; physical retest is tracked
+> by #364. HWT-02 remains open for the live build-UI/palette flow.
 
 **Steps**
 
@@ -156,7 +209,28 @@ and waves, touch palette/rotation, HUD/menus/minimap.
 - With a captured sector loaded, the status HUD shows the stock
   `Sector Captured` row.
 - On a boss wave, the guardian-warning notification appears with the stock
-  `wave.guardianwarn` text.
+  `wave.guardianwarn` text, and the boss health bar appears above the bottom
+  edge with the guardian text and a fill that follows the boss health.
+- The top-right minimap shows the sector terrain, marks the local player with a
+  white dot, and follows the player as they move.
+- `R` opens the fullscreen map over the HUD; the circle pad/d-pad pans it, `X`
+  and `Y` zoom out/in between 1x and 4x, and `B` or `R` closes it without
+  moving the player.
+- The core item list shows one icon-and-count row per stocked item and wraps
+  into columns without covering the minimap.
+- With `Show Player Position` enabled, the player's tile coordinates appear
+  under the minimap and change as the player moves; all six settings rows and
+  Back fit on the top screen.
+- Selecting a friendly liquid building shows the stock dynamic and keyed
+  consumer/generator liquid bars with their liquid names and colors below the
+  power bar; friendly buildings also show the stock health bar, and configurable
+  item blocks show the item bar.
+- C-Stick up/down zooms the world 0.5x–2x and the touch grid stays aligned.
+- An Illuminator draws its stock additive `circle-shadow` light; full
+  light-buffer shadows remain open.
+- X opens the pause overlay; D-pad + A resume/save/quit, and the quit
+  confirmation path saves and exits without corrupting the sector slot.
+- Damaging a friendly core shows the stock `< Core is under attack! >` row.
 
 **Evidence:** raw log, screenshots of HUD/palette/minimap, frame timings and a
 short note on any glitches.
@@ -233,8 +307,11 @@ a short listening report. Physical audio cannot be proven from Azahar.
 
 > `a328c70` logged `AUDIO backend=ndsp state=ready` with only 2 registered
 > clips; the operator heard the UI "ding", but all seven `AUDIO_EVENT`s resolved
-> to `clip=-1 voice=0`. NDSP output is audible, but upstream effects and music
-> are **NOT VERIFIED**, so `ndsp-sfx-music` remains `emulator-tested`.
+> to `clip=-1 voice=0`. The 2026-11-26 emulator build (`162e0c8e`,
+> SHA-256 `e257051f…`) resolves nine clips and `wave.spawn` on both Azahar
+> profiles, but Azahar still reports `fallback_no_dsp`. Audible upstream effects
+> and music on physical DSP remain **NOT VERIFIED**, so `ndsp-sfx-music` stays
+> `emulator-tested`. Use this build for the retest.
 
 ## HWT-05 — Cross-play networking
 
@@ -244,7 +321,7 @@ Covers `crossplay-net-protocol`.
 join from the console; optionally join from a PC client for cross-play.
 
 **Steps:** join, move, place/break a block, fire, receive a wave, disconnect
-cleanly. Repeat once on each 3DS generation if available.
+cleanly on New Nintendo 3DS/2DS.
 
 **Expected:** `UPSTREAM_LIVE_NET_WORLD join=1`, stable controls, server sees
 the console, no desync/crash, clean departure. **Evidence:** server log, console
@@ -252,24 +329,27 @@ log, screenshots, map/fingerprint, and the server JAR hash.
 
 ## HWT-06 — Physical parity and performance
 
-Covers `physical-hardware-parity`: the umbrella acceptance run on both
-generations, including the `>= 24 FPS` target.
+Covers the physical acceptance run for the full
+playable build on New Nintendo 3DS/2DS.
 
-**Steps:** run HWT-01/02 on Original and New 3DS; collect `BENCH fps=...
+**Steps:** run HWT-01/02 on New 3DS; collect `BENCH fps=...
 p95_ms=...`, `UPSTREAM_MEMORY`, app-memory profile, frame drops and thermal
 notes.
 
-**Expected:** both models pass HWT-01/02, Original 3DS stays within 64 MiB
-AppMem, and the benchmark reports `>= 24 FPS`. **Evidence:** strict
-`hw_evidence.py` JSON/Markdown for both models, benchmark log lines, and
-thermal/SD notes. Only this card can clear `physical-hardware-parity`.
+**Expected:** New 3DS passes HWT-01/02, stays within its application-memory
+budget, and sustains `>= 24 FPS` on a representative playable workload.
+**Evidence:** strict `hw_evidence.py` JSON/Markdown, benchmark log lines, and
+thermal/SD notes. Only this card verifies sustained playable performance on the hardware gauge.
 
 > New 3DS `a328c70` satisfies the harness FPS and soak half: strict 12/12 over
 > ~10 minutes, 132 `BENCH` windows, `fps_min=29.92`, `fps_max=59.84`,
-> `p95_max=33.50`, with the sector loader and parity intact. The Old 3DS half
-> is **BLOCKED**: the operator has only the New 3DS, so
-> `physical-hardware-parity` cannot be completed until an Original 3DS is
-> available. Full campaign gameplay remains open on both models.
+> `p95_max=33.50`, with the sector loader and parity intact. The newer
+> `e257051f` build (`162e0c8e`) still needs a physical New 3DS run. The
+> `a328c70` FPS numbers apply to the earlier harness.
+>
+> At `857041e` the CI artifact `7adb4ee8...aae9` passed the New 3DS Azahar
+> profile at 62.79 FPS with parity `0x53a483c7`. Physical console acceptance
+> remains open. See [the historical emulator record](hardware/emulator-batch-2026-11-25.md).
 
 ## Current exclusions
 

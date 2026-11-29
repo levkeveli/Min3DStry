@@ -62,3 +62,26 @@ the same image. The JVM check also applies the map's translated wave label
 on import and resume, then restores the original language strings when
 switching to a plain map or leaving offline play. Rendering imported images
 requires separate verification.
+## Save playtime
+
+Offline play resumes the original `playtime` field in milliseconds. It
+adds elapsed time between gameplay frames, preserves fractional milliseconds
+across modal menus, and starts fresh when opening a new world. The stock
+`SaveVersion` writes the value into the original save metadata.
+
+`runStockPlaytimeJvm` with `-Pprobe=singleplayer` takes Glacier and a
+scratch save directory. It writes 376 ms, resumes and saves at 626 ms,
+then creates a fresh world at 0 ms. `tools/verify_stock_playtime.py`
+checks those values with the unmodified v160.8 Java release.
+
+## Saved local player
+
+Offline resume reads the stock team, view position, controlled type and
+desktop control groups. It reapplies the original nearest-unit rule and
+the control-block fallback. A new match uses the map's default team and
+starts with empty control-group metadata.
+
+`runStockSavedPlayerJvm` takes Glacier and a scratch save directory.
+The fixture restores a Crux Dagger beside additional units and resumes
+control of an original Duo. `tools/verify_stock_saved_player.py` checks
+the team, position, unit type and group metadata with unmodified v160.8.
