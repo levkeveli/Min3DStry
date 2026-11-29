@@ -250,7 +250,7 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Top-Screen Status HUD (Wave, Copper, Enemies & Objectives)",
       "weight": 3,
-      "status": "live-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 40,
       "evidence": [
@@ -258,9 +258,11 @@
         "research/upstream-runtime/src/network-render/java/UpstreamStatusHud.java",
         "research/upstream-runtime/src/network-render/java/UpstreamObjectiveHud.java",
         "research/upstream-runtime/src/network-render/java/UpstreamBuildingSpecificBars.java",
-        "tools/verify_stock_building_bars.py"
+        "research/upstream-runtime/src/network-render/host/UpstreamBuildingLayersReference.java",
+        "tools/verify_stock_building_bars.py",
+        ".github/workflows/upstream-arm11-smoke.yml"
       ],
-      "notes": "Stock wave, enemies, core items and objective rows render on top screen. Selected-building bars use stock providers. New 3DS Azahar verified full heat and 50% factory progress offline and against an unmodified Java v160.8 server."
+      "notes": "Stock wave, enemies, core items and objective rows render on the top screen. Selected-building bars use the stock Block.buildBar providers (heat, instability, factory progress); the host reference compares them with the pinned providers and prints UPSTREAM_BUILDING_BAR_REFERENCE heat=ok instability=ok factory=ok, while New 3DS Azahar verified full heat and 50% factory progress offline and against an unmodified Java v160.8 server (UPSTREAM_BUILDING_BAR block=... key=... tint=... label=...). The emulator check now compares the fill against the independent Pal.lightOrange/Pal.ammo colors."
     },
     {
       "id": "offline-session-controls",
