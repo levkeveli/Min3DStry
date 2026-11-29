@@ -37,7 +37,7 @@ public final class UpstreamMapBackgroundReference {
         Pixmap pixels = new Pixmap(3, 2);
         try {
             pixels.set(2, 1, 0x32bc7dff);
-            PixmapIO.writePng(dir.child("texture.png"), pixels);
+            PixmapIO.writePng(dir.child("texture.PNG"), pixels);
         } finally {
             pixels.dispose();
         }
@@ -45,7 +45,7 @@ public final class UpstreamMapBackgroundReference {
         var target = new Capture();
         var background = new UpstreamMapBackground();
         var rules = Vars.state.rules;
-        rules.backgroundTexture = "texture.png";
+        rules.backgroundTexture = "texture.PNG";
         rules.backgroundScl = 2.5f;
         rules.backgroundSpeed = 80f;
         rules.backgroundOffsetX = 0.125f;

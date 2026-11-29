@@ -59,11 +59,12 @@ final class UpstreamMapBackground {
     private void load(UpstreamTerrainDrawProbe.TerrainTarget target, String name) {
         final var resolver = Core.assets == null ? Vars.tree : Core.assets.getFileHandleResolver();
         Fi file = resolver.resolve(name);
+        if (!file.extEquals("png")) return;
         if (!file.exists()) {
-            var image = Vars.state.data.getImages().find(asset -> asset.path.equals(name));
+            var image = Vars.state.data.getImages().find(asset -> asset.path.equals(name) || asset.getFullPath().equals(name));
             file = image == null ? new Fi("/romfs").child(name) : image.getCacheFile();
+            if (file == null || !file.exists()) return;
         }
-        if (file == null || !file.exists() || !name.endsWith(".png")) return;
 
         Pixmap pixmap;
         try {
