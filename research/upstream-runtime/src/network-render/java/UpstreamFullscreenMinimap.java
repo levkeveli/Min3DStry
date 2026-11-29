@@ -22,7 +22,6 @@ final class UpstreamFullscreenMinimap {
 
     void draw(UpstreamTerrainRenderProbe target, UpstreamMinimapView view) {
         if (!view.open()) return;
-        target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xFF000000);
         target.drawMinimapAt(view.x(), view.y(), view.width(), view.height());
         if (title == null) {
             String heading = Core.bundle.get("minimap");
