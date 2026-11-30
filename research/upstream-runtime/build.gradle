@@ -354,6 +354,9 @@ if (usesArcSources || usesExecutor) {
     if (usesCampaignJsonCompat) {
         stagedClasses.addAll(['arc/util/serialization/Json.class', 'arc/util/serialization/Json$*.class'])
     }
+    if (usesModDiscovery) {
+        stagedClasses.addAll(['mindustry/core/Platform.class', 'mindustry/core/Platform$*.class'])
+    }
     // TeaVM resolves dependency classes before compiled project classes.
     def contentDependencies = tasks.register('prepareContentDependencies', Zip) {
         dependsOn 'prepareUpstreamProbe'
@@ -760,6 +763,9 @@ tasks.register('prepareUpstreamProbe') {
     }
     if (usesCampaignJsonCompat) {
         outputs.file(arcJsonFile)
+    }
+    if (usesModDiscovery) {
+        outputs.file(sourceDir.map { it.file('mindustry/core/Platform.java') })
     }
     if (usesCampaignSectorInfo) {
         outputs.file(reflectionPolicyFile)
@@ -2334,6 +2340,24 @@ ${barOracle}""")
             adapted.parentFile.mkdirs()
             // TeaVM C runs its managed threads on one execution lane.
             adapted.setText(source.replace(processorCount, '1'), 'UTF-8')
+        }
+        if (usesModDiscovery) {
+            def path = 'mindustry/core/Platform.java'
+            def source = new String(readUpstream('core/src/' + path), 'UTF-8')
+            def signature = '    default ClassLoader loadJar(Fi jar, ClassLoader parent) throws Exception{'
+            def next = '    /** Steam: Update lobby visibility.*/'
+            def start = source.indexOf(signature)
+            def end = source.indexOf(next, start)
+            if (start < 0 || end < 0 || !source.substring(start, end).contains('new URLClassLoader(')) {
+                throw new GradleException('Pinned Platform.loadJar implementation changed')
+            }
+            def adapted = sourceDir.get().file(path).asFile
+            adapted.parentFile.mkdirs()
+            adapted.setText(source.substring(0, start) + signature + '''
+        throw new UnsupportedOperationException("Java class loading is outside the mod discovery probe");
+    }
+
+''' + source.substring(end), 'UTF-8')
         }
         if (initializesContent) {
             def bytes = providers.exec {
