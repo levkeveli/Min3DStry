@@ -427,9 +427,10 @@ python3 tools/verify_upstream_factory_plans.py \
 - The 240 px bottom screen uses the port's six-row icon+name layout instead of
   the desktop grid; categories, stock unlock order, icons and paging match the
   pinned PlacementFragment data.
-- The palette is a bounded prototype, not the final upstream layout; not every
-  catalog page or configurable block has an automated replay.
-- Physical touch hardware, frame time and the full catalog remain open with #27/#43.
+- The palette is a bounded prototype, not the final upstream layout; the
+  configurable-block families covered by the touch config menu have automated
+  host replays, but not every catalog page has one.
+- Physical touch hardware and frame time remain open with #27/#43.
 
 ## Reconstructor output commands
 
