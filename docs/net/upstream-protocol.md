@@ -252,8 +252,9 @@ All C wire/framing code in `src/net/mindustry_net.c` and `src/platform/3ds/net_3
 
 ### Multiplayer match results
 
-> Status: **experimental**. Host JVM replay and stock Java readback pass; the
-> graphical handheld replay for these three protocol extensions is pending.
+> Status: **experimental**. Host JVM replay and stock Java readback pass, and
+> map rotation is replayed on Azahar in the ARM11 smoke job; the graphical
+> replays for the match-result and asset-stream paths are still pending.
 
 The live client handles the original v160.8 `UpdateGameOverCallPacket`
 from a dedicated server and `GameOverCallPacket` from a desktop host. The
@@ -282,8 +283,10 @@ Pass the two capture files to `runProbeJvm`. The JVM replay replaced
 Glacier with Ancient Caldera, preserving the server-assigned player ID
 while clearing the previous entities and result state. The separate
 `tools/build_stock_rotation_stream.py` helper writes a second fixture
-directly if only the decoding path needs verification. Live ARM11 replay
-remains open.
+directly if only the decoding path needs verification. The ARM11 smoke job
+replays the same rotation on Azahar through `verify_upstream_live_net.py
+--rotation` and asserts `UPSTREAM_LIVE_ROTATION map=Ancient Caldera
+player=<id> wave=2 snapshots=continuing`.
 
 Use `tools/verify_stock_live_rotation.py` with the unified ROM, the pinned
 server and atlas, and portable Azahar instances for both models. It stages

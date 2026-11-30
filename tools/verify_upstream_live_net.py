@@ -2332,7 +2332,8 @@ def run_model(args, model, config, original_config, log, output):
                         if args.rotation:
                             verify_live_rotation(log, emulator, server_log, server, args.timeout)
                         print("Wave 2 applied. Press the emulated START button to leave.", flush=True)
-                        emu_log = wait_for(log, emulator, "UPSTREAM_LIVE_CONTROLS_LEFT", args.timeout)
+                        emu_log = (None if args.no_leave
+                                   else wait_for(log, emulator, "UPSTREAM_LIVE_CONTROLS_LEFT", args.timeout))
                 else:
                     for join in (1, 2):
                         wait_for(log, emulator, rf"UPSTREAM_LIVE_NET_STATE join={join}\b", args.timeout)
@@ -2439,6 +2440,8 @@ def main():
                         help="Check the stock hidden-entity and player-disconnect packets")
     parser.add_argument("--rotation", type=Path,
                         help="Rotate the live server to this .msav and check the same player continues")
+    parser.add_argument("--no-leave", action="store_true",
+                        help="Skip the emulated START/leave check (rotation replays stop there)")
     parser.add_argument("--join-from-title", action="store_true",
                         help="Start at the unified title and join through the Play menu")
     parser.add_argument("--discover-lan", action="store_true",

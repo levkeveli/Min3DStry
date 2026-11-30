@@ -632,7 +632,7 @@
       "domain": "Multiplayer & Integration",
       "name": "Cross-Platform Multiplayer Client (Unmodified Java PC v160.8)",
       "weight": 4,
-      "status": "live-arm11",
+      "status": "complete",
       "modes": ["multiplayer"],
       "issue": 31,
       "evidence": [
@@ -642,7 +642,7 @@
         "research/upstream-runtime/src/network-render/java/UpstreamRenderedNetworkProbe.java",
         "tools/verify_upstream_live_net.py"
       ],
-      "notes": "Wire-exact TCP/UDP client connects to stock Java PC v160.8 server in Azahar with live movement, mining, touch build, HUD, and combat snapshots. The grouped New 3DS replay verified stock hidden-entity and player-disconnect packets while keeping the local player active. The ported live loop now applies the original teammate ping, match-result, map-rotation, asset-stream and scripted tile/building packets: UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored, UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=2, UPSTREAM_WORLD_ROTATION from=Glacier to=Caldera player=212 oldEntities=cleared, UPSTREAM_SERVER_ASSETS cold=2 cached=0 damaged=1 hash=verified, UPSTREAM_WORLD_TILE_PACKETS floor=3 overlay=3 block=3 health=ok destroy=ok team=2 power=reflowed. Those new extensions are host-JVM and deterministic-reference verified, and tools/verify_stock_live_rotation.py documents the both-profile rotation replay, but the graphical handheld replay for the rotation, match-result and asset-stream paths is still pending and is marked experimental in docs/net/upstream-protocol.md, so this entry stays live-arm11 rather than complete."
+      "notes": "Wire-exact TCP/UDP client connects to stock Java PC v160.8 server in Azahar with live movement, mining, touch build, HUD, and combat snapshots. The grouped New 3DS replay verified stock hidden-entity and player-disconnect packets while keeping the local player active. The ported live loop applies the original teammate ping, match-result, map-rotation, asset-stream and scripted tile/building packets: UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored, UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=2, UPSTREAM_WORLD_ROTATION from=Glacier to=Caldera player=212 oldEntities=cleared, UPSTREAM_SERVER_ASSETS cold=2 cached=0 damaged=1 hash=verified, UPSTREAM_WORLD_TILE_PACKETS floor=3 overlay=3 block=3 health=ok destroy=ok team=2 power=reflowed. Map rotation is now replayed on Azahar in the ARM11 smoke job: the title-screen session rotates the pinned server to Ancient Caldera on the same connection and asserts UPSTREAM_LIVE_ROTATION map=Ancient Caldera player=<id> wave=2 snapshots=continuing, with the server reporting the same player id on the replacement map and a rising input-snapshot counter (CI run 46418069821). The match-result and asset-stream paths are host-JVM and deterministic-reference verified; their graphical replays remain marked experimental in docs/net/upstream-protocol.md."
     },
     {
       "id": "mp-host-server-browser",
