@@ -63,7 +63,10 @@ enable flag, and leaving the inventory after a change shows the stock
 reload-exit notice. Relaunching applies the new list before gameplay starts.
 The host reference and unmodified v160.8 client loader reopened the same
 settings and agreed on the effective enabled list. The New 3DS menu replay
-is tracked in #857.
+is tracked in #857. Set `stock_title_mod_controls` on the ARM11 smoke
+workflow to capture the title inventory, the add-on details, the reload
+notice and the reopened inventory. The verifier also reads the resulting
+settings with the original Java loader.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
 The declarative content probe for #839 uses the pinned

@@ -115,8 +115,11 @@ def replay(args, fixture, source, tag):
                     wait_for(args.log, proc, r"UPSTREAM_TITLE_LOAD_SELECTED file=singleplayer-save\.msav", 165)
             if tag == "mismatch":
                 text = wait_for(args.log, proc, r"UPSTREAM_LIVE_CONTROLS_KICK .*Incompatible mods!", 130)
+                notice = r"UPSTREAM_LIVE_KICK_NOTICE .*Incompatible mods!.*fixture-addon:2\.0.*fixture-core:1\.2"
+                text = wait_for(args.log, proc, notice, 35)
                 if "UPSTREAM_NETWORK_FRAME" in text:
                     raise AssertionError("A modless client entered the incompatible server")
+                (output / "rejected.png").write_bytes(rpc.screenshot(res_scale=1))
             elif live:
                 wait_for(args.log, proc, r"UPSTREAM_NETWORK_FRAME unit=\d+", 135)
                 (output / "joined.png").write_bytes(rpc.screenshot(res_scale=1))

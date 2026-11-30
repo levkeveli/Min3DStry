@@ -41,6 +41,7 @@ final class UpstreamTitleMods {
             if (selected < 0) {
                 if (selected == -2) return false;
                 if (!mods.requiresReload()) return true;
+                System.out.println("UPSTREAM_TITLE_MOD_RELOAD");
                 menus.chooseTitleRow(label("mods.reloadexit"), 0, new String[]{label("ok")});
                 return false;
             }
@@ -57,6 +58,7 @@ final class UpstreamTitleMods {
             if (!author.isEmpty()) details.add(author);
             if (!description.isEmpty()) details.add(description);
             if (mods.requiresReload()) details.add(label("mod.reloadrequired"));
+            System.out.println("UPSTREAM_TITLE_MOD_DETAILS name=" + mod.name + " toggle=" + toggleAllowed);
             int action = menus.chooseTitleRow(name(mod), 0, actions, details.toArray(String.class));
             if (action == -2) return false;
             if (action == 0 && toggleAllowed) {
