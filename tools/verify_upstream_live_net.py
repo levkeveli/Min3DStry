@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -34,6 +35,14 @@ CORE_PIXELS = {
 # rasterized seam by one pixel. Require each original color in a 3x3
 # neighborhood so a one-pixel boundary shift does not fail the whole frame.
 CORE_PIXEL_TOLERANCE = 1
+
+
+# The pinned server's own WorldReloader path, driven exactly as the capture tool does.
+ROTATE_COMMAND = (
+    "js Packages.mindustry.server.ServerControl.instance.play(false, () => { "
+    "Vars.world.loadMap(Packages.mindustry.io.MapIO.createMap("
+    "Packages.arc.files.Fi.get('next.msav'), false)); })\n"
+)
 
 
 def world_atlas_pixels_match(samples):
@@ -720,6 +729,38 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
     server.stdin.write("runwave\n")
     server.stdin.flush()
     wait_for(log, emulator, r"UPSTREAM_LIVE_CONTROLS_STATE wave=2\b", timeout)
+
+
+def verify_live_rotation(log, emulator, server_log, server, timeout):
+    """Rotate the stock server to next.msav on the live connection and keep the same player."""
+    server.stdin.write(
+        "js var rotationPlayer = Groups.player.first(), rotationConnection = rotationPlayer.con; "
+        "var rotationSnapshot = rotationConnection.lastReceivedClientSnapshot; "
+        '"ROTATION_ORIGINAL player=" + rotationPlayer.id;\n'
+    )
+    server.stdin.flush()
+    before = wait_for(server_log, server, r"ROTATION_ORIGINAL player=(\d+)", 15)
+    player = int(re.search(r"ROTATION_ORIGINAL player=(\d+)", before)[1])
+    server.stdin.write(ROTATE_COMMAND)
+    server.stdin.flush()
+    reloaded = re.compile(rf"UPSTREAM_LIVE_WORLD_RELOAD map=Ancient Caldera player={player} "
+                          rf"bytes=\d+ wave=1\b")
+    wait_for(log, emulator, reloaded, timeout)
+    server.stdin.write("runwave\n")
+    server.stdin.flush()
+    wait_for(log, emulator, reloaded.pattern + r"[\s\S]*UPSTREAM_LIVE_CONTROLS_STATE wave=2\b", timeout)
+    server.stdin.write(
+        "js var rotated = Groups.player.first(); "
+        "if (rotated == null || rotated !== rotationPlayer || rotated.con !== rotationConnection "
+        "|| rotated.con.lastReceivedClientSnapshot <= rotationSnapshot "
+        '|| String(Vars.state.map.name()) !== "Ancient Caldera") '
+        'throw "The player, transport, or continuing input snapshots were lost"; '
+        '"ROTATION_CONTINUED player=" + rotated.id;\n'
+    )
+    server.stdin.flush()
+    wait_for(server_log, server, rf"ROTATION_CONTINUED player={player}\b", 15)
+    print(f"UPSTREAM_LIVE_ROTATION map=Ancient Caldera player={player} wave=2 snapshots=continuing",
+          flush=True)
 
 
 def capture_viewport(log, emulator, rpc, destination, position,
@@ -1778,6 +1819,8 @@ def run_model(args, model, config, original_config, log, output):
             filename = sector.rsplit("/", 1)[1] + ".msav"
             with zipfile.ZipFile(args.server) as release:
                 (maps / filename).write_bytes(release.read(f"maps/{sector}.msav"))
+        if args.rotation:
+            shutil.copyfile(args.rotation, Path(work) / "next.msav")
         server = subprocess.Popen(
             [args.java, "-jar", str(args.server)], cwd=work, stdin=subprocess.PIPE,
             stdout=terminal, stderr=subprocess.STDOUT, text=True,
@@ -2264,6 +2307,8 @@ def run_model(args, model, config, original_config, log, output):
                                         args.touch_build, args.touch_config, args.menu_icons,
                                         args.verify_stock_menu_font)
                         (output / f"{model}.png").write_bytes(rpc.screenshot())
+                        if args.rotation:
+                            verify_live_rotation(log, emulator, server_log, server, args.timeout)
                         print("Wave 2 applied. Press the emulated START button to leave.", flush=True)
                         emu_log = wait_for(log, emulator, "UPSTREAM_LIVE_CONTROLS_LEFT", args.timeout)
                 else:
@@ -2370,6 +2415,8 @@ def main():
                         help="Contract and restore the world using the original server's SetMapArea broadcast")
     parser.add_argument("--entity-lifecycle", action="store_true",
                         help="Check the stock hidden-entity and player-disconnect packets")
+    parser.add_argument("--rotation", type=Path,
+                        help="Rotate the live server to this .msav and check the same player continues")
     parser.add_argument("--join-from-title", action="store_true",
                         help="Start at the unified title and join through the Play menu")
     parser.add_argument("--discover-lan", action="store_true",
