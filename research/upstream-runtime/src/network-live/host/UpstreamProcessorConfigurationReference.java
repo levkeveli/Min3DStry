@@ -193,7 +193,7 @@ public final class UpstreamProcessorConfigurationReference {
             config.tap(160, 156);
             config.tap(160, 131);
             config.tap(160, 56);
-            config.tap(160, 106);
+            config.tap(160, 131);
             config.tap(160, 215);
             config.tap(160, 215);
             if (!processor.code.equals(program)) throw new AssertionError("Cancel changed the original source");
@@ -201,7 +201,7 @@ public final class UpstreamProcessorConfigurationReference {
             config.tap(160, 156);
             config.tap(160, 131);
             config.tap(160, 56);
-            config.tap(160, 81);
+            config.tap(160, 106);
             if (!processor.code.equals(program) || !config.isOpen()) {
                 throw new AssertionError("Clearing sent a configuration before leaving the editor");
             }

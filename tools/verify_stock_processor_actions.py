@@ -12,8 +12,8 @@ from verify_upstream_factory_plans import stock_command
 TAPS = {
     38: (305, 64), 44: (56, 88), 50: (160, 156), 56: (160, 131), 66: (160, 81),
     76: (305, 64), 82: (56, 88), 88: (160, 156), 94: (160, 131),
-    100: (160, 56), 110: (160, 106),
-    118: (160, 56), 126: (160, 81), 134: (160, 215),
+    100: (160, 56), 110: (160, 131),
+    118: (160, 56), 126: (160, 106), 134: (160, 215),
 }
 SERVER_CONFIG = """
     var processor = Vars.world.build(74,29);
@@ -34,7 +34,10 @@ RESULT = """
     const p = Vars.world.build(74,29), canvas = Vars.world.build(78,29);
     if (String(p.code) !== '' || p.executor.instructions.length !== 0
         || p.links.size !== 1 || p.executor.links[0] !== canvas || canvas.getPixel(0) !== 1)
-        throw 'The cleared source, Canvas value, or link differs';
+        throw 'Clear readback: source=' + JSON.stringify(String(p.code))
+            + ' instructions=' + p.executor.instructions.length + ' links=' + p.links.size
+            + ' executorLink=' + String(p.executor.links[0] === canvas) + ' Canvas=' + canvas.getPixel(0)
+            + (typeof actions === 'undefined' ? '' : ' events=' + JSON.stringify(actions));
 """
 LIVE_RESULT = """
     if (actions.length !== 2 || actions[0].source !== programBefore
@@ -53,9 +56,12 @@ def inspect_input(log, emulator, rpc, output):
     capture_editor(rpc, output / "processor-edit-actions.png", visible_rows=(1,), hidden_rows=(2,))
     sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION restart=sent", 35)
     sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION clear=prompt", 70)
-    capture_editor(rpc, output / "processor-clear-confirm.png", visible_rows=(1, 2), hidden_rows=(3,))
+    capture_editor(rpc, output / "processor-clear-confirm.png", visible_rows=(1, 2, 3), hidden_rows=(4,))
     sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION clear=cancelled", 35)
-    sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION clear=confirmed", 35)
+    # Confirmation changes the draft. Leaving the editor sends the stock configuration.
+    sp._wait_for_log(log, emulator,
+                     r"(?s)UPSTREAM_PROCESSOR_ACTION clear=confirmed.*?"
+                     r"UPSTREAM_PROCESSOR_EDIT x=74 y=29 bytes=[1-9]\d*\b", 45)
 
 
 def check_stock(server, log, live):

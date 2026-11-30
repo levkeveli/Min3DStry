@@ -445,8 +445,11 @@ and a Canvas value of five after inspection. The corrected capture shows the
 Open **Edit** inside the processor's **Logic** list to restart its executor
 or clear its draft. **Restart** resubmits the original compressed program
 and links through the stock configuration path. **Clear** asks for
-confirmation. The confirmed draft takes effect when you leave the program
-list or select **Apply**. Both actions preserve the processor's links.
+confirmation, with the localized stock text wrapped across handheld rows.
+The confirmed draft takes effect when you leave the program list or select
+**Apply**. Both actions preserve the processor's links. The New 3DS replay
+and stock Java readback verified restart, cancel and applying an empty
+program while retaining the Canvas link.
 
 ## Limits
 

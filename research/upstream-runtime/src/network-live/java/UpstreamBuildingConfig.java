@@ -260,6 +260,9 @@ final class UpstreamBuildingConfig {
         }
         page = view == LogicView.program ? Math.max(0, focusedStatement + FIRST_STATEMENT_ROW) / UpstreamBuildMenu.ROWS : 0;
         if (view == LogicView.variables) nextVariableRefresh = System.nanoTime();
+        if (view == LogicView.confirmClear) {
+            descriptionRows = UpstreamLogicVariables.wrapRows(Core.bundle.get("logic.clear.confirm"));
+        }
         refreshInstructionLabels();
         if (view == LogicView.actions) System.out.println("UPSTREAM_PROCESSOR_ACTION edit=opened");
         if (view == LogicView.confirmClear) System.out.println("UPSTREAM_PROCESSOR_ACTION clear=prompt");
@@ -349,13 +352,13 @@ final class UpstreamBuildingConfig {
                 else if (row == 1) applyProgram(processor, instructionProgram.source(), true);
             }
             case confirmClear -> {
-                if (row == 1) {
+                if (row == descriptionRows.size) {
                     instructionsChanged |= instructionProgram.size() > 0;
                     instructionProgram.clear();
                     focusedStatement = 0;
                     showInstructions(LogicView.program);
                     System.out.println("UPSTREAM_PROCESSOR_ACTION clear=confirmed");
-                } else if (row == 2) {
+                } else if (row == descriptionRows.size + 1) {
                     showInstructions(LogicView.actions);
                     System.out.println("UPSTREAM_PROCESSOR_ACTION clear=cancelled");
                 }
@@ -372,7 +375,7 @@ final class UpstreamBuildingConfig {
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
             case actions -> 2;
-            case confirmClear -> 3;
+            case confirmClear -> descriptionRows.size + 2;
         };
     }
 
@@ -421,11 +424,8 @@ final class UpstreamBuildingConfig {
                 case globals -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));
                 case globalInfo -> descriptionRows.get(row);
                 case actions -> Core.bundle.get(row == 0 ? "clear" : "logic.restart");
-                case confirmClear -> Core.bundle.get(switch (row) {
-                    case 0 -> "logic.clear.confirm";
-                    case 1 -> "ok";
-                    default -> "cancel";
-                });
+                case confirmClear -> row < descriptionRows.size ? descriptionRows.get(row)
+                    : Core.bundle.get(row == descriptionRows.size ? "ok" : "cancel");
             };
         }
         labels = (String.join("\0", names) + "\0").getBytes(StandardCharsets.UTF_8);
