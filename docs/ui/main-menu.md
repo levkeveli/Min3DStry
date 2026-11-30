@@ -18,6 +18,21 @@ save. The [multiplayer replay](https://github.com/levkeveli/Min3DStry/actions/ru
 retained the stock German locale and joined and left an unmodified v160.8
 Java server from the title's Join Game route.
 
+## Return from Join Game
+
+Leaving through the live game's START action returns to the unified
+title. A completed server kick also returns through this path after its
+notice. The transport closes before the offline player, drawing batch
+and logic bindings are restored. The title then resets the retired world
+through the same path as offline Quit. The shared session loads the next
+chosen world using the current settings. Direct session launch remains
+available for existing standalone replays.
+
+The grouped `stock_title_handoff` replay starts a single New 3DS process,
+loads a stock Glacier save, visits unmodified Java v160.8 multiplayer,
+then loads and writes the offline save again. It archives each rendered
+world, the session log and the unmodified Java readback.
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock

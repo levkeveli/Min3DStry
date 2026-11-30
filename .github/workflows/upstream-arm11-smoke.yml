@@ -56,6 +56,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      stock_title_handoff:
+        description: Replay the offline to Java multiplayer to offline title handoff on New 3DS
+        type: boolean
+        default: false
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -1623,6 +1627,13 @@ jobs:
             --saved-servers-settings "$root/fixture/settings.bin"
           java -cp "$root/classes:$jar" UpstreamSavedServersReference --check-fixture \
             build/unified-smoke/upstream-live-net/saved-servers 16686
+      - name: Return from stock Java multiplayer and reopen the same offline save
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.stock_title_handoff == true }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_title_handoff.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/title-handoff-smoke
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1663,6 +1674,7 @@ jobs:
             build/audio-smoke/
             build/hosted-world-smoke/
             build/building-bar-smoke/
+            build/title-handoff-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
