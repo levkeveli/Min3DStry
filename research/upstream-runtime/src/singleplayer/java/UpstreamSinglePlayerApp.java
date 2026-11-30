@@ -791,6 +791,10 @@ public final class UpstreamSinglePlayerApp {
         pickerExitRequested = true;
     }
 
+    boolean titleExitRequested() {
+        return pickerExitRequested;
+    }
+
     void showTitleStatus(String message) {
         drawMenuRows(encodeMenuRows(new String[]{Strings.stripColors(message)}));
     }
@@ -1743,7 +1747,13 @@ public final class UpstreamSinglePlayerApp {
                 boolean mapWasOpen = minimapView.open();
                 if ((input & UpstreamSinglePlayerInput.R_PRESSED) != 0
                         && (mapWasOpen || !buildingControls.blocksWeaponInput())) {
-                    if (mapWasOpen) minimapView.close(); else minimapView.openView();
+                    if (mapWasOpen) {
+                        minimapView.close();
+                    } else {
+                        minimapView.openView();
+                        minimapFrame = 0;
+                        uploadMinimap();
+                    }
                     System.out.println("UPSTREAM_MINIMAP_VIEW open=" + minimapView.open());
                 }
                 if (minimapView.open()) {
@@ -1852,7 +1862,7 @@ public final class UpstreamSinglePlayerApp {
     private void uploadMinimap() {
         byte[] pixels = UpstreamMinimap.sample(64);
         if (pixels == null) return;
-        target.minimapUpload(pixels, 64, 64);
+        target.uploadFullscreenMinimap(pixels, 64);
         if (!reportedMinimap) {
             reportedMinimap = true;
             int marker = UpstreamMinimap.playerIndex(64);
@@ -1880,7 +1890,8 @@ public final class UpstreamSinglePlayerApp {
     private void render(Unit unit) {
         session.advanceRenderFrame();
         updateBuildLabels();
-        if (++minimapFrame >= 60) {
+        target.fullscreenMinimap(minimapView.open() && !pauseOpen);
+        if (minimapView.open() && !pauseOpen && ++minimapFrame >= 60) {
             minimapFrame = 0;
             uploadMinimap();
         }
