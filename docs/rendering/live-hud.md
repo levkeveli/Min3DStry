@@ -104,18 +104,33 @@ clamp and span math are host-checked; the **physical draw is pending** the New
 
 ## Dynamic emitter lights
 
-Visible buildings with `emitLight` request the stock light through the shared
-light buffer (see [offline-singleplayer](../gameplay/offline-singleplayer.md#world-lighting-and-block-shadows)):
-every `Drawf.light` request in the world pass is rasterized with the pinned
-`circle-shadow` falloff, mixed with `rules.ambientLight` and composited at
-`Layer.light`, so unlit areas darken like the stock shader. `LightBlock` (for
-example the Illuminator) uses its configured color, brightness, efficiency and
-smoothing time; block footprints get the stock `blendShadowColor` shadow at
-`Layer.block - 1`. Host markers: `UPSTREAM_DYNAMIC_LIGHT emitter=illuminator
-additive=ok buffer=ok idle=off warm=on`, `UPSTREAM_LIGHT_PATHS line=ok
-textured=ok buffer=ok quads=1 sprites=1 buffers=1`, `UPSTREAM_BUILDING_SHADOWS
-wall=ok`. The **physical draw and frame time** are pending the New 3DS
-acceptance run.
+The handheld queues light requests in the pinned LightRenderer order. The
+original terrain and building methods supply floor, overlay and block
+lights. The pass also takes the original light marker, texture and line
+draws. PICA renders those requests to a quarter-resolution buffer with
+normal RGB blending and maximum alpha, then applies the pinned
+`light.frag` tint and opacity to the visible world.
+
+On `433db4d`, an unmodified v160.8 PC server enabled ambient lighting,
+placed two overlapping light markers, removed them, and disabled lighting
+again. The New 3DS emulator matched the calculated colors, kept the
+unlit reference stable when the markers changed, and restored the
+original frame samples when lighting was disabled.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46065646676)
+· [Lighting screenshots and server logs](https://github.com/levkeveli/Min3DStry/actions/runs/46065646676/artifacts/15232225962)
+
+The subsequent grouped run at `a5e500d` passed the offline Ground Zero
+save replay with an original light marker and the multiplayer ambient-rule
+and overlapping-light replay. [Offline frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46069788824/artifacts/15234761567) · [Multiplayer frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46069788824/artifacts/15234095509).
+
+The `26cc6f5` integration repeated the Ground Zero save comparison and the
+live stock-server replay, including overlap, emitter removal, and changes to
+ambient rules.
+[Offline lighting step](https://github.com/levkeveli/Min3DStry/actions/runs/46316306809/job/141519607468) ·
+[Multiplayer frames and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46316306809/artifacts/15333690061).
+
+
+Physical draw remains part of the New 3DS acceptance run.
 
 ## Selected building bars
 

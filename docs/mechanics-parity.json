@@ -461,7 +461,7 @@
         "research/upstream-runtime/src/network-render/java/UpstreamClientEffects.java",
         "research/upstream-runtime/src/network-render/java/UpstreamBuildingLayers.java",
         "research/upstream-runtime/src/network-render/host/UpstreamBuildingLayersReference.java",
-        "research/upstream-runtime/src/world/java/port/render/UpstreamLightBuffer.java",
+        "research/upstream-runtime/arm11/m3ds_terrain_renderer.c",
         "research/upstream-runtime/src/world/java/port/render/UpstreamBuildingLights.java",
         "research/upstream-runtime/src/network-render/host/UpstreamLightLineReference.java",
         "docs/rendering/citro2d-prototype.md",
@@ -469,7 +469,7 @@
         "src/platform/3ds/citro2d_backend.c",
         ".github/workflows/upstream-arm11-smoke.yml"
       ],
-      "notes": "Offline and multiplayer clients advance the stock weather entities, particle/debris layers and puddles; both Azahar profiles sampled active rain/sandstorm/fog and stock puddles. The stock EffectState group advances and draws with the pinned v160.8 Effect renderers (host: lightning=arc explosion=impact draw=2 packet=ok cleanup=ok). The world pass now accumulates every Drawf.light request (buildings, units, bullets, markers) into a low-resolution coverage buffer rasterized with the pinned circle-shadow falloff, mixes rules.ambientLight and composites it at Layer.light (host: UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on; UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1). Block shadows reproduce BlockRenderer.drawShadows' blendShadowColor multiply at Layer.block - 1 (host: UPSTREAM_BUILDING_SHADOWS wall=ok). The smoke job greps all three and the Azahar offline/live replays run with the composite where the sector enables lighting. Live camera zoom is wired to the New 3DS C-Stick (0.5x-2x, 8x6-32x24 tile span) with host checks; physical frame time and the physical draw remain hardware residue (docs/hardware-test-queue.md)."
+      "notes": "Offline and multiplayer clients advance the stock weather entities, particle/debris layers and puddles; both Azahar profiles sampled active rain/sandstorm/fog and stock puddles. The stock EffectState group advances and draws with the pinned v160.8 Effect renderers (host: lightning=arc explosion=impact draw=2 packet=ok cleanup=ok). The world pass collects the pinned terrain, building, unit, effect and marker requests in stock order. The native quarter-resolution light buffer applies normal RGB blending, maximum alpha, and the pinned light.frag ambient composite at Layer.light. The a5e500d New 3DS replays compared offline marker lighting and live color, overlap, removal and ambient-rule changes from the stock Java server. The 26cc6f5 integration repeated both lighting replays, with evidence linked in docs/rendering/live-hud.md. Block shadows reproduce BlockRenderer.drawShadows' blendShadowColor multiply at Layer.block - 1 (host: UPSTREAM_BUILDING_SHADOWS wall=ok). The smoke job checks the queued radial, line and texture paths and the stock terrain light index. Live camera zoom is wired to the New 3DS C-Stick (0.5x-2x, 8x6-32x24 tile span) with host checks; physical frame time and the physical draw remain hardware residue (docs/hardware-test-queue.md)."
     },
     {
       "id": "logic-vm-execution",

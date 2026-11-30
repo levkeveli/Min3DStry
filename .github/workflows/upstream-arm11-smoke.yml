@@ -35,6 +35,7 @@ on:
       - "tools/verify_stock_fullscreen_minimap.py"
       - "tools/verify_stock_processor_editor.py"
       - "tools/verify_stock_command_orders.py"
+      - "tools/verify_offline_stock_world_light.py"
       - "tools/verify_upstream_campaign_resume.py"
       - "tools/campaign_resume_fixtures.py"
       - "tools/verify_stock_campaign_archive.py"
@@ -56,6 +57,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      stock_world_light:
+        description: Replay stock lighting and live ambient rules on New 3DS
+        type: boolean
+        default: false
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -1375,20 +1380,20 @@ jobs:
           grep -Fx 'UPSTREAM_LIQUID_JUNCTION_REFERENCE route=far deadEnd=self' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_OBJECTIVE_HUD_REFERENCE item=beryllium build=turbine-condenser hidden=filtered' "$RUNNER_TEMP/building-layers.log"
           grep -E 'UPSTREAM_CONFIG_COVERAGE catalog=[0-9]+ icons=ok .* unclassified=0' "$RUNNER_TEMP/building-layers.log"
-          grep -Fx 'UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on' "$RUNNER_TEMP/building-layers.log"
+          grep -Fx 'UPSTREAM_DYNAMIC_LIGHT emitter=illuminator buffer=ok idle=off warm=on' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_BUILDING_SHADOWS wall=ok' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_PALETTE_CATALOG categories=10 entries=139 pages=3 paging=ok' "$RUNNER_TEMP/building-layers.log"
-      - name: Verify the stock light buffer and non-radial light paths on the JVM
+          grep -Fx 'UPSTREAM_TERRAIN_LIGHT magmarock=offscreen floorEdit=ok obstruction=ok' "$RUNNER_TEMP/building-layers.log"
+      - name: Verify stock light request order on the JVM
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
-            --no-daemon --console=plain \
-            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
-            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
-            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runLightLineJvm \
-            --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/sprites.aatls $PWD/build/smoke-assets/block_colors.png" \
-            | tee "$RUNNER_TEMP/light-lines.log"
-          grep -Fx 'UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1' "$RUNNER_TEMP/light-lines.log"
+            --no-daemon --console=plain "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified \
+            "-Pglacier=$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav" \
+            "-Patlas=$PWD/build/smoke-assets/sprites.aatls" "-Pcolors=$PWD/build/smoke-assets/block_colors.png" \
+            runLightLineJvm | tee "$RUNNER_TEMP/light-request-order.log"
+          grep -Eq '^UPSTREAM_LIGHT_PATHS line=ok textured=ok radial=ok ' "$RUNNER_TEMP/light-request-order.log"
       - name: Verify stock Erekir duct transport in the port tick loop
         run: |
           set -o pipefail
@@ -1512,6 +1517,12 @@ jobs:
           python3 tools/campaign_resume_fixtures.py --server "$server" --output "$fixtures"
           xvfb-run -a python3 tools/verify_upstream_campaign_resume.py --truncated-primary --model new3ds \
             --rom "$rom" --server "$server" --fixtures "$fixtures" --output-dir build/offline-smoke/campaign-backup
+      - name: Stock Ground Zero save with ambient light and a stock light marker
+        if: inputs.stock_world_light == true
+        run: |
+          xvfb-run -a python3 tools/verify_offline_stock_world_light.py \
+            --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --output build/offline-smoke/world-light
       - name: Replay campaign lighting, both stock globes, and The Onset launch
         if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
         run: >-
@@ -1606,6 +1617,13 @@ jobs:
             --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
             --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
             --unified-boot --controls --controls-replay --world-atlas --join-from-title --locale de --model new3ds --entity-lifecycle --scripted-map-area --discover-lan --port 6567
+      - name: Stock world lighting and live ambient rule updates
+        if: inputs.stock_world_light == true
+        run: |
+          xvfb-run -a python3 tools/verify_upstream_live_net.py \
+            --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
+            --unified-boot --controls --world-atlas --model new3ds --verify-world-lighting
       - name: Join a saved PC server and verify the edited list in stock Java
         if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
         run: |

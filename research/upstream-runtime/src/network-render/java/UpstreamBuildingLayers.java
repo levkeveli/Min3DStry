@@ -35,7 +35,6 @@ import mindustry.world.blocks.production.Separator;
 import mindustry.world.blocks.production.WallCrafter;
 import mindustry.world.blocks.storage.StorageBlock;
 import mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild;
-import port.render.UpstreamBuildingLights;
 
 /** Arc draw commands for the cached and dynamic passes in upstream BlockRenderer. */
 final class UpstreamBuildingLayers {
@@ -115,7 +114,7 @@ final class UpstreamBuildingLayers {
                 if (!build.block.drawDynamic) drawCracks(build);
             }
             drawTurrets(visible);
-            drawLights(visible, viewport);
+            UpstreamTileLights.collect(viewport, viewer);
         } finally {
             try {
                 Draw.sort(false);
@@ -154,22 +153,6 @@ final class UpstreamBuildingLayers {
             Draw.color();
         }
         Draw.blend();
-    }
-
-    private static void drawLights(Seq<Building> visible, UpstreamTerrainDrawProbe.Viewport viewport) {
-        var rules = Vars.state.rules;
-        if (!Vars.enableLight || !rules.lighting || rules.ambientLight.a <= 0.0001f) return;
-        boolean owned = !UpstreamBuildingLights.active();
-        if (owned) {
-            UpstreamBuildingLights.begin(viewport.left, viewport.bottom, viewport.width(), viewport.height());
-        }
-        try {
-            for (var build : visible) {
-                if (build.block.emitLight || build.block.drawLiquidLight) build.drawLight();
-            }
-        } finally {
-            if (owned) UpstreamBuildingLights.end();
-        }
     }
 
     private static void drawPuddles(UpstreamTerrainDrawProbe.Viewport viewport) {

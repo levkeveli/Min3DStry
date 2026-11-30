@@ -1,4 +1,5 @@
 import port.render.UpstreamCrackAtlas;
+import port.render.UpstreamBuildingLights;
 import port.render.UpstreamFluidAtlas;
 import port.render.UpstreamCanvasTexture;
 import port.render.UpstreamLogicAtlas;
@@ -84,6 +85,7 @@ import mindustry.graphics.Pal;
 import mindustry.logic.LMarkerControl;
 import mindustry.type.Category;
 import mindustry.world.Block;
+import mindustry.world.Tile;
 import mindustry.world.blocks.defense.OverdriveProjector.OverdriveBuild;
 import mindustry.world.blocks.defense.ShockwaveTower.ShockwaveTowerBuild;
 import mindustry.world.blocks.defense.turrets.BaseTurret;
@@ -341,6 +343,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         target.verifyBuildingEffects(layers, viewport, viewer);
         target.verifyDynamicLight(layers, viewport, viewer);
         target.verifyShadows(layers, viewport, viewer);
+        target.verifyTerrainLights(layers, viewport, viewer);
         target.verifyPayloadMix(layers, viewport, viewer);
         target.verifyCarriedBuildings(layers, viewport, viewer);
         target.verifyUnits(viewer);
@@ -1938,41 +1941,87 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             rules.ambientLight.a = 0.5f;
             rules.lighting = false;
             sprites.clear();
+            UpstreamBuildingLights.beginFrame(false);
             layers.render(viewport, viewer, build -> build == light || build == smelter);
-            if (sprites.stream().anyMatch(sprite -> sprite.blending() == Blending.additive)) {
+            UpstreamBuildingLights.flushFrame();
+            if (hasRadialLight(light, region) || hasRadialLight(smelter, region)) {
                 throw new AssertionError("The map disables building lights");
             }
             rules.lighting = true;
             sprites.clear();
+            UpstreamBuildingLights.beginFrame(true);
             layers.render(viewport, viewer, build -> build == light || build == smelter);
+            if (hasRadialLight(light, region)) throw new AssertionError("Emitted a light before the buffer pass");
+            UpstreamBuildingLights.flushFrame();
             if (!hasRadialLight(light, region) || hasRadialLight(smelter, region)) {
                 throw new AssertionError("Expected an illuminator light and an idle smelter");
             }
-            if (port.render.UpstreamBuildingLights.coverageAt(light.x, light.y) <= 0f
-                    || port.render.UpstreamBuildingLights.coverageAt(smelter.x, smelter.y) > 0f) {
-                throw new AssertionError("Stock light buffer coverage does not follow the emitters");
-            }
             smelter.warmup = 1f;
             sprites.clear();
+            UpstreamBuildingLights.beginFrame(true);
             layers.render(viewport, viewer, build -> build == smelter);
-            if (!hasRadialLight(smelter, region)
-                    || port.render.UpstreamBuildingLights.coverageNear(smelter.x, smelter.y) <= 0f) {
+            UpstreamBuildingLights.flushFrame();
+            if (!hasRadialLight(smelter, region)) {
                 throw new AssertionError("The original smelter drawer did not emit a light after warmup");
             }
         } finally {
+            UpstreamBuildingLights.clearFrame();
             rules.lighting = lighting;
             rules.ambientLight.set(ambient);
             Vars.enableLight = lightsEnabled;
             tile.setBlock(Blocks.air);
             smelterTile.setBlock(Blocks.air);
         }
-        System.out.println("UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on");
+        System.out.println("UPSTREAM_DYNAMIC_LIGHT emitter=illuminator buffer=ok idle=off warm=on");
     }
 
     private boolean hasRadialLight(Building build, TextureRegion region) {
-        return sprites.stream().anyMatch(sprite -> sprite.blending() == Blending.additive
-            && sprite.page() == UpstreamTerrainDrawProbe.pageIndex(region)
-            && Math.abs(sprite.x() - build.x) < 0.1f && Math.abs(sprite.y() - build.y) < 0.1f);
+        return hasRadialLightAt(build.x, build.y, region);
+    }
+
+    private boolean hasRadialLightAt(float x, float y, TextureRegion region) {
+        return sprites.stream().anyMatch(sprite -> sprite.blending() == Blending.normal
+            && matchesRegion(sprite, region)
+            && Math.abs(sprite.x() - x) < 0.1f && Math.abs(sprite.y() - y) < 0.1f);
+    }
+
+    private void verifyTerrainLights(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
+                                     Team viewer) {
+        // The stock light bounds can enter the camera when the tile itself is outside it.
+        var tile = Vars.world.tile(viewport.left - 2, viewport.bottom + viewport.height() / 2);
+        if (tile.build != null) throw new AssertionError("Terrain light fixture overlaps a building");
+        var previousBlock = tile.block();
+        var previousFloor = tile.floor();
+        var originalCircle = Core.atlas.find("circle-shadow");
+        try {
+            tile.setBlock(Blocks.air);
+            tile.setFloor(Blocks.stone.asFloor());
+            checkTerrainLight(layers, viewport, viewer, tile, originalCircle, false);
+            tile.setFloor(Blocks.magmarock.asFloor());
+            checkTerrainLight(layers, viewport, viewer, tile, originalCircle, true);
+            tile.setBlock(Blocks.stoneWall);
+            checkTerrainLight(layers, viewport, viewer, tile, originalCircle, false);
+            tile.setBlock(Blocks.air);
+            checkTerrainLight(layers, viewport, viewer, tile, originalCircle, true);
+            tile.setFloor(Blocks.stone.asFloor());
+            checkTerrainLight(layers, viewport, viewer, tile, originalCircle, false);
+        } finally {
+            tile.setFloor(previousFloor);
+            tile.setBlock(previousBlock);
+            UpstreamBuildingLights.clearFrame();
+        }
+        System.out.println("UPSTREAM_TERRAIN_LIGHT magmarock=offscreen floorEdit=ok obstruction=ok");
+    }
+
+    private void checkTerrainLight(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
+                                   Team viewer, Tile tile, TextureRegion region, boolean expected) {
+        sprites.clear();
+        UpstreamBuildingLights.beginFrame(true);
+        layers.render(viewport, viewer, build -> false);
+        UpstreamBuildingLights.flushFrame();
+        if (hasRadialLightAt(tile.worldx(), tile.worldy(), region) != expected) {
+            throw new AssertionError("Unexpected stock terrain light at " + tile.x + "," + tile.y + " expected=" + expected);
+        }
     }
 
     private void verifyShadows(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,

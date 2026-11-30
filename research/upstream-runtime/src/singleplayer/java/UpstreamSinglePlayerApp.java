@@ -1914,7 +1914,12 @@ public final class UpstreamSinglePlayerApp {
             (viewport.bottom - 0.5f) * Vars.tilesize + Core.camera.height / 2f);
         advanceVisualState();
         draws = 0;
-        viewport.draw(drawWeatherUnder, drawEntities);
+        target.beginWorldLights();
+        try {
+            viewport.draw(drawWeatherUnder, drawEntities);
+        } finally {
+            target.endWorldLights();
+        }
         buildingControls.viewport(viewport.left, viewport.bottom, viewport.width(), viewport.height());
         if (unit != null && (lastLeft != viewport.left || lastBottom != viewport.bottom)) {
             lastLeft = viewport.left;
@@ -1952,12 +1957,6 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawEntities() {
-        // Close a frame abandoned by a throw so the next frame starts clean.
-        port.render.UpstreamBuildingLights.end();
-        // Stock light accumulation spans the whole world pass, so unit and
-        // bullet lights reach the same low-resolution buffer as buildings.
-        port.render.UpstreamBuildingLights.begin(viewport.left, viewport.bottom,
-            viewport.width(), viewport.height());
         buildingLayers.render(viewport, Vars.player.team(), UpstreamSinglePlayerApp::supportsBuildingDraw);
         drawConstructBuilds();
         Draw.sort(true);
@@ -1985,14 +1984,15 @@ public final class UpstreamSinglePlayerApp {
         } finally {
             Draw.sort(false);
         }
-        UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
-            worldLabel);
-        if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
+        float markerScale = 240f / (viewport.height() * Vars.tilesize);
+        UpstreamObjectiveMarkers.draw(Vars.state.rules, markerScale, worldLabel);
+        UpstreamObjectiveMarkers.collectLights(Vars.state.rules, markerScale, worldLabel);
         var orders = buildingControls.orders();
         orders.draw(viewport);
         var schematics = buildingControls.schematics();
         schematics.draw(viewport);
-        port.render.UpstreamBuildingLights.end();
+        if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
+        target.drawWorldLights();
         drawCoreItems();
         drawPositionReadout();
         float hudY = drawStatusHud();

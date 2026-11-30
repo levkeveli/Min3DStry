@@ -16,7 +16,8 @@ import port.render.UpstreamFluidAtlas;
 public final class UpstreamLightLineReference implements UpstreamTerrainDrawProbe.TerrainTarget {
     private int quads;
     private int sprites;
-    private int buffers;
+    private float previousSpriteCenterX;
+    private float lastSpriteCenterX;
 
     public static void main(String[] args) throws Exception {
         if (args.length < 3) {
@@ -34,46 +35,34 @@ public final class UpstreamLightLineReference implements UpstreamTerrainDrawProb
         var region = Core.atlas.find("circle-shadow");
         if (!region.found()) throw new AssertionError("Missing stock light texture");
 
-        var rules = Vars.state.rules;
-        boolean lighting = rules.lighting;
-        float ambient = rules.ambientLight.a;
-        rules.lighting = true;
-        rules.ambientLight.a = 0.5f;
+        UpstreamBuildingLights.beginFrame(true);
         try {
-            UpstreamBuildingLights.begin(viewport.left, viewport.bottom, viewport.width(), viewport.height());
-            try {
-                Drawf.light(600f, 200f, 620f, 208f, 4f, Color.red, 1f);
-                Drawf.light(610f, 210f, region, 0f, Color.green, 1f);
-            } finally {
-                UpstreamBuildingLights.end();
+            Drawf.light(628f, 216f, 4f, Color.blue, 1f);
+            Drawf.light(600f, 200f, 620f, 208f, 4f, Color.red, 1f);
+            Drawf.light(610f, 210f, region, 0f, Color.green, 1f);
+            if (target.quads + target.sprites != 0) throw new AssertionError("Light escaped the frame queue");
+            UpstreamBuildingLights.flushFrame();
+            if (target.quads + target.sprites != 5 || Math.abs(target.previousSpriteCenterX - 610f) > 0.01f
+                    || Math.abs(target.lastSpriteCenterX - 628f) > 0.01f) {
+                throw new AssertionError("Expected segment, textured light and radial light in order, got quads="
+                    + target.quads + " sprites=" + target.sprites + " last two sprite centers="
+                    + target.previousSpriteCenterX + "," + target.lastSpriteCenterX);
             }
         } finally {
-            rules.lighting = lighting;
-            rules.ambientLight.a = ambient;
+            UpstreamBuildingLights.clearFrame();
         }
-        if (target.quads == 0) {
-            throw new AssertionError("Stock line light drew no geometry");
-        }
-        if (target.sprites == 0) {
-            throw new AssertionError("Stock textured light drew no geometry");
-        }
-        if (UpstreamBuildingLights.coverageAt(610f, 204f) <= 0f) {
-            throw new AssertionError("Stock light buffer captured no line/textured coverage");
-        }
-        if (target.buffers == 0) {
-            throw new AssertionError("Stock light buffer was not composited");
-        }
-        System.out.println("UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=" + target.quads
-            + " sprites=" + target.sprites + " buffers=" + target.buffers);
+        System.out.println("UPSTREAM_LIGHT_PATHS line=ok textured=ok radial=ok quads=" + target.quads
+            + " sprites=" + target.sprites);
     }
 
     @Override public void begin(int left, int bottom, int width, int height) {}
     @Override public void end() {}
-    @Override public void drawLogicDisplay(port.render.UpstreamLogicFramebuffer.RasterTexture texture,
-                                           float[] vertices, int offset, arc.graphics.Blending blending) {
-        buffers++;
-    }
     @Override public void drawSolidQuad(float[] vertices, int offset, arc.graphics.Blending blending) {
+        throw new AssertionError("Stock light strips are textured");
+    }
+
+    @Override public void drawTexturedQuad(int page, int pageWidth, int pageHeight, float[] vertices, int offset,
+                                           arc.graphics.Blending blending) {
         quads++;
     }
 
@@ -81,6 +70,8 @@ public final class UpstreamLightLineReference implements UpstreamTerrainDrawProb
     public void draw(int page, int left, int top, int width, int height, float x, float y,
                      float originX, float originY, float drawWidth, float drawHeight,
                      float rotation, int color, int mixColor, arc.graphics.Blending blending) {
+        previousSpriteCenterX = lastSpriteCenterX;
+        lastSpriteCenterX = x + drawWidth / 2f;
         sprites++;
     }
 }

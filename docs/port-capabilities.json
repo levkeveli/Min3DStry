@@ -193,7 +193,7 @@
         "docs/rendering/citro2d-prototype.md",
         "docs/hardware/evidence/new3ds-xl-a328c70.md",
         "docs/hardware/evidence/old3ds-xl-a4a9a96.md",
-        "research/upstream-runtime/src/world/java/port/render/UpstreamLightBuffer.java",
+        "research/upstream-runtime/arm11/m3ds_terrain_renderer.c",
         "research/upstream-runtime/src/world/java/port/render/UpstreamBuildingLights.java",
         "research/upstream-runtime/src/network-render/java/UpstreamBuildingLayers.java",
         "research/upstream-runtime/src/network-render/host/UpstreamBuildingLayersReference.java",
