@@ -352,6 +352,7 @@ the upstream handlers. The JVM snapshot reference round-trips the packet
 bytes and verifies the resulting terrain, rotated block, damage, removal,
 team, inventory and linked power graph. Live graphical verification remains
 tracked separately.
+
 ### Scripted map bounds
 
 The live client applies the original v160.8 `SetMapArea` packet through

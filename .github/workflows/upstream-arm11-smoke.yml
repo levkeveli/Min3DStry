@@ -56,6 +56,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      stock_local_mod_discovery:
+        description: Build the original local mod discovery probe
+        type: boolean
+        default: false
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -101,6 +105,7 @@ jobs:
       - id: scope
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STOCK_LOCAL_MOD_DISCOVERY: ${{ inputs.stock_local_mod_discovery }}
         run: python3 .github/scripts/smoke_scope.py
 
   probe:
@@ -135,7 +140,7 @@ jobs:
       - name: Fetch pinned upstream v160.8 source, server JAR, and Arc
         run: |
           args=(--mindustry --server-jar)
-          if [ "${{ matrix.probe }}" = "resource" ] || [ "${{ matrix.probe }}" = "executor" ] || [ "${{ matrix.probe }}" = "campaign-settings" ] || [ "${{ matrix.probe }}" = "campaign-content" ] || [ "${{ matrix.probe }}" = "campaign-research" ] || [ "${{ matrix.probe }}" = "campaign-slot-meta" ] || [ "${{ matrix.probe }}" = "campaign-sector-info" ] || [ "${{ matrix.probe }}" = "campaign-planet" ] || [ "${{ matrix.probe }}" = "campaign-sector-state" ] || [ "${{ matrix.probe }}" = "campaign-launch" ] || [ "${{ matrix.probe }}" = "campaign-capture" ] || [ "${{ matrix.probe }}" = "campaign-saves" ] || [ "${{ matrix.probe }}" = "campaign-slot-discovery" ] || [ "${{ matrix.probe }}" = "wave-routing" ]; then
+          if [ "${{ matrix.probe }}" = "resource" ] || [ "${{ matrix.probe }}" = "executor" ] || [ "${{ matrix.probe }}" = "mod-discovery" ] || [ "${{ matrix.probe }}" = "campaign-settings" ] || [ "${{ matrix.probe }}" = "campaign-content" ] || [ "${{ matrix.probe }}" = "campaign-research" ] || [ "${{ matrix.probe }}" = "campaign-slot-meta" ] || [ "${{ matrix.probe }}" = "campaign-sector-info" ] || [ "${{ matrix.probe }}" = "campaign-planet" ] || [ "${{ matrix.probe }}" = "campaign-sector-state" ] || [ "${{ matrix.probe }}" = "campaign-launch" ] || [ "${{ matrix.probe }}" = "campaign-capture" ] || [ "${{ matrix.probe }}" = "campaign-saves" ] || [ "${{ matrix.probe }}" = "campaign-slot-discovery" ] || [ "${{ matrix.probe }}" = "wave-routing" ]; then
             args+=(--arc)
           fi
           if [ "${{ matrix.probe }}" = "wave-routing" ] || [ "${{ matrix.probe }}" = "campaign-slot-meta" ] || [ "${{ matrix.probe }}" = "campaign-launch" ] || [ "${{ matrix.probe }}" = "campaign-capture" ] || [ "${{ matrix.probe }}" = "campaign-slot-discovery" ]; then
@@ -148,7 +153,7 @@ jobs:
         run: |
           set -o pipefail
           extra=()
-          if [ "${{ matrix.probe }}" = "resource" ] || [ "${{ matrix.probe }}" = "executor" ] || [ "${{ matrix.probe }}" = "campaign-settings" ] || [ "${{ matrix.probe }}" = "campaign-content" ] || [ "${{ matrix.probe }}" = "campaign-research" ] || [ "${{ matrix.probe }}" = "campaign-slot-meta" ] || [ "${{ matrix.probe }}" = "campaign-sector-info" ] || [ "${{ matrix.probe }}" = "campaign-planet" ] || [ "${{ matrix.probe }}" = "campaign-sector-state" ] || [ "${{ matrix.probe }}" = "campaign-launch" ] || [ "${{ matrix.probe }}" = "campaign-capture" ] || [ "${{ matrix.probe }}" = "campaign-saves" ] || [ "${{ matrix.probe }}" = "campaign-slot-discovery" ] || [ "${{ matrix.probe }}" = "wave-routing" ]; then
+          if [ "${{ matrix.probe }}" = "resource" ] || [ "${{ matrix.probe }}" = "executor" ] || [ "${{ matrix.probe }}" = "mod-discovery" ] || [ "${{ matrix.probe }}" = "campaign-settings" ] || [ "${{ matrix.probe }}" = "campaign-content" ] || [ "${{ matrix.probe }}" = "campaign-research" ] || [ "${{ matrix.probe }}" = "campaign-slot-meta" ] || [ "${{ matrix.probe }}" = "campaign-sector-info" ] || [ "${{ matrix.probe }}" = "campaign-planet" ] || [ "${{ matrix.probe }}" = "campaign-sector-state" ] || [ "${{ matrix.probe }}" = "campaign-launch" ] || [ "${{ matrix.probe }}" = "campaign-capture" ] || [ "${{ matrix.probe }}" = "campaign-saves" ] || [ "${{ matrix.probe }}" = "campaign-slot-discovery" ] || [ "${{ matrix.probe }}" = "wave-routing" ]; then
             extra=("-ParcCheckout=$RUNNER_TEMP/Arc")
           fi
           probe_args=()
@@ -160,6 +165,10 @@ jobs:
             probe_args=("-PprobeArgs=$RUNNER_TEMP/glacier.msav")
           elif [ "${{ matrix.probe }}" = "campaign-slot-discovery" ]; then
             probe_args=("-PprobeArgs=$RUNNER_TEMP/slot-discovery-base $RUNNER_TEMP/glacier.msav")
+          elif [ "${{ matrix.probe }}" = "mod-discovery" ]; then
+            python3 tools/verify_stock_local_mod_discovery.py \
+              --server "$RUNNER_TEMP/server-release.jar" --output "$RUNNER_TEMP/mod-discovery"
+            probe_args=("-PprobeArgs=$RUNNER_TEMP/mod-discovery/fixture")
           fi
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
             --no-daemon --console=plain \
@@ -169,6 +178,10 @@ jobs:
             "${extra[@]}" \
             "${probe_args[@]}" \
             runProbeJvm generateC | tee "$RUNNER_TEMP/probe.log"
+          if [ "${{ matrix.probe }}" = "mod-discovery" ]; then
+            grep '^UPSTREAM_LOCAL_MOD' "$RUNNER_TEMP/probe.log" > "$RUNNER_TEMP/mod-discovery/port-jvm-inventory.txt"
+            diff -u "$RUNNER_TEMP/mod-discovery/"{stock-inventory,port-jvm-inventory}.txt
+          fi
           if [ "${{ matrix.probe }}" = "resource" ]; then
             grep -F 'UPSTREAM_RESOURCE size=709 crc32=3921318438 classpath=ok internal=ok missing=ok' \
               "$RUNNER_TEMP/probe.log"
@@ -314,6 +327,25 @@ jobs:
             research/upstream-runtime/build/probe-3ds/upstream-probe.3dsx
             research/upstream-runtime/build/probe-3ds/upstream-probe.elf
           if-no-files-found: error
+
+      - name: Set up Azahar for the local mod inventory
+        if: matrix.probe == 'mod-discovery'
+        run: bash .github/scripts/setup_smoke_azahar.sh
+
+      - name: Compare New 3DS mod discovery with the stock JVM
+        if: matrix.probe == 'mod-discovery'
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_local_mod_discovery.py
+          --server "$RUNNER_TEMP/server-release.jar"
+          --rom research/upstream-runtime/build/probe-3ds/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/mod-discovery-smoke
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.probe == 'mod-discovery' }}
+        with:
+          name: stock-mod-discovery-evidence
+          path: build/mod-discovery-smoke/
+          if-no-files-found: ignore
 
   save-baseline:
     name: Save writer baseline
