@@ -68,6 +68,17 @@ on:
         description: Build the original local mod discovery probe
         type: boolean
         default: false
+      stock_title_handoff:
+        description: Replay the offline to Java multiplayer to offline title handoff on New 3DS
+        type: boolean
+        default: false
+      stock_title_handoff_exit:
+        description: Choose START leave or a stock Java server kick for the handoff
+        type: choice
+        default: start
+        options:
+          - start
+          - kick
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -1749,6 +1760,16 @@ jobs:
           --rom build/unified-smoke/upstream-probe.3dsx
           --terrain-atlas build/unified-smoke/sprites.aatls
           --azahar "$AZAHAR_BIN" --output build/unified-smoke/upstream-live-net/rotation
+      - name: Return from stock Java multiplayer and reopen the same offline save
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.stock_title_handoff == true }}
+        env:
+          STOCK_HANDOFF_EXIT: ${{ inputs.stock_title_handoff_exit }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_title_handoff.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/title-handoff-smoke
+          --exit-mode "$STOCK_HANDOFF_EXIT"
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1798,6 +1819,7 @@ jobs:
             build/building-bar-smoke/
             build/assembler-inspection-smoke/
             build/community-tls-smoke/
+            build/title-handoff-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

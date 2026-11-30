@@ -8,6 +8,7 @@ import arc.Core;
 import arc.Events;
 import arc.Settings;
 import arc.files.Fi;
+import arc.func.Cons;
 import arc.graphics.Camera;
 import arc.graphics.g2d.Draw;
 import arc.mock.MockGraphics;
@@ -65,6 +66,19 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamAssemblerInspection assemblerInspection = new UpstreamAssemblerInspection();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final UpstreamWorldPings worldPings = new UpstreamWorldPings();
+    private final Cons<ResetEvent> clearBuildingBars = event -> buildingSpecificBars.clear();
+    private final Cons<WorldLoadEvent> resetPresentation = event -> {
+        Arm11Audio.reset();
+        weatherLayers.reset();
+        winner = null;
+        previousVisualFrame = 0;
+        lastLeft = lastBottom = Integer.MIN_VALUE;
+        reportedConveyors.clear();
+        reportedEnemies.clear();
+        goneEnemies.clear();
+        reportedWorldLabels.clear();
+        reportedStockWorldLabels.clear();
+    };
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
@@ -157,6 +171,9 @@ public final class UpstreamRenderedNetworkProbe {
                 preparedApp, settings);
             if (kick != null) view.showServerKick(kick);
         } finally {
+            Events.remove(ResetEvent.class, view.clearBuildingBars);
+            Events.remove(WorldLoadEvent.class, view.resetPresentation);
+            port.render.UpstreamEffectGate.disable();
             if (preparedApp == null) Arm11Audio.close();
         }
     }
@@ -207,19 +224,8 @@ public final class UpstreamRenderedNetworkProbe {
     private void prepareClient() {
         if (Core.camera == null) Core.camera = new Camera();
         Arm11Audio.prepareMusicControl();
-        Events.on(ResetEvent.class, event -> buildingSpecificBars.clear());
-        Events.on(WorldLoadEvent.class, event -> {
-            Arm11Audio.reset();
-            weatherLayers.reset();
-            winner = null;
-            previousVisualFrame = 0;
-            lastLeft = lastBottom = Integer.MIN_VALUE;
-            reportedConveyors.clear();
-            reportedEnemies.clear();
-            goneEnemies.clear();
-            reportedWorldLabels.clear();
-            reportedStockWorldLabels.clear();
-        });
+        Events.on(ResetEvent.class, clearBuildingBars);
+        Events.on(WorldLoadEvent.class, resetPresentation);
         UpstreamClientLogic.initialize(new Fi("/romfs/logicids.dat"));
         Core.graphics = new MockGraphics() {
             @Override public int getWidth() { return 400; }

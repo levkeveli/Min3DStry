@@ -142,8 +142,7 @@ public final class UpstreamSinglePlayerApp {
     }
 
     interface TitleJoin {
-        boolean open(UpstreamWorldLoadProbe.ProbeApplication app, boolean atlasReady, Settings settings,
-                     UpstreamSinglePlayerApp menus) throws IOException;
+        boolean open(Runnable prepare, Settings settings, UpstreamSinglePlayerApp menus) throws IOException;
     }
 
     interface SessionHooks {
@@ -357,7 +356,7 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void returnToTitle() {
-        Vars.player.clearUnit();
+        if (Vars.player != null) Vars.player.clearUnit();
         resetWorldInput();
         pauseAxis = 0;
         previousVisualFrame = 0;
@@ -611,8 +610,8 @@ public final class UpstreamSinglePlayerApp {
                     int route = chooseTitleRow(Core.bundle.get("play"), playKeys);
                     if (route == 0) return new TitleSelection(TitleAction.campaign, null);
                     if (route == 1 && join != null) {
-                        if (join.open(session == null ? null : session.application(), interfaceGraphicsReady, settings, this)
-                                || pickerExitRequested) return null;
+                        if (join.open(prepare, settings, this)) returnToTitle();
+                        if (pickerExitRequested) return null;
                         continue;
                     }
                     if (route > 0 && join != null) route--;
@@ -832,6 +831,14 @@ public final class UpstreamSinglePlayerApp {
             drawMenuRows(rows, controls);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
+    }
+
+    UpstreamWorldLoadProbe.ProbeApplication application() {
+        return session.application();
+    }
+
+    boolean interfaceGraphicsReady() {
+        return interfaceGraphicsReady;
     }
 
     private void loadInterfaceGraphics(Fi atlas) {

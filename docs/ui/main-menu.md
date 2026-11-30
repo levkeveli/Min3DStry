@@ -18,6 +18,33 @@ save. The [multiplayer replay](https://github.com/levkeveli/Min3DStry/actions/ru
 retained the stock German locale and joined and left an unmodified v160.8
 Java server from the title's Join Game route.
 
+## Return from Join Game
+
+Leaving through the live game's START action returns to the unified
+title. A completed server kick also returns through this path after its
+notice. The transport closes before the offline player, drawing batch
+and logic bindings are restored. The title then resets the retired world
+through the same path as offline Quit. The shared session loads the next
+chosen world using the current settings. Direct session launch remains
+available for existing standalone replays.
+
+The grouped `stock_title_handoff` replay starts a single New 3DS process,
+loads a stock Glacier save, visits unmodified Java v160.8 multiplayer,
+then loads and writes the offline save again. It archives each rendered
+world, the session log and the unmodified Java readback. The replay at
+`a43662a9` confirmed the START leave path and the same offline save with
+173 copper before and after multiplayer.
+[New 3DS captures and stock Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46336881322/artifacts/15342066847)
+
+Pass `--exit-mode kick` to replay an original Java server kick. The replay
+checks the dismissal notice before returning to title and reopening the save.
+The kick replay passed in Azahar 2126.2 New 3DS mode on ROM `a43662a9`.
+The original Java v160.8 server reopened the resulting Glacier save with
+173 copper. Its SHA-256 is
+`8e447d34305f303308c236c925d5b3e9eb35dd049692a554aeaba4156262a404`.
+[Kick notice](../rendering/evidence/new3ds-stock-title-kick-a43662a9.png)
+· [Reloaded offline world](../rendering/evidence/new3ds-stock-title-kick-offline-a43662a9.png)
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock

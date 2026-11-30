@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Arrays;
+import mindustry.Vars;
 import mindustry.game.EventType.WorldLoadEvent;
 import org.teavm.interop.Address;
 import org.teavm.interop.Import;
@@ -60,37 +61,57 @@ public final class UpstreamUnifiedApp {
     }
 
     private static void join(String[] endpointArgs) throws IOException, InterruptedException {
-        join(endpointArgs, null, false, null, null, null);
-    }
-
-    private static boolean join(String[] endpointArgs, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
-                                boolean atlasReady, I18NBundle titleBundle, Settings settings,
-                                UpstreamSinglePlayerApp menus) throws IOException, InterruptedException {
         var endpoint = UpstreamLiveNetworkProbe.endpointFile(endpointArgs);
-        var atlas = new Fi("/romfs/sprites.aatls");
-        if (endpoint.exists() && !endpoint.isDirectory()) {
-            System.out.println("UPSTREAM_BOOT mode=join");
-            UpstreamRenderedNetworkProbe.run(endpoint.parent(), endpoint.readString(), atlas, preparedApp, atlasReady, titleBundle, settings);
-            return true;
-        } else if (endpointArgs.length != 0) {
-            System.out.println("No server endpoint file at " + endpoint.path());
-        } else {
-            var address = menus == null ? readServerAddress("") : chooseLanAddress(menus, settings);
-            if (address != null) {
-                System.out.println("UPSTREAM_BOOT mode=join");
-                UpstreamRenderedNetworkProbe.run(endpoint.parent(), address.host() + " " + address.port(), atlas,
-                    preparedApp, atlasReady, titleBundle, settings);
-                return true;
-            }
-        }
-        return false;
+        String address = joinAddress(endpoint, endpointArgs.length != 0, null, null);
+        if (address != null) runJoinedGame(endpoint, address, null, false, null, null);
     }
 
-    private static boolean joinFromTitle(UpstreamWorldLoadProbe.ProbeApplication preparedApp, boolean atlasReady,
-                                         Settings settings, UpstreamSinglePlayerApp menus)
+    private static String joinAddress(Fi endpoint, boolean explicit, Settings settings, UpstreamSinglePlayerApp menus)
+            throws IOException, InterruptedException {
+        if (endpoint.exists() && !endpoint.isDirectory()) return endpoint.readString();
+        if (explicit) {
+            System.out.println("No server endpoint file at " + endpoint.path());
+            return null;
+        }
+        var address = menus == null ? readServerAddress("") : chooseLanAddress(menus, settings);
+        return address == null ? null : address.host() + " " + address.port();
+    }
+
+    private static void runJoinedGame(Fi endpoint, String address, UpstreamWorldLoadProbe.ProbeApplication app,
+                                      boolean atlasReady, I18NBundle bundle, Settings settings)
+            throws IOException, InterruptedException {
+        System.out.println("UPSTREAM_BOOT mode=join");
+        UpstreamRenderedNetworkProbe.run(endpoint.parent(), address, new Fi("/romfs/sprites.aatls"),
+            app, atlasReady, bundle, settings);
+    }
+
+    private static boolean joinFromTitle(Runnable prepare, Settings settings, UpstreamSinglePlayerApp menus)
             throws IOException {
         try {
-            return join(new String[0], preparedApp, atlasReady, Core.bundle, settings, menus);
+            var endpoint = UpstreamLiveNetworkProbe.endpointFile(new String[0]);
+            String address = joinAddress(endpoint, false, settings, menus);
+            if (address == null) return false;
+
+            prepare.run();
+            var graphics = Core.graphics;
+            var offlineBatch = Core.batch;
+            var offlineNet = Vars.net;
+            var offlineClient = Vars.netClient;
+            var offlineLogic = Vars.logicVars;
+            var offlinePlayer = Vars.player;
+            try {
+                runJoinedGame(endpoint, address, menus.application(), menus.interfaceGraphicsReady(), Core.bundle, settings);
+            } finally {
+                // The transport is closed before control returns to the shared title.
+                Vars.net = offlineNet;
+                Vars.netClient = offlineClient;
+                Vars.logicVars = offlineLogic;
+                if (Vars.player != null && Vars.player != offlinePlayer) Vars.player.clearUnit();
+                Vars.player = offlinePlayer;
+                Core.graphics = graphics;
+                Core.batch = offlineBatch;
+            }
+            return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while joining", interrupted);
