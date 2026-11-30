@@ -62,8 +62,13 @@ a supported package to enable or disable it. The stock loader saves its
 enable flag, and leaving the inventory after a change shows the stock
 reload-exit notice. Relaunching applies the new list before gameplay starts.
 The host reference and unmodified v160.8 client loader reopened the same
-settings and agreed on the effective enabled list. The New 3DS menu replay
-is tracked in #857. Set `stock_title_mod_controls` on the ARM11 smoke
+settings and agreed on the effective enabled list. The New 3DS replay
+at 6fede72 disabled the add-on, displayed the original reload notice, and
+reopened the inventory with the add-on disabled. The original Java loader
+read the same enabled list from the handheld settings.
+[New 3DS inventory, reload notice and stock readback](https://github.com/levkeveli/Min3DStry/actions/runs/46358568414/artifacts/15351250452)
+
+Set `stock_title_mod_controls` on the ARM11 smoke
 workflow to capture the title inventory, the add-on details, the reload
 notice and the reopened inventory. The verifier also reads the resulting
 settings with the original Java loader.
