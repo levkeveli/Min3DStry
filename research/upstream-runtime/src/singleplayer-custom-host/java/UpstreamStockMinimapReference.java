@@ -17,6 +17,9 @@ import mindustry.graphics.MinimapRenderer;
 import mindustry.world.Tile;
 
 public final class UpstreamStockMinimapReference {
+    // This row lies outside the extra core's original team vision radius.
+    private static final int FOG_SAMPLE_Y = 190;
+
     public static void main(String[] args) throws Exception {
         if (args.length != 2) throw new IllegalArgumentException("Expected Glacier and block_colors.png");
         var map = new Fi(args[0]);
@@ -36,6 +39,23 @@ public final class UpstreamStockMinimapReference {
             floor(55, 41, false);
             building.setBlock(Blocks.copperWall, Team.crux);
             building.build.wasVisible = false;
+
+            // The stock MinimapRenderer subscribes to tile changes, so place the core first.
+            var coreTeam = Vars.player.team();
+            var coreUnit = Vars.player.unit();
+            int coreWorldWidth = Vars.world.width(), coreWorldHeight = Vars.world.height();
+            Tile core = floor(coreWorldWidth / 2, coreWorldHeight / 2, false);
+            for (int attempt = 0; attempt < 8
+                    && coreUnit != null
+                    && UpstreamMinimap.cellIndex(64, coreWorldWidth, coreWorldHeight, coreUnit.tileX(), coreUnit.tileY())
+                        == UpstreamMinimap.cellIndex(64, coreWorldWidth, coreWorldHeight, core.x, core.y);
+                    attempt++) {
+                core = floor(coreWorldWidth / 2 + 8 * (attempt + 1), coreWorldHeight / 2, false);
+            }
+            core.setBlock(Blocks.coreShard, coreTeam);
+            // Stock samples only the local team's cores; keep an enemy core for the contrast check.
+            Tile enemyCore = floor(coreWorldWidth / 3, coreWorldHeight / 3, false);
+            enemyCore.setBlock(Blocks.coreShard, Team.crux);
 
             var desktop = new MinimapRenderer();
             Method stock = MinimapRenderer.class.getDeclaredMethod("colorFor", Tile.class);
@@ -64,6 +84,7 @@ public final class UpstreamStockMinimapReference {
                 }
             }
             System.out.println("UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact");
+            verifyCoreMarker(core, coreTeam, enemyCore, Team.crux);
             verifyFog();
             verifyView(desktop, stock);
         } finally {
@@ -89,10 +110,10 @@ public final class UpstreamStockMinimapReference {
         // Load a stock static-fog chunk. Keep the same upstream team and source units used by FogRenderer.
         Vars.fogControl.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
         var discovered = Vars.fogControl.getDiscovered(team);
-        discovered.set(32 + 96 * width);
-        discovered.set(64 + 96 * width);
+        discovered.set(32 + FOG_SAMPLE_Y * width);
+        discovered.set(64 + FOG_SAMPLE_Y * width);
         var unit = UnitTypes.dagger.create(team);
-        unit.set(32.5f * Vars.tilesize, 96.5f * Vars.tilesize);
+        unit.set(32.5f * Vars.tilesize, (FOG_SAMPLE_Y + 0.5f) * Vars.tilesize);
         team.data().units.add(unit);
         var previousColor = rules.dynamicColor.cpy();
         boolean previousStaticFog = rules.staticFog;
@@ -125,7 +146,7 @@ public final class UpstreamStockMinimapReference {
             pixels[i + 1] = (byte) 128;
             pixels[i + 3] = (byte) 255;
         }
-        UpstreamMinimapFog.apply(pixels, 2, 32.5f, 96.5f, 32f, 32f);
+        UpstreamMinimapFog.apply(pixels, 2, 32.5f, FOG_SAMPLE_Y + 0.5f, 32f, 32f);
         int[] expected = {0xff8000ff, explored, undiscovered, undiscovered};
         for (int cell = 0; cell < expected.length; cell++) {
             int index = cell * 4;
@@ -202,6 +223,50 @@ public final class UpstreamStockMinimapReference {
         if (Math.abs(actual - expected) > 0.0001f) {
             throw new AssertionError("Stock minimap view differs: " + actual + " should be " + expected);
         }
+    }
+
+    private static void verifyCoreMarker(Tile tile, Team team, Tile enemy, Team enemyTeam) {
+        int size = 64;
+        int worldWidth = Vars.world.width(), worldHeight = Vars.world.height();
+        if (team.cores().isEmpty()) throw new AssertionError("Stock core did not register with the local team");
+
+        byte[] pixels = UpstreamMinimap.sample(size);
+        int cell = UpstreamMinimap.cellIndex(size, worldWidth, worldHeight, tile.x, tile.y);
+        int x = cell % size, y = cell / size;
+        int red = channel(team.color.r), green = channel(team.color.g), blue = channel(team.color.b);
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                int px = x + dx, py = y + dy;
+                if (px >= size || py >= size) throw new AssertionError("Core blip left the minimap");
+                int offset = (py * size + px) * 4;
+                if ((pixels[offset] & 255) != red || (pixels[offset + 1] & 255) != green
+                        || (pixels[offset + 2] & 255) != blue || (pixels[offset + 3] & 255) != 255) {
+                    throw new AssertionError("Core marker pixel differs at " + px + "," + py);
+                }
+            }
+        }
+        int enemyCell = UpstreamMinimap.cellIndex(size, worldWidth, worldHeight, enemy.x, enemy.y);
+        int enemyX = enemyCell % size, enemyY = enemyCell / size;
+        int enemyRed = channel(enemyTeam.color.r), enemyGreen = channel(enemyTeam.color.g);
+        int enemyBlue = channel(enemyTeam.color.b);
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                int px = enemyX + dx, py = enemyY + dy;
+                if (px >= size || py >= size) continue;
+                int offset = (py * size + px) * 4;
+                if ((pixels[offset] & 255) == enemyRed && (pixels[offset + 1] & 255) == enemyGreen
+                        && (pixels[offset + 2] & 255) == enemyBlue) {
+                    throw new AssertionError("Enemy core marker leaked into the local minimap");
+                }
+            }
+        }
+        System.out.println("UPSTREAM_STOCK_MINIMAP_CORE team=" + team.name + " cell=" + x + "," + y
+            + " blip=2x2 exact color=" + red + "," + green + "," + blue
+            + " enemy=" + enemyTeam.name + " ignored");
+    }
+
+    private static int channel(float value) {
+        return Math.max(0, Math.min(255, Math.round(value * 255f)));
     }
 
     private static Tile floor(int x, int y, boolean water) {

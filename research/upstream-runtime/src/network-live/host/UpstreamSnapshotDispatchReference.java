@@ -14,6 +14,7 @@ import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.ai.ItemUnitStance;
+import mindustry.ai.Pathfinder;
 import mindustry.ai.UnitCommand;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
@@ -25,6 +26,7 @@ import mindustry.game.MapObjectives.ItemObjective;
 import mindustry.game.MapObjectives.ResearchObjective;
 import mindustry.game.MapObjectives.TextMarker;
 import mindustry.game.MapObjectives.TextureMarker;
+import mindustry.game.Team;
 import mindustry.game.Universe;
 import mindustry.gen.BlockSnapshotCallPacket;
 import mindustry.gen.BlockUnitc;
@@ -33,11 +35,14 @@ import mindustry.gen.ClearObjectivesCallPacket;
 import mindustry.gen.CompleteObjectiveCallPacket;
 import mindustry.gen.CreateMarkerCallPacket;
 import mindustry.gen.EntitySnapshotCallPacket;
+import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
 import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.Player;
+import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerDisconnectCallPacket;
 import mindustry.gen.RemoveMarkerCallPacket;
+import mindustry.gen.SetMapAreaCallPacket;
 import mindustry.gen.SetObjectivesCallPacket;
 import mindustry.gen.SetUnitCommandCallPacket;
 import mindustry.gen.SetUnitStanceCallPacket;
@@ -46,14 +51,18 @@ import mindustry.gen.Syncc;
 import mindustry.gen.TileConfigCallPacket;
 import mindustry.gen.Unit;
 import mindustry.gen.UnitControlCallPacket;
+import mindustry.gen.UpdateGameOverCallPacket;
 import mindustry.gen.UpdateMarkerCallPacket;
 import mindustry.gen.UpdateMarkerTextCallPacket;
 import mindustry.gen.UpdateMarkerTextureCallPacket;
+import mindustry.gen.WorldDataBeginCallPacket;
 import mindustry.logic.LMarkerControl;
+import mindustry.mod.DataBundleLoader;
 import mindustry.mod.Mods;
 import mindustry.net.Net;
 import mindustry.net.NetworkIO;
 import mindustry.net.Packet;
+import mindustry.net.Packets.StreamBegin;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.payloads.BuildPayload;
 import mindustry.world.blocks.ControlBlock;
@@ -62,12 +71,15 @@ import mindustry.world.modules.ItemModule;
 
 public final class UpstreamSnapshotDispatchReference {
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Expected a captured v160.8 WorldStream");
+        if (args.length < 1 || args.length > 2) {
+            throw new IllegalArgumentException("Expected a captured v160.8 WorldStream and optional rotation WorldStream");
+        }
         var fixture = new Fi(args[0]);
         var app = UpstreamWorldLoadProbe.initialize(fixture.parent());
         Vars.mods = new Mods();
         Vars.universe = new Universe();
         Vars.indexer = new BlockIndexer();
+        Vars.pathfinder = new Pathfinder();
         Vars.netClient = NetClient.forSnapshotDispatch();
         Vars.player = Player.create();
         Vars.net.setClientConnected();
@@ -130,14 +142,109 @@ public final class UpstreamSnapshotDispatchReference {
         replicated.move(0.25f, 0f);
         verifyUnitCommandPackets(decodedMono);
         System.out.println("UPSTREAM_SNAPSHOT_REFERENCE wave=" + state.wave
-            + " seconds=42 copper=947 dagger=" + dagger.id);
+            + " seconds=42 copper=947 dagger=" + dagger.id + " playerId=" + Vars.player.id);
         verifyEntityLifecycle(dagger);
         verifyPayloadHandoff();
         verifyObjectivePackets();
+        verifyMapArea();
         verifyMarkerPackets();
         verifyPossessionPackets(decodedMono);
         verifyStockLinkPackets();
+        verifyTeamPing();
+        UpstreamStockTilePacketsReference.verify();
         verifyWeaponInput();
+        verifyRoundResults();
+        if (args.length == 2) {
+            UpstreamServerAssetsReference.verify();
+            verifyWorldRotation(app, new Fi(args[1]));
+        }
+    }
+
+    private static void verifyTeamPing() {
+        var teammate = Player.create();
+        teammate.team(Vars.player.team());
+        teammate.add();
+        try {
+            var packet = new PingLocationCallPacket();
+            packet.x = 512f;
+            packet.y = 540f;
+            packet.text = "a".repeat(Vars.maxPingTextLength + 3);
+            applyPacket(packet, new PingLocationCallPacket(), teammate);
+            if (teammate.pingTime != 1f || teammate.pingX != 512f || teammate.pingY != 540f
+                    || !("a".repeat(Vars.maxPingTextLength) + "...").equals(teammate.pingText)) {
+                throw new AssertionError("The stock teammate ping location or text limit differs");
+            }
+            packet.text = "";
+            applyPacket(packet, new PingLocationCallPacket(), teammate);
+            if (teammate.pingText != null) throw new AssertionError("The stock empty ping must show only the player name");
+            teammate.pingTime = 0f;
+            teammate.team(Vars.player.team() == Team.crux ? Team.sharded : Team.crux);
+            applyPacket(packet, new PingLocationCallPacket(), teammate);
+            if (teammate.isPinging()) throw new AssertionError("An opposing team's location ping was applied");
+        } finally {
+            teammate.remove();
+        }
+        System.out.println("UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored");
+    }
+
+    private static void verifyWorldRotation(UpstreamWorldLoadProbe.ProbeApplication app, Fi next) throws Exception {
+        var player = Vars.player;
+        var net = Vars.net;
+        var previousMap = Vars.state.map.name();
+        int previousPlayerId = player.id;
+        applyPacket(new WorldDataBeginCallPacket(), new WorldDataBeginCallPacket());
+        if (!Vars.state.isMenu() || Vars.world.width() != 0 || !Groups.unit.isEmpty() || !Vars.net.client()) {
+            throw new AssertionError("Stock WorldDataBegin must clear the previous session world");
+        }
+
+        var begin = new StreamBegin();
+        begin.id = 196;
+        begin.total = Math.toIntExact(next.length());
+        begin.type = (byte) Net.packetIdWorldStream;
+        var bytes = new ByteArrayOutputStream();
+        begin.write(new Writes(new DataOutputStream(bytes)));
+        byte[] header = bytes.toByteArray();
+        var decoded = UpstreamLiveNetworkProbe.readStreamBegin(
+            new Reads(new DataInputStream(new ByteArrayInputStream(header))), header.length);
+        if (decoded.id != begin.id || decoded.total != next.length() || (decoded.type & 0xff) != Net.packetIdWorldStream) {
+            throw new AssertionError("The rotation should use the stock stream declaration");
+        }
+        try (var stream = next.read()) {
+            UpstreamLiveNetworkProbe.loadSessionWorld(app, stream, new DataBundleLoader());
+        }
+        Vars.netClient.finishSnapshotWorld();
+        if (Vars.state.map.name().equals(previousMap) || Vars.net != net || Vars.player != player
+                || Groups.player.getByID(player.id) != player || !"Rotation Fixture".equals(player.name)
+                || player.id != previousPlayerId || Vars.state.gameOver
+                || !Vars.state.isPlaying() || Groups.sync.getByID(12345) != null) {
+            throw new AssertionError("The second WorldStream must replace the map without replacing the connected client");
+        }
+        System.out.println("UPSTREAM_WORLD_ROTATION from=" + previousMap + " to=" + Vars.state.map.name()
+            + " player=" + player.id + " oldEntities=cleared");
+    }
+
+    private static void verifyRoundResults() {
+        var state = Vars.state;
+        var yourTeam = Vars.player.team();
+        var otherTeam = state.rules.waveTeam;
+        if (yourTeam == otherTeam) throw new AssertionError("Expected two different stock teams");
+        var update = new UpdateGameOverCallPacket();
+        update.winner = otherTeam;
+        var receivedUpdate = new UpdateGameOverCallPacket();
+        readPacket(update, receivedUpdate, null);
+        if (UpstreamLiveNetworkProbe.applyRoundResult(receivedUpdate) != otherTeam || !state.gameOver || state.won) {
+            throw new AssertionError("The dedicated server result should set the authoritative losing state");
+        }
+
+        var desktop = new GameOverCallPacket();
+        desktop.winner = yourTeam;
+        var receivedDesktop = new GameOverCallPacket();
+        readPacket(desktop, receivedDesktop, null);
+        if (UpstreamLiveNetworkProbe.applyRoundResult(receivedDesktop) != yourTeam || !state.won
+                || state.stats.wavesLasted != state.wave) {
+            throw new AssertionError("The stock desktop result should retain the winner and final wave");
+        }
+        System.out.println("UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=" + state.wave);
     }
 
     private static void verifyEntityLifecycle(Unit enemy) throws IOException {
@@ -301,6 +408,51 @@ public final class UpstreamSnapshotDispatchReference {
         System.out.println("UPSTREAM_STANCE_PACKET_REFERENCE mono=mine-copper");
     }
 
+    private static void verifyMapArea() {
+        var rules = Vars.state.rules;
+        boolean previousDisable = rules.disableOutsideArea;
+        boolean previousDarkness = rules.borderDarkness;
+        rules.disableOutsideArea = true;
+        rules.borderDarkness = true;
+        var inside = Vars.world.tile(70, 70);
+        var outside = Vars.world.tile(85, 70);
+        try {
+            inside.setBlock(Blocks.mechanicalDrill, Vars.player.team());
+            outside.setBlock(Blocks.mechanicalDrill, Vars.player.team());
+            Vars.state.teams.updateTeamStats();
+            float originalDarkness = Vars.world.getDarkness(outside.x, outside.y);
+            var bounds = new SetMapAreaCallPacket();
+            bounds.x = 65;
+            bounds.y = 65;
+            bounds.w = 12;
+            bounds.h = 12;
+            applyMapArea(bounds);
+            if (!rules.limitMapArea || !Vars.world.isInMapArea(inside.x, inside.y) || !inside.build.enabled
+                    || Vars.world.isInMapArea(outside.x, outside.y) || outside.build.enabled
+                    || Vars.world.getDarkness(outside.x, outside.y) <= originalDarkness) {
+                throw new AssertionError("Stock map area must restrict terrain and suspend buildings outside the bounds");
+            }
+            bounds.x = bounds.y = 0;
+            bounds.w = Vars.world.width();
+            bounds.h = Vars.world.height();
+            applyMapArea(bounds);
+            if (rules.limitMapArea || !Vars.world.isInMapArea(outside.x, outside.y) || !outside.build.enabled
+                    || Vars.world.getDarkness(outside.x, outside.y) != originalDarkness) {
+                throw new AssertionError("Restoring the stock map area must reactivate the building and clear the border");
+            }
+        } finally {
+            rules.disableOutsideArea = previousDisable;
+            rules.borderDarkness = previousDarkness;
+        }
+        System.out.println("UPSTREAM_STOCK_MAP_AREA contracted=disabled reopened=enabled border=stock");
+    }
+
+    private static void applyMapArea(SetMapAreaCallPacket bounds) {
+        var received = UpstreamLiveNetworkProbe.rulesPacket(Net.getPacketClassId(bounds.getClass()) & 0xff);
+        if (!(received instanceof SetMapAreaCallPacket)) throw new AssertionError("Missing stock map area packet");
+        applyPacket(bounds, received);
+    }
+
     private static void verifyObjectivePackets() {
         var collect = new ItemObjective(Items.beryllium, 60);
         collect.flagsAdded = new String[]{"collected"};
@@ -333,11 +485,16 @@ public final class UpstreamSnapshotDispatchReference {
         System.out.println("UPSTREAM_OBJECTIVE_REFERENCE set=ok complete=ok dependency=ok flags=ok clear=ok");
     }
 
-    private static void applyPacket(Packet sent, Packet received) {
+    static void applyPacket(Packet sent, Packet received) {
         applyPacket(sent, received, null);
     }
 
     private static void applyPacket(Packet sent, Packet received, Player forwardedBy) {
+        readPacket(sent, received, forwardedBy);
+        received.handleClient();
+    }
+
+    private static void readPacket(Packet sent, Packet received, Player forwardedBy) {
         var bytes = new ByteArrayOutputStream();
         var writes = new Writes(new DataOutputStream(bytes));
         // Stock forwardable packets include the actor in the server-to-client envelope.
@@ -346,7 +503,6 @@ public final class UpstreamSnapshotDispatchReference {
         byte[] payload = bytes.toByteArray();
         received.read(new Reads(new DataInputStream(new ByteArrayInputStream(payload))), payload.length);
         received.handled();
-        received.handleClient();
     }
 
     private static void verifyMarkerPackets() {

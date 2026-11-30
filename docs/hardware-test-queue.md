@@ -323,6 +323,12 @@ join from the console; optionally join from a PC client for cross-play.
 **Steps:** join, move, place/break a block, fire, receive a wave, disconnect
 cleanly on New Nintendo 3DS/2DS.
 
+**Server browser retest:** on the same physical unit, open the title Host/LAN
+route and the stock community directory, load the cached directory, join an
+unmodified v160.8 server through a saved address, then through a LAN-discovered
+entry, and read the rewritten settings back on the PC. This is the physical
+Wi-Fi step for `mp-host-server-browser`; its software evidence is complete.
+
 **Expected:** `UPSTREAM_LIVE_NET_WORLD join=1`, stable controls, server sees
 the console, no desync/crash, clean departure. **Evidence:** server log, console
 log, screenshots, map/fingerprint, and the server JAR hash.
