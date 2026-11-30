@@ -295,9 +295,10 @@
         "research/upstream-runtime/src/status-hud/java/UpstreamStatusRowsProbe.java",
         "tools/verify_minimap_azahar.py",
         "tools/verify_stock_fullscreen_minimap.py",
-        "research/upstream-runtime/src/network-render/java/UpstreamFullscreenMinimap.java"
+        "research/upstream-runtime/src/network-render/java/UpstreamFullscreenMinimap.java",
+        "tools/verify_stock_minimap_fog.py"
       ],
-      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. The multiplayer Glacier replay at 21b69d3 checked the full-screen backdrop, pan, zoom and close while stock Java snapshots stayed active and world movement was isolated. Fog layers and the full stock marker presentation remain open."
+      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. The multiplayer Glacier replay at 21b69d3 checked the full-screen backdrop, pan, zoom and close while stock Java snapshots stayed active and world movement was isolated. The 32d3f1a0 New 3DS replays checked visible, explored, and undiscovered fog colors in both panels offline and against stock Java. The full stock marker presentation remains open."
     },
     {
       "id": "minimap-pause-overlay",

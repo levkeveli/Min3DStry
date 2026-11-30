@@ -122,6 +122,10 @@ panels. Run `tools/verify_stock_minimap_fog.py` with the unified ROM,
 unmodified v160.8 server JAR and original `block_colors.png`. Use
 `--live` to repeat the two panels in a stock Java session. The stock
 Java fixture readback preserves the viewed team's discovery state.
+The New 3DS Azahar replay at `32d3f1a0` passed the color checks for both
+panels offline and in a live stock Java session.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46329720449)
+· [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46329720449/artifacts/15339751270)
 
 ## Camera zoom
 
