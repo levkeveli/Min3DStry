@@ -690,7 +690,10 @@ public final class UpstreamLiveNetworkProbe {
                 if (id == unsignedId(StreamBegin.class)) {
                     var begin = readStreamBegin(reader(received), received & 0xffff);
                     int worldBytes;
-                    if (Native.beginKeepAlive(0) == 0) throw new IOException("Unable to keep the connection open during rotation");
+                    // The rendering loop already owns a keep-alive worker for this session; only
+                    // start one when the transport has none (the stock server must not time out
+                    // while the replacement world streams).
+                    boolean ownedKeepAlive = Native.beginKeepAlive(0) != 0;
                     try {
                         var stream = prepareWorldStream(begin);
                         worldBytes = stream.remaining;
@@ -699,7 +702,7 @@ public final class UpstreamLiveNetworkProbe {
                         if (stream.remaining != 0) throw new IOException("Incomplete stock map rotation stream");
                         confirmSessionWorld();
                     } finally {
-                        Native.endKeepAlive();
+                        if (ownedKeepAlive) Native.endKeepAlive();
                     }
                     awaitingWorld = false;
                     lastWave = Vars.state.wave;
