@@ -285,6 +285,12 @@ stopped before those runs requested a wave.
 [Lighting branch recording](https://github.com/levkeveli/Min3DStry/actions/runs/46340500992/artifacts/15343049110) ·
 [Autosave branch recording](https://github.com/levkeveli/Min3DStry/actions/runs/46337869751/artifacts/15341604847)
 
+The direct title join in the installed-mod branch's vanilla replay also
+received a new Gamma between inputs. The verifier recovered the replacement's
+spawn at `(648, 208)`. ARM11 and stock Java agreed on its stopped Circle Pad
+position, and the stock snapshot counter advanced from 231 to 233.
+[Vanilla title join recording](https://github.com/levkeveli/Min3DStry/actions/runs/46349160187/artifacts/15347222283)
+
 In a third saved-server replay, the replacement was destroyed before the
 Circle Pad release. The saved-server fixture now sets the stock enemy team's
 unit and turret damage multipliers to zero before joining. The movement checks
@@ -292,6 +298,12 @@ still require a real release, matching positions and advancing snapshots.
 The stock server test also confirmed that the manual wave advances to wave
 two with those fixture settings.
 [Third recording](https://github.com/levkeveli/Min3DStry/actions/runs/46337396173/artifacts/15342455715)
+
+The recovered community-directory replay also joined stock Glacier and
+drew its first network frame. The stock server then destroyed Gamma 1198
+before the D-pad release. This browser replay shares the saved-server fixture
+settings and checks both movement devices and the manual wave.
+[Recovered community recording](https://github.com/levkeveli/Min3DStry/actions/runs/46347613359/artifacts/15346546203)
 
 ### Entity visibility and disconnects
 
