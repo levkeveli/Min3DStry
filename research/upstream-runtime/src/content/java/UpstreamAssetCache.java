@@ -1,7 +1,6 @@
 import arc.files.Fi;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import mindustry.mod.DataAssetCache;
@@ -50,7 +49,7 @@ final class UpstreamAssetCache extends DataAssetCache {
         if (!validKey(key)) throw new IOException("Invalid stock asset key");
         directory.mkdirs();
         var hash = new UpstreamAssetSha256();
-        var temporary = new Fi(File.createTempFile("incoming-", ".tmp", directory.file()));
+        var temporary = directory.child("incoming-" + System.nanoTime() + ".tmp");
         try {
             try (var output = temporary.write(false)) {
                 for (int remaining = length; remaining > 0;) {

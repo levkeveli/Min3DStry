@@ -28,6 +28,7 @@ def dataPatcherSource = 'core/src/mindustry/mod/DataPatcher.java'
 def liveLogicSource = 'core/src/mindustry/core/Logic.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
+def streamableSource = 'core/src/mindustry/net/Streamable.java'
 def netServerSource = 'core/src/mindustry/core/NetServer.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
 def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
@@ -198,6 +199,7 @@ def dataPatcherFile = sourceDir.map { it.file('mindustry/mod/DataPatcher.java') 
 def liveLogicFile = sourceDir.map { it.file('mindustry/core/Logic.java') }
 def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
+def streamableFile = sourceDir.map { it.file('mindustry/net/Streamable.java') }
 def netServerFile = sourceDir.map { it.file('mindustry/core/NetServer.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
@@ -300,7 +302,8 @@ if (usesArcSources || usesExecutor) {
         stagedClasses.addAll(['mindustry/game/Schematics.class', 'mindustry/game/Schematics$*.class'])
     }
     if (usesLiveNetwork) {
-        stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
+        stagedClasses.addAll(['mindustry/net/Streamable.class', 'mindustry/net/Streamable$*.class'])
+    stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
                               'mindustry/core/Logic.class', 'mindustry/core/Logic$*.class',
                               'mindustry/ai/Pathfinder.class', 'mindustry/ai/Pathfinder$*.class'])
     }
@@ -2514,6 +2517,29 @@ ${barOracle}""")
     }
 
 ''' + finish)
+            def streamable = new String(readUpstream(streamableSource), 'UTF-8')
+            def blockingImport = 'import java.util.concurrent.*;'
+            def blockingField = 'private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();'
+            def blockingTake = 'currentBuffer = queue.take();'
+            if (streamable.count(blockingImport) != 1 || streamable.count(blockingField) != 1
+                    || streamable.count(blockingTake) != 1) {
+                throw new GradleException('Pinned Streamable queue changed')
+            }
+            def adaptedStreamable = streamableFile.get().asFile
+            adaptedStreamable.parentFile.mkdirs()
+            adaptedStreamable.setText(streamable
+                .replace(blockingImport, 'import java.util.ArrayDeque;')
+                .replace(blockingField, '''private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
+
+        private byte[] takeBlocking() throws InterruptedException{
+            while(true){
+                synchronized(queue){
+                    if(!queue.isEmpty()) return queue.poll();
+                }
+                Thread.yield();
+            }
+        }''')
+                .replace(blockingTake, 'currentBuffer = takeBlocking();'), 'UTF-8')
             def buffer = '''private ReusableByteInStream byteStream = new ReusableByteInStream();
     private DataInputStream dataStream = new DataInputStream(byteStream);
     private Reads dataStreamReads = new Reads(dataStream);'''
