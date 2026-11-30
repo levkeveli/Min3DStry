@@ -296,3 +296,58 @@ The [integrated replay at `879dd83`](https://github.com/levkeveli/Min3DStry/acti
 repeated the German title route and the stock server's movement, wave, and
 leave checks. The details capture shows Glacier, Attack, build 160, and the
 advertised port 6567.
+
+## Community server directory
+
+Community Servers uses the pinned v160.8 directory and HTTPS mirror. The
+handheld reads `server_list.json` from its settings directory. Refresh
+validates the downloaded directory before publishing the stock cache file,
+and a transport or parse failure leaves the previous directory available.
+The `communityservers` preference controls whether this menu fetches or
+displays the directory.
+
+The browser queries up to eight stock endpoints concurrently with the
+original Arc discovery datagram. Pinned `NetworkIO.readServerData` decodes
+the map, mode, population, version, and description. Search uses those
+fields and the group name. The group favorite and hidden preferences use
+the stock keys. The server details show a version mismatch before joining
+and allow compatible servers to be added to Remote Servers.
+
+If a DNS hostname fails to answer at the default Mindustry port, the
+handheld also looks up its `_mindustry._tcp` SRV records and probes their
+targets in the stock priority and weight order. It uses the configured
+Wi-Fi resolvers first, with Arc's built-in resolver list when none are
+available.
+
+The packaged TLS trust store and source information are in
+[`data/net/community-ca.txt`](../../data/net/community-ca.txt). The New 3DS
+verification is tracked in [issue #756](https://github.com/levkeveli/Min3DStry/issues/756).
+
+The grouped smoke replay uses a truncated primary and a valid backup
+directory pointing to a loopback stock Java server. It favorites the
+directory group, opens the live Glacier advertisement, accepts the
+upstream community notice, and joins from the title menu. The stock JVM
+reads the resulting favorite and acknowledgement from `settings.bin`.
+On `da0af3e`, the saved directory supplied the live Glacier details and
+the unmodified server confirmed both controls on the same unit, the
+next wave, and a clean disconnect. The stock settings readback verified
+both the favorite and community notice acknowledgement.
+[Grouped verification](https://github.com/levkeveli/Min3DStry/actions/runs/46063372156)
+· [Details screenshot, stock settings and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46063372156/artifacts/15230912376)
+
+The optional `public_community_tls` smoke dispatch boots with an empty
+cache and a current emulated date, fetches through the handheld's packaged
+trust store, and checks the resulting stock JSON file. At `2df2ced`,
+the New 3DS replay fetched 100 groups from the pinned primary endpoint
+and persisted them. It repeated the check with the primary hostname
+blocked on the runner and fetched 100 groups from the stock HTTPS mirror.
+The same run recovered a stock Glacier listing, joined it, and verified
+the favorite and disclaimer with the unmodified v160.8 settings reader.
+[Primary and mirror logs and Glacier screenshots](https://github.com/levkeveli/Min3DStry/actions/runs/46070418636/artifacts/15233723680)
+
+New 3DS Azahar repeated the recovered-cache join and the public HTTPS
+checks on `159d665` with the integrated saved-server browser. The captured
+Glacier detail and gameplay frames match the stock server advertisement
+and the live session. The stock server received D-pad and Circle Pad
+movement on the same unit before it disconnected.
+[Integrated screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46315740475/artifacts/15333099851)
