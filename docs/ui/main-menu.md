@@ -50,10 +50,14 @@ installation, an invalid archive, and an empty mods directory.
 The `stock_local_mod_discovery` ARM11 smoke dispatch compares the staged JVM
 probe with that stock result before generating TeaVM C and building the ROM.
 The same verifier accepts `--rom` to replay both the installed and empty
-inventories in New 3DS Azahar. ARM11 results and the title route are pending.
-Full mod support also needs
-stock content loading, asset repacking, scripts, and support for desktop JVM
-class mods, which upstream loads through `Platform.loadJar`.
+inventories in New 3DS Azahar. Commit `681cc176` matched the stock JVM
+field for field and in order, including the saved disabled installation
+and the nested ZIP's dependency. The standalone probe uses the original
+`Mods.load` and retains the original metadata fields for Arc Json on TeaVM.
+[New 3DS console captures and inventory logs](https://github.com/levkeveli/Min3DStry/actions/runs/46337976105/artifacts/15340119008)
+
+The live title route, stock content loading, asset repacking, scripts and
+desktop JVM class mods remain open.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
 ## Unified ARM11 Core Database
