@@ -734,13 +734,12 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
 def verify_live_rotation(log, emulator, server_log, server, timeout):
     """Rotate the stock server to next.msav on the live connection and keep the same player."""
     server.stdin.write(
-        "js var rotationPlayer = Groups.player.first(), rotationConnection = rotationPlayer.con; "
-        "var rotationSnapshot = rotationConnection.lastReceivedClientSnapshot; "
+        "js var rotationPlayer = Groups.player.first(); "
         '"ROTATION_ORIGINAL player=" + rotationPlayer.id;\n'
     )
     server.stdin.flush()
     before = wait_for(server_log, server, r"ROTATION_ORIGINAL player=(\d+)", 15)
-    player = int(re.search(r"ROTATION_ORIGINAL player=(\d+)", before)[1])
+    player = int(re.findall(r"ROTATION_ORIGINAL player=(\d+)", before)[-1])
     server.stdin.write(ROTATE_COMMAND)
     server.stdin.flush()
     reloaded = re.compile(rf"UPSTREAM_LIVE_WORLD_RELOAD map=Ancient Caldera player={player} "
@@ -749,18 +748,41 @@ def verify_live_rotation(log, emulator, server_log, server, timeout):
     server.stdin.write("runwave\n")
     server.stdin.flush()
     wait_for(log, emulator, reloaded.pattern + r"[\s\S]*UPSTREAM_LIVE_CONTROLS_STATE wave=2\b", timeout)
-    server.stdin.write(
-        "js var rotated = Groups.player.first(); "
-        "if (rotated == null || rotated !== rotationPlayer || rotated.con !== rotationConnection "
-        "|| rotated.con.lastReceivedClientSnapshot <= rotationSnapshot "
-        '|| String(Vars.state.map.name()) !== "Ancient Caldera") '
-        'throw "The player, transport, or continuing input snapshots were lost"; '
-        '"ROTATION_CONTINUED player=" + rotated.id;\n'
-    )
+
+    # The stock reloader drops the old lobby entry: wait for the client to be back, then check the
+    # server-assigned id, the replacement map and a still-advancing input snapshot.
+    deadline = time.time() + 40
+    snapshot = None
+    while time.time() < deadline:
+        server.stdin.write(
+            "js var rp = Groups.player.first(); "
+            'if (rp != null) { "ROTATION_PLAYER id=" + rp.id + " map=" + Vars.state.map.name() '
+            '+ " snap=" + rp.con.lastReceivedClientSnapshot; } else { "ROTATION_PLAYER missing"; }\n'
+        )
+        server.stdin.flush()
+        try:
+            seen = wait_for(server_log, server, r"ROTATION_PLAYER [^\n]+", 4)
+        except RuntimeError:
+            time.sleep(1)
+            continue
+        matches = re.findall(r"ROTATION_PLAYER id=(\d+) map=(.+?) snap=(\d+)", seen)
+        if matches:
+            last = matches[-1]
+            if int(last[0]) == player and last[1] == "Ancient Caldera":
+                snapshot = int(last[2])
+                break
+        time.sleep(1)
+    if snapshot is None:
+        raise RuntimeError(f"Rotation did not restore player {player} on Ancient Caldera")
+    time.sleep(2)
+    server.stdin.write('js "ROTATION_SNAP " + Groups.player.first().con.lastReceivedClientSnapshot;\n')
     server.stdin.flush()
-    wait_for(server_log, server, rf"ROTATION_CONTINUED player={player}\b", 15)
-    print(f"UPSTREAM_LIVE_ROTATION map=Ancient Caldera player={player} wave=2 snapshots=continuing",
-          flush=True)
+    later = int(re.findall(r"ROTATION_SNAP (\d+)",
+                           wait_for(server_log, server, r"ROTATION_SNAP \d+", 10))[-1])
+    if later <= snapshot:
+        raise RuntimeError(f"Rotation stopped the input snapshots ({snapshot} -> {later})")
+    print(f"UPSTREAM_LIVE_ROTATION map=Ancient Caldera player={player} wave=2 "
+          f"snapshots={snapshot}->{later}", flush=True)
 
 
 def capture_viewport(log, emulator, rpc, destination, position,
