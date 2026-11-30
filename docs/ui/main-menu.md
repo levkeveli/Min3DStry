@@ -31,7 +31,10 @@ available for existing standalone replays.
 The grouped `stock_title_handoff` replay starts a single New 3DS process,
 loads a stock Glacier save, visits unmodified Java v160.8 multiplayer,
 then loads and writes the offline save again. It archives each rendered
-world, the session log and the unmodified Java readback.
+world, the session log and the unmodified Java readback. The replay at
+`a43662a9` confirmed the START leave path and the same offline save with
+173 copper before and after multiplayer.
+[New 3DS captures and stock Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46336881322/artifacts/15342066847)
 
 ## Stock settings
 

@@ -671,9 +671,10 @@
       "evidence": [
         "docs/audio/azahar-evidence.md",
         "research/upstream-runtime/README.md",
-        "docs/gameplay/offline-singleplayer.md"
+        "docs/gameplay/offline-singleplayer.md",
+        "tools/verify_stock_title_handoff.py"
       ],
-      "notes": "One ARM11 ROM runs offline Ground Zero and joins stock Java servers on both Azahar profiles. Offline and live audio replays verify the stock lifecycle through fallback decoding. Full stock menu navigation and physical acceptance remain open."
+      "notes": "One ARM11 ROM runs offline Ground Zero and joins stock Java servers on both Azahar profiles. Offline and live audio replays verify the stock lifecycle through fallback decoding. The New 3DS a43662a9 replay loaded a stock save, visited and left a Java multiplayer world, then reopened and saved the original offline slot with 173 copper in the same process. Stock Java reopened the final .msav. Full stock menu navigation and physical acceptance remain open."
     }
   ]
 }
