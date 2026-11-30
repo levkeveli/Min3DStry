@@ -459,6 +459,9 @@ def main() -> int:
     if event_name == "workflow_dispatch" and os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
         scope = {key: False for key in _full_scope()}
         scope.update(run_probes=True, probes=["mod-discovery"])
+    elif event_name == "workflow_dispatch" and os.environ.get("STOCK_PROCESSOR_REPLAY_ONLY") == "true":
+        scope = {key: False for key in _full_scope()}
+        scope.update(run_processor_editor=True, probes=[])
     else:
         scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)
