@@ -446,3 +446,36 @@ The pinned JVM touch reference opens an Additive Reconstructor holding a
 Mono, verifies the original Poly command rows, and selects Move. The stock
 upgrade then produces a Poly with Move selected. The same suite exercises
 the existing factory plans, item selectors, and building links.
+
+## Host verification
+
+`UpstreamBuildControlsReference` drives the touch adapter against a captured
+stock `WorldStream` and checks the plans the stock server would receive:
+
+```bash
+./gradlew -p research/upstream-runtime -Pprobe=network-live runBuildControlsJvm \
+  --args=/path/to/glacier-world-stream.bin
+UPSTREAM_TOUCH_REFERENCE conveyor=85,26,1 wall=86,26 break=86,26
+UPSTREAM_STOCK_BUILD_PLANS rotations=1,2,3,0 place=ok break=ok
+```
+
+The first marker is the conveyor at `85,26` with rotation `1`, the copper wall
+at `86,26` and its breaking plan. The second cycles the stock rotate input four
+times (rotation advances `1,2,3,0`) and then validates the stock build plan
+through `Build.validPlace`/`Tile.setBlock` (the block and rotation are applied)
+and the breaking plan through `Build.validBreak`, which clears the tile.
+
+## Catalog paging
+
+The building-layer reference walks the stock catalog adapter over every
+unlocked category and page and asserts each page is reachable and terminates at
+the stock entry count:
+
+```
+UPSTREAM_PALETTE_CATALOG categories=10 entries=139 pages=3 paging=ok
+```
+
+The unified-build smoke job greps this next to the live menu-icon replay
+(`UPSTREAM_MENU_ICONS type=block drawn=6`), so the palette pages and their stock
+icons are covered without a handheld run. Physical touch/frame-time residue is
+tracked in [hardware-test-queue.md](../hardware-test-queue.md).
