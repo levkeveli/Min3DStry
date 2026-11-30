@@ -127,6 +127,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STOCK_LOCAL_MOD_DISCOVERY: ${{ inputs.stock_local_mod_discovery }}
           STOCK_LOCAL_MOD_CONTENT: ${{ inputs.stock_local_mod_content }}
+          STOCK_TITLE_MOD_REPLAY_ONLY: ${{ inputs.stock_title_mod_controls == true && inputs.full_suite == false }}
         run: python3 .github/scripts/smoke_scope.py
 
   probe:
@@ -1391,7 +1392,7 @@ jobs:
       needs.changes.outputs.run_save == 'true' ||
       needs.changes.outputs.run_singleplayer == 'true' ||
       needs.changes.outputs.run_audio == 'true' ||
-      needs.changes.outputs.run_net == 'true'
+      needs.changes.outputs.run_net == 'true' || inputs.stock_title_mod_controls == true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -1427,6 +1428,20 @@ jobs:
 
       - name: Build stock v160.8 ARM11 ROM and verify packaged audio
         run: bash .github/scripts/build_unified_arm11_smoke.sh
+      - name: Verify stock mod toggle eligibility and persisted settings on the JVM
+        if: inputs.stock_title_mod_controls == true
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-title-mod-controls.XXXXXX")
+          PYTHONPATH="$PWD/tools" python3 -c 'import sys; from pathlib import Path; from verify_stock_local_mod_discovery import stage; stage(Path(sys.argv[1]))' "$fixture"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runInstalledModMenuJvm \
+            --args="$fixture $PWD/build/smoke-assets/bundles/bundle" \
+            | tee "$RUNNER_TEMP/stock-title-mod-controls.log"
+          grep -Fx 'UPSTREAM_STOCK_MOD_MENU inventory=stock disable=persisted reload=required enabled=fixture-core:1.2' "$RUNNER_TEMP/stock-title-mod-controls.log"
       - name: Verify stock power and liquid draw registries on the JVM
         run: |
           set -o pipefail

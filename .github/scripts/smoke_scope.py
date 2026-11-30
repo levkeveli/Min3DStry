@@ -470,6 +470,9 @@ def main() -> int:
     if mod_probe:
         scope = {key: False for key in _full_scope()}
         scope.update(run_probes=True, probes=[mod_probe])
+    elif event_name == "workflow_dispatch" and os.environ.get("STOCK_TITLE_MOD_REPLAY_ONLY") == "true":
+        scope = {key: False for key in _full_scope()}
+        scope["probes"] = []
     else:
         scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)
