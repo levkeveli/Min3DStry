@@ -1727,6 +1727,14 @@ shows the flame clear after the supply was removed.
 [Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46047212681)
 · [Crafting and cooled screenshots](https://github.com/levkeveli/Min3DStry/actions/runs/46047212681/artifacts/15223967247)
 
+Both cases passed again at `059d77f`. The center samples in the new
+snapshot and connected-source captures changed in the active phase and
+all 25 returned to their idle colors after cooldown. The connected-source
+stock server recorded seven silicon and zero warmup after the inputs were
+disabled.
+[Integrated New 3DS screenshots and stock logs](https://github.com/levkeveli/Min3DStry/actions/runs/46318148288/artifacts/15334390022)
+
+
 The building lighting pass calls upstream `Building.drawLight` for visible
 emitters when the map enables lighting. Stock radial requests flow through
 the handheld additive sprite pass. The stock light buffer and its ambient

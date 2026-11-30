@@ -35,9 +35,52 @@ UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok forma
 
 The [offline replay](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076074292)
 also reopens a saved HUD setting on Azahar, covering the handheld persistence
-path. Mod handling is not part of this shell: v160.8 loads mods as JVM code via
-`Mods.platform.loadJar` (a `URLClassLoader`), which the TeaVM/ARM11 runtime
-cannot execute.
+path.
+
+## Local mods
+
+The pinned v160.8 loader enumerates installed folders and archives, resolves
+their manifests and dependencies, and reads the enabled flags from Arc Settings.
+The discovery fixture in #835 records the original loader's menu order, load
+order, and serialized mod versions by running
+`tools/verify_stock_local_mod_discovery.py` with the unmodified v160.8 server JAR.
+It covers a nested ZIP, an HJSON folder, an absent dependency, a disabled
+installation, an invalid archive, and an empty mods directory.
+
+The `stock_local_mod_discovery` ARM11 smoke dispatch compares the staged JVM
+probe with that stock result before generating TeaVM C and building the ROM.
+The same verifier accepts `--rom` to replay both the installed and empty
+inventories in New 3DS Azahar. Commit `681cc176` matched the stock JVM
+field for field and in order, including the saved disabled installation
+and the nested ZIP's dependency. The standalone probe uses the original
+`Mods.load` and retains the original metadata fields for Arc Json on TeaVM.
+[New 3DS console captures and inventory logs](https://github.com/levkeveli/Min3DStry/actions/runs/46337976105/artifacts/15340119008)
+
+The live title route and startup integration, asset repacking, scripts and
+desktop JVM class mods remain open.
+[Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
+
+The declarative content probe for #839 uses the pinned
+`ContentLoader.createModContent` and `ContentParser`. Its JVM reference puts
+the original stock IDs and the fixture's item, liquid and crafter registry in
+`stock-content.txt`. The compressed add-on's crafter references copper and
+the folder dependency's ore and liquid. The fixture also verifies that disabled
+and unresolved mods add no content, and that an invalid JSON entry reports
+the original content error. Run `tools/verify_stock_local_mod_content.py`
+with the unmodified v160.8 server JAR to produce the reference. The
+`stock_local_mod_content` smoke dispatch builds the corresponding ARM11 probe.
+The staged Arc JSON reader keeps the original field access for this probe.
+Handheld liquid bar caches are transient so the original parser validates the
+stock block fields when loading a mod. TeaVM retains the original constructors
+and fields used by the fixture, including the item and liquid recipe stacks.
+
+The [New 3DS Azahar replay at `7553d70c`](https://github.com/levkeveli/Min3DStry/actions/runs/46342249972/artifacts/15343201784)
+matched the unmodified v160.8 JVM in both installed and empty cases. Both
+reported the unchanged stock ID fingerprint `eecf02f6694a0e22`. The
+installed case registered ore 22, alloy 23, solvent 11 and refiner 447 with
+matching requirements, inputs, outputs and craft time. The original parser
+rejected the malformed definition, and disabled and unresolved packages
+added nothing.
 
 ## Unified ARM11 Core Database
 
@@ -275,3 +318,58 @@ The [integrated replay at `879dd83`](https://github.com/levkeveli/Min3DStry/acti
 repeated the German title route and the stock server's movement, wave, and
 leave checks. The details capture shows Glacier, Attack, build 160, and the
 advertised port 6567.
+
+## Community server directory
+
+Community Servers uses the pinned v160.8 directory and HTTPS mirror. The
+handheld reads `server_list.json` from its settings directory. Refresh
+validates the downloaded directory before publishing the stock cache file,
+and a transport or parse failure leaves the previous directory available.
+The `communityservers` preference controls whether this menu fetches or
+displays the directory.
+
+The browser queries up to eight stock endpoints concurrently with the
+original Arc discovery datagram. Pinned `NetworkIO.readServerData` decodes
+the map, mode, population, version, and description. Search uses those
+fields and the group name. The group favorite and hidden preferences use
+the stock keys. The server details show a version mismatch before joining
+and allow compatible servers to be added to Remote Servers.
+
+If a DNS hostname fails to answer at the default Mindustry port, the
+handheld also looks up its `_mindustry._tcp` SRV records and probes their
+targets in the stock priority and weight order. It uses the configured
+Wi-Fi resolvers first, with Arc's built-in resolver list when none are
+available.
+
+The packaged TLS trust store and source information are in
+[`data/net/community-ca.txt`](../../data/net/community-ca.txt). The New 3DS
+verification is tracked in [issue #756](https://github.com/levkeveli/Min3DStry/issues/756).
+
+The grouped smoke replay uses a truncated primary and a valid backup
+directory pointing to a loopback stock Java server. It favorites the
+directory group, opens the live Glacier advertisement, accepts the
+upstream community notice, and joins from the title menu. The stock JVM
+reads the resulting favorite and acknowledgement from `settings.bin`.
+On `da0af3e`, the saved directory supplied the live Glacier details and
+the unmodified server confirmed both controls on the same unit, the
+next wave, and a clean disconnect. The stock settings readback verified
+both the favorite and community notice acknowledgement.
+[Grouped verification](https://github.com/levkeveli/Min3DStry/actions/runs/46063372156)
+· [Details screenshot, stock settings and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46063372156/artifacts/15230912376)
+
+The optional `public_community_tls` smoke dispatch boots with an empty
+cache and a current emulated date, fetches through the handheld's packaged
+trust store, and checks the resulting stock JSON file. At `2df2ced`,
+the New 3DS replay fetched 100 groups from the pinned primary endpoint
+and persisted them. It repeated the check with the primary hostname
+blocked on the runner and fetched 100 groups from the stock HTTPS mirror.
+The same run recovered a stock Glacier listing, joined it, and verified
+the favorite and disclaimer with the unmodified v160.8 settings reader.
+[Primary and mirror logs and Glacier screenshots](https://github.com/levkeveli/Min3DStry/actions/runs/46070418636/artifacts/15233723680)
+
+New 3DS Azahar repeated the recovered-cache join and the public HTTPS
+checks on `159d665` with the integrated saved-server browser. The captured
+Glacier detail and gameplay frames match the stock server advertisement
+and the live session. The stock server received D-pad and Circle Pad
+movement on the same unit before it disconnected.
+[Integrated screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46315740475/artifacts/15333099851)

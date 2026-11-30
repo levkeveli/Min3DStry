@@ -137,6 +137,25 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
     private final List<RasterTexture> displayDraws = new ArrayList<>();
     private final List<Integer> displayFirstPixels = new ArrayList<>();
 
+    private static void verifyRoundTitles() {
+        var rules = Vars.state.rules;
+        boolean pvp = rules.pvp;
+        try {
+            rules.pvp = false;
+            if (!Core.bundle.get("gameover").equals(UpstreamStatusHud.roundTitle(Team.crux))) {
+                throw new AssertionError("Expected the original localized survival result");
+            }
+            rules.pvp = true;
+            var expected = Core.bundle.format("gameover.pvp", Team.crux.coloredName());
+            if (!expected.equals(UpstreamStatusHud.roundTitle(Team.crux)) || expected.equals("gameover.pvp")) {
+                throw new AssertionError("Expected the original localized PvP team result");
+            }
+            System.out.println("UPSTREAM_ROUND_HUD survival=stock pvp=stock");
+        } finally {
+            rules.pvp = pvp;
+        }
+    }
+
     private static void verifyLiveChatInput() {
         var input = new UpstreamChatInput();
         int open = 1 << 22, send = 1 << 17, cancel = 1 << 19;
@@ -289,8 +308,10 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         var target = new UpstreamBuildingLayersReference();
         var viewport = UpstreamTerrainDrawProbe.liveViewport(target);
         verifyLiveChatInput();
+        if (args.length >= 4) verifyRoundTitles();
         target.verifyArcOrder();
         target.verifyTexturedLine();
+        target.verifyTeamPingDrawing();
         target.verifyFactory(viewport);
         target.verifyRemoteBuildPreview();
 
@@ -447,6 +468,42 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             solarPanel.setBlock(Blocks.air);
             sandSource.setBlock(Blocks.air);
             coalSource.setBlock(Blocks.air);
+        }
+    }
+
+    private void verifyTeamPingDrawing() {
+        var previous = Vars.player;
+        Vars.player = Player.create();
+        Vars.player.team(Team.sharded);
+        var teammate = Player.create();
+        teammate.team(Team.sharded);
+        teammate.name = "Teammate";
+        teammate.color.set(Color.cyan);
+        teammate.pingX = 240f;
+        teammate.pingY = 264f;
+        teammate.pingTime = 0.8f;
+        teammate.pingText = "Build here";
+        teammate.add();
+        int before = solidQuads.size();
+        var labels = new ArrayList<String>();
+        try {
+            var pings = new UpstreamWorldPings();
+            pings.draw(60f, 2.5f, (text, x, y, flags, size, align, lineAlign) -> {
+                if (x != teammate.pingX || y <= teammate.pingY) {
+                    throw new AssertionError("The stock label must remain above the ping location");
+                }
+                labels.add(text.plain());
+            });
+            if (solidQuads.size() <= before || !labels.equals(List.of("Teammate", "Build here"))
+                    || Math.abs(teammate.pingTime - 0.75f) > 0.0001f) {
+                throw new AssertionError("Missing stock ping geometry, names or countdown");
+            }
+            pings.draw(1200f, 2.5f, (text, x, y, flags, size, align, lineAlign) -> {});
+            if (teammate.isPinging()) throw new AssertionError("The original ping should expire");
+            System.out.println("UPSTREAM_TEAM_PING_DRAW geometry=ok labels=2 expiry=ok");
+        } finally {
+            teammate.remove();
+            Vars.player = previous;
         }
     }
 
