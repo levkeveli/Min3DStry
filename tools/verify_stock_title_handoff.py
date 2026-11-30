@@ -24,6 +24,7 @@ LIVE_LOAD = (
     r".*?UPSTREAM_NETWORK_FRAME unit=\d+ left=73 bottom=20 sprites=1"
 )
 SAVE = r"UPSTREAM_SP_SAVED path=.*?/singleplayer-save\.msav .*copper=173\b"
+KICK_REASON = "Stock Java title handoff"
 
 
 def create_offline_save(args):
@@ -57,11 +58,12 @@ def replay(args, fixture):
     shutil.copyfile(fixture, save)
     (root / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port} controls\n", encoding="ascii")
     movie = args.output / "new3ds-handoff.ctm"
+    leave_key = sp.KEY_A if args.exit_mode == "kick" else sp.KEY_START
     # Load, quit through pause, join from the title, then load and save the same offline slot.
     keys = (
         (27, sp.KEY_A), (41, sp.KEY_UP), (55, sp.KEY_A), (98, sp.KEY_A),
         (151, sp.KEY_X), (165, sp.KEY_UP), (179, sp.KEY_A), (193, sp.KEY_A),
-        (224, sp.KEY_A), (238, sp.KEY_DOWN), (252, sp.KEY_A), (342, sp.KEY_START),
+        (224, sp.KEY_A), (238, sp.KEY_DOWN), (252, sp.KEY_A), (342, leave_key),
         (380, sp.KEY_A), (394, sp.KEY_UP), (408, sp.KEY_A), (422, sp.KEY_A),
         (476, sp.KEY_SELECT), (510, sp.KEY_X), (524, sp.KEY_UP),
         (538, sp.KEY_A), (552, sp.KEY_A), (590, sp.KEY_B),
@@ -91,7 +93,23 @@ def replay(args, fixture):
             sp._wait_for_log(log, proc, joined, 235)
             wait_for(server_log, server, r"Min3DStry ARM11 has connected", 30)
             capture(rpc, args.output, "java-online")
-            returned = rf"{joined}.*?UPSTREAM_LIVE_CONTROLS_LEFT.*?UPSTREAM_TITLE_RETURN.*?{OFFLINE_LOAD}"
+            left = rf"{joined}.*?UPSTREAM_LIVE_CONTROLS_LEFT"
+            if args.exit_mode == "kick":
+                stock_command(
+                    server, server_log,
+                    'js (() => { const player=Groups.player.find(boolf(p => String(p.name)==="Min3DStry ARM11")); '
+                    'if (!player) throw "No handheld player for kick"; '
+                    f'player.con.kick("{KICK_REASON}", 0); return "STOCK_HANDOFF_KICK_SENT"; }})()',
+                    r"\bSTOCK_HANDOFF_KICK_SENT\b",
+                )
+                reason = re.escape(KICK_REASON)
+                left = (
+                    rf"{joined}.*?UPSTREAM_LIVE_CONTROLS_KICK kind=text reason={reason}\b"
+                    rf".*?UPSTREAM_LIVE_CONTROLS_LEFT.*?UPSTREAM_LIVE_KICK_NOTICE title=Disconnected\. detail={reason}\b"
+                )
+                sp._wait_for_log(log, proc, left, 25)
+                capture(rpc, args.output, "java-kick-notice")
+            returned = rf"{left}.*?UPSTREAM_TITLE_RETURN.*?{OFFLINE_LOAD}"
             sp._wait_for_log(log, proc, returned, 225)
             wait_for(server_log, server, r"Min3DStry ARM11 has disconnected", 30)
             capture(rpc, args.output, "offline-after")
@@ -135,13 +153,14 @@ def main():
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16738)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--exit-mode", choices=("start", "kick"), default="start")
     args = parser.parse_args()
     with args.server.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
             raise ValueError("Expected the unmodified v160.8 Java server")
     fixture = create_offline_save(args)
     verify_stock_save(args, replay(args, fixture))
-    print("UPSTREAM_STOCK_TITLE_HANDOFF one_process=ok first_load=ok java_leave=ok local_reload=ok readback=ok",
+    print(f"UPSTREAM_STOCK_TITLE_HANDOFF one_process=ok first_load=ok java_leave=ok local_reload=ok readback=ok exit={args.exit_mode}",
           flush=True)
 
 

@@ -36,6 +36,9 @@ world, the session log and the unmodified Java readback. The replay at
 173 copper before and after multiplayer.
 [New 3DS captures and stock Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46336881322/artifacts/15342066847)
 
+Pass `--exit-mode kick` to replay an original Java server kick. The replay
+checks the dismissal notice before returning to title and reopening the save.
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock
