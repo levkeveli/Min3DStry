@@ -439,7 +439,8 @@ the reference and editor without changing the source or its links.
 The [New 3DS replay at `bbc35e5d`](https://github.com/levkeveli/Min3DStry/actions/runs/46346084411/artifacts/15345243039)
 opened the views both from an offline Glacier save and against unmodified
 Java v160.8. The stock Java readback confirmed the exact program, two links
-and a Canvas value of five after inspection.
+and a Canvas value of five after inspection. The corrected capture shows the
+[stock `@this` description](../rendering/evidence/new3ds-processor-global-description-bbc35e5d.png).
 
 ## Limits
 
