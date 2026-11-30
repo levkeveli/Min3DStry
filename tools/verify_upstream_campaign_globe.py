@@ -42,24 +42,31 @@ def capture_globe(rpc, path):
 def capture_pause_selection(rpc, path):
     # Planet Map is row 5 of the seven-action pause menu at x=170, y=170.
     panel = ((172, 25), (172, 171), (176, 171), (180, 171))
-    label = tuple((x, y) for x in range(176, 264) for y in range(175, 187))
+    marker = tuple((x, y) for x in range(176, 184) for y in range(175, 188))
+    quit_marker = tuple((x, y + 18) for x, y in marker)
+    label = tuple((x, y) for x in range(185, 268) for y in range(175, 188))
     deadline = time.monotonic() + 22
-    best_accent = -1
-    best_panel = ()
+    best = (-1, -1)
+    diagnostic = None
     while True:
         png = rpc.screenshot(res_scale=1)
-        pixels = sp.az.inspect_png(png, panel + label)["samples"]
-        accent = sum(r >= 180 and 120 <= g < r and b < 170 for r, g, b in (pixels[p] for p in label))
+        pixels = sp.az.inspect_png(png, panel + marker + quit_marker + label)["samples"]
+        # Both renderers draw the leading chevron for the selected row.
+        planet_count, quit_count, label_count = (
+            sum(min(pixels[p][:2]) >= 115 for p in region) for region in (marker, quit_marker, label)
+        )
         panel_pixels = tuple(pixels[p] for p in panel)
-        if accent >= 12 and all(max(pixel) < 92 for pixel in panel_pixels):
+        panel_visible = all(max(pixel) < 92 for pixel in panel_pixels)
+        if panel_visible and planet_count >= 12 and quit_count <= 3 and label_count >= 100:
             path.write_bytes(png)
             return
-        if accent > best_accent:
-            best_accent = accent
-            best_panel = panel_pixels
+        score = (int(panel_visible), planet_count)
+        if score > best:
+            best = score
+            diagnostic = (planet_count, quit_count, label_count, panel_pixels)
             path.with_name("new3ds-pause-menu-failed.png").write_bytes(png)
         if time.monotonic() >= deadline:
-            raise AssertionError(f"Planet Map highlight missing: accent={best_accent}, panel={best_panel}")
+            raise AssertionError(f"Planet Map selection missing: planet, quit, label, panel={diagnostic}")
         time.sleep(0.15)
 
 

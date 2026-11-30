@@ -347,5 +347,6 @@ original campaign launch flow.
 The New 3DS replay at `779bf4a` opened the pause action in The Onset,
 drew the Erekir globe focused on sector 10, and returned to the same sector.
 The unmodified Java v160.8 reader reopened the resulting campaign save.
-The replay now waits for the highlighted Planet Map row before capturing
-the menu. [Globe capture, log and save](https://github.com/levkeveli/Min3DStry/actions/runs/46324756811/artifacts/15337543385)
+The replay waits for the Planet Map selection and checks the visible selector
+chevron and row label before capturing the menu.
+[Globe capture, log and save](https://github.com/levkeveli/Min3DStry/actions/runs/46324756811/artifacts/15337543385)
