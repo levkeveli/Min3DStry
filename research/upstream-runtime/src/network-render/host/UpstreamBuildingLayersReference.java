@@ -80,6 +80,7 @@ import mindustry.game.MapObjectives.QuadMarker;
 import mindustry.game.MapObjectives.TextureMarker;
 import mindustry.graphics.CacheLayer;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Lod;
 import mindustry.graphics.Pal;
 import mindustry.logic.LMarkerControl;
 import mindustry.type.Category;
@@ -123,7 +124,9 @@ import mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild;
 import mindustry.type.Item;
 
 public final class UpstreamBuildingLayersReference implements UpstreamTerrainDrawProbe.TerrainTarget {
-    private record Sprite(float x, float y, int page, int left, int top, int width, int height, float rotation, int color, int mixColor, Blending blending) {}
+    private record Sprite(float x, float y, int page, int left, int top, int width, int height,
+                          float drawWidth, float drawHeight, float rotation, int color, int mixColor,
+                          Blending blending) {}
     private final List<Sprite> sprites = new ArrayList<>();
     private final List<float[]> solidQuads = new ArrayList<>();
     private record UnitBuild(int page, int left, int top, int width, int height, float x, float y,
@@ -337,6 +340,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         target.verifyCrack(crack, edgeWall.build);
         target.verifyCrack(crack, drill.build);
         System.out.println("UPSTREAM_BUILDING_CRACKS region=cracks-2-4 wall=1 drill=1");
+        target.verifyBlockStatus(layers, viewport, viewer);
         target.verifyFluidDrawing(layers, viewport, viewer);
         target.verifyBuildingEffects(layers, viewport, viewer);
         target.verifyDynamicLight(layers, viewport, viewer);
@@ -486,6 +490,57 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         System.out.println("UPSTREAM_ORIGINAL_PROJECTILES gamma=burst dagger=remote atlas=ok trail=ok release=ok");
     }
 
+    private void verifyBlockStatus(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport, Team viewer) {
+        var ally = Vars.world.tile(102, 79);
+        var opponent = Vars.world.tile(106, 79);
+        ally.setBlock(Blocks.siliconSmelter, viewer);
+        opponent.setBlock(Blocks.siliconSmelter, Team.crux);
+        int left = viewport.left, bottom = viewport.bottom;
+        var camera = Core.camera;
+        var graphics = Core.graphics;
+        boolean wasEnabled = Core.settings.getBool("blockstatus", false);
+        try {
+            viewport.moveTo(97, 75);
+            Core.camera = new arc.graphics.Camera();
+            Core.camera.width = viewport.width() * Vars.tilesize;
+            Core.graphics = new MockGraphics() {
+                @Override public int getWidth() { return 400; }
+            };
+            Lod.update();
+            sprites.clear();
+            ally.build.drawStatus();
+            var expected = statusSprites();
+            if (expected.size() != 2) throw new AssertionError("Stock status drew " + expected.size() + " diamonds");
+            sprites.clear();
+            Core.settings.put("blockstatus", true);
+            layers.render(viewport, viewer, build -> false);
+            var actual = statusSprites();
+            if (!actual.equals(expected)) {
+                throw new AssertionError("Stock allied status expected " + expected + " but drew " + actual);
+            }
+            sprites.clear();
+            Core.settings.put("blockstatus", false);
+            layers.render(viewport, viewer, build -> false);
+            if (!statusSprites().isEmpty()) throw new AssertionError("Disabled block status drew overlay diamonds");
+        } finally {
+            Core.settings.put("blockstatus", wasEnabled);
+            Core.camera = camera;
+            Core.graphics = graphics;
+            viewport.moveTo(left, bottom);
+            ally.setBlock(Blocks.air);
+            opponent.setBlock(Blocks.air);
+        }
+        System.out.println("UPSTREAM_STOCK_BLOCK_STATUS stock=exact ally=2 opponent=0 disabled=0");
+    }
+
+    private List<Sprite> statusSprites() {
+        // The stock rotated Fill.square calls draw with the white atlas region.
+        var white = Core.atlas.white();
+        int page = UpstreamTerrainDrawProbe.pageIndex(white);
+        return sprites.stream().filter(sprite -> sprite.page() == page && sprite.left() == white.getX()
+            && sprite.top() == white.getY() && sprite.rotation() == 45f).toList();
+    }
+
     private void verifyClientEffects(UpstreamTerrainDrawProbe.Viewport viewport) {
         Vars.net.setClientConnected();
         UpstreamClientEffects.load();
@@ -521,6 +576,19 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             if (Groups.effect.size() <= before) {
                 throw new AssertionError("Stock EffectCallPacket did not create a client effect");
             }
+            int active = Groups.effect.size();
+            boolean enabled = Core.settings.getBool("effects", true);
+            Core.settings.put("effects", false);
+            try {
+                packet.handleClient();
+                Fx.explosion.at(632f, 200f);
+                if (Groups.effect.size() != active || UpstreamClientEffects.draw(viewport) < 2) {
+                    throw new AssertionError("Disabling effects must leave existing effects and suppress new ones");
+                }
+            } finally {
+                Core.settings.put("effects", enabled);
+            }
+            System.out.println("UPSTREAM_STOCK_EFFECTS_SETTING locals=off packets=off existing=retained");
             for (int i = 0; i < 200; i++) {
                 Time.delta = 1f;
                 UpstreamClientEffects.update();
@@ -2165,7 +2233,8 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
     @Override
     public void draw(int page, int left, int top, int width, int height, float x, float y,
                      float originX, float originY, float drawWidth, float drawHeight, float rotation, int color, int mixColor, Blending blending) {
-        sprites.add(new Sprite(x + drawWidth / 2f, y + drawHeight / 2f, page, left, top, width, height, rotation, color, mixColor, blending));
+        sprites.add(new Sprite(x + drawWidth / 2f, y + drawHeight / 2f, page, left, top, width, height,
+            drawWidth, drawHeight, rotation, color, mixColor, blending));
     }
 
     @Override

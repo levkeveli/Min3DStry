@@ -151,6 +151,7 @@ public final class UpstreamRenderedNetworkProbe {
                 () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")), preparedApp, settings);
             if (kick != null) view.showServerKick(kick);
         } finally {
+            port.render.UpstreamEffectGate.disable();
             if (preparedApp == null) Arm11Audio.close();
         }
     }

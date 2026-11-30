@@ -14,6 +14,7 @@ import mindustry.gen.Puddle;
 import mindustry.graphics.BuildingCacheLayer;
 import mindustry.graphics.CacheLayer;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Lod;
 import mindustry.type.Category;
 import mindustry.type.UnitType;
 import mindustry.world.Block;
@@ -40,6 +41,7 @@ import port.render.UpstreamBuildingLights;
 /** Arc draw commands for the cached and dynamic passes in upstream BlockRenderer. */
 final class UpstreamBuildingLayers {
     private final Seq<Building> visible = new Seq<>();
+    private final Seq<Building> statusView = new Seq<>();
     private final IntSet visited = new IntSet();
     private final ObjectSet<UnitType> factoryGraphics = new ObjectSet<>();
 
@@ -65,6 +67,11 @@ final class UpstreamBuildingLayers {
         int right = Math.min(viewport.left + viewport.width(), Vars.world.width());
         int top = Math.min(viewport.bottom + viewport.height(), Vars.world.height());
         boolean live = Vars.net != null && Vars.net.client();
+        boolean showStatus = Core.settings != null && Core.settings.getBool("blockstatus", false);
+        if (showStatus) {
+            Lod.update();
+            showStatus = Lod.l2;
+        }
         for (int y = viewport.bottom; y < top; y++) {
             for (int x = viewport.left; x < right; x++) {
                 var build = Vars.world.tile(x, y).build;
@@ -74,6 +81,10 @@ final class UpstreamBuildingLayers {
                     // this state on the destination building before drawing a connection.
                     build.visibleFlags |= 1L << viewer.id;
                     build.wasVisible = true;
+                }
+                // Upstream BlockRenderer tracks status overlays separately from the block draw pass.
+                if (showStatus && build.wasVisible && build.team == viewer && build.block.hasConsumers) {
+                    statusView.add(build);
                 }
                 if (build.wasVisible && supported.test(build)) {
                     visible.add(build);
@@ -115,12 +126,14 @@ final class UpstreamBuildingLayers {
                 if (!build.block.drawDynamic) drawCracks(build);
             }
             drawTurrets(visible);
+            for (var build : statusView) build.drawStatus();
             drawLights(visible, viewport);
         } finally {
             try {
                 Draw.sort(false);
             } finally {
                 visible.clear();
+                statusView.clear();
             }
         }
     }

@@ -1,5 +1,7 @@
 package port.render;
 
+import arc.Core;
+
 /**
  * Enables the pinned {@code Effect} pipeline on the graphical client. The port
  * renders without the desktop {@code Renderer}, so upstream's
@@ -15,7 +17,7 @@ public final class UpstreamEffectGate {
     }
 
     public static boolean enabled() {
-        return enabled;
+        return enabled && (Core.settings == null || Core.settings.getBool("effects", true));
     }
 
     public static void enable() {
