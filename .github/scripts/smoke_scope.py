@@ -62,6 +62,7 @@ NET_EXACT = {
     "tools/verify_stock_mod_startup.py",
     "tools/verify_stock_live_rotation.py",
     "tools/verify_stock_building_bars.py",
+    "tools/verify_stock_assembler_inspection.py",
     "tools/verify_stock_live_crafting.py",
 }
 
