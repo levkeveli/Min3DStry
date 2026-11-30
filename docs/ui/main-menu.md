@@ -242,6 +242,22 @@ Play. The results list keeps one response per address. Select a server to
 view the stock advertisement's map, mode, player count and version, then
 select Join Game. Address opens the manual keyboard and Refresh scans again.
 
+Remote Servers opens the saved address list. Add Server stores an IPv4
+address or DNS name and port. Select an entry to join, edit or delete it.
+The list uses the stock `servers` value in `settings.bin`, including the
+original Arc binary records. Imported desktop endpoints that exceed the
+handheld transport's current IPv4 support stay in the list and can be edited.
+As in the desktop Join dialog, an older `server-list` value takes priority
+when present. Saving an edit writes the current stock format and migrates
+the old value. An incomplete legacy list is preserved for recovery.
+[Pinned desktop loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/ui/dialogs/JoinDialog.java#L628-L639).
+
+The grouped New 3DS replay at `4a5c714` opened a legacy list of two saved
+addresses, deleted one, joined stock Java Glacier through the remaining
+entry, used both movement controls and left the session. The stock v160.8
+settings reader confirmed the rewritten list held exactly one entry on
+port 16686. [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46049884043/artifacts/15224498826)
+
 libctru handles the sockets, while the pinned Mindustry NetworkIO reader
 decodes the same bytes as the Java PC client. The loopback host reference
 checks a real stock v160.8 server reply, duplicate suppression, malformed
