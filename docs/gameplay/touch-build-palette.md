@@ -440,6 +440,18 @@ save and in the live session.
 [Replay logs](https://github.com/levkeveli/Min3DStry/actions/runs/46484662052/artifacts/15412632543)
 and the [Add dialog capture](../rendering/evidence/new3ds-processor-add-after-selection-a443713.png).
 
+## Processor draft clipboard
+
+In the visual processor editor, **Edit** opens **Copy to Clipboard** and
+**Load from Clipboard**. Copy writes the current visual draft to
+`/3ds/min3dstry/logic-clipboard.mlog`. Load uses the original assembler and
+keeps the loaded instructions in the draft until you select **Apply** or
+leave the program list. Oversized clipboard files leave the draft intact.
+
+The stock JVM reference checks copy, deferred load, rejection and original
+link preservation. The grouped New 3DS replay copies the modified draft,
+clears it, loads it again and checks the applied program in stock Java.
+
 ## Processor variables
 
 Open the processor's **Logic** action, then select **Vars**. The list

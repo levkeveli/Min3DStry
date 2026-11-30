@@ -53,7 +53,7 @@ def prepare_server(server, log):
 
 def inspect_input(log, emulator, rpc, output):
     sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION edit=opened", 110)
-    capture_editor(rpc, output / "processor-edit-actions.png", visible_rows=(1,), hidden_rows=(2,))
+    capture_editor(rpc, output / "processor-edit-actions.png", visible_rows=(1, 2), hidden_rows=(3,))
     sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION restart=sent", 35)
     sp._wait_for_log(log, emulator, r"UPSTREAM_PROCESSOR_ACTION clear=prompt", 70)
     capture_editor(rpc, output / "processor-clear-confirm.png", visible_rows=(1, 2, 3), hidden_rows=(4,))

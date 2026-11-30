@@ -116,6 +116,7 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("The instruction palette did not apply the edit or preserve its link");
             }
             checkSearchedInsertion(config, processor, clipboard);
+            checkDraftClipboard(config, processor, clipboard);
             checkVariables(config, processor);
             checkProgramActions(config, processor);
         } finally {
@@ -158,6 +159,47 @@ public final class UpstreamProcessorConfigurationReference {
             throw new AssertionError("Filtered insertion changed the target, source, or building link");
         }
         System.out.println("UPSTREAM_PROCESSOR_SEARCH_REFERENCE insertion=stock empty=checked cancel=preserved");
+    }
+
+    private static void checkDraftClipboard(UpstreamBuildingConfig config, LogicBuild processor,
+                                           Path clipboard) throws Exception {
+        var running = LAssembler.read("set result 7\nend\n", false);
+        String source = LAssembler.write(running);
+        processor.configured(null, UpstreamProcessorConfiguration.encode(processor, source));
+        running.insert(1, running.first().copy());
+        String expected = LAssembler.write(running);
+        config.open(processor);
+        config.tap(160, 156); // Logic
+        config.tap(160, 156); // Select the Set instruction.
+        config.tap(160, 81);  // Duplicate it in the draft.
+        config.tap(160, 131); // Edit
+        config.tap(160, 106); // Copy to Clipboard
+        if (!Files.readString(clipboard).equals(expected) || !processor.code.equals(source)) {
+            throw new AssertionError("Copy did not preserve the running program and export its visual draft");
+        }
+
+        Files.writeString(clipboard, "x".repeat(UpstreamProcessorConfiguration.MAX_SOURCE_BYTES + 1));
+        config.tap(160, 131);
+        config.tap(160, 131); // Reject an oversized clipboard.
+        config.tap(160, 131);
+        config.tap(160, 106); // The previous draft must still be available to copy.
+        if (!Files.readString(clipboard).equals(expected) || !processor.code.equals(source)) {
+            throw new AssertionError("Invalid clipboard data replaced the previous draft");
+        }
+
+        config.tap(160, 131);
+        config.tap(160, 56);  // Clear the draft.
+        config.tap(160, 106); // Confirm.
+        config.tap(160, 131);
+        config.tap(160, 131); // Load the copied draft.
+        if (!processor.code.equals(source)) {
+            throw new AssertionError("Loading a draft configured the running processor early");
+        }
+        config.tap(160, 56);  // Apply the copied draft through the stock config.
+        if (config.isOpen() || !processor.code.equals(expected) || processor.links.size != 1) {
+            throw new AssertionError("Applying the loaded draft changed its source or link");
+        }
+        System.out.println("UPSTREAM_PROCESSOR_DRAFT_REFERENCE copied=stock load=deferred oversized=preserved links=unchanged");
     }
 
     private static void checkVariables(UpstreamBuildingConfig config, LogicBuild processor) throws InterruptedException {

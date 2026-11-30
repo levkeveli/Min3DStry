@@ -221,12 +221,9 @@ final class UpstreamBuildingConfig {
             }
             case 1 -> {
                 try {
-                    if (!logicClipboard.exists() || logicClipboard.isDirectory()
-                            || logicClipboard.length() > UpstreamProcessorConfiguration.MAX_SOURCE_BYTES) {
-                        refreshProcessorLabels(Core.bundle.get("editor.errorload"));
-                        return;
-                    }
-                    applyProgram(processor, logicClipboard.readString("UTF-8"));
+                    String source = readLogicClipboard();
+                    if (source == null) refreshProcessorLabels(Core.bundle.get("editor.errorload"));
+                    else applyProgram(processor, source);
                 } catch (RuntimeException error) {
                     refreshProcessorLabels(Core.bundle.get("editor.errorload"));
                 }
@@ -362,8 +359,13 @@ final class UpstreamBuildingConfig {
             }
             case globalInfo -> { }
             case actions -> {
-                if (row == 0) showInstructions(LogicView.confirmClear);
-                else if (row == 1) applyProgram(processor, instructionProgram.source(), true);
+                switch (row) {
+                    case 0 -> showInstructions(LogicView.confirmClear);
+                    case 1 -> applyProgram(processor, instructionProgram.source(), true);
+                    case 2 -> copyInstructionDraft();
+                    case 3 -> loadInstructionDraft(processor);
+                    default -> { }
+                }
             }
             case confirmClear -> {
                 if (row == descriptionRows.size) {
@@ -377,6 +379,48 @@ final class UpstreamBuildingConfig {
                     System.out.println("UPSTREAM_PROCESSOR_ACTION clear=cancelled");
                 }
             }
+        }
+    }
+
+    private boolean hasLogicClipboard() {
+        return logicClipboard.exists() && !logicClipboard.isDirectory();
+    }
+
+    private String readLogicClipboard() {
+        if (!hasLogicClipboard() || logicClipboard.length() > UpstreamProcessorConfiguration.MAX_SOURCE_BYTES) {
+            return null;
+        }
+        return logicClipboard.readString("UTF-8");
+    }
+
+    private void copyInstructionDraft() {
+        showInstructions(LogicView.program);
+        try {
+            logicClipboard.writeString(instructionProgram.source(), false, "UTF-8");
+            System.out.println("UPSTREAM_PROCESSOR_DRAFT clipboard=copied");
+        } catch (RuntimeException error) {
+            refreshInstructionLabels(Core.bundle.get("editor.errorsave"));
+        }
+    }
+
+    private void loadInstructionDraft(LogicBuild processor) {
+        if (!hasLogicClipboard()) return;
+        showInstructions(LogicView.program);
+        try {
+            String source = readLogicClipboard();
+            if (source == null) {
+                refreshInstructionLabels(Core.bundle.get("editor.errorload"));
+                return;
+            }
+            var draft = new UpstreamLogicStatements(source, processor.block.privileged,
+                Vars.state.rules.logicUnitControl);
+            instructionsChanged |= !draft.source().equals(instructionProgram.source());
+            instructionProgram = draft;
+            focusedStatement = 0;
+            showInstructions(LogicView.program);
+            System.out.println("UPSTREAM_PROCESSOR_DRAFT clipboard=loaded");
+        } catch (RuntimeException error) {
+            refreshInstructionLabels(Core.bundle.get("editor.errorload"));
         }
     }
 
@@ -396,7 +440,7 @@ final class UpstreamBuildingConfig {
             case variables -> 1 + variableRows.size;
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
-            case actions -> 2;
+            case actions -> 4;
             case confirmClear -> descriptionRows.size + 2;
         };
     }
@@ -449,7 +493,12 @@ final class UpstreamBuildingConfig {
                     : UpstreamLogicVariables.localLabel(variableRows.get(row - 1));
                 case globals -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));
                 case globalInfo -> descriptionRows.get(row);
-                case actions -> Core.bundle.get(row == 0 ? "clear" : "logic.restart");
+                case actions -> switch (row) {
+                    case 0 -> Core.bundle.get("clear");
+                    case 1 -> Core.bundle.get("logic.restart");
+                    case 2 -> Core.bundle.get("copy.clipboard");
+                    default -> hasLogicClipboard() ? Core.bundle.get("load.clipboard") : "";
+                };
                 case confirmClear -> row < descriptionRows.size ? descriptionRows.get(row)
                     : Core.bundle.get(row == descriptionRows.size ? "ok" : "cancel");
             };
