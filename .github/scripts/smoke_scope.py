@@ -17,6 +17,8 @@ ALL_PROBES = [
     "map",
     "resource",
     "executor",
+    "mod-discovery",
+    "mod-content",
     "campaign-settings",
     "campaign-content",
     "campaign-research",
@@ -57,7 +59,9 @@ AUDIO_EXACT = {
 NET_EXACT = {
     "tools/verify_upstream_net.py",
     "tools/verify_upstream_live_net.py",
+    "tools/verify_stock_live_rotation.py",
     "tools/verify_stock_building_bars.py",
+    "tools/verify_stock_assembler_inspection.py",
     "tools/verify_stock_live_crafting.py",
 }
 
@@ -100,11 +104,13 @@ PROCESSOR_EDITOR_EXACT = {
     "tools/verify_stock_command_orders.py",
     "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
     "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamLogicVariables.java",
     "research/upstream-runtime/src/network-live/java/UpstreamProcessorConfiguration.java",
     "research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java",
 }
 
 SINGLEPLAYER_EXACT = {
+    "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamStockMinimapReference.java",
     "tools/verify_upstream_singleplayer.py",
     "tools/verify_upstream_campaign_globe.py",
     "tools/UpstreamCampaignPlanetMeshes.java",
@@ -235,6 +241,14 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
 
     if norm == RUNTIME + "src/gameplay/java/ProbeListenerShutdown.java":
         probes.add("wave-routing")
+        return "scoped"
+
+    if norm == "tools/verify_stock_local_mod_content.py" or norm.startswith(RUNTIME + "src/mod-content/"):
+        probes.add("mod-content")
+        return "scoped"
+
+    if norm == "tools/verify_stock_local_mod_discovery.py" or norm.startswith(RUNTIME + "src/mod-discovery/"):
+        probes.add("mod-discovery")
         return "scoped"
 
     if norm in COMBAT_EXACT or norm.startswith("research/upstream-runtime/host/UpstreamCombat"):
@@ -449,7 +463,17 @@ def main() -> int:
             event = json.load(fh)
         changed_files = push_changed_files(event.get("before", ""), event.get("after", ""))
 
-    scope = classify_smoke_scope(changed_files, event_name)
+    mod_probe = None
+    if event_name == "workflow_dispatch":
+        if os.environ.get("STOCK_LOCAL_MOD_CONTENT") == "true":
+            mod_probe = "mod-content"
+        elif os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
+            mod_probe = "mod-discovery"
+    if mod_probe:
+        scope = {key: False for key in _full_scope()}
+        scope.update(run_probes=True, probes=[mod_probe])
+    else:
+        scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)
     write_outputs(outputs)
     print(f"Smoke scope ({event_name or 'local'}): {json.dumps(outputs, sort_keys=True)}")

@@ -185,9 +185,10 @@
       "issue": 30,
       "evidence": [
         "tools/verify_stock_assembler.py",
-        "research/upstream-runtime/src/network-render/java/UpstreamRenderedNetworkProbe.java"
+        "research/upstream-runtime/src/network-render/java/UpstreamRenderedNetworkProbe.java",
+        "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamStockAssemblerReference.java"
       ],
-      "notes": "Payload conveyor rendering is wired in the live client. The stock Tank Assembler completes a Vanquish after save/reload in the host simulation, with stock Java readback. Handheld assembler interaction and comprehensive payload, factory and reconstructor coverage remain open."
+      "notes": "Payload conveyor rendering is wired in the live client. The stock Tank Assembler completes a Vanquish after save/reload in the host simulation, with stock Java readback. The host inspection fixture verifies team ownership and original module link changes from Vanquish to Conquer and back. New 3DS replays verified the Vanquish and module-linked Conquer readouts offline and against stock Java, with stock Java save readback. Comprehensive payload, factory and reconstructor coverage remains open."
     },
     {
       "id": "touch-build-deconstruct",
@@ -211,7 +212,7 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Unlocked Block Catalog Menu & Sorter Item Config",
       "weight": 3,
-      "status": "live-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 27,
       "evidence": [
@@ -222,8 +223,7 @@
         "docs/gameplay/touch-build-palette.md",
         ".github/workflows/upstream-arm11-smoke.yml"
       ],
-      "notes": "The unlocked block catalog follows the stock PlacementFragment filter and every catalog-eligible block has a staged menu icon: the audit prints UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok ... unclassified=0 (the 22 of 447 blocks without icons are hidden/non-placeable and never appear in the catalog). Item tables (Sorter, Unloader, Routers), link blocks, factory plans, the Boolean switch toggle and the payload-router block table are handled by the touch config menu; the switch now toggles on tap like stock instead of opening an empty table, and the payload router clears on a second tap (UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=graphite-press, UPSTREAM_CONFIG_TOGGLE x=88 y=26 before=true after=false). Still open: reconstructor command tables (#449) and the logic processor editor (#688)."
-    },
+        "notes": "The unlocked block catalog follows the stock PlacementFragment filter and every catalog-eligible block has a staged menu icon: the audit prints UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok ... unclassified=0 (the 22 of 447 blocks without icons are hidden/non-placeable and never appear in the catalog). Item tables (Sorter, Unloader, Routers), link blocks, factory plans, the Boolean switch toggle and the payload-router block table are handled by the touch config menu (UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=graphite-press, UPSTREAM_CONFIG_TOGGLE x=88 y=26 before=true after=false). The logic processor editor is the merged #688 work, not part of this change: UpstreamBuildingConfig.editProcessorsWith/tapProcessor/applyProgram open the stock processor program and instruction views, and the New 3DS processor editor replay verified the rendered instruction list, two links and Canvas pixel 5 against the unmodified v160.8 server and after reopening the offline save (see the logic-processors-displays entry, which still tracks desktop visual-editor parity separately). This change adds the Reconstructor command table: the menu lists the original output unit's commands in stock order with the original icons and names (or the full command catalog when no output is set), selects through the original Building.configure call, and the stock upgrade assigns the command to the produced unit; the JVM touch reference asserts the Additive Reconstructor row order and icon IDs for Mono to Poly, selects Move, and checks the produced Poly carries it (UPSTREAM_RECONSTRUCTOR_COMMAND_REFERENCE mono=poly selected=move originalMenu=ok). Only physical multi-touch checks remain (#27/#43)."   },
     {
       "id": "stock-fonts-i18n-labels",
       "domain": "Controls & Dual-Screen UI",
@@ -287,16 +287,17 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Upstream Minimap",
       "weight": 1,
-      "status": "partial-arm11",
+      "status": "live-arm11",
       "modes": ["offline"],
       "issue": 40,
       "evidence": [
         "docs/rendering/live-hud.md",
         "research/upstream-runtime/src/content/java/UpstreamMinimap.java",
+        "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamStockMinimapReference.java",
         "tools/verify_minimap_azahar.py",
         "tools/verify_stock_fullscreen_minimap.py"
       ],
-      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. Independent core-marker pixel evidence and the full stock panel remain open."
+      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. The host reference now places a stock Shard core for the local team on a real Glacier world and asserts the original 2x2 team-coloured core blip in the sampled RGBA grid, alongside the 4,096 terrain samples and the player marker (UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored). The full stock fullscreen panel remains tracked by the minimap PRs."
     },
     {
       "id": "minimap-pause-overlay",
@@ -363,6 +364,8 @@
       "issue": 650,
       "evidence": [
         "docs/ui/main-menu.md",
+        "tools/verify_stock_local_mod_discovery.py",
+        "tools/verify_stock_local_mod_content.py",
         "research/upstream-runtime/src/unified/java/UpstreamUnifiedApp.java",
         "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerApp.java",
         "research/upstream-runtime/src/content/java/UpstreamStockSettings.java",
@@ -372,7 +375,7 @@
         "tools/verify_upstream_live_net.py",
         ".github/workflows/upstream-arm11-smoke.yml"
       ],
-      "notes": "The unified runtime opens the title on ordinary startup and uses stock v160.8 menu labels, settings, and credits. New 3DS Azahar verified the Core Database, settings persistence, stock schematics, load and return to title, and the title-to-PC-server route. The shared title/pause settings routes (used by both the offline and unified runtimes) now list the stock Game, Graphics and Sound categories backed by UpstreamStockSettings (the mobile-applicable SettingsMenuDialog keys, defaults, ranges and value formatting); the host reference parses the pinned SettingsMenuDialog source and asserts every key's stock label, upstream default, upstream range, value formatting, check toggle/restore and slider bounds (UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok format=ok clamp=ok toggle=ok) and the smoke job greps it. The existing Azahar replay only covers the earlier HUD-toggle persistence path; the new stock category writes are verified by the host probe and smoke grep, not that replay. Still open: mod handling, because v160.8 loads mods as JVM code through Mods.platform.loadJar (URLClassLoader), which the TeaVM/ARM11 runtime cannot execute."
+      "notes": "The unified runtime opens the title on ordinary startup and uses stock v160.8 menu labels, settings, and credits. New 3DS Azahar verified the Core Database, settings persistence, stock schematics, load and return to title, and the title-to-PC-server route. The shared title/pause settings routes (used by both the offline and unified runtimes) now list the stock Game, Graphics and Sound categories backed by UpstreamStockSettings (the mobile-applicable SettingsMenuDialog keys, defaults, ranges and value formatting); the host reference parses the pinned SettingsMenuDialog source and asserts every key's stock label, upstream default, upstream range, value formatting, check toggle/restore and slider bounds (UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok format=ok clamp=ok toggle=ok) and the smoke job greps it. The existing Azahar replay only covers the earlier HUD-toggle persistence path; the new stock category writes are verified by the host probe and smoke grep, not that replay. The standalone New 3DS probe at 681cc176 verified original local folder and ZIP discovery, dependency states, ordering, and empty installs against the unmodified v160.8 JVM. The standalone New 3DS content probe at 7553d70c also matched the unmodified v160.8 JVM's stock IDs, installed item and liquid IDs, crafter recipe, and invalid, disabled, unresolved and empty cases. Unified startup, the title Mods route, repacking, scripts and JVM class mods remain open."
     },
     {
       "id": "player-unit-flight-camera",
@@ -503,11 +506,12 @@
         "docs/gameplay/offline-singleplayer.md",
         "tools/verify_stock_offline_logic.py",
         "tools/verify_stock_processor_editor.py",
+        "docs/gameplay/touch-build-palette.md",
         "tools/verify_upstream_live_net.py",
         "research/upstream-runtime/src/network-render/java/port/logic/UpstreamClientLogic.java",
         "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerApp.java"
       ],
-      "notes": "Offline and live ARM11 clients execute stock processors and draw Canvas, normal, large and tiled Logic Displays plus display-backed markers with the original logic font. Both Azahar profiles passed the offline replay and the live client-local write check; the unmodified v160.8 server reopened the saves. The New 3DS processor editor replay at 28391b1 verified the rendered instruction list, exact edited stock source, two links and Canvas pixel 5 against the unmodified v160.8 live server and after reopening the offline save. Full desktop visual editor parity and world-processor messages remain open."
+      "notes": "Offline and live ARM11 clients execute stock processors and draw Canvas, normal, large and tiled Logic Displays plus display-backed markers with the original logic font. Both Azahar profiles passed the offline replay and the live client-local write check; the unmodified v160.8 server reopened the saves. The New 3DS processor editor replay at 28391b1 verified the rendered instruction list, exact edited stock source, two links and Canvas pixel 5 against the unmodified v160.8 live server and after reopening the offline save. The New 3DS replay at bbc35e5d opened the player variables and built-in variable documentation offline and against the unmodified Java server. The original source, two links and Canvas output survived inspection. The remaining desktop visual editor controls and world-processor messages are open."
     },
     {
       "id": "campaign-backend-saves",
@@ -636,19 +640,21 @@
       "issue": 31,
       "evidence": [
         "docs/net/upstream-protocol.md",
+        "tools/verify_stock_live_rotation.py",
+        ".github/workflows/upstream-arm11-smoke.yml",
         "research/upstream-runtime/arm11/m3ds_net_bridge.c",
         "research/upstream-runtime/src/network-live/java/UpstreamLiveNetworkProbe.java",
         "research/upstream-runtime/src/network-render/java/UpstreamRenderedNetworkProbe.java",
         "tools/verify_upstream_live_net.py"
       ],
-      "notes": "Wire-exact TCP/UDP client connects to stock Java PC v160.8 server in Azahar with live movement, mining, touch build, HUD, and combat snapshots. The grouped New 3DS replay verified stock hidden-entity and player-disconnect packets while keeping the local player active."
+      "notes": "Wire-exact TCP/UDP client connects to stock Java PC v160.8 server in Azahar with live movement, mining, touch build, HUD, and combat snapshots. The grouped New 3DS replay verified stock hidden-entity and player-disconnect packets while keeping the local player active. The ported live loop applies the original teammate ping, match-result, map-rotation, asset-stream and scripted tile/building packets: UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored, UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=2, UPSTREAM_WORLD_ROTATION from=Glacier to=Caldera player=212 oldEntities=cleared, UPSTREAM_SERVER_ASSETS cold=2 cached=0 damaged=1 hash=verified, UPSTREAM_WORLD_TILE_PACKETS floor=3 overlay=3 block=3 health=ok destroy=ok team=2 power=reflowed. The match result and the rotation are replayed on New 3DS Azahar in the ARM11 smoke job (tools/verify_stock_live_rotation.py): the client receives UPSTREAM_LIVE_ROUND winner=1 won=false on the original connection, then reloads Ancient Caldera with the same server-assigned player id, wave 2 and continuing input snapshots. The asset-stream path is host-JVM and SHA-256 verified only, so this entry stays live-arm11 until that path has its own graphical replay."
     },
     {
       "id": "mp-host-server-browser",
       "domain": "Multiplayer & Integration",
       "name": "3DS Multiplayer Host/LAN Server & In-App Server Browser",
       "weight": 2,
-      "status": "partial-arm11",
+      "status": "complete",
       "modes": ["multiplayer"],
       "issue": 31,
       "evidence": [
@@ -657,9 +663,10 @@
         "tools/verify_upstream_hosted_world.py",
         "docs/ui/main-menu.md",
         "research/upstream-runtime/src/unified/java/UpstreamLanDiscovery.java",
-        "tools/verify_upstream_live_net.py"
+        "tools/verify_upstream_live_net.py",
+        "tools/verify_stock_community_tls.py"
       ],
-      "notes": "The unified ROM hosts Ground Zero for an unmodified Java v160.8 client and joins stock servers by manual address. The graphical PC replay mined and placed a conveyor on the New 3DS emulator host. The German title flow also discovered, displayed, joined and left an unmodified Java v160.8 LAN server in New 3DS Azahar. A New 3DS replay deleted one legacy saved address, joined Glacier through the remaining entry, and verified the rewritten list with the stock Java settings reader. The stock community directory remains open."
+      "notes": "The unified ROM hosts Ground Zero for an unmodified Java v160.8 client and joins stock servers by manual address. The graphical PC replay mined and placed a conveyor on the New 3DS emulator host. The German title flow also discovered, displayed, joined and left an unmodified Java v160.8 LAN server in New 3DS Azahar. A New 3DS replay deleted one legacy saved address, joined Glacier through the remaining entry, and verified the rewritten list with the stock Java settings reader. On 159d665 the New 3DS replay recovered the stock community cache, displayed Glacier, joined and moved on the unmodified Java server, and read back the original preferences. The empty-cache replays verified the pinned HTTPS primary and mirror. The exact run is linked from docs/ui/main-menu.md. Hosting, LAN discovery, saved addresses and the stock community directory are all covered by emulator and host evidence; only the physical Wi-Fi retest remains and is logged as HWT-05 in docs/hardware-test-queue.md, which is outside the software gauges."
     },
     {
       "id": "unified-single-3dsx",
