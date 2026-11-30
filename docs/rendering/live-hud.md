@@ -103,6 +103,14 @@ The JVM check loads an original-format static fog chunk for the viewed team.
 It checks visible, explored and undiscovered pixels, the opacity fallback,
 and both fog-disabled paths in the compositor.
 
+The New 3DS replay prepares a stock Glacier save with sand patches at
+currently visible, explored and undiscovered positions. It checks the
+original sand color, the dynamic fog blend and black static fog on both
+panels. Run `tools/verify_stock_minimap_fog.py` with the unified ROM,
+unmodified v160.8 server JAR and original `block_colors.png`. Use
+`--live` to repeat the two panels in a stock Java session. The stock
+Java fixture readback preserves the viewed team's discovery state.
+
 ## Camera zoom
 
 On New 3DS, the C-Stick up/down changes the live and offline world span:
