@@ -28,6 +28,7 @@ import mindustry.core.UI;
 import mindustry.game.EventType.ResetEvent;
 import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.gen.Building;
+import mindustry.game.Team;
 import mindustry.gen.Groups;
 import mindustry.gen.Payloadc;
 import mindustry.gen.Sounds;
@@ -62,6 +63,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
     private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
+    private final UpstreamWorldPings worldPings = new UpstreamWorldPings();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
@@ -83,6 +85,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final ObjectSet<String> reportedStockWorldLabels = new ObjectSet<>();
     private final Seq<ChatLine> chatLines = new Seq<>();
     private float chatFade;
+    private Team winner;
     private UpstreamLabelText.Label encodedLabel;
     private int[] encodedCharacters;
     private byte[] lastMenu;
@@ -148,7 +151,9 @@ public final class UpstreamRenderedNetworkProbe {
             if (preparedApp == null) Arm11Audio.open();
             var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
                 view::render, view::newSessionControls, view::receiveChat, view.chatInput,
-                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")), preparedApp, settings);
+                winner -> view.winner = winner,
+                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
+                preparedApp, settings);
             if (kick != null) view.showServerKick(kick);
         } finally {
             if (preparedApp == null) Arm11Audio.close();
@@ -205,6 +210,14 @@ public final class UpstreamRenderedNetworkProbe {
         Events.on(WorldLoadEvent.class, event -> {
             Arm11Audio.reset();
             weatherLayers.reset();
+            winner = null;
+            previousVisualFrame = 0;
+            lastLeft = lastBottom = Integer.MIN_VALUE;
+            reportedConveyors.clear();
+            reportedEnemies.clear();
+            goneEnemies.clear();
+            reportedWorldLabels.clear();
+            reportedStockWorldLabels.clear();
         });
         UpstreamClientLogic.initialize(new Fi("/romfs/logicids.dat"));
         Core.graphics = new MockGraphics() {
@@ -407,8 +420,9 @@ public final class UpstreamRenderedNetworkProbe {
                 System.out.println("UPSTREAM_LIVE_ENEMY_GONE id=" + id);
             }
         }
-        UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
-            worldLabel);
+        float displayScale = 240f / (viewport.height() * Vars.tilesize);
+        UpstreamObjectiveMarkers.draw(Vars.state.rules, displayScale, worldLabel);
+        worldPings.draw(Math.min(frameSeconds * 60f, Vars.maxDeltaClient), displayScale, worldLabel);
         var orders = buildingControls.orders();
         orders.draw(viewport);
         var schematics = buildingControls.schematics();
@@ -509,7 +523,7 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     private float drawStatusHud() {
-        var rows = UpstreamStatusHud.collect();
+        var rows = UpstreamStatusHud.collect(winner);
         boolean changed = !rows.equals(lastStatus);
         if (changed) {
             statusLabels = new byte[rows.size()][];
