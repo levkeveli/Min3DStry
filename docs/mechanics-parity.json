@@ -210,7 +210,7 @@
       "domain": "Controls & Dual-Screen UI",
       "name": "Unlocked Block Catalog Menu & Sorter Item Config",
       "weight": 3,
-      "status": "live-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 27,
       "evidence": [
@@ -221,8 +221,7 @@
         "docs/gameplay/touch-build-palette.md",
         ".github/workflows/upstream-arm11-smoke.yml"
       ],
-      "notes": "The unlocked block catalog follows the stock PlacementFragment filter and every catalog-eligible block has a staged menu icon: the audit prints UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok ... unclassified=0 (the 22 of 447 blocks without icons are hidden/non-placeable and never appear in the catalog). Item tables (Sorter, Unloader, Routers), link blocks, factory plans, the Boolean switch toggle and the payload-router block table are handled by the touch config menu; the switch now toggles on tap like stock instead of opening an empty table, and the payload router clears on a second tap (UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=graphite-press, UPSTREAM_CONFIG_TOGGLE x=88 y=26 before=true after=false). Still open: reconstructor command tables (#449) and the logic processor editor (#688)."
-    },
+        "notes": "The unlocked block catalog follows the stock PlacementFragment filter and every catalog-eligible block has a staged menu icon: the audit prints UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok ... unclassified=0 (the 22 of 447 blocks without icons are hidden/non-placeable and never appear in the catalog). Item tables (Sorter, Unloader, Routers), link blocks, factory plans, the Boolean switch toggle and the payload-router block table are handled by the touch config menu (UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=graphite-press, UPSTREAM_CONFIG_TOGGLE x=88 y=26 before=true after=false). The logic processor editor is the merged #688 work, not part of this change: UpstreamBuildingConfig.editProcessorsWith/tapProcessor/applyProgram open the stock processor program and instruction views, and the New 3DS processor editor replay verified the rendered instruction list, two links and Canvas pixel 5 against the unmodified v160.8 server and after reopening the offline save (see the logic-processors-displays entry, which still tracks desktop visual-editor parity separately). This change adds the Reconstructor command table: the menu lists the original output unit's commands in stock order with the original icons and names (or the full command catalog when no output is set), selects through the original Building.configure call, and the stock upgrade assigns the command to the produced unit; the JVM touch reference asserts the Additive Reconstructor row order and icon IDs for Mono to Poly, selects Move, and checks the produced Poly carries it (UPSTREAM_RECONSTRUCTOR_COMMAND_REFERENCE mono=poly selected=move originalMenu=ok). Only physical multi-touch checks remain (#27/#43)."   },
     {
       "id": "stock-fonts-i18n-labels",
       "domain": "Controls & Dual-Screen UI",
