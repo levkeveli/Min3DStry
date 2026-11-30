@@ -13,6 +13,7 @@ import mindustry.ctype.MappableContent;
 import mindustry.ctype.UnlockableContent;
 import mindustry.entities.Units;
 import mindustry.gen.Building;
+import mindustry.logic.LStatements.JumpStatement;
 import mindustry.logic.LVar;
 import mindustry.type.Item;
 import mindustry.type.UnitType;
@@ -40,7 +41,7 @@ final class UpstreamBuildingConfig {
 
     private Function<String, String> processorEditor, processorSearch, processorNameEditor;
     private Fi logicClipboard;
-    private enum LogicView { program, statement, palette, variables, globals, globalInfo, actions, confirmClear }
+    private enum LogicView { program, statement, palette, jumpTarget, variables, globals, globalInfo, actions, confirmClear }
     private static final int FIRST_STATEMENT_ROW = 4;
     private String paletteQuery = "";
     private int paletteInsertIndex;
@@ -163,6 +164,8 @@ final class UpstreamBuildingConfig {
                     }
                     closeInstructions();
                     refreshProcessorLabels(target.block.localizedName);
+                } else if (instructionView == LogicView.jumpTarget) {
+                    showInstructions(LogicView.statement);
                 } else if (instructionView == LogicView.confirmClear) {
                     showInstructions(LogicView.actions);
                 } else if (instructionView == LogicView.globalInfo) {
@@ -309,8 +312,18 @@ final class UpstreamBuildingConfig {
                 }
             }
             case statement -> {
+                if (row >= instructionRows()) return;
+                if (row == 0 && focusedJump() != null) {
+                    showInstructions(LogicView.jumpTarget);
+                    System.out.println("UPSTREAM_PROCESSOR_JUMP picker=opened");
+                    return;
+                }
+                if (row == 5 && instructionProgram.canInsert()) {
+                    openInstructionPalette(focusedStatement + 1);
+                    return;
+                }
                 switch (row) {
-                    case 0 -> {
+                    case 0, 5, 6 -> {
                         var source = new StringBuilder();
                         instructionProgram.get(focusedStatement).write(source);
                         if (source.length() > UpstreamProcessorConfiguration.APPLET_CHARACTERS) return;
@@ -336,14 +349,19 @@ final class UpstreamBuildingConfig {
                         instructionProgram.remove(focusedStatement);
                         focusedStatement = Math.min(focusedStatement, instructionProgram.size() - 1);
                     }
-                    case 5 -> {
-                        if (instructionProgram.canInsert()) openInstructionPalette(focusedStatement + 1);
-                        return;
-                    }
                     default -> { return; }
                 }
                 instructionsChanged = true;
                 showInstructions(LogicView.program);
+            }
+            case jumpTarget -> {
+                int destination = row - 1;
+                if (destination >= instructionProgram.size() || destination == focusedStatement) return;
+                if (instructionProgram.setJumpTarget(focusedStatement, destination)) {
+                    instructionsChanged = true;
+                    System.out.println("UPSTREAM_PROCESSOR_JUMP target=" + destination);
+                }
+                showInstructions(LogicView.statement);
             }
             case variables -> {
                 if (row == 0) {
@@ -456,11 +474,26 @@ final class UpstreamBuildingConfig {
         System.out.println("UPSTREAM_PROCESSOR_PALETTE index=" + index);
     }
 
+    private JumpStatement focusedJump() {
+        return instructionProgram.get(focusedStatement) instanceof JumpStatement jump ? jump : null;
+    }
+
+    private String instructionLabel(int index) {
+        return index + " " + instructionProgram.get(index).localizedName();
+    }
+
+    private String jumpTargetLabel(int destination) {
+        if (destination == focusedStatement) return "";
+        var label = destination < 0 ? Core.bundle.get("none") : instructionLabel(destination);
+        return destination == focusedJump().destIndex ? "> " + label : label;
+    }
+
     private int instructionRows() {
         return switch (instructionView) {
             case program -> FIRST_STATEMENT_ROW + instructionProgram.size();
-            case statement -> instructionProgram.canInsert() ? 6 : 5;
+            case statement -> 5 + (instructionProgram.canInsert() ? 1 : 0) + (focusedJump() != null ? 1 : 0);
             case palette -> 1 + instructionProgram.paletteSize();
+            case jumpTarget -> 1 + instructionProgram.size();
             case variables -> 1 + variableRows.size;
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
@@ -486,6 +519,7 @@ final class UpstreamBuildingConfig {
             case variables -> Core.bundle.get("variables");
             case globals -> Core.bundle.get("logic.globals");
             case palette -> Core.bundle.get("add");
+            case jumpTarget -> focusedJump().localizedName();
             case globalInfo -> globalName;
             case actions -> Core.bundle.get("edit");
             case confirmClear -> Core.bundle.get("clear");
@@ -500,19 +534,23 @@ final class UpstreamBuildingConfig {
                     case 1 -> instructionProgram.canInsert() ? Core.bundle.get("add") : "";
                     case 2 -> Core.bundle.get(UpstreamLogicVariables.showLocals(executor) ? "variables" : "logic.globals");
                     case 3 -> Core.bundle.get("edit");
-                    default -> (row - FIRST_STATEMENT_ROW) + " " + instructionProgram.get(row - FIRST_STATEMENT_ROW).localizedName();
+                    default -> instructionLabel(row - FIRST_STATEMENT_ROW);
                 };
                 case palette -> row == 0
                     ? (paletteQuery.isEmpty() ? Core.bundle.get("players.search") : Strings.stripColors(paletteQuery))
                     : instructionProgram.paletteEntry(row - 1).localizedName();
-                case statement -> Core.bundle.get(switch (row) {
-                    case 0 -> "edit";
-                    case 1 -> "editor.copy";
-                    case 2 -> "editor.moveup";
-                    case 3 -> "editor.movedown";
-                    case 4 -> "delete";
-                    default -> "add";
-                });
+                case statement -> {
+                    if (row == 0 && focusedJump() != null) yield focusedJump().localizedName();
+                    yield Core.bundle.get(switch (row) {
+                        case 1 -> "editor.copy";
+                        case 2 -> "editor.moveup";
+                        case 3 -> "editor.movedown";
+                        case 4 -> "delete";
+                        case 5 -> instructionProgram.canInsert() ? "add" : "edit";
+                        default -> "edit";
+                    });
+                }
+                case jumpTarget -> jumpTargetLabel(row - 1);
                 case variables -> row == 0 ? Core.bundle.get("logic.globals")
                     : UpstreamLogicVariables.localLabel(variableRows.get(row - 1));
                 case globals -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));

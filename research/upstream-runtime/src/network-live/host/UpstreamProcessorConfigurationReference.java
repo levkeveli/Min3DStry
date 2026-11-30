@@ -121,6 +121,7 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("The instruction palette did not apply the edit or preserve its link");
             }
             checkSearchedInsertion(config, processor, clipboard);
+            checkJumpTarget(config, processor);
             checkDraftClipboard(config, processor, clipboard);
             checkVariables(config, processor);
             checkProgramActions(config, processor);
@@ -165,6 +166,58 @@ public final class UpstreamProcessorConfigurationReference {
             throw new AssertionError("Filtered insertion changed the target, source, or building link");
         }
         System.out.println("UPSTREAM_PROCESSOR_SEARCH_REFERENCE insertion=stock empty=checked cancel=preserved");
+    }
+
+    private static void checkJumpTarget(UpstreamBuildingConfig config, LogicBuild processor) {
+        String source = "jump 3 always x false\nset unused 1\nend\nend\n"
+            + "set unused 2\nset unused 3\ngetlink canvas 0\nwrite 6 canvas 0\nend\n";
+        processor.configured(null, UpstreamProcessorConfiguration.encode(processor, source));
+
+        config.open(processor);
+        config.tap(160, 156); // Logic.
+        config.tap(160, 156); // Jump instruction.
+        config.tap(160, 56);  // Destination picker.
+        config.tap(160, 81);  // The Jump itself has no selectable destination row.
+        config.tap(160, 215); // Return to the Jump actions.
+        config.tap(160, 215); // Return to the program.
+        config.tap(160, 56);  // Apply is inactive after dismissing the picker.
+        if (!config.isOpen() || !source.equals(processor.code)) {
+            throw new AssertionError("Dismissing the destination picker changed the program");
+        }
+
+        config.tap(160, 156);
+        config.tap(160, 56);
+        config.tap(160, 56);  // Clear the target in the draft.
+        config.tap(160, 56);  // Reopen the picker without applying.
+        config.tap(268, 215); // Next page.
+        config.tap(160, 81);  // Statement 6.
+        if (!source.equals(processor.code)) throw new AssertionError("Retargeting applied the draft early");
+        config.tap(160, 215);
+        config.tap(160, 56);
+
+        var expected = LAssembler.read(source, false);
+        ((JumpStatement)expected.first()).destIndex = 6;
+        var canvas = (CanvasBuild)processor.executor.links[0];
+        for (int i = 0; i < 12; i++) processor.executor.runOnce();
+        if (config.isOpen() || !LAssembler.write(expected).equals(processor.code)
+                || processor.links.size != 1 || canvas.getPixel(0) != 6) {
+            throw new AssertionError("The stock processor did not apply and execute the selected destination");
+        }
+
+        var draft = new UpstreamLogicStatements(source, false, true);
+        var destination = draft.get(6);
+        if (!draft.setJumpTarget(0, 6) || draft.setJumpTarget(0, 0)
+                || !draft.insert(2, 0)) {
+            throw new AssertionError("Could not set a legal target and insert a stock instruction");
+        }
+        draft.move(7, 5);
+        var jump = (JumpStatement)draft.get(0);
+        if (jump.destIndex != 5 || draft.get(5) != destination
+                || !draft.setJumpTarget(0, -1) || jump.destIndex != -1) {
+            throw new AssertionError("Editing changed the target statement or failed to clear the link");
+        }
+        System.out.println("UPSTREAM_PROCESSOR_JUMP_REFERENCE selected=stock cancelled=preserved "
+            + "self=ignored cleared=ok reordered=stable canvas=6");
     }
 
     private static void checkDraftClipboard(UpstreamBuildingConfig config, LogicBuild processor,

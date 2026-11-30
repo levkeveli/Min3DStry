@@ -105,6 +105,14 @@ final class UpstreamLogicStatements {
         restoreTargets(targets);
     }
 
+    boolean setJumpTarget(int statement, int destination) {
+        if (!(statements.get(statement) instanceof JumpStatement jump)
+                || destination < -1 || destination >= statements.size
+                || destination == statement || destination == jump.destIndex) return false;
+        jump.destIndex = destination;
+        return true;
+    }
+
     void clear() {
         statements.clear();
     }

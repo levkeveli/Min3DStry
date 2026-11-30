@@ -40,6 +40,7 @@ on:
       - "tools/verify_stock_processor_editor.py"
       - "tools/verify_stock_processor_actions.py"
       - "tools/verify_stock_world_processor_name.py"
+      - "tools/verify_stock_processor_jump_target.py"
       - "tools/verify_stock_command_orders.py"
       - "tools/verify_upstream_campaign_resume.py"
       - "tools/campaign_resume_fixtures.py"
@@ -1656,7 +1657,7 @@ jobs:
     needs: [changes, unified-build]
     if: needs.changes.outputs.run_processor_editor == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1692,6 +1693,13 @@ jobs:
             --server build/unified-smoke/server-release.jar \
             --rom build/unified-smoke/upstream-probe.3dsx \
             --output build/world-processor-name
+      - name: Retarget a stock Jump and verify execution in both game modes
+        if: ${{ !cancelled() && steps.processor-emulator.outcome == 'success' && inputs.stock_processor_replay == true }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_processor_jump_target.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/processor-jump-target
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1700,6 +1708,7 @@ jobs:
             build/processor-editor/
             build/processor-actions/
             build/world-processor-name/
+            build/processor-jump-target/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
 
   live-smoke:

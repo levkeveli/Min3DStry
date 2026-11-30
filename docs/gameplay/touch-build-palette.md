@@ -452,6 +452,20 @@ The stock JVM reference checks copy, deferred load, rejection and original
 link preservation. The grouped New 3DS replay copies the modified draft,
 clears it, loads it again and checks the applied program in stock Java.
 
+## Jump destinations
+
+Select a **Jump** instruction and tap **Jump** to open its destination list.
+The list identifies each instruction by number and stock name. The marker
+shows the current destination. Select another instruction or select
+`<none>` to clear the destination. Back closes the picker and keeps the
+current target. The Jump cannot select itself. To edit the raw Jump statement,
+use **Edit** on its actions page.
+
+The selection changes the draft. **Apply** sends the stock processor
+configuration, and moving or inserting another instruction keeps the Jump
+attached to the destination statement. The [New 3DS replay](../../tools/verify_stock_processor_jump_target.py)
+checks stock Java source, link and Canvas output in both modes.
+
 ## World Processor names
 
 When the current rules permit editing a World Processor, open **Logic**,
