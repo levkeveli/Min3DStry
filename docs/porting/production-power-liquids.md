@@ -140,6 +140,13 @@ The saved file SHA-256 was
 `dbcfced917266dfc7e75c6472fd1be59353013f3b1aba3ab14371db22d6a67d3`.
 [Local result and hosted evidence](https://github.com/levkeveli/Min3DStry/issues/824).
 
+The hosted ARM11 replay at `3913acc` repeated both results. Stock Java
+counted 13 silicon before cutoff and 17 after the last cargo drained,
+then recorded 96 stable ticks. It reopened the offline save with one
+silicon in the Container. The production step passed before the separate
+PC cross-play step reached the live job's 30-minute limit.
+[Replay screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46506775511/artifacts/15424377460)
+
 ## Remaining scope for issue #39
 
 Broader live recipe and production-chain coverage is tracked in
