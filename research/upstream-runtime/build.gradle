@@ -390,7 +390,7 @@ if (usesArcSources) {
 if (!pluginsToLoad.isEmpty() || usesCampaignJsonCompat) {
     dependencies {
         compileOnly 'org.teavm:teavm-core:0.16.0'
-        if (usesCampaignSectorInfo) {
+        if (usesCampaignSectorInfo || usesModDiscovery) {
             compileOnly 'org.teavm:teavm-extension-apis:0.16.0'
             compileOnly 'org.teavm:teavm-extension-spi:0.16.0'
         }
@@ -767,7 +767,7 @@ tasks.register('prepareUpstreamProbe') {
     if (usesModDiscovery) {
         outputs.file(sourceDir.map { it.file('mindustry/core/Platform.java') })
     }
-    if (usesCampaignSectorInfo) {
+    if (usesCampaignSectorInfo || usesModDiscovery) {
         outputs.file(reflectionPolicyFile)
     }
     if (usesSinglePlayer || (usesRenderedClient && usesLiveNetwork)) {
@@ -1650,10 +1650,11 @@ import port.audio.Arm11Audio;''')
             service.parentFile.mkdirs()
             service.setText(pluginsToLoad.join('\n') + '\n', 'UTF-8')
         }
-        if (usesCampaignSectorInfo) {
+        if (usesCampaignSectorInfo || usesModDiscovery) {
             def policy = reflectionPolicyFile.get().asFile
             policy.parentFile.mkdirs()
-            policy.setText('port.SectorInfoReflectionPolicy\n', 'UTF-8')
+            def policyClass = usesModDiscovery ? 'port.ModMetaReflectionPolicy' : 'port.SectorInfoReflectionPolicy'
+            policy.setText(policyClass + '\n', 'UTF-8')
         }
         def sha256 = MessageDigest.getInstance('SHA-256').digest(referenceJar.bytes).encodeHex().toString()
         if (sha256 != 'faeaf247a8b622de940181a96cb21cb20692d3c3da4e8ac3f79cb4af5059aa6c') {

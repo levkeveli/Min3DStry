@@ -29,6 +29,21 @@ public final class UpstreamLocalModsProbe {
 
         var mods = new Mods();
         mods.load();
+        var localFiles = Vars.modDirectory.list();
+        System.out.println("UPSTREAM_MOD_DISCOVERY files=" + localFiles.length
+            + " settings=" + Core.settings.getSettingsFile().exists());
+        if (mods.getMods().isEmpty()) {
+            for (var file : localFiles) {
+                if (!file.isDirectory()) continue;
+                try {
+                    var meta = mods.findMeta(file);
+                    System.out.println("UPSTREAM_MOD_DISCOVERY manifest=" + file.name()
+                        + " name=" + (meta == null ? "missing" : meta.name));
+                } catch (RuntimeException error) {
+                    System.out.println("UPSTREAM_MOD_DISCOVERY manifest=" + file.name() + " error=" + error);
+                }
+            }
+        }
         for (var mod : mods.getMods()) {
             System.out.println("UPSTREAM_LOCAL_MOD\t" + mod.name + "\t" + mod.meta.displayName
                 + "\t" + mod.meta.version + "\t" + mod.state.name());
