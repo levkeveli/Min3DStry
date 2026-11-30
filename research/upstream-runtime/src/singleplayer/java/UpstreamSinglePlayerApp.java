@@ -1666,7 +1666,12 @@ public final class UpstreamSinglePlayerApp {
                         accumulator = 0L;
                         continue;
                     }
-                    if (direction != 0) pauseMenu.move(direction);
+                    if (direction != 0) {
+                        pauseMenu.move(direction);
+                        if (pauseMenu.actionAt(pauseMenu.selected()) == UpstreamPauseMenu.Action.PLANET_MAP) {
+                            System.out.println("UPSTREAM_PAUSE_MENU selected=planetmap");
+                        }
+                    }
                     if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
                         var action = pauseMenu.activate();
                         if (action == UpstreamPauseMenu.Action.RESUME) {

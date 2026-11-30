@@ -43,17 +43,23 @@ def capture_pause_selection(rpc, path):
     # Planet Map is row 5 of the seven-action pause menu at x=170, y=170.
     panel = ((172, 25), (172, 171), (176, 171), (180, 171))
     label = tuple((x, y) for x in range(176, 264) for y in range(175, 187))
-    deadline = time.monotonic() + 65
+    deadline = time.monotonic() + 22
+    best_accent = -1
+    best_panel = ()
     while True:
         png = rpc.screenshot(res_scale=1)
         pixels = sp.az.inspect_png(png, panel + label)["samples"]
         accent = sum(r >= 180 and 120 <= g < r and b < 170 for r, g, b in (pixels[p] for p in label))
-        if accent >= 12 and all(max(pixels[p]) < 92 for p in panel):
+        panel_pixels = tuple(pixels[p] for p in panel)
+        if accent >= 12 and all(max(pixel) < 92 for pixel in panel_pixels):
             path.write_bytes(png)
             return
-        if time.monotonic() >= deadline:
+        if accent > best_accent:
+            best_accent = accent
+            best_panel = panel_pixels
             path.with_name("new3ds-pause-menu-failed.png").write_bytes(png)
-            raise AssertionError("The highlighted Planet Map pause row was not visible")
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Planet Map highlight missing: accent={best_accent}, panel={best_panel}")
         time.sleep(0.15)
 
 
@@ -76,9 +82,9 @@ def verify(args):
     windows = [(0, 24, 1 << 8), (44, 49, sp.KEY_X), (114, 119, 1 << 4),
                (135, 140, sp.KEY_X), (152, 156, sp.KEY_RIGHT), (170, 175, sp.KEY_A),
                (194, 199, sp.KEY_A), (215, 220, sp.KEY_A), (372, 377, sp.KEY_X),
-               (386, 391, sp.KEY_UP), (398, 403, sp.KEY_UP), (410, 415, sp.KEY_A),
-               (438, 445, sp.KEY_B), (459, 470, sp.KEY_START)]
-    write_input_replay(movie, "new3ds", windows, 480, b"Min3DStry Planet Map")
+               (386, 391, sp.KEY_UP), (398, 403, sp.KEY_UP), (435, 440, sp.KEY_A),
+               (468, 475, sp.KEY_B), (495, 506, sp.KEY_START)]
+    write_input_replay(movie, "new3ds", windows, 516, b"Min3DStry Planet Map")
 
     emulator = sp.az.resolve_azahar_bin(args.azahar)
     config, log = sp.az.resolve_azahar_paths(emulator)
@@ -136,6 +142,7 @@ def verify(args):
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=campaign-new map=The_Onset size=512x512\b", 180)
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GENERATION_DONE planet=erekir sector=10\b", 20)
             sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU open=true selected=0 options=7\b", 165)
+            sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU selected=planetmap\b", 60)
             capture_pause_selection(rpc, args.output / "new3ds-pause-menu.png")
             action = r"UPSTREAM_PAUSE_MENU planetmap=true sector=10\b"
             current_globe = r"UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=erekir sector=10 selection=-1"
