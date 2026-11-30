@@ -1023,6 +1023,24 @@ values, colors and fill animation using the original bar sprites. This
 includes the heat amount on redirectors, the heat and efficiency on
 crucibles, reactor instability, and unit factory progress.
 
+## Erekir assembler inspection
+
+The offline and online world views call the original selection drawer for
+friendly Erekir assemblers and modules. The assembler HUD shows the stock
+module icons and the current plan's unit icon and localized name. The online
+view refreshes the stock module link when network tile changes arrive, using
+the game's link and tier rules without advancing production.
+
+The Caldera stock JVM fixture checks team ownership, adds a Basic Assembler
+Module and observes the Tank Assembler's plan change from Vanquish to Conquer.
+It removes the module and verifies the original plan returns. The Glacier
+replay fixture has both stock plans and checks the New 3DS selection and
+readout in offline and unmodified v160.8 multiplayer sessions. In both
+New 3DS Azahar replays, the base assembler showed Vanquish and the assembler
+with one linked module showed Conquer and the original module icon. Stock
+Java reopened the offline save and confirmed both plans.
+[New 3DS captures and stock Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46354933823/artifacts/15350345940)
+
 ## Erekir heat and neoplasm
 
 The same world pass now draws the original heat conductors. Their stock
