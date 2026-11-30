@@ -15,6 +15,7 @@ import mindustry.core.Platform;
 /** Stock v160.8 settings and identities used by the native ConnectPacket encoder. */
 record UpstreamPlayerIdentity(byte[] name, byte[] locale, byte[] usid, byte[] uuid, int color) {
     private static final String DEFAULT_NAME = "Min3DStry ARM11";
+    private static final String NAME_EDITED = "m3ds-player-name-edited";
 
     static UpstreamPlayerIdentity load(Fi directory, String host) throws IOException {
         String graphicalLocale = Core.settings.getString("locale", "default");
@@ -22,10 +23,7 @@ record UpstreamPlayerIdentity(byte[] name, byte[] locale, byte[] usid, byte[] uu
         settings.setDataDirectory(directory);
         settings.load();
         Core.settings = settings;
-        var nameFile = directory.child("player-name.txt");
-        String name = settings.getString("name", DEFAULT_NAME);
-        if (nameFile.exists() && nameFile.length() <= 256) name = nameFile.readString("UTF-8").trim();
-        name = usableName(name);
+        String name = preferredName(settings);
         var language = Core.settings.getString("locale", graphicalLocale);
         if (language.equals("default")) language = Locale.getDefault().toString();
         String usid = NetClient.forSnapshotDispatch().getUsid(host);
@@ -38,18 +36,48 @@ record UpstreamPlayerIdentity(byte[] name, byte[] locale, byte[] usid, byte[] uu
         if (uuid.length != 8) throw new IOException("Expected an eight-byte UUID in stock settings");
         settings.forceSave();
         return new UpstreamPlayerIdentity(wireString(name), wireString(language), wireString(usid),
-            uuid, settings.getInt("color-0", 0xffffffff));
+            uuid, preferredColor(settings));
     }
 
-    private static String usableName(String name) {
-        var cleaned = name.trim();
-        if (cleaned.isEmpty() || cleaned.equals("[") || cleaned.equals("]") || cleaned.indexOf('\0') >= 0) {
-            return DEFAULT_NAME;
+    static String preferredName(Settings settings) {
+        var nameFile = settings.getDataDirectory().child("player-name.txt");
+        String name = settings.getString("name", DEFAULT_NAME);
+        if (!settings.getBool(NAME_EDITED, false)
+                && nameFile.exists() && !nameFile.isDirectory() && nameFile.length() <= 256) {
+            name = nameFile.readString("UTF-8");
         }
+        String cleaned = validName(name);
+        return cleaned == null ? DEFAULT_NAME : cleaned;
+    }
+
+    static boolean saveName(Settings settings, String name) {
+        if (name == null) return false;
+        String cleaned = validName(name);
+        if (cleaned == null) return false;
+        settings.put("name", cleaned);
+        // Keep legacy files intact. An explicit edit makes the stock setting authoritative.
+        settings.put(NAME_EDITED, true);
+        settings.forceSave();
+        return true;
+    }
+
+    static int preferredColor(Settings settings) {
+        return settings.getInt("color-0", 0xffffffff);
+    }
+
+    static void saveColor(Settings settings, int paletteIndex) {
+        settings.put("color-0", Vars.playerColors[paletteIndex].rgba8888());
+        settings.forceSave();
+    }
+
+    private static String validName(String name) {
+        var cleaned = name.trim();
+        if (cleaned.indexOf('\0') >= 0) return null;
         while (cleaned.getBytes(StandardCharsets.UTF_8).length > Vars.maxNameLength) {
             cleaned = cleaned.substring(0, cleaned.offsetByCodePoints(cleaned.length(), -1));
         }
-        return cleaned;
+        cleaned = cleaned.trim();
+        return cleaned.isEmpty() || cleaned.equals("[") || cleaned.equals("]") ? null : cleaned;
     }
 
     // TypeIO uses DataOutput.writeUTF. Feed the existing C serializer its

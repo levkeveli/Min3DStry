@@ -17,6 +17,7 @@ on:
       - "tools/stage_music_assets.py"
       - "tools/verify_upstream_net.py"
       - "tools/verify_upstream_live_net.py"
+      - "tools/verify_stock_join_profile.py"
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
@@ -1693,6 +1694,13 @@ jobs:
           xvfb-run -a python3 tools/verify_stock_community_tls.py \
             --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/mirror \
             --expected-endpoint 1
+      - name: Edit a Join Game profile and rejoin with the original identity
+        if: needs.changes.outputs.run_net == 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends xdotool
+          xvfb-run -a python3 tools/verify_stock_join_profile.py \
+            --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --output build/join-profile
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1734,6 +1742,7 @@ jobs:
             build/hosted-world-smoke/
             build/building-bar-smoke/
             build/community-tls-smoke/
+            build/join-profile/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

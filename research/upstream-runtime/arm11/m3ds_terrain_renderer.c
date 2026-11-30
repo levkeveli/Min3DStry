@@ -1631,6 +1631,50 @@ void m3ds_terrain_draw_menu_help(const char *labels, int32_t count) {
     }
 }
 
+enum {
+    player_palette_columns = 4, player_palette_x = 54, player_palette_y = 17,
+    player_palette_width = 48, player_palette_height = 36,
+    player_palette_step_x = 54, player_palette_step_y = 44
+};
+
+int32_t m3ds_terrain_player_palette_touch(int32_t touch, int32_t count) {
+    if (touch < 0) return -1;
+    int x = (touch & 0xffff) - player_palette_x;
+    int y = (touch >> 16) - player_palette_y;
+    if (x < 0 || y < 0 || x >= player_palette_columns * player_palette_step_x
+            || x % player_palette_step_x >= player_palette_width
+            || y % player_palette_step_y >= player_palette_height) return -1;
+    int index = y / player_palette_step_y * player_palette_columns + x / player_palette_step_x;
+    return index < count ? index : -1;
+}
+
+void m3ds_terrain_draw_player_palette(const uint32_t *colors, int32_t count, uint32_t current,
+                                     int32_t focused, const char *controls) {
+    if (!frame_open || !palette || !catalog_buffer) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_TargetClear(palette, C2D_Color32(24, 27, 32, 255));
+    C2D_SceneBegin(palette);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    for (int index = 0; index < count; index++) {
+        float x = player_palette_x + index % player_palette_columns * player_palette_step_x;
+        float y = player_palette_y + index / player_palette_columns * player_palette_step_y;
+        uint32_t rgba = colors[index];
+        if (index == focused) {
+            C2D_DrawRectSolid(x, y, 0.5f, player_palette_width, player_palette_height,
+                              C2D_Color32(250, 213, 107, 255));
+        }
+        C2D_DrawRectSolid(x + 3, y + 3, 0.5f, player_palette_width - 6, player_palette_height - 6,
+                          C2D_Color32(rgba >> 24, rgba >> 16, rgba >> 8, rgba));
+        if (rgba == current) {
+            C2D_DrawRectSolid(x + 3, y + player_palette_height - 7, 0.5f, player_palette_width - 6,
+                              4, C2D_Color32(20, 23, 28, 255));
+        }
+    }
+    C2D_TextBufClear(catalog_buffer);
+    catalog_label(controls, 160, 212, 0.50f, 296, C2D_Color32(239, 241, 247, 255));
+}
+
 int32_t m3ds_terrain_draw_chat_keyboard(const char *labels) {
     if (!frame_open || !palette) return 0;
     if (perf_enabled) perf.bottom_start = svcGetSystemTick();
