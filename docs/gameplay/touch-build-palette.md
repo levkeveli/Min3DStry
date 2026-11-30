@@ -449,7 +449,7 @@ confirmation, with the localized stock text wrapped across handheld rows.
 The confirmed draft takes effect when you leave the program list or select
 **Apply**. Both actions preserve the processor's links. The New 3DS replay
 and stock Java readback verified restart, cancel and applying an empty
-program while retaining the Canvas link.
+program while retaining the Canvas link. [New 3DS captures and stock Java logs](https://github.com/levkeveli/Min3DStry/actions/runs/46481672351/artifacts/15409614196).
 
 ## Limits
 
