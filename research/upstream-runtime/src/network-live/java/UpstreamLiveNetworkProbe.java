@@ -194,7 +194,7 @@ public final class UpstreamLiveNetworkProbe {
                     bootSettings.setDataDirectory(directory);
                     bootSettings.load();
                 }
-                app = UpstreamWorldLoadProbe.initialize(directory, bootSettings, false, installedMods);
+                app = UpstreamInstalledMods.initializeWorld(directory, bootSettings, false, installedMods);
                 stage = "services";
                 if (!installedMods) Vars.mods = new Mods();
                 Vars.universe = new Universe();

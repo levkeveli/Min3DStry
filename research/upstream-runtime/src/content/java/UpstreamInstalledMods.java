@@ -1,4 +1,5 @@
 import arc.Core;
+import arc.Settings;
 import arc.files.Fi;
 import arc.mock.MockFiles;
 import mindustry.Vars;
@@ -11,7 +12,16 @@ import mindustry.mod.Mods;
 final class UpstreamInstalledMods {
     private UpstreamInstalledMods() {}
 
-    static void discover(Fi directory) {
+    static UpstreamWorldLoadProbe.ProbeApplication initializeWorld(
+            Fi directory, Settings settings, boolean loadPresetMaps, boolean installedMods) {
+        return UpstreamWorldLoadProbe.initialize(directory, settings, loadPresetMaps, () -> {
+            if (installedMods) discover(directory);
+            Vars.content.createBaseContent();
+            if (installedMods) Vars.content.createModContent();
+        });
+    }
+
+    private static void discover(Fi directory) {
         if (Core.files == null) Core.files = new MockFiles();
         if (Vars.platform == null) Vars.platform = new Platform() {};
         if (Vars.tree == null) Vars.tree = new FileTree();

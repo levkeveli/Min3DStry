@@ -99,6 +99,10 @@ client stayed out of the session.
 [New 3DS save, matching join and incompatibility trace](https://github.com/levkeveli/Min3DStry/actions/runs/46356354410/artifacts/15349169057)
 [Exact ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/46352097661/artifacts/15347239858)
 
+The embedded save-row loader initializes the stock base catalog. Offline and
+network play initialize installed content before reading their game saves and
+server worlds.
+
 For an installed definition without a sprite, the playable renderer now
 draws the pinned atlas's original error region. The JVM reference drew the
 modded refiner through this atlas path and also confirmed that the vanilla

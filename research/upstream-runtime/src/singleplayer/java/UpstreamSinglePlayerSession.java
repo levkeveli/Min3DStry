@@ -146,7 +146,7 @@ public final class UpstreamSinglePlayerSession {
         CacheLayer.init();
         settings.defaults("locale", locale == null || locale.isEmpty() ? "en" : locale);
         boolean installedMods = mapDirectory.child("mods").isDirectory();
-        var app = UpstreamWorldLoadProbe.initialize(mapDirectory, settings, campaignMaps != null, installedMods);
+        var app = UpstreamInstalledMods.initializeWorld(mapDirectory, settings, campaignMaps != null, installedMods);
         Core.audio = audio;
         Core.files = new MockFiles();
         final UpstreamSinglePlayerSession[] holder = new UpstreamSinglePlayerSession[1];
