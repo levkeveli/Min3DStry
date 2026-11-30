@@ -96,6 +96,8 @@ if (!entryPoints.containsKey(probe)) {
     throw new GradleException("Expected -Pprobe to be one of ${entryPoints.keySet()}")
 }
 def entryPoint = entryPoints[probe]
+def rhinoCheckout = providers.gradleProperty('rhinoCheckout')
+def usesStockRhinoProxy = probe == 'mod-script' && rhinoCheckout.isPresent()
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
@@ -393,8 +395,52 @@ if (usesArcSources || usesExecutor) {
         tasks.named('compileJava') { dependsOn audit }
     }
     dependencies { implementation files(contentDependencies.flatMap { it.archiveFile }).builtBy(contentDependencies) }
-} else {
+} else if (!usesStockRhinoProxy) {
     dependencies { implementation files(referenceJar) }
+}
+if (usesStockRhinoProxy) {
+    def rhinoRevision = '32395f942976a6d1d21ec9877664554cd5762306'
+    def bridgeSource = layout.buildDirectory.dir('stock-rhino-bridge')
+    def bridgeFile = bridgeSource.map { it.file('rhino/VMBridge.java') }
+    def stageBridge = tasks.register('prepareStockRhinoBridge') {
+        inputs.property('rhinoRevision', rhinoRevision)
+        inputs.property('rhinoCheckout', rhinoCheckout)
+        outputs.file(bridgeFile)
+        doLast {
+            def source = providers.exec {
+                commandLine 'git', '-C', rhinoCheckout.get(), 'show', "${rhinoRevision}:src/rhino/VMBridge.java"
+            }.standardOutput.asText.get()
+            def helper = source.indexOf('        // XXX: How to handle interfaces array')
+            def helperEnd = source.indexOf('\n    }', helper)
+            def instantiate = source.indexOf('        Object proxy;')
+            def instantiateEnd = source.indexOf('\n    }', instantiate)
+            def constructor = '        Constructor<?> c = (Constructor<?>)proxyHelper;'
+            if (helper < 0 || helperEnd < 0 || instantiate < 0 || instantiateEnd < 0
+                    || !source.substring(helper, helperEnd).contains('Proxy.getProxyClass(loader, interfaces)')
+                    || !source.substring(instantiate, instantiateEnd).contains('c.newInstance(handler)')
+                    || !source.contains(constructor)) {
+                throw new GradleException('Pinned Rhino VMBridge layout changed')
+            }
+            // Preserve Rhino's InvocationHandler. TeaVM pre-generates the proxy classes.
+            source = source.substring(0, instantiate) +
+                '        return Proxy.newProxyInstance(interfaces[0].getClassLoader(), interfaces, handler);' +
+                source.substring(instantiateEnd)
+            source = source.substring(0, helper) + '        return interfaces.clone();' + source.substring(helperEnd)
+            source = source.replace(constructor, '        Class<?>[] interfaces = (Class<?>[])proxyHelper;')
+            File output = bridgeFile.get().asFile
+            output.parentFile.mkdirs()
+            output.setText(source, 'UTF-8')
+        }
+    }
+    def bridgeDependencies = tasks.register('prepareStockRhinoDependencies', Zip) {
+        from(zipTree(referenceJar)) { exclude 'rhino/VMBridge.class' }
+        destinationDirectory = layout.buildDirectory.dir('probe-dependencies/mod-script')
+        archiveFileName = 'stock-rhino-dependencies.jar'
+    }
+    dependencies { implementation files(bridgeDependencies.flatMap { it.archiveFile }).builtBy(bridgeDependencies) }
+    sourceSets.main.java.srcDirs(bridgeSource, 'src/mod-script/teavm-java')
+    sourceSets.main.resources.srcDir('src/mod-script/teavm-resources')
+    tasks.named('compileJava') { dependsOn stageBridge }
 }
 if (probe == 'mod-script') {
     sourceSets.main.java.srcDir('src/mod-script/java')

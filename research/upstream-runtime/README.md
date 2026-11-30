@@ -26,13 +26,25 @@ normalization and collation, and access to an original Arc Java field.
     gradle -Pprobe=mod-script -PupstreamCheckout=/path/to/Mindustry \
       -PreferenceJar=/path/to/server-release.jar runProbeJvm
 
-The pinned Java 17 reference prints
-`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok`.
-Running `generateC` with the same inputs reproduces the current TeaVM 0.16.0
-link failures for `StampedLock`, `Collator`, `Normalizer` and
-`Proxy.getProxyClass`. Loading stock scripts on ARM11 requires equivalents
-for those operations and verification of the native Java bindings.
-[Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).
+The Java 17 reference prints
+`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok`.
+It includes an interpreted JavaScript callback coerced to a Java `Runnable`.
+
+Add `-PrhinoCheckout=/path/to/rhino` to test the TeaVM bridge variant.
+The checkout must contain Rhino commit `32395f942976a6d1d21ec9877664554cd5762306`.
+The build stages that commit's `VMBridge` and preserves the original
+invocation handler. It uses `Proxy.newProxyInstance` with a TeaVM
+reflection policy for the fixture. The callback passes on Java 17 in both
+variants. A separate TeaVM-generated C executable also invoked a registered
+`Runnable` proxy on the Windows host.
+
+With the bridge variant enabled, `generateC` reaches the remaining TeaVM
+0.16.0 linker gaps for `StampedLock`, `Collator` and `Normalizer`.
+The ARM11 runtime still needs those APIs and native verification of the
+stock script and Java bindings.
+[Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
+· [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
+· [Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).
 
 ## Continuous verification
 

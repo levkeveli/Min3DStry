@@ -2,6 +2,7 @@ import java.net.URI;
 
 import rhino.Context;
 import rhino.ImporterTopLevel;
+import rhino.ScriptRuntime;
 import rhino.module.ModuleScript;
 import rhino.module.RequireBuilder;
 
@@ -34,7 +35,15 @@ public final class UpstreamStockRhinoProbe {
             if (!result.equals("30|true|true|1")) {
                 throw new AssertionError("Unexpected stock Rhino result: " + result);
             }
-            System.out.println("UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok");
+            Object callback = context.evaluateString(scope,
+                "var callbacks = 0; () => { callbacks++; }", "callback.js", 1);
+            ScriptRuntime.doTopCall((ctx, topScope, receiver, arguments) -> {
+                ((Runnable)Context.jsToJava(callback, Runnable.class)).run();
+                return null;
+            }, context, scope, scope, new Object[0], false);
+            Object calls = context.evaluateString(scope, "callbacks", "callback.js", 1);
+            if (Context.toNumber(calls) != 1) throw new AssertionError("Stock Java callback did not run");
+            System.out.println("UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok");
         } finally {
             Context.exit();
         }
