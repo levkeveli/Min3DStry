@@ -1324,6 +1324,7 @@ jobs:
             "--args='$fixture/caldera-erekir.msav' '$fixture/halfway.msav' '$fixture/completed.msav' '$fixture/bundle'" \
             | tee "$fixture/probe.log"
           grep -E '^UPSTREAM_STOCK_ASSEMBLER .* drones=4 output=vanquish$' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_ASSEMBLER_INSPECTION owner=stock plans=vanquish,conquer,vanquish' "$fixture/probe.log"
           python3 tools/verify_stock_assembler.py --server "$RUNNER_TEMP/server-release.jar" \
             --halfway "$fixture/halfway.msav" --completed "$fixture/completed.msav"
 
