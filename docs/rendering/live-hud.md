@@ -110,11 +110,10 @@ every `Drawf.light` request in the world pass is rasterized with the pinned
 `circle-shadow` falloff, mixed with `rules.ambientLight` and composited at
 `Layer.light`, so unlit areas darken like the stock shader. `LightBlock` (for
 example the Illuminator) uses its configured color, brightness, efficiency and
-smoothing time; block footprints get the stock `blendShadowColor` shadow at
+smoothing time; the stock filtered tile mask applies `blendShadowColor` at
 `Layer.block - 1`. Host markers: `UPSTREAM_DYNAMIC_LIGHT emitter=illuminator
 additive=ok buffer=ok idle=off warm=on`, `UPSTREAM_LIGHT_PATHS line=ok
-textured=ok buffer=ok quads=1 sprites=1 buffers=1`, `UPSTREAM_BUILDING_SHADOWS
-wall=ok`. The **physical draw and frame time** are pending the New 3DS
+textured=ok buffer=ok quads=1 sprites=1 buffers=1`, `UPSTREAM_TILE_SHADOW`. The **physical draw and frame time** are pending the New 3DS
 acceptance run.
 
 ## Selected building bars
@@ -335,3 +334,55 @@ lead=1234, silicon=30`, batch fixture `move=1, wave=1, core=1`, and a separate
 
 Fixes from the batch: pause-overlay placement/label stripping (#535) and
 notification-above-item-list draw order (#542).
+
+### World darkness
+
+The playable world samples the pinned v160.8 `World.getDarkness` values
+and the restricted-area clear rectangle from `BlockRenderer`. The
+Citro2D texture uses `darkness.frag`'s black output and inverted red
+channel as alpha, with a one-texel margin for linear interpolation.
+Both session modes submit the texture at the original darkness layer,
+after buildings and before the higher world layers and the HUD. The
+JVM fixture covers a natural wall, a map edge, contraction and restored
+bounds. The grouped New 3DS replay sends the stock server's rules packet
+with a restricted area, checks that three exterior pixels become black
+while the interior stays unchanged, and checks that reopening the area
+restores all six samples before continuing through the controller checks.
+
+The exact `d21ad52` New 3DS run passed the unified build, offline campaign
+replays, and stock Java multiplayer replay. The archived frames show the
+original Glacier view, the darkened exterior with the active core still
+visible, and the original view after the server restores the map area.
+The checks also sampled two exposed stock Core Nucleus texels through the
+localized HUD. To reproduce the darkness replay with the unified ROM,
+invoke the stock multiplayer verifier with `--unified-boot --controls
+--controls-replay --world-atlas --join-from-title --locale de --model new3ds
+--world-darkness` and provide the ROM, atlas and stock server JAR. The hosted
+`stock_tile_shadows` dispatch runs this check alongside the separate
+stationary shadow replay. [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46051348802/artifacts/15225957206)
+
+### Tile shadows
+
+The shared viewport renderer samples the pinned BlockRenderer mask after
+floor and debris and before cached walls and buildings. The Citro3D texture
+uses the upstream shadow value and keeps a one-texel filtering margin around
+the viewport. Fog uses each viewing team's discovered building footprint.
+When upstream marks an attached prop or building for a custom shadow, the
+port calls its original draw method with the packaged atlas.
+
+On `264deee`, an unmodified v160.8 PC server placed and removed a large
+copper wall and a natural stone wall. The New 3DS Azahar replay matched the
+filtered edge samples and confirmed that both regions returned to their
+original color after removal. The archive contains the five captures and
+matching stock server and ARM11 logs.
+[Replay evidence](https://github.com/levkeveli/Min3DStry/actions/runs/46062758865/artifacts/15230264710)
+
+The build at `60b202b` also passed the pinned JVM reference for enemy
+shadow memory per viewing team and for the original arkyic-boulder
+shadow variant, tint and order. It compiled the unified devkitARM ROM.
+[Build and reference log](https://github.com/levkeveli/Min3DStry/actions/runs/46066212647/job/140733018132)
+
+The integrated `46ffc51` New 3DS multiplayer run repeated both shadow
+placement and removal cases. The archived screenshots show the clear
+scene, both kinds of shadow, and the restored floor after removal.
+[Integrated frames and stock server log](https://github.com/levkeveli/Min3DStry/actions/runs/46318038486/artifacts/15334012919)

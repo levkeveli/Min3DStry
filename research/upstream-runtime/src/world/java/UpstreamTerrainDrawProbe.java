@@ -21,6 +21,7 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.gen.Building;
 import mindustry.graphics.CacheLayer;
+import mindustry.graphics.Layer;
 import mindustry.world.Tile;
 import mindustry.world.blocks.environment.Floor;
 import mindustry.world.blocks.units.UnitCargoLoader;
@@ -42,6 +43,8 @@ public final class UpstreamTerrainDrawProbe {
     interface TerrainTarget {
         void begin(int left, int bottom, int width, int height);
         default void finishTerrain() {}
+        default void drawTileShadows(byte[] alpha, int width, int height) {}
+        default void drawDarkness(byte[] alpha, int width, int height) {}
         void draw(int page, int left, int top, int width, int height,
                   float x, float y, float originX, float originY, float drawWidth, float drawHeight,
                   float rotation, int color, int mixColor, Blending blending);
@@ -164,6 +167,9 @@ public final class UpstreamTerrainDrawProbe {
         private int height = zoomHeight(1f);
         private float zoom = 1f;
         private final TerrainBatch batch;
+        private final Seq<Tile> customShadows = new Seq<>();
+        private byte[] tileShadows;
+        private byte[] darkness;
         private final boolean drawStaticBlocks;
 
         Viewport(int left, int bottom, TerrainBatch batch, boolean drawStaticBlocks) {
@@ -214,6 +220,31 @@ public final class UpstreamTerrainDrawProbe {
                 && tile.y + high >= bottom && tile.y - low < bottom + height;
         }
 
+        private void drawTileShadows(int visibleWidth, int visibleHeight) {
+            if (batch.target == null || visibleWidth <= 0 || visibleHeight <= 0) return;
+            int size = (visibleWidth + 2) * (visibleHeight + 2);
+            if (tileShadows == null || tileShadows.length < size) tileShadows = new byte[size];
+            var rules = Vars.state.rules;
+            var team = Vars.player == null ? rules.defaultTeam : Vars.player.team();
+            if (UpstreamTileShadows.sample(Vars.world, rules, team, left, bottom,
+                    visibleWidth, visibleHeight, tileShadows)) {
+                batch.target.drawTileShadows(tileShadows, visibleWidth, visibleHeight);
+            }
+        }
+
+        void drawDarkness() {
+            if (batch.target == null) return;
+            int visibleWidth = Math.min(width, Vars.world.width() - left);
+            int visibleHeight = Math.min(height, Vars.world.height() - bottom);
+            if (visibleWidth <= 0 || visibleHeight <= 0) return;
+            int size = (visibleWidth + 2) * (visibleHeight + 2);
+            if (darkness == null || darkness.length < size) darkness = new byte[size];
+            if (UpstreamWorldDarkness.sample(Vars.world, Vars.state.rules, left, bottom,
+                    visibleWidth, visibleHeight, darkness)) {
+                batch.target.drawDarkness(darkness, visibleWidth, visibleHeight);
+            }
+        }
+
         void draw(Runnable buildings) {
             draw(null, buildings);
         }
@@ -224,14 +255,25 @@ public final class UpstreamTerrainDrawProbe {
             Draw.z(0f);
             int top = Math.min(bottom + height, Vars.world.height());
             int right = Math.min(left + width, Vars.world.width());
+            customShadows.clear();
             for (int y = bottom; y < top; y++) {
                 for (int x = left; x < right; x++) {
                     Tile tile = Vars.world.tile(x, y);
                     tile.floor().drawBase(tile);
+                    if (drawStaticBlocks && tile.build == null && tile.block().customShadow
+                            && tile.block().cacheLayer == CacheLayer.normal) {
+                        customShadows.add(tile);
+                    }
                 }
             }
             if (debris != null) debris.run();
             if (drawStaticBlocks) {
+                // Stock BlockRenderer draws this mask at Layer.block - 1.
+                drawTileShadows(right - left, top - bottom);
+                Draw.reset();
+                Draw.z(Layer.block - 1);
+                for (Tile tile : customShadows) tile.block().drawShadow(tile);
+                Draw.z(Layer.block);
                 for (int y = bottom; y < top; y++) {
                     for (int x = left; x < right; x++) {
                         Tile tile = Vars.world.tile(x, y);

@@ -87,23 +87,24 @@ without light are darkened exactly where the stock shader would darken them.
 The light colour itself still comes from the additive stock sprite pass, and
 non-radial segment/region requests feed the same coverage buffer.
 
-Block shadows follow `BlockRenderer.drawShadows`: every building whose
-`Block.displayShadow` reports true gets the stock `blendShadowColor` darkening
-(white lerped 0.71 toward black) at `Layer.block - 1`.
+Block shadows follow `BlockRenderer.drawShadows`. The filtered viewport tile
+mask samples `Block.displayShadow` and the viewing team's fog history for
+buildings and natural walls. It uses the original `blendShadowColor` at
+`Layer.block - 1` before the original custom atlas shadows are drawn.
 
 Host markers:
 
 ```
 UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on
 UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1
-UPSTREAM_BUILDING_SHADOWS wall=ok
+UPSTREAM_TILE_SHADOW alpha=182 footprint=4 terrain=margin removed=ok fog=team-memory custom=arkyic-boulder
 ```
 
 The unified-build smoke job greps all three next to the building-layer and
 liquid registries. The ARM11 build compiles the same path and the offline/live
-replays exercise it on both Azahar profiles when the replayed sector enables
-`rules.lighting`; the frame-time cost on real hardware remains in the hardware
-queue.
+replays exercise the lighting composite when the sector enables `rules.lighting`.
+The separate New 3DS shadow replay checks filtering and placement/removal
+updates from the stock server. Physical frame time remains in the hardware queue.
 
 ## Weather in the graphical campaign
 

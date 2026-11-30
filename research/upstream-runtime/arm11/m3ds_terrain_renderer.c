@@ -128,12 +128,18 @@ typedef struct {
 static MinimapTexture minimap_textures[2];
 static uint8_t minimap_pixels[128 * 128 * 4] __attribute__((aligned(8)));
 
+enum { world_mask_width = 64, world_mask_height = 32 };
+static C3D_Tex shadow_texture, darkness_texture;
+static uint8_t world_mask_pixels[world_mask_width * world_mask_height * 4] __attribute__((aligned(8)));
+static int32_t frame_tile_size;
+
 static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
     unsigned morton = 0;
     for (unsigned bit = 0; bit < 3; bit++) {
         morton |= ((x >> bit) & 1) << (2 * bit);
         morton |= ((y >> bit) & 1) << (2 * bit + 1);
     }
+    // The 8-by-8 tiles are row-major. Only the texels inside a tile are Morton ordered.
     return ((y / 8) * (row_width / 8) + x / 8) * 64 + morton;
 }
 
@@ -254,6 +260,7 @@ int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t 
         int32_t status = m3ds_terrain_initialize();
         if (status < 0) return status;
     }
+    frame_tile_size = tile_size;
     world_left = (left - 0.5f) * tile_size;
     world_bottom = (bottom - 0.5f) * tile_size;
     float world_width = width * tile_size;
@@ -744,6 +751,51 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
     (void)color; (void)mix_color; (void)blend_mode;
     return 0;
 #endif
+}
+
+static int32_t draw_world_mask(C3D_Tex *texture, const uint8_t *alpha, int32_t width, int32_t height) {
+    if (!frame_open || !alpha || width <= 0 || height <= 0
+            || width + 2 > world_mask_width || height + 2 > world_mask_height) return 0;
+    if (!texture->data) {
+        if (!C3D_TexInit(texture, world_mask_width, world_mask_height, GPU_RGBA8)) return 0;
+        C3D_TexSetFilter(texture, GPU_LINEAR, GPU_LINEAR);
+        C3D_TexSetWrap(texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    }
+
+    // The caller supplies the stock alpha. GPU_RGBA8 stores alpha first in memory.
+    for (int32_t y = 0; y < height + 2; y++) {
+        for (int32_t x = 0; x < width + 2; x++) {
+            uint8_t *abgr = world_mask_pixels + raster_texel((unsigned)x, (unsigned)y, world_mask_width) * 4;
+            abgr[0] = alpha[y * (width + 2) + x];
+            abgr[1] = 0;
+            abgr[2] = 0;
+            abgr[3] = 0;
+        }
+    }
+    // C3D_TexUpload copies the bytes, so the buffer above is already in GPU tile order.
+    C3D_TexUpload(texture, world_mask_pixels);
+
+    const Tex3DS_SubTexture region = {
+        .width = (u16)width, .height = (u16)height,
+        .left = 1.0f / world_mask_width, .right = (width + 1.0f) / world_mask_width,
+        .top = 1.0f - 1.0f / world_mask_height,
+        .bottom = 1.0f - (height + 1.0f) / world_mask_height
+    };
+    const float tile_pixels = frame_tile_size * scale;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    const C2D_Image image = {texture, &region};
+    return C2D_DrawImageAt(image, screen_left, screen_bottom - height * tile_pixels, 0.0f, NULL,
+        tile_pixels, tile_pixels);
+}
+
+int32_t m3ds_terrain_draw_tile_shadows(const uint8_t *alpha, int32_t width, int32_t height) {
+    // Citro2D queues both layers in the same frame. Each uses its own GPU texture.
+    return draw_world_mask(&shadow_texture, alpha, width, height);
+}
+
+int32_t m3ds_terrain_draw_darkness(const uint8_t *alpha, int32_t width, int32_t height) {
+    return draw_world_mask(&darkness_texture, alpha, width, height);
 }
 
 int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int32_t blend_mode) {
@@ -1734,6 +1786,14 @@ void m3ds_terrain_fini(void) {
     release_campaign_skybox();
 #endif
 #endif
+    if (shadow_texture.data) {
+        C3D_TexDelete(&shadow_texture);
+        memset(&shadow_texture, 0, sizeof(shadow_texture));
+    }
+    if (darkness_texture.data) {
+        C3D_TexDelete(&darkness_texture);
+        memset(&darkness_texture, 0, sizeof(darkness_texture));
+    }
     for (unsigned i = 0; i < sizeof(minimap_textures) / sizeof(*minimap_textures); i++) {
         MinimapTexture *map = &minimap_textures[i];
         if (map->ready) {

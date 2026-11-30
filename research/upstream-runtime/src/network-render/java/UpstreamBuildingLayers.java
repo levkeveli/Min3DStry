@@ -1,7 +1,5 @@
 import arc.Core;
-import arc.graphics.Blending;
 import arc.graphics.g2d.Draw;
-import arc.graphics.g2d.Fill;
 import arc.struct.IntSet;
 import arc.struct.ObjectSet;
 import arc.struct.Seq;
@@ -92,7 +90,6 @@ final class UpstreamBuildingLayers {
         visited.clear();
         Draw.sort(true);
         try {
-            drawShadows(visible);
             drawPuddles(viewport);
             for (var layer : BuildingCacheLayer.all) {
                 Draw.draw(layer.layer, () -> drawCached(layer, viewer));
@@ -105,6 +102,10 @@ final class UpstreamBuildingLayers {
                     Draw.z(Layer.block);
                     block.drawBase(build.tile);
                     Draw.reset();
+                    if (block.customShadow) {
+                        Draw.z(Layer.block - 1);
+                        block.drawShadow(build.tile);
+                    }
                     drawCracks(build);
                     Draw.z(Layer.block);
                     if (build.team != viewer && block.drawTeamOverlay) build.drawTeam();
@@ -133,27 +134,6 @@ final class UpstreamBuildingLayers {
             build.draw();
             Draw.reset();
         }
-    }
-
-    /**
-     * Stock block shadow pass: tiles whose block displays a shadow multiply the
-     * floor by blendShadowColor (white lerped 0.71 toward black). An immediate
-     * black overlay with alpha 0.71 is the same composite without the
-     * world-sized shadow texture.
-     */
-    private static void drawShadows(Seq<Building> visible) {
-        float layer = Layer.block - 1f;
-        for (var build : visible) {
-            var block = build.block;
-            if (!block.hasShadow || !block.displayShadow(build.tile)) continue;
-            Draw.z(layer);
-            Draw.blend(Blending.normal);
-            Draw.color(0f, 0f, 0f, 0.71f);
-            float size = block.size * Vars.tilesize;
-            Fill.rect(build.x, build.y, size, size);
-            Draw.color();
-        }
-        Draw.blend();
     }
 
     private static void drawLights(Seq<Building> visible, UpstreamTerrainDrawProbe.Viewport viewport) {
