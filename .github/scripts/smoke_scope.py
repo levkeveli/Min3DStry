@@ -60,10 +60,6 @@ NET_EXACT = {
     "tools/verify_upstream_live_net.py",
     "tools/verify_stock_building_bars.py",
     "tools/verify_stock_live_crafting.py",
-    "tools/verify_stock_live_rotation.py",
-    "tools/verify_stock_player_profiles.py",
-    "tools/capture_stock_rotating_server.py",
-    "tools/build_stock_rotation_stream.py",
 }
 
 SAVE_EXACT = {
