@@ -205,6 +205,8 @@ public final class UpstreamSinglePlayerApp {
         var benchmarkFlag = mapDir.child("benchmark.txt");
         if (benchmarkFlag.exists() && !benchmarkFlag.isDirectory()) frameBenchmark = new UpstreamFrameTimeWindow();
         var settings = UpstreamSinglePlayerSession.loadSettings(mapDir);
+        // Upstream title services such as ServerGroup read these preferences before a world opens.
+        Core.settings = settings;
         Fi preference = new Fi("/3ds/min3dstry/locale.txt");
         String requested = requestedLocale(preference, settings);
 
@@ -795,6 +797,10 @@ public final class UpstreamSinglePlayerApp {
 
     void requestTitleExit() {
         pickerExitRequested = true;
+    }
+
+    boolean titleExitRequested() {
+        return pickerExitRequested;
     }
 
     void showTitleStatus(String message) {
