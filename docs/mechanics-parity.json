@@ -632,17 +632,18 @@
       "domain": "Multiplayer & Integration",
       "name": "Cross-Platform Multiplayer Client (Unmodified Java PC v160.8)",
       "weight": 4,
-      "status": "complete",
+      "status": "live-arm11",
       "modes": ["multiplayer"],
       "issue": 31,
       "evidence": [
         "docs/net/upstream-protocol.md",
+        "tools/verify_stock_live_rotation.py",
         "research/upstream-runtime/arm11/m3ds_net_bridge.c",
         "research/upstream-runtime/src/network-live/java/UpstreamLiveNetworkProbe.java",
         "research/upstream-runtime/src/network-render/java/UpstreamRenderedNetworkProbe.java",
         "tools/verify_upstream_live_net.py"
       ],
-      "notes": "Wire-exact TCP/UDP client connects to stock Java PC v160.8 server in Azahar with live movement, mining, touch build, HUD, and combat snapshots. The grouped New 3DS replay verified stock hidden-entity and player-disconnect packets while keeping the local player active. The ported live loop applies the original teammate ping, match-result, map-rotation, asset-stream and scripted tile/building packets: UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored, UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=2, UPSTREAM_WORLD_ROTATION from=Glacier to=Caldera player=212 oldEntities=cleared, UPSTREAM_SERVER_ASSETS cold=2 cached=0 damaged=1 hash=verified, UPSTREAM_WORLD_TILE_PACKETS floor=3 overlay=3 block=3 health=ok destroy=ok team=2 power=reflowed. The match result and the rotation are also replayed on New 3DS Azahar in the ARM11 smoke job: the client receives UPSTREAM_LIVE_ROUND winner=1 won=false on the original connection, then reloads Ancient Caldera with the same server-assigned player id, wave 2 and continuing input snapshots (#813). The asset-stream path is host-JVM and SHA-256 verified; its graphical replay is still pending and the protocol doc keeps that section experimental."
+      "notes": "Wire-exact TCP/UDP client connects to stock Java PC v160.8 server in Azahar with live movement, mining, touch build, HUD, and combat snapshots. The grouped New 3DS replay verified stock hidden-entity and player-disconnect packets while keeping the local player active. The ported live loop applies the original teammate ping, match-result, map-rotation, asset-stream and scripted tile/building packets: UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored, UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=2, UPSTREAM_WORLD_ROTATION from=Glacier to=Caldera player=212 oldEntities=cleared, UPSTREAM_SERVER_ASSETS cold=2 cached=0 damaged=1 hash=verified, UPSTREAM_WORLD_TILE_PACKETS floor=3 overlay=3 block=3 health=ok destroy=ok team=2 power=reflowed. The match result and the rotation are replayed on New 3DS Azahar in the ARM11 smoke job (tools/verify_stock_live_rotation.py): the client receives UPSTREAM_LIVE_ROUND winner=1 won=false on the original connection, then reloads Ancient Caldera with the same server-assigned player id, wave 2 and continuing input snapshots. The asset-stream path is host-JVM and SHA-256 verified only, so this entry stays live-arm11 until that path has its own graphical replay."
     },
     {
       "id": "mp-host-server-browser",
