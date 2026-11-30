@@ -24,6 +24,7 @@ on:
       - "tools/verify_stock_assembler_inspection.py"
       - "tools/verify_stock_community_tls.py"
       - "tools/verify_stock_live_crafting.py"
+      - "tools/verify_stock_erekir_surge.py"
       - "tests/tools/test_audio_assets.py"
       - "tests/tools/test_stage_music_assets.py"
       - "src/net/mindustry_net.c"
@@ -70,6 +71,10 @@ on:
         default: false
       stock_local_mod_content:
         description: Build the original local mod content loader probe
+        type: boolean
+        default: false
+      stock_erekir_surge:
+        description: Verify the stock Erekir surge chain in both New 3DS game modes
         type: boolean
         default: false
 
@@ -1681,7 +1686,7 @@ jobs:
     needs: [changes, unified-build]
     if: needs.changes.outputs.run_net == 'true' || needs.changes.outputs.run_audio == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.stock_erekir_surge && 35 || 30 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1783,6 +1788,13 @@ jobs:
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/live-crafting/connected-sources --connected-sources
+      - name: Route stock Erekir heat and slag through surge production in both game modes
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.stock_erekir_surge == true }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_erekir_surge.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/erekir-surge-smoke
       - name: Stock heat and factory progress bars in both game modes
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1826,5 +1838,6 @@ jobs:
             build/assembler-inspection-smoke/
             build/community-tls-smoke/
             build/live-crafting/
+            build/erekir-surge-smoke/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

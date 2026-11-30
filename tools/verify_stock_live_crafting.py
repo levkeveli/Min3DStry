@@ -110,7 +110,7 @@ def capture(rpc, path, expected):
         if expected(frame):
             return frame
         time.sleep(0.15)
-    raise AssertionError(f"Expected the stock silicon-smelter frame in {path}")
+    raise AssertionError(f"Expected the stock crafting frame in {path}")
 
 
 def verify(args):

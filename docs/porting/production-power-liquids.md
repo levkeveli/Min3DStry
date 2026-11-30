@@ -114,12 +114,22 @@ wired in the offline and live clients and is included in the New 3DS
 acceptance run. Keyed consumer and generator bars use the same stock
 `addLiquidBar` list and are drawn in stock order.
 
+### Erekir surge production on Ancient Caldera
+
+The [stock Surge Crucible verifier](../../tools/verify_stock_erekir_surge.py)
+loads the original Caldera map from the v160.8 server JAR. A stock Slag
+Heater warms up while its output faces away from the crucible. When the
+heater faces the crucible, it combines silicon and slag into surge alloy.
+Armored ducts carry that alloy into a reinforced container. The verifier then
+cuts only the crucible's slag feed and checks that delivery stops while
+silicon and heat are still available.
+
+The optional `stock_erekir_surge` ARM11 smoke dispatch checks the heated
+crucible on a live stock server and reopens the offline handheld save in
+unmodified Java before its simulation advances.
+
 ## Remaining Scope for Issue #39
 
-Software scope is closed. The two remaining items need physical New Nintendo
-3DS/2DS hardware and are tracked in
-[hardware-test-queue.md](../hardware-test-queue.md); they do not gate the
-software gauge:
-
-- Reduce the ARM11 footprint within the Old 3DS XL (`64 MiB` AppMem) budget.
-- Verify production, power and liquid execution on physical New Nintendo 3DS/2DS hardware.
+Broader multi-step production coverage is tracked in the factory replay
+issues, including #824 and #879. Physical production, power and liquid
+verification is tracked in [the New 3DS hardware test queue](../hardware-test-queue.md).
