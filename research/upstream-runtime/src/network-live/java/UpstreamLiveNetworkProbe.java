@@ -61,6 +61,7 @@ import mindustry.gen.RemoveQueueBlockCallPacket;
 import mindustry.gen.SendChatMessageCallPacket;
 import mindustry.gen.SendMessageCallPacket;
 import mindustry.gen.SendMessageCallPacket2;
+import mindustry.gen.SetMapAreaCallPacket;
 import mindustry.gen.SetObjectivesCallPacket;
 import mindustry.gen.SetPositionCallPacket;
 import mindustry.gen.SetRuleCallPacket;
@@ -599,10 +600,6 @@ public final class UpstreamLiveNetworkProbe {
                 decode(new SetPositionCallPacket(), received).handleClient();
             } else if (id == unsignedId(SetObjectivesCallPacket.class)) {
                 decode(new SetObjectivesCallPacket(), received).handleClient();
-            } else if (id == unsignedId(SetRulesCallPacket.class)) {
-                decode(new SetRulesCallPacket(), received).handleClient();
-            } else if (id == unsignedId(SetRuleCallPacket.class)) {
-                decode(new SetRuleCallPacket(), received).handleClient();
             } else if (chat != null && id == unsignedId(SendMessageCallPacket.class)) {
                 var message = decode(new SendMessageCallPacket(), received);
                 message.handleClient();
@@ -623,6 +620,7 @@ public final class UpstreamLiveNetworkProbe {
             } else {
                 Packet update = markerPacket(id);
                 if (update == null) update = entityLifecyclePacket(id);
+                if (update == null) update = rulesPacket(id);
                 if (update != null) {
                     decode(update, received);
                     if (update instanceof HiddenSnapshotCallPacket hidden && !loggedHiddenEntity && hidden.ids.size > 0) {
@@ -641,6 +639,14 @@ public final class UpstreamLiveNetworkProbe {
                             + " retired=" + Vars.netClient.isEntityUsed(logout.playerid));
                     } else {
                         update.handleClient();
+                        if (update instanceof SetMapAreaCallPacket) {
+                            var rules = Vars.state.rules;
+                            boolean limited = rules.limitMapArea;
+                            System.out.println("UPSTREAM_LIVE_MAP_AREA x=" + (limited ? rules.limitX : 0)
+                                + " y=" + (limited ? rules.limitY : 0)
+                                + " width=" + (limited ? rules.limitWidth : Vars.world.width())
+                                + " height=" + (limited ? rules.limitHeight : Vars.world.height()) + " limited=" + limited);
+                        }
                     }
                 } else if (frame != null) {
                     applyBuildingUpdate(id, received);
@@ -686,6 +692,13 @@ public final class UpstreamLiveNetworkProbe {
         packet.message = message;
         send(packet, true);
         System.out.println("UPSTREAM_LIVE_CHAT_SENT chars=" + message.length());
+    }
+
+    static Packet rulesPacket(int id) {
+        if (id == unsignedId(SetRulesCallPacket.class)) return new SetRulesCallPacket();
+        if (id == unsignedId(SetRuleCallPacket.class)) return new SetRuleCallPacket();
+        if (id == unsignedId(SetMapAreaCallPacket.class)) return new SetMapAreaCallPacket();
+        return null;
     }
 
     static Packet entityLifecyclePacket(int id) {
