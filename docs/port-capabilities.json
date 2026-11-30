@@ -475,7 +475,7 @@
       "category": "Networking",
       "name": "Cross-Platform Multiplayer Protocol",
       "weight": 5,
-      "stage": "complete",
+      "stage": "emulator-tested",
       "issue": 31,
       "evidence": [
         "include/net/mindustry_net.h",

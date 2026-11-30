@@ -2560,7 +2560,10 @@ ${barOracle}""")
             adaptedStreamable.parentFile.mkdirs()
             def queueAdd = 'queue.add('
             def queueClear = 'queue.clear();'
-            if (streamable.count(queueAdd) != 4 || streamable.count(queueClear) != 1) {
+            // The queue must be touched only by add/take/clear (4/1/1); any other access would
+            // bypass the single monitor that serializes the producer and the reader.
+            if (streamable.count(queueAdd) != 4 || streamable.count(queueClear) != 1
+                    || streamable.count('queue.take()') != 1 || streamable.count('queue.') != 6) {
                 throw new GradleException('Pinned Streamable queue changed')
             }
             // One monitor: the producer, the consumer and the close/reset paths all use the
