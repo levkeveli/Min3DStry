@@ -16,6 +16,7 @@ on:
       - "tools/stage_music_assets.py"
       - "tools/verify_upstream_net.py"
       - "tools/verify_upstream_live_net.py"
+      - "tools/verify_stock_mod_startup.py"
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
@@ -62,6 +63,10 @@ on:
         default: false
       stock_local_mod_content:
         description: Build the original local mod content loader probe
+        type: boolean
+        default: false
+      stock_mod_startup:
+        description: Replay installed mods in the playable ROM and join the stock modded server
         type: boolean
         default: false
 
@@ -1621,6 +1626,37 @@ jobs:
           path: |
             build/processor-editor/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
+
+  stock-mod-startup-smoke:
+    name: ARM11 smoke - installed mod startup
+    needs: [unified-build]
+    if: inputs.stock_mod_startup == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: unified-arm11-smoke
+          path: build/unified-smoke
+      - run: bash .github/scripts/setup_smoke_azahar.sh
+      - name: Compare ARM11 modded save and join results with stock Java
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_mod_startup.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/mod-startup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm11-mod-startup-evidence
+          path: build/mod-startup/
 
   live-smoke:
     name: ARM11 smoke - multiplayer and audio

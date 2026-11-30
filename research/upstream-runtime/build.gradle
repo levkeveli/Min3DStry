@@ -146,7 +146,7 @@ def fluidSources = [
 ]
 def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks', 'erekir-ducts']
 def usesCampaignSettings = probe == 'campaign-settings'
-def usesModContent = probe == 'mod-content' || usesSinglePlayerApp
+def usesModContent = probe == 'mod-content' || usesSinglePlayerApp || usesLiveNetwork
 def usesModRuntime = probe == 'mod-discovery' || usesModContent
 def usesCampaignSector = probe == 'campaign-sector'
 def usesCampaignContent = probe == 'campaign-content'

@@ -65,11 +65,11 @@ void m3ds_live_net_close(void) {
     if (context.soc_initialized) m3ds_net_3ds_exit(&context);
 }
 
-int32_t m3ds_live_net_open(const void *address, int32_t length, int32_t port, int32_t version,
-    int32_t kick_text_id, int32_t kick_reason_id, const char *name, const char *locale,
-    const char *usid, const uint8_t *uuid, uint32_t color) {
+int32_t m3ds_live_net_open(const void *address, int32_t length, int32_t port,
+    int32_t kick_text_id, int32_t kick_reason_id, const uint8_t *payload, int32_t payload_length) {
     char host[256];
-    if (!name || !locale || !usid || !uuid || !address || length <= 0 || length >= (int32_t)sizeof(host) ||
+    if (!payload || payload_length <= 0 || payload_length > (int32_t)M3DS_NET_MAX_PACKET_SIZE ||
+            !address || length <= 0 || length >= (int32_t)sizeof(host) ||
             port <= 0 || port > UINT16_MAX || memchr(address, '\0', (size_t)length) ||
             kick_text_id < 0 || kick_text_id > UINT8_MAX || kick_reason_id < 0 || kick_reason_id > UINT8_MAX) {
         return M3DS_HANDSHAKE_INVALID_ARG;
@@ -80,16 +80,7 @@ int32_t m3ds_live_net_open(const void *address, int32_t length, int32_t port, in
     if (!m3ds_net_3ds_init(&transport, &context)) {
         return M3DS_HANDSHAKE_TRANSPORT_ERROR;
     }
-    M3dsNetConnectPacket packet = {
-        .version = version,
-        .version_type = M3DS_NET_UPSTREAM_VERSION_TYPE,
-        .name = name,
-        .locale = locale,
-        .usid = usid,
-        .color = color
-    };
-    memcpy(packet.uuid_raw, uuid, sizeof(packet.uuid_raw));
-    client = m3ds_net_client_open(&transport, host, (uint16_t)port, 5000, &packet,
+    client = m3ds_net_client_open_payload(&transport, host, (uint16_t)port, 5000, payload, (size_t)payload_length,
         (uint8_t)kick_text_id, (uint8_t)kick_reason_id, &handshake);
     if (!client) m3ds_net_3ds_exit(&context);
     return handshake.status;

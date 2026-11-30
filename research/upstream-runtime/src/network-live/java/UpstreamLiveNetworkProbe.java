@@ -158,9 +158,15 @@ public final class UpstreamLiveNetworkProbe {
         try {
             var app = preparedApp;
             if (app == null) {
-                app = UpstreamWorldLoadProbe.initialize(directory, settings == null ? new Settings() : settings);
+                boolean installedMods = directory.child("mods").isDirectory();
+                var bootSettings = settings == null ? new Settings() : settings;
+                if (installedMods && settings == null) {
+                    bootSettings.setDataDirectory(directory);
+                    bootSettings.load();
+                }
+                app = UpstreamWorldLoadProbe.initialize(directory, bootSettings, false, installedMods);
                 stage = "services";
-                Vars.mods = new Mods();
+                if (!installedMods) Vars.mods = new Mods();
                 Vars.universe = new Universe();
                 if (frame != null) {
                     if (Core.audio == null) Core.audio = new MockAudio();
@@ -1000,11 +1006,11 @@ public final class UpstreamLiveNetworkProbe {
         return Net.getPacketClassId(type) & 0xff;
     }
 
-    private int open(byte[] host, int port, int version) {
-        return Native.open(Address.ofData(host), host.length, port, version,
+    private int open(byte[] host, int port, int version) throws IOException {
+        var payload = identity.connectPayload(version, Vars.mods.getModStrings());
+        return Native.open(Address.ofData(host), host.length, port,
             unsignedId(KickCallPacket.class), unsignedId(KickCallPacket2.class),
-            Address.ofData(identity.name()), Address.ofData(identity.locale()), Address.ofData(identity.usid()),
-            Address.ofData(identity.uuid()), identity.color());
+            Address.ofData(payload), payload.length);
     }
 
     /** Supplies original StreamChunk data without buffering a second copy of the entire world. */
@@ -1067,9 +1073,8 @@ public final class UpstreamLiveNetworkProbe {
     @Include(value = "m3ds_net_bridge.h", isSystem = true)
     private static final class Native {
         @Import(name = "m3ds_live_net_open")
-        static native int open(Address host, int length, int port, int version,
-                               int kickTextId, int kickReasonId, Address name, Address locale, Address usid,
-                               Address uuid, int color);
+        static native int open(Address host, int length, int port,
+                               int kickTextId, int kickReasonId, Address payload, int payloadLength);
         @Import(name = "m3ds_live_net_stream_id")
         static native int streamId();
         @Import(name = "m3ds_live_net_stream_total")

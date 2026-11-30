@@ -3,8 +3,10 @@
 The ARM11 client uses the UUID created by Mindustry's stock `Platform` with
 the per-server user ID created by `NetClient`. These IDs are stored in the
 same SD settings file as the rest of the port's game settings. The client
-sends the stock player name, locale and `color-0` settings with the original
-`ConnectPacket` encoding.
+sends the stock player name, locale and `color-0` settings through the
+original `ConnectPacket.write` method. The enabled, visible mod entries come
+from the original `Mods.getModStrings()` list. The libctru transport wraps
+that payload in the existing Arc frames.
 
 Set a name for each 3DS by putting a UTF-8 line in
 `/3ds/min3dstry/player-name.txt`. This overrides the saved stock name. The
