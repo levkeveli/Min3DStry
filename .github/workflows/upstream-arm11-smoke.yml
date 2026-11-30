@@ -1695,7 +1695,7 @@ jobs:
             --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/mirror \
             --expected-endpoint 1
       - name: Edit a Join Game profile and rejoin with the original identity
-        if: needs.changes.outputs.run_net == 'true'
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
         run: |
           sudo apt-get install -y --no-install-recommends xdotool
           xvfb-run -a python3 tools/verify_stock_join_profile.py \
