@@ -1830,9 +1830,9 @@ ${barMethod}""")
             if (block.count(liquidBarMethod) != 1) {
                 throw new GradleException('Pinned dynamic liquid bar method changed')
             }
-            block = block.replace(liquidBarMethod, """    public Func<Building, Liquid> liquidBarCurrent;
-    public boolean hasDynamicLiquidBar;
-    public Seq<Liquid> liquidBarLiquids = new Seq<>();
+            block = block.replace(liquidBarMethod, """    public transient Func<Building, Liquid> liquidBarCurrent;
+    public transient boolean hasDynamicLiquidBar;
+    public transient Seq<Liquid> liquidBarLiquids = new Seq<>();
 
     public String liquidBarLabel(Building entity){
         Liquid liquid = liquidBarCurrent == null ? null : liquidBarCurrent.get(entity);
@@ -2389,7 +2389,7 @@ ${barOracle}""")
             }
             // TeaVM instantiates retained classes directly.
             source = source.replace(reflective, 'return type.newInstance();')
-            if (!usesSinglePlayerApp) {
+            if (!usesSinglePlayerApp && !usesModContent) {
                 // Preserve the existing field accessibility workaround in the standalone probes.
                 source = source.replace(accessibility, 'if(false){')
             }

@@ -69,6 +69,9 @@ and unresolved mods add no content, and that an invalid JSON entry reports
 the original content error. Run `tools/verify_stock_local_mod_content.py`
 with the unmodified v160.8 server JAR to produce the reference. The
 `stock_local_mod_content` smoke dispatch builds the corresponding ARM11 probe.
+The staged Arc JSON reader keeps the original field access for this probe.
+Handheld liquid bar caches are transient so the original parser validates the
+stock block fields when loading a mod.
 
 ## Unified ARM11 Core Database
 
