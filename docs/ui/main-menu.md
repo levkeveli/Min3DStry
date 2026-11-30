@@ -90,6 +90,12 @@ reopened that save with the two valid packages and read the same original
 block and resource IDs. The New 3DS playable replay and the multiplayer
 mod-list check remain pending in #853.
 
+For an installed definition without a sprite, the playable renderer now
+draws the pinned atlas's original error region. The JVM reference drew the
+modded refiner through this atlas path and also confirmed that the vanilla
+renderer still detects missing stock sprites. Dynamic mod atlas repacking
+remains separate.
+
 ## Unified ARM11 Core Database
 
 Open the Core Database from the offline pause menu with Y or from the unified
