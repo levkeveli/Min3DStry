@@ -463,7 +463,9 @@ The [stock JVM reference](../../research/upstream-runtime/src/network-live/host/
 checks that a permitted rename sends a config event, cancel and oversized
 input preserve the tag, and loss of access while the prompt is open prevents
 the rename. Original v160.8 Java reopened the save with the exact name,
-program and Canvas link. New 3DS keyboard verification is pending.
+program and Canvas link. The [New 3DS replay](../../tools/verify_stock_world_processor_name.py)
+exercises cancellation and confirmation, and checks the exact name, unchanged
+program and Canvas output on the stock server and after reopening the offline save.
 
 ## Processor variables
 

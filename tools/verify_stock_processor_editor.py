@@ -58,11 +58,11 @@ TAPS = {
 }
 
 
-def fixture(args):
+def fixture(args, setup=SETUP):
     directory = args.output / "stock-fixture"
     server, log = stock_session(args, directory)
     try:
-        stock_command(server, log, "js (() => { " + SETUP + " })()", "STOCK_PROCESSOR_EDITOR_READY")
+        stock_command(server, log, "js (() => { " + setup + " })()", "STOCK_PROCESSOR_EDITOR_READY")
         stock_command(server, log, "save processor-editor", r"Saved to .*processor-editor\.msav")
     finally:
         stop(server)

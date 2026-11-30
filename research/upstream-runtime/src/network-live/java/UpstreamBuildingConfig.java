@@ -392,6 +392,7 @@ final class UpstreamBuildingConfig {
 
     private void renameWorldProcessor(LogicBuild processor) {
         if (!canRenameWorldProcessor(processor)) return;
+        System.out.println("UPSTREAM_WORLD_PROCESSOR_NAME prompt=true");
         String tag = processorNameEditor.apply(processor.tag == null ? "" : processor.tag);
         validate();
         if (target != processor || !canRenameWorldProcessor(processor)) return;
@@ -399,6 +400,8 @@ final class UpstreamBuildingConfig {
             processor.configure(tag);
             processor.tag = tag;
             System.out.println("UPSTREAM_WORLD_PROCESSOR_NAME applied=true");
+        } else if (tag == null) {
+            System.out.println("UPSTREAM_WORLD_PROCESSOR_NAME cancelled=true");
         }
         showInstructions(LogicView.program);
     }
