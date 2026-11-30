@@ -124,7 +124,9 @@ import mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild;
 import mindustry.type.Item;
 
 public final class UpstreamBuildingLayersReference implements UpstreamTerrainDrawProbe.TerrainTarget {
-    private record Sprite(float x, float y, int page, int left, int top, int width, int height, float rotation, int color, int mixColor, Blending blending) {}
+    private record Sprite(float x, float y, int page, int left, int top, int width, int height,
+                          float drawWidth, float drawHeight, float rotation, int color, int mixColor,
+                          Blending blending) {}
     private final List<Sprite> sprites = new ArrayList<>();
     private final List<float[]> solidQuads = new ArrayList<>();
     private record UnitBuild(int page, int left, int top, int width, int height, float x, float y,
@@ -505,21 +507,21 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
                 @Override public int getWidth() { return 400; }
             };
             Lod.update();
-            solidQuads.clear();
+            sprites.clear();
             ally.build.drawStatus();
-            var expected = List.copyOf(solidQuads);
-            if (expected.size() != 2) throw new AssertionError("Stock status drew " + expected.size() + " quads");
-            solidQuads.clear();
+            var expected = statusSprites();
+            if (expected.size() != 2) throw new AssertionError("Stock status drew " + expected.size() + " diamonds");
+            sprites.clear();
             Core.settings.put("blockstatus", true);
             layers.render(viewport, viewer, build -> false);
-            if (solidQuads.size() != 2 || !Arrays.equals(solidQuads.get(0), expected.get(0))
-                    || !Arrays.equals(solidQuads.get(1), expected.get(1))) {
-                throw new AssertionError("Status overlay differs from the stock allied building's two quads");
+            var actual = statusSprites();
+            if (!actual.equals(expected)) {
+                throw new AssertionError("Stock allied status expected " + expected + " but drew " + actual);
             }
-            solidQuads.clear();
+            sprites.clear();
             Core.settings.put("blockstatus", false);
             layers.render(viewport, viewer, build -> false);
-            if (!solidQuads.isEmpty()) throw new AssertionError("Disabled block status drew overlay quads");
+            if (!statusSprites().isEmpty()) throw new AssertionError("Disabled block status drew overlay diamonds");
         } finally {
             Core.settings.put("blockstatus", wasEnabled);
             Core.camera = camera;
@@ -529,6 +531,14 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             opponent.setBlock(Blocks.air);
         }
         System.out.println("UPSTREAM_STOCK_BLOCK_STATUS stock=exact ally=2 opponent=0 disabled=0");
+    }
+
+    private List<Sprite> statusSprites() {
+        // The stock rotated Fill.square calls draw with the white atlas region.
+        var white = Core.atlas.white();
+        int page = UpstreamTerrainDrawProbe.pageIndex(white);
+        return sprites.stream().filter(sprite -> sprite.page() == page && sprite.left() == white.getX()
+            && sprite.top() == white.getY() && sprite.rotation() == 45f).toList();
     }
 
     private void verifyClientEffects(UpstreamTerrainDrawProbe.Viewport viewport) {
@@ -2223,7 +2233,8 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
     @Override
     public void draw(int page, int left, int top, int width, int height, float x, float y,
                      float originX, float originY, float drawWidth, float drawHeight, float rotation, int color, int mixColor, Blending blending) {
-        sprites.add(new Sprite(x + drawWidth / 2f, y + drawHeight / 2f, page, left, top, width, height, rotation, color, mixColor, blending));
+        sprites.add(new Sprite(x + drawWidth / 2f, y + drawHeight / 2f, page, left, top, width, height,
+            drawWidth, drawHeight, rotation, color, mixColor, blending));
     }
 
     @Override
