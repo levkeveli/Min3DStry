@@ -33,7 +33,13 @@ public final class UpstreamStockRhinoProbe {
                 (() => {
                     const math = require('math');
                     const sum = [1, 2, 3, 4].map(math.square).reduce((a, b) => a + b, 0);
-                    const unicode = 'e\\u0301'.normalize('NFC') === '\\u00e9';
+                    const unicode = 'e\\u0301'.normalize('NFC') === '\\u00e9'
+                        && '\\u00e9'.normalize('NFD') === 'e\\u0301'
+                        && '\\ufb03'.normalize('NFKC') === 'ffi'
+                        && '\\ufb03\\u00e9'.normalize('NFKD') === 'ffie\\u0301'
+                        && '\\u1100\\u1161'.normalize('NFC') === '\\uac00'
+                        && '\\ud87e\\udc68'.normalize('NFD') === '\\u36fc'
+                        && 'a\\u0301\\u0323'.normalize('NFD') === 'a\\u0323\\u0301';
                     const collation = 'a'.localeCompare('b', 'en') < 0;
                     const java = Packages.arc.graphics.Color.white.r;
                     return [sum, unicode, collation, java].join('|');

@@ -77,6 +77,7 @@ def entryPoints = [
     'file-metadata': 'port.UpstreamFileMetadataProbe',
     'mod-discovery': 'UpstreamLocalModsProbe',
     'mod-script': 'UpstreamStockRhinoProbe',
+    'mod-normalizer': 'UpstreamStockNormalizerReference',
     'campaign-settings': 'UpstreamCampaignSettingsProbe',
     'campaign-sector': 'UpstreamCampaignSectorProbe',
     'campaign-content': 'UpstreamCampaignContentStateProbe',
@@ -98,6 +99,11 @@ if (!entryPoints.containsKey(probe)) {
 def entryPoint = entryPoints[probe]
 def rhinoCheckout = providers.gradleProperty('rhinoCheckout')
 def usesStockRhinoAdapters = probe == 'mod-script' && rhinoCheckout.isPresent()
+def jdkBaseModule = providers.gradleProperty('jdkBaseModule').map { file(it) }
+def usesStockJdkNormalizer = probe == 'mod-normalizer' || (usesStockRhinoAdapters && jdkBaseModule.isPresent())
+if (usesStockJdkNormalizer && !jdkBaseModule.isPresent()) {
+    throw new GradleException('Set -PjdkBaseModule to the Java 17 java.base.jmod')
+}
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
@@ -458,6 +464,34 @@ if (usesStockRhinoAdapters) {
     sourceSets.main.java.srcDirs(bridgeSource, 'src/mod-script/teavm-java')
     sourceSets.main.resources.srcDir('src/mod-script/teavm-resources')
     tasks.named('compileJava') { dependsOn stageBridge }
+}
+if (usesStockJdkNormalizer) {
+    def jdkNormalizer = tasks.register('prepareStockJdkNormalizer', Zip) {
+        from(zipTree(jdkBaseModule)) {
+            include 'classes/java/text/Normalizer.class', 'classes/java/text/Normalizer$*.class',
+                'classes/sun/text/Normalizer.class', 'classes/jdk/internal/icu/**'
+            eachFile { path = path.substring('classes/'.length()) }
+            includeEmptyDirs = false
+        }
+        from(zipTree(jdkBaseModule)) { include 'legal/**' }
+        destinationDirectory = layout.buildDirectory.dir('probe-dependencies/mod-script')
+        archiveFileName = 'jdk-normalizer.jar'
+        doFirst {
+            new java.util.zip.ZipFile(jdkBaseModule.get()).withCloseable { module ->
+                def descriptor = module.getEntry('classes/module-info.class')
+                def version = descriptor == null ? Optional.empty() :
+                    module.getInputStream(descriptor).withCloseable { java.lang.module.ModuleDescriptor.read(it).version() }
+                if (!version.isPresent() || !(version.get().toString() =~ /^17(?:[.+-]|$)/).find()
+                        || module.getEntry('classes/jdk/internal/icu/impl/data/icudt67b/nfc.nrm') == null
+                        || module.getEntry('classes/jdk/internal/icu/impl/data/icudt67b/nfkc.nrm') == null) {
+                    throw new GradleException('Expected a Java 17 java.base.jmod with the original ICU 67 normalization data')
+                }
+            }
+        }
+    }
+    dependencies { implementation files(jdkNormalizer.flatMap { it.archiveFile }).builtBy(jdkNormalizer) }
+    sourceSets.main.java.srcDir('src/mod-script/normalizer-java')
+    sourceSets.main.resources.srcDir('src/mod-script/normalizer-resources')
 }
 if (probe == 'mod-script') {
     sourceSets.main.java.srcDir('src/mod-script/java')

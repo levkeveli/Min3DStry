@@ -44,10 +44,23 @@ lock. The Java 17 fixture exercises the thread-safe object setting with and
 without the adapters. A standalone TeaVM-generated C check verified shared
 reads, exclusive writes, and interrupt preservation on Windows.
 
-With both adapters enabled, `generateC` reaches the remaining TeaVM 0.16.0
-linker gaps for `Collator` and `Normalizer`. The ARM11 runtime still needs
-those Unicode operations and native verification of the stock script and Java
-bindings.
+Add `-PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod` to stage the
+original Java 17 normalization classes and ICU data. The build checks the
+module version and both ICU 67 data files. It keeps the module's legal
+notices in the intermediate archive. With the Rhino checkout and Java module
+enabled, the integrated interpreter probe reaches the remaining
+`java.text.Collator` linker gap.
+
+The independent normalization probe has passed on Java 17 and in a
+TeaVM-generated C executable on Windows. It covers all four normalization
+forms, combining-mark order, Hangul and supplementary characters.
+
+    gradle -Pprobe=mod-normalizer -PupstreamCheckout=/path/to/Mindustry \
+      -PreferenceJar=/path/to/server-release.jar \
+      -PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod runProbeJvm generateC
+
+The ARM11 runtime still needs stock collation and native verification of the
+integrated scripts and Java bindings.
 [Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
 · [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
 · [Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).
