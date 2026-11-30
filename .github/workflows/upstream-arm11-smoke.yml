@@ -6,6 +6,7 @@ on:
     paths:
       - "research/upstream-runtime/**"
       - "audio/**"
+      - "data/net/**"
       - "src/audio/**"
       - "include/audio/**"
       - "tests/audio/**"
@@ -19,6 +20,7 @@ on:
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
+      - "tools/verify_stock_community_tls.py"
       - "tools/verify_stock_live_crafting.py"
       - "tests/tools/test_audio_assets.py"
       - "tests/tools/test_stage_music_assets.py"
@@ -56,6 +58,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      public_community_tls:
+        description: Fetch the public Mindustry directory in the New 3DS emulator
+        type: boolean
+        default: false
       stock_local_mod_discovery:
         description: Build the original local mod discovery probe
         type: boolean
@@ -1675,6 +1681,38 @@ jobs:
             --saved-servers-settings "$root/fixture/settings.bin"
           java -cp "$root/classes:$jar" UpstreamSavedServersReference --check-fixture \
             build/unified-smoke/upstream-live-net/saved-servers 16686
+      - name: Join a stock PC game from the recovered community directory
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        run: |
+          root="$RUNNER_TEMP/community-directory-replay"
+          mkdir -p "$root/classes" "$root/cache"
+          jar="$PWD/build/unified-smoke/server-release.jar"
+          runtime="$PWD/research/upstream-runtime/src/unified"
+          javac -cp "$jar" -d "$root/classes" "$runtime/java/UpstreamCommunityDirectory.java" \
+            "$runtime/host/UpstreamCommunityDirectoryReference.java"
+          java -cp "$root/classes:$jar" UpstreamCommunityDirectoryReference --check-cache "$root/cache"
+          xvfb-run -a python3 tools/verify_upstream_live_net.py \
+            --server "$jar" --rom build/unified-smoke/upstream-probe.3dsx \
+            --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
+            --unified-boot --controls --controls-replay --join-from-title --model new3ds \
+            --port 16687 --community-directory
+          java -cp "$root/classes:$jar" UpstreamCommunityDirectoryReference --check-replay \
+            build/unified-smoke/upstream-live-net/community-servers
+      - name: Fetch the official community directory over New 3DS HTTPS
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.public_community_tls == true }}
+        run: |
+          rom=build/unified-smoke/upstream-probe.3dsx
+          xvfb-run -a python3 tools/verify_stock_community_tls.py \
+            --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/primary
+          # Block only the primary hostname on this disposable runner.
+          hosts_backup=$(mktemp)
+          cp /etc/hosts "$hosts_backup"
+          trap 'sudo tee /etc/hosts < "$hosts_backup" >/dev/null; rm -f "$hosts_backup"' EXIT
+          printf '\n127.0.0.1 raw.githubusercontent.com\n' | sudo tee -a /etc/hosts >/dev/null
+          test "$(getent ahostsv4 raw.githubusercontent.com | awk '{print $1}' | sort -u)" = 127.0.0.1
+          xvfb-run -a python3 tools/verify_stock_community_tls.py \
+            --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/mirror \
+            --expected-endpoint 1
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1715,6 +1753,7 @@ jobs:
             build/audio-smoke/
             build/hosted-world-smoke/
             build/building-bar-smoke/
+            build/community-tls-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
