@@ -92,6 +92,7 @@ replay captures the first timed write before any manual input, reopens
 the timed primary and backup with unmodified Java v160.8, and checks that
 a disabled slot stays unchanged until manually saved. The stock fixture
 and settings file passed host readback.
+[New 3DS replay at ba5d1ec3](https://github.com/levkeveli/Min3DStry/actions/runs/46331019601/job/141569562440).
 
 ## World lighting and block shadows
 
