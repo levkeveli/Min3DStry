@@ -4,9 +4,14 @@ import arc.graphics.Camera;
 import arc.graphics.Texture;
 import arc.graphics.g2d.TextureRegion;
 import arc.math.Mathf;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.lang.reflect.Method;
 import mindustry.Vars;
 import mindustry.content.Blocks;
+import mindustry.content.UnitTypes;
 import mindustry.game.Team;
 import mindustry.graphics.MinimapRenderer;
 import mindustry.world.Tile;
@@ -59,9 +64,77 @@ public final class UpstreamStockMinimapReference {
                 }
             }
             System.out.println("UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact");
+            verifyFog();
             verifyView(desktop, stock);
         } finally {
             session.shutdown();
+        }
+    }
+
+    private static void verifyFog() throws Exception {
+        var rules = Vars.state.rules;
+        var team = Vars.player.team();
+        int width = Vars.world.width(), height = Vars.world.height();
+        var bytes = new ByteArrayOutputStream();
+        try (var data = new DataOutputStream(bytes)) {
+            data.writeByte(1);
+            data.writeShort(width);
+            data.writeShort(height);
+            data.writeByte(team.id);
+            for (int left = width * height; left > 0; left -= 127) {
+                data.writeByte(Math.min(127, left));
+            }
+        }
+
+        // Load a stock static-fog chunk. Keep the same upstream team and source units used by FogRenderer.
+        Vars.fogControl.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        var discovered = Vars.fogControl.getDiscovered(team);
+        discovered.set(32 + 96 * width);
+        discovered.set(64 + 96 * width);
+        var unit = UnitTypes.dagger.create(team);
+        unit.set(32.5f * Vars.tilesize, 96.5f * Vars.tilesize);
+        team.data().units.add(unit);
+        var previousColor = rules.dynamicColor.cpy();
+        boolean previousStaticFog = rules.staticFog;
+        boolean previousFog = rules.fog;
+        try {
+            rules.dynamicColor.set(0f, 0f, 1f, 0.25f); // MinimapRenderer enforces a minimum alpha of 0.5.
+            rules.fog = true;
+            rules.staticFog = true;
+            checkFogSamples(0x804080ff, 0x000000ff);
+            rules.dynamicColor.a = Float.NaN;
+            checkFogSamples(0x804080ff, 0x000000ff);
+            rules.staticFog = false;
+            checkFogSamples(0x804080ff, 0x804080ff);
+            rules.fog = false;
+            checkFogSamples(0xff8000ff, 0xff8000ff);
+        } finally {
+            team.data().units.remove(unit);
+            Vars.fogControl.resetFog();
+            rules.dynamicColor.set(previousColor);
+            rules.staticFog = previousStaticFog;
+            rules.fog = previousFog;
+        }
+        System.out.println("UPSTREAM_STOCK_MINIMAP_FOG visible=original explored=dynamic undiscovered=black");
+    }
+
+    private static void checkFogSamples(int explored, int undiscovered) {
+        byte[] pixels = new byte[16];
+        for (int i = 0; i < pixels.length; i += 4) {
+            pixels[i] = (byte) 255;
+            pixels[i + 1] = (byte) 128;
+            pixels[i + 3] = (byte) 255;
+        }
+        UpstreamMinimapFog.apply(pixels, 2, 32.5f, 96.5f, 32f, 32f);
+        int[] expected = {0xff8000ff, explored, undiscovered, undiscovered};
+        for (int cell = 0; cell < expected.length; cell++) {
+            int index = cell * 4;
+            int actual = (pixels[index] & 255) << 24 | (pixels[index + 1] & 255) << 16
+                | (pixels[index + 2] & 255) << 8 | (pixels[index + 3] & 255);
+            if (actual != expected[cell]) {
+                throw new AssertionError("Fog sample " + cell + " was " + Integer.toHexString(actual)
+                    + ", expected " + Integer.toHexString(expected[cell]));
+            }
         }
     }
 

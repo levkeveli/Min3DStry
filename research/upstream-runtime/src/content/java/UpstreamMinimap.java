@@ -62,6 +62,7 @@ public final class UpstreamMinimap {
             int tipY = Math.round(py + 0.5f + arc.math.Mathf.sinDeg(playerModel.rotation()) * 2.5f);
             putBlip(pixels, size, tipX, tipY, 1f, 1f, 1f);
         }
+        UpstreamMinimapFog.apply(pixels, size, 0f, 0f, (float) worldWidth / size, (float) worldHeight / size);
         return pixels;
     }
 
@@ -140,6 +141,7 @@ public final class UpstreamMinimap {
                 pixels[index + 3] = (byte) 255;
             }
         }
+        UpstreamMinimapFog.apply(pixels, size, region.left + step / 2f, region.bottom + step / 2f, step, step);
     }
 
     private static void putBlip(byte[] pixels, int size, int x, int y, float r, float g, float b) {

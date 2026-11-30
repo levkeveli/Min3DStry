@@ -89,6 +89,20 @@ integration is tracked in #493.
 [Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46052852198)
 · [Offline screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46052852198/artifacts/15228200432)
 
+### Minimap fog
+
+The minimap samples the viewed team's original fog data at the same tile
+coordinates used for terrain. Current vision uses the 20-sided footprints
+of the stock units and fog-radius buildings. Discovered terrain outside
+those footprints is blended with the rules' dynamic fog color at a minimum
+of half opacity. The static pass covers undiscovered terrain in black when
+enabled. Both layers follow the stock order above terrain and markers while
+keeping the handheld's regional and full-world projections.
+
+The JVM check loads an original-format static fog chunk for the viewed team.
+It checks visible, explored and undiscovered pixels, the opacity fallback,
+and both fog-disabled paths in the compositor.
+
 ## Camera zoom
 
 On New 3DS, the C-Stick up/down changes the live and offline world span:
