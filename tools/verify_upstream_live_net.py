@@ -716,6 +716,24 @@ def verify_world_darkness(log, emulator, server_log, server, rpc, output, model,
     capture("restored", lambda colors: unchanged(colors, points))
     print("UPSTREAM_WORLD_DARKNESS_REPLAY contracted=black inside=unchanged restored=unchanged", flush=True)
 
+
+def verify_scripted_map_area(log, emulator, server_log, server, timeout):
+    wait_for(log, emulator, r"UPSTREAM_LIVE_CONTROLS_READY unit=\d+", timeout)
+    for inset, limited in ((4, "true"), (0, "false")):
+        # Use the stock generated broadcast. Leave the central playfield untouched.
+        server.stdin.write(
+            f'js (() => {{ const w=Vars.world.width()-{2 * inset}, h=Vars.world.height()-{2 * inset}; '
+            f'Call.setMapArea({inset}, {inset}, w, h); '
+            'return "STOCK_MAP_AREA width=" + w + " height=" + h + " limited=" + Vars.state.rules.limitMapArea; })()\n'
+        )
+        server.stdin.flush()
+        reference = re.compile(rf"STOCK_MAP_AREA width=(\d+) height=(\d+) limited={limited}\b")
+        width, height = reference.search(wait_for(server_log, server, reference, 10)).groups()
+        received = rf"UPSTREAM_LIVE_MAP_AREA x={inset} y={inset} width={width} height={height} limited={limited}\b"
+        wait_for(log, emulator, received, timeout)
+    print("UPSTREAM_LIVE_MAP_AREA_REPLAY contracted=ok restored=ok", flush=True)
+
+
 def verify_entity_lifecycle(log, emulator, server_log, server, timeout):
     wait_for(log, emulator, r"UPSTREAM_LIVE_CONTROLS_READY unit=\d+", timeout)
     server.stdin.write(
@@ -2334,7 +2352,8 @@ def run_model(args, model, config, original_config, log, output):
                     else:
                         if args.world_darkness:
                             verify_world_darkness(log, emulator, server_log, server, rpc, output, model, args.timeout)
-
+                        if args.scripted_map_area:
+                            verify_scripted_map_area(log, emulator, server_log, server, args.timeout)
                         if args.entity_lifecycle:
                             verify_entity_lifecycle(log, emulator, server_log, server, args.timeout)
                         verify_controls(log, emulator, server_log, server, args.timeout,
@@ -2448,7 +2467,8 @@ def main():
                         help="Verify stock building and terrain shadows after live placement and removal")
     parser.add_argument("--world-darkness", action="store_true",
                         help="Verify contracted and restored stock world darkness pixels on Glacier")
-
+    parser.add_argument("--scripted-map-area", action="store_true",
+                        help="Contract and restore the world using the original server's SetMapArea broadcast")
     parser.add_argument("--entity-lifecycle", action="store_true",
                         help="Check the stock hidden-entity and player-disconnect packets")
     parser.add_argument("--join-from-title", action="store_true",
@@ -2549,6 +2569,8 @@ def main():
     parser.add_argument("--saved-servers-settings", type=Path,
                         help="Replay deleting an old entry and joining the next from this stock settings.bin")
     args = parser.parse_args()
+    if args.scripted_map_area and not args.controls:
+        parser.error("--scripted-map-area requires --controls")
     args.server, args.rom, args.azahar = (path.resolve() for path in (args.server, args.rom, args.azahar))
     with args.server.open("rb") as archive:
         if hashlib.file_digest(archive, "sha256").hexdigest() != SERVER_SHA256:
