@@ -1676,6 +1676,15 @@ jobs:
             --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
             --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
             --unified-boot --controls --controls-replay --world-atlas --join-from-title --locale de --model new3ds --entity-lifecycle --scripted-map-area --discover-lan --port 6567
+      - name: Rotate the stock map on one live connection on both profiles
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        run: |
+          xvfb-run -a python3 tools/verify_stock_live_rotation.py \
+            --server build/unified-smoke/server-release.jar \
+            --rom build/unified-smoke/upstream-probe.3dsx \
+            --original-azahar "$AZAHAR_BIN" --new-azahar "$AZAHAR_BIN" \
+            --terrain-atlas build/unified-smoke/sprites.aatls \
+            --output build/unified-smoke/live-rotation
       - name: Join a saved PC server and verify the edited list in stock Java
         if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
         run: |
