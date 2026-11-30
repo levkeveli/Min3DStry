@@ -87,8 +87,13 @@ linked class registry to resolve Java references within Rhino's existing
 class visibility checks. The original JAR supplies Rhino's error messages.
 Dispatch `upstream-arm11-smoke.yml` with `stock_rhino_script=true` to check
 the standalone fixture in New 3DS mode. The job retains the JVM reference,
-the emulator log and the console capture. Playable-runtime integration
-remains open.
+the emulator log and the console capture. The standalone fixture passed on
+Java 17, Windows native C, and ARM11 in New 3DS Azahar at `347b6c4`.
+The captured console and debug log match the Java reference. The ROM
+SHA-256 was `7d8481d6c9bf759b3a973b6006b62a33caff11676501ea5c6caee17295ded281`.
+Playable-runtime integration remains open.
+[New 3DS screenshot, debug log and Java reference](https://github.com/levkeveli/Min3DStry/actions/runs/46508990910/artifacts/15423520518)
+· [ARM11 ROM](https://github.com/levkeveli/Min3DStry/actions/runs/46508990910/artifacts/15422966171).
 
 [Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
 · [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
