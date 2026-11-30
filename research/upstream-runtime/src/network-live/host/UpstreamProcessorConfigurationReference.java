@@ -1,13 +1,16 @@
 import arc.files.Fi;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.Random;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.content.SectorPresets;
+import mindustry.core.GameState.State;
 import mindustry.gen.Player;
 import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
 import mindustry.logic.LStatements.JumpStatement;
+import mindustry.net.Net;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
@@ -100,17 +103,67 @@ public final class UpstreamProcessorConfigurationReference {
 
             config.open(processor);
             config.tap(160, 156);
-            config.tap(160, 156);
+            config.tap(160, 181);
             config.tap(160, 81);
+            config.tap(50, 215);
             config.tap(160, 56);
             var expected = LAssembler.read(source, false);
             expected.add(expected.peek().copy());
             if (!processor.code.equals(LAssembler.write(expected)) || processor.links.size != 1 || config.isOpen()) {
                 throw new AssertionError("The instruction palette did not apply the edit or preserve its link");
             }
+            checkVariables(config, processor);
         } finally {
             Vars.player = previousPlayer;
             Files.deleteIfExists(clipboard);
+        }
+    }
+
+    private static void checkVariables(UpstreamBuildingConfig config, LogicBuild processor) throws InterruptedException {
+        var net = Vars.net;
+        var state = Vars.state.getState();
+        String program = "set result 1\nop add result result 1.5\nend\n";
+        try {
+            Vars.net = new Net(null);
+            Vars.state.set(State.playing);
+            processor.configured(null, UpstreamProcessorConfiguration.encode(processor, program));
+            processor.executor.runOnce();
+
+            config.open(processor);
+            config.tap(160, 156);
+            if (!Vars.state.isPaused()) throw new AssertionError("The local instruction editor did not pause");
+            config.tap(160, 106);
+            String rows = new String(config.labels(), StandardCharsets.UTF_8);
+            if (!Vars.state.isPlaying() || !rows.contains("result  1  number")) {
+                throw new AssertionError("The Variables view did not show the live stock number: " + rows);
+            }
+            processor.executor.runOnce();
+            Thread.sleep(260);
+            rows = new String(config.labels(), StandardCharsets.UTF_8);
+            if (!rows.contains("result  2.5  number")) {
+                throw new AssertionError("The Variables view did not refresh the running value: " + rows);
+            }
+            config.tap(160, 56);
+            rows = new String(config.labels(), StandardCharsets.UTF_8);
+            if (!Vars.state.isPlaying() || !rows.contains("@this")) {
+                throw new AssertionError("The Globals view did not retain the stock order");
+            }
+            config.tap(160, 81);
+            if (!new String(config.labels(), StandardCharsets.UTF_8).startsWith("@this\0")) {
+                throw new AssertionError("The global variable description did not open");
+            }
+            config.tap(160, 215);
+            config.tap(160, 215);
+            config.tap(160, 215);
+            if (!Vars.state.isPaused()) throw new AssertionError("Returning to the editor did not restore pause");
+            config.tap(160, 215);
+            if (!Vars.state.isPlaying() || !processor.code.equals(program)) {
+                throw new AssertionError("Closing the inspector changed the running program or left it paused");
+            }
+            System.out.println("UPSTREAM_PROCESSOR_VARIABLES_REFERENCE number=2.5 globals=stock pause=ok source=unchanged");
+        } finally {
+            Vars.net = net;
+            Vars.state.set(state);
         }
     }
 
