@@ -121,4 +121,5 @@ for face in right left top bottom front back; do
   unzip -p "$RUNNER_TEMP/desktop.jar" "$asset" | cmp - "build/smoke-arm11/romfs/$asset"
 done
 cp build/smoke-arm11/upstream-probe.3dsx "$RUNNER_TEMP/server-release.jar" build/smoke-assets/block_colors.png build/unified-smoke/
+git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > build/unified-smoke/bundle.properties
 unzip -p "$RUNNER_TEMP/assets.jar" assets/sprites/sprites.aatls > build/unified-smoke/sprites.aatls

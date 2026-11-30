@@ -1695,11 +1695,10 @@ jobs:
         if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
         run: |
           bundle=$(mktemp -d "$RUNNER_TEMP/live-assets.XXXXXX")
-          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$bundle/bundle.properties"
           xvfb-run -a python3 tools/verify_stock_live_assets.py \
             --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
             --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
-            --stock-bundle "$bundle/bundle.properties" \
+            --stock-bundle build/unified-smoke/bundle.properties \
             --output build/unified-smoke/upstream-live-net/assets | tee "$bundle/assets.log"
           grep -F 'UPSTREAM_LIVE_ASSETS_CHECK' "$bundle/assets.log"
       - name: Join a saved PC server and verify the edited list in stock Java

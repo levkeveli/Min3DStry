@@ -47,7 +47,9 @@ def verify_assets(args, output):
                                   stdout=terminal, stderr=subprocess.STDOUT, text=True)
         try:
             wait_for(server_log, server, r"Server loaded\.", 30)
-            server_command(server, f"config port {port}\nhost embedded survival")
+            # The fixture keeps the stock map name, so the server lists it as Glacier with
+            # its embedded image and bundle assets attached.
+            server_command(server, f"config port {port}\nhost Glacier survival")
             wait_for(server_log, server, rf"Opened a server on port {port}\.", 25)
             log, env = prepare_emulator(root, port, args.terrain_atlas)
             client = subprocess.Popen([str(args.azahar), "-p", str(movie), str(args.rom)],
