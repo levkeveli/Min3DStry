@@ -1657,7 +1657,7 @@ jobs:
           xvfb-run -a python3 tools/verify_stock_mod_startup.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
-          --azahar "$AZAHAR_BIN" --output build/mod-startup
+          --azahar "$AZAHAR_BIN" --output build/mod-startup --from-title
       - uses: actions/upload-artifact@v4
         if: always()
         with:

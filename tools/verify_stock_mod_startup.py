@@ -82,11 +82,20 @@ def replay(args, fixture, source, tag):
         (data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port} controls\n", encoding="ascii")
     else:
         shutil.copy2(source, save)
-        sp.stage_direct_startup(sd)
+        if not args.from_title:
+            sp.stage_direct_startup(sd)
     previous = {path: path.read_bytes() if path.is_file() else None for path in (args.config, args.log)}
     movie = output / "mods.ctm"
     buttons = {0: sp.KEY_X, 142: sp.KEY_START} if live else {122: sp.KEY_SELECT, 142: sp.KEY_START}
-    write_movie(movie, "new3ds", live=live, taps={}, buttons=buttons, seconds=153, button_durations={142: 5})
+    if args.from_title:
+        buttons.pop(0, None)
+        buttons.update({24: sp.KEY_A, 33: sp.KEY_DOWN if live else sp.KEY_UP, 42: sp.KEY_A})
+        if not live:
+            buttons[54] = sp.KEY_A
+    hold = {142: 5}
+    if args.from_title:
+        hold.update({second: 3 for second in (24, 33, 42, 54)})
+    write_movie(movie, "new3ds", live=live, taps={}, buttons=buttons, seconds=153, button_durations=hold)
     try:
         args.config.parent.mkdir(parents=True, exist_ok=True)
         args.config.write_text(sp.az.patch_qt_config_text((previous[args.config] or b"").decode("utf-8"), {
@@ -94,6 +103,10 @@ def replay(args, fixture, source, tag):
         }), encoding="utf-8")
         proc, rpc = sp._launch_azahar("new3ds", args.rom, args.azahar, args.config, args.log, movie)
         try:
+            if args.from_title:
+                wait_for(args.log, proc, r"UPSTREAM_BOOT mode=title\b", 90)
+                if not live:
+                    wait_for(args.log, proc, r"UPSTREAM_TITLE_LOAD_SELECTED file=singleplayer-save\.msav", 75)
             if tag == "mismatch":
                 text = wait_for(args.log, proc, r"UPSTREAM_LIVE_CONTROLS_KICK .*Incompatible mods!", 130)
                 if "UPSTREAM_NETWORK_FRAME" in text:
@@ -129,6 +142,7 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16706)
+    parser.add_argument("--from-title", action="store_true", help="Use the usual title load and join routes")
     args = parser.parse_args()
     args.azahar = sp.az.resolve_azahar_bin(args.azahar)
     args.config, args.log = sp.az.resolve_azahar_paths(args.azahar)
@@ -150,7 +164,7 @@ def main():
         console(server, log, READBACK, "STOCK_MODDED_ARM11_SAVE")
     finally:
         stop(server)
-    print("UPSTREAM_MOD_STARTUP model=new3ds save=stock matched=joined mismatch=rejected")
+    print(f"UPSTREAM_MOD_STARTUP model=new3ds title={args.from_title} save=stock matched=joined mismatch=rejected")
 
 
 if __name__ == "__main__":
