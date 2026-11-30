@@ -200,7 +200,8 @@ public final class UpstreamRenderedNetworkProbe {
 
     private float drawKickLabel(String label, float y) {
         var parsed = UpstreamLabelText.parse(UI.formatIcons(label));
-        return target.drawObjective((label + "\0").getBytes(StandardCharsets.UTF_8), UpstreamHudLabels.encodeLabel(parsed), null, y);
+        return target.drawObjective((parsed.plain() + "\0").getBytes(StandardCharsets.UTF_8),
+            UpstreamHudLabels.encodeLabel(parsed), null, y);
     }
 
     private void prepareClient() {
