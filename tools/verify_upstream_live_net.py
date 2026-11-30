@@ -626,7 +626,18 @@ def verify_tile_shadows(log, emulator, server_log, server, rpc, output, model, t
         return capture_marker_pixels(rpc, output, model, f"tile-shadow-{phase}",
                                      points, timeout, expected, tolerance=4)
 
+    # Establish the baseline after the first world frames and stock palette draw.
+    wait_for(log, emulator, r"UPSTREAM_MENU_FONT source=v160\.8 palette=\d+", timeout)
     baseline = capture("clear")
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
+        sample = capture("clear")
+        if sample == baseline:
+            break
+        baseline = sample
+    else:
+        raise AssertionError("The clear tile-shadow baseline did not settle")
     if min(max(pixel) for pixel in baseline) < 80:
         raise AssertionError(f"Tile shadow fixture is obscured: {baseline}")
 
