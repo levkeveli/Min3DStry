@@ -1,10 +1,16 @@
+import arc.Core;
 import arc.graphics.Blending;
 import arc.graphics.Color;
 import arc.graphics.g2d.TextureRegion;
+import arc.graphics.g3d.Camera3D;
+import arc.math.geom.Mat3D;
 import arc.util.Align;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import mindustry.Vars;
+import mindustry.maps.Map;
+import mindustry.type.Planet;
+import mindustry.world.Tiles;
 import org.teavm.interop.Import;
 import org.teavm.interop.Address;
 import org.teavm.interop.c.Include;
@@ -13,13 +19,30 @@ import port.render.UpstreamLogicFramebuffer.RasterTexture;
 import port.render.WeatherNoiseTexture;
 
 public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProbe.TerrainTarget {
+    private static final float[] EMPTY_FLOATS = new float[0];
+    private static final int[] EMPTY_INTS = new int[0];
     static final int PALETTE_LABEL_COUNT = 15;
 
     private final boolean reportFrame;
+    private final float[] campaignCamera = new float[7];
+    private final float[] atmosphere = new float[11];
+    private final Mat3D atmosphereProjection = new Mat3D(), atmosphereModel = new Mat3D();
     private final int[] stockObjectiveFont = new int[1];
+    private static final int MINIMAP_SIZE = 64;
+    private final byte[] minimapPixels;
+    private Map minimapMap;
+    private Tiles minimapTiles;
+    private int minimapFrames;
+    private boolean fullscreenMinimap;
+    private float cameraTileX, cameraTileY;
 
     UpstreamTerrainRenderProbe(boolean reportFrame) {
+        this(reportFrame, false);
+    }
+
+    UpstreamTerrainRenderProbe(boolean reportFrame, boolean showMinimap) {
         this.reportFrame = reportFrame;
+        minimapPixels = showMinimap ? new byte[MINIMAP_SIZE * MINIMAP_SIZE * 4] : null;
     }
 
     public static void main(String[] args) throws IOException {
@@ -67,6 +90,55 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         }
     }
 
+    static String readSchematicName() {
+        byte[] text = new byte[4001];
+        byte[] hint = (Core.bundle.get("schematic.add") + " · " + Core.bundle.get("name") + "\0")
+            .getBytes(StandardCharsets.UTF_8);
+        System.out.println("UPSTREAM_SCHEMATIC_NAME_PROMPT");
+        int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), 0);
+        return length > 0 && length < text.length ? new String(text, 0, length, StandardCharsets.UTF_8) : null;
+    }
+
+    static boolean confirmSchematicReplacement(String name) {
+        byte[] text = new byte[5];
+        byte[] hint = (Core.bundle.get("schematic.replace") + " " + name + "\0").getBytes(StandardCharsets.UTF_8);
+        System.out.println("UPSTREAM_SCHEMATIC_REPLACE_PROMPT");
+        return NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), 1) != 0;
+    }
+
+    static String editSchematicName(String original) {
+        System.out.println("UPSTREAM_SCHEMATIC_EDIT_PROMPT field=name");
+        return editText(Core.bundle.get("schematic.edit") + " · " + Core.bundle.get("name"), original, 2);
+    }
+
+    static String editSchematicDescription(String original) {
+        System.out.println("UPSTREAM_SCHEMATIC_EDIT_PROMPT field=editor.description");
+        return editText(Core.bundle.get("schematic.edit") + " · " + Core.bundle.get("editor.description"), original, 3);
+    }
+
+    static String editProcessorText(String original, int maxCharacters) {
+        byte[] text = new byte[4 * maxCharacters + 1];
+        byte[] initial = original.getBytes(StandardCharsets.UTF_8);
+        if (initial.length >= text.length) return null;
+        System.arraycopy(initial, 0, text, 0, initial.length);
+        byte[] hint = (Core.bundle.get("edit") + "\0").getBytes(StandardCharsets.UTF_8);
+        int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), 3);
+        return length >= 0 && length < text.length ? new String(text, 0, length, StandardCharsets.UTF_8) : null;
+    }
+
+    static String readDatabaseSearch(String original) {
+        return editText(Core.bundle.get("players.search"), original, 2);
+    }
+
+    private static String editText(String caption, String original, int mode) {
+        byte[] text = new byte[Math.max(1000, original.length()) * 4 + 1];
+        byte[] initialBytes = original.getBytes(StandardCharsets.UTF_8);
+        System.arraycopy(initialBytes, 0, text, 0, initialBytes.length);
+        byte[] hint = (caption + "\0").getBytes(StandardCharsets.UTF_8);
+        int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), mode);
+        return length >= 0 && length < text.length ? new String(text, 0, length, StandardCharsets.UTF_8) : null;
+    }
+
     // Keep the catalog kinds in the same order as the native renderer.
     static final int ITEM_CATALOG = 0, BLOCK_CATALOG = 1, UNIT_CATALOG = 2, COMMAND_CATALOG = 3, STANCE_CATALOG = 4, SCHEMATIC_CATALOG = 5;
 
@@ -80,11 +152,122 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             previous ? 1 : 0, next ? 1 : 0, catalog);
     }
 
+    boolean campaignPlanetAvailable() {
+        return NativeTerrain.campaignPlanetAvailable() != 0;
+    }
+
+    boolean drawCampaignPlanet(int planet, float[] matrix, float[] lighting, float[] overlay,
+            int vertices, int sectorVertices, int[] surface) {
+        return NativeTerrain.drawCampaignPlanet(planet, Address.ofData(matrix), Address.ofData(lighting),
+            Address.ofData(overlay), vertices, sectorVertices, Address.ofData(surface), surface.length / 3) != 0;
+    }
+
+    void drawCampaignMarkers(int planet, float[] matrix, int[] ids, float[] planes, int markers) {
+        NativeTerrain.drawCampaignMarkers(planet, Address.ofData(matrix), Address.ofData(ids),
+            Address.ofData(planes), markers);
+    }
+
+    void releaseCampaignPlanet() {
+        NativeTerrain.releaseCampaignPlanet();
+    }
+
+    boolean drawCampaignBody(int planet, float[] matrix, float[] lighting) {
+        return drawCampaignPlanet(planet, matrix, lighting, EMPTY_FLOATS, 0, 0, EMPTY_INTS);
+    }
+
+    private void setCampaignCamera(Camera3D camera) {
+        campaignCamera[0] = camera.direction.x;
+        campaignCamera[1] = camera.direction.y;
+        campaignCamera[2] = camera.direction.z;
+        campaignCamera[3] = camera.up.x;
+        campaignCamera[4] = camera.up.y;
+        campaignCamera[5] = camera.up.z;
+        campaignCamera[6] = (float)Math.tan(Math.toRadians(camera.fov * 0.5f));
+    }
+
+    void drawCampaignSkybox(Camera3D camera) {
+        setCampaignCamera(camera);
+        NativeTerrain.drawCampaignSkybox(Address.ofData(campaignCamera));
+    }
+
+    boolean drawCampaignAtmosphere(int index, Planet planet, Camera3D camera) {
+        if (planet.parent == null || !planet.hasAtmosphere || !Core.settings.getBool("atmosphere", true)
+            || !camera.frustum.containsSphere(planet.position, planet.clipRadius)) return true;
+        setCampaignCamera(camera);
+        atmosphereProjection.set(camera.combined).mul(planet.getTransform(atmosphereModel));
+        atmosphere[0] = planet.radius + planet.atmosphereRadIn;
+        atmosphere[1] = planet.radius + planet.atmosphereRadOut;
+        atmosphere[2] = planet.atmosphereColor.r;
+        atmosphere[3] = planet.atmosphereColor.g;
+        atmosphere[4] = planet.atmosphereColor.b;
+        var light = planet.getLightNormal();
+        atmosphere[5] = light.x;
+        atmosphere[6] = light.y;
+        atmosphere[7] = light.z;
+        atmosphere[8] = camera.position.x - planet.position.x;
+        atmosphere[9] = camera.position.y - planet.position.y;
+        atmosphere[10] = camera.position.z - planet.position.z;
+        return NativeTerrain.drawCampaignAtmosphere(index, Address.ofData(atmosphereProjection.val),
+            Address.ofData(campaignCamera), Address.ofData(atmosphere)) != 0;
+    }
+
+    boolean drawCampaignOrbits(float[] matrix, float[] vertices, int count) {
+        return NativeTerrain.drawCampaignOrbits(Address.ofData(matrix), Address.ofData(vertices), count) != 0;
+    }
+
     float drawObjective(byte[] label, int[] characters, TextureRegion icon, float y) {
         int page = icon == null ? -1 : UpstreamTerrainDrawProbe.pageIndex(icon);
         return NativeTerrain.drawObjective(Address.ofData(label), Address.ofData(characters), characters.length / 7, page,
             icon == null ? 0 : icon.getX(), icon == null ? 0 : icon.getY(),
             icon == null ? 0 : icon.width, icon == null ? 0 : icon.height, y, Address.ofData(stockObjectiveFont));
+    }
+
+    float drawObjectivePlain(byte[] label, int[] characters, TextureRegion icon, float y) {
+        int page = icon == null ? -1 : UpstreamTerrainDrawProbe.pageIndex(icon);
+        return NativeTerrain.drawObjectivePlain(Address.ofData(label), Address.ofData(characters),
+            characters.length / 7, page,
+            icon == null ? 0 : icon.getX(), icon == null ? 0 : icon.getY(),
+            icon == null ? 0 : icon.width, icon == null ? 0 : icon.height,
+            y, Address.ofData(stockObjectiveFont));
+    }
+
+    void drawMenuHelp(byte[] labels, int count) {
+        NativeTerrain.drawMenuHelp(Address.ofData(labels), count);
+    }
+
+    static int menuHelpAction(int touch, int count) {
+        if (touch < 0) return -1;
+        int x = touch & 0xffff;
+        int offset = (touch >>> 16) - 60;
+        if (x < 20 || x >= 300 || offset < 0 || offset >= count * 30 || offset % 30 >= 26) return -1;
+        return offset / 30;
+    }
+
+    void hudLabel(byte[] label, int[] characters, float x, float y, float width, float height) {
+        NativeTerrain.hudLabel(Address.ofData(label), Address.ofData(characters), characters.length / 7,
+            x, y, width, height);
+    }
+
+    int hudSprite(TextureRegion region, int left, int top, int sourceWidth, int sourceHeight,
+                  float x, float y, float width, float height, int color) {
+        return NativeTerrain.hudSprite(UpstreamTerrainDrawProbe.pageIndex(region), region.getX() + left,
+            region.getY() + top, sourceWidth, sourceHeight, x, y, width, height, color);
+    }
+
+    int hudPanel(float x, float y, float width, float height, int color) {
+        return NativeTerrain.hudPanel(x, y, width, height, color);
+    }
+
+    void hudLine(float x1, float y1, float x2, float y2, float thickness, int color) {
+        NativeTerrain.hudLine(x1, y1, x2, y2, thickness, color);
+    }
+
+    float drawObjectiveAt(byte[] label, int[] characters, TextureRegion icon, float x, float y) {
+        int page = icon == null ? -1 : UpstreamTerrainDrawProbe.pageIndex(icon);
+        return NativeTerrain.drawObjectiveAt(Address.ofData(label), Address.ofData(characters), characters.length / 7, page,
+            icon == null ? 0 : icon.getX(), icon == null ? 0 : icon.getY(),
+            icon == null ? 0 : icon.width, icon == null ? 0 : icon.height, x, y,
+            Address.ofData(stockObjectiveFont));
     }
 
     boolean drewStockObjectiveFont() {
@@ -102,6 +285,8 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
     @Override
     public void begin(int left, int bottom, int width, int height) {
+        cameraTileX = left + (width - 1) / 2f;
+        cameraTileY = bottom + (height - 1) / 2f;
         int result = NativeTerrain.begin(left, bottom, width, height, Vars.tilesize);
         if (result != 1) {
             throw new IllegalStateException("Unable to start Citro2D terrain frame: " + result);
@@ -182,6 +367,42 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
                 Address.ofData(texture.pixels), Address.ofData(vertices), offset, blendMode(blending)) == 0) {
             throw new IllegalStateException("Citro3D could not draw a stock Logic Display");
         }
+    }
+
+    @Override
+    public void overlay() {
+        if (fullscreenMinimap || (Core.settings != null && !Core.settings.getBool("minimap", true))) return;
+        if (minimapPixels == null || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
+            NativeTerrain.minimapDraw(336f, 8f, 56f, 0);
+            return;
+        }
+        boolean changed = minimapMap != Vars.state.map || minimapTiles != Vars.world.tiles;
+        if (changed || ++minimapFrames >= 2) {
+            minimapFrames = 0;
+            var region = UpstreamMinimap.region(Vars.world.width(), Vars.world.height(), cameraTileX, cameraTileY);
+            UpstreamMinimap.sampleRegion(minimapPixels, MINIMAP_SIZE, region);
+            NativeTerrain.minimapUpload(Address.ofData(minimapPixels), MINIMAP_SIZE, MINIMAP_SIZE, 0);
+            if (changed) {
+                minimapMap = Vars.state.map;
+                minimapTiles = Vars.world.tiles;
+                System.out.println("UPSTREAM_MINIMAP size=" + MINIMAP_SIZE + " hash="
+                    + Long.toUnsignedString(UpstreamMinimap.hash(minimapPixels), 16)
+                    + " map=" + (minimapMap == null ? "unknown" : minimapMap.name()));
+            }
+        }
+        NativeTerrain.minimapDraw(336f, 8f, 56f, 0);
+    }
+
+    void fullscreenMinimap(boolean open) {
+        fullscreenMinimap = open;
+    }
+
+    void uploadFullscreenMinimap(byte[] pixels, int size) {
+        NativeTerrain.minimapUpload(Address.ofData(pixels), size, size, 1);
+    }
+
+    void drawMinimapAt(float x, float y, float size) {
+        NativeTerrain.minimapDraw(x, y, size, 1);
     }
 
     private static int blendMode(Blending blending) {
@@ -268,16 +489,74 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_draw_chat_keyboard")
         static native int drawChatKeyboard(Address labels);
 
+        @Import(name = "m3ds_terrain_schematic_prompt")
+        static native int schematicPrompt(Address text, int capacity, Address hint, int confirm);
+
         @Import(name = "m3ds_terrain_build_catalog")
         static native int buildCatalog(Address labels, Address icons, int activeRows,
                                        int previous, int next, int catalog);
+
+        @Import(name = "m3ds_terrain_campaign_planet_available")
+        static native int campaignPlanetAvailable();
+
+        @Import(name = "m3ds_terrain_draw_campaign_planet")
+        static native int drawCampaignPlanet(int planet, Address matrix, Address lighting, Address overlay,
+            int vertices, int sectorVertices, Address surface, int faces);
+
+        @Import(name = "m3ds_terrain_draw_campaign_markers")
+        static native void drawCampaignMarkers(int planet, Address matrix, Address ids, Address planes, int markers);
+
+        @Import(name = "m3ds_terrain_release_campaign_planet")
+        static native void releaseCampaignPlanet();
+
+        @Import(name = "m3ds_terrain_draw_campaign_skybox")
+        static native int drawCampaignSkybox(Address camera);
+
+        @Import(name = "m3ds_terrain_draw_campaign_atmosphere")
+        static native int drawCampaignAtmosphere(int planet, Address matrix, Address camera, Address atmosphere);
+
+        @Import(name = "m3ds_terrain_draw_campaign_orbits")
+        static native int drawCampaignOrbits(Address matrix, Address vertices, int count);
 
         @Import(name = "m3ds_terrain_draw_objective")
         static native float drawObjective(Address label, Address characters, int count,
                                           int page, int x, int y, int width, int height, float top, Address stockFont);
 
+        @Import(name = "m3ds_terrain_draw_menu_help")
+        static native void drawMenuHelp(Address labels, int count);
+
+        @Import(name = "m3ds_terrain_draw_objective_plain")
+        static native float drawObjectivePlain(Address label, Address characters, int count,
+                                               int page, int x, int y, int width, int height,
+                                               float top, Address stockFont);
+
+        @Import(name = "m3ds_terrain_draw_hud_label")
+        static native void hudLabel(Address label, Address characters, int count,
+                                    float x, float y, float width, float height);
+
+        @Import(name = "m3ds_terrain_draw_hud_sprite")
+        static native int hudSprite(int page, int left, int top, int width, int height,
+            float x, float y, float drawWidth, float drawHeight, int color);
+
+        @Import(name = "m3ds_terrain_draw_hud_panel")
+        static native int hudPanel(float x, float y, float width, float height, int color);
+
+        @Import(name = "m3ds_terrain_draw_hud_line")
+        static native void hudLine(float x1, float y1, float x2, float y2, float thickness, int color);
+
+        @Import(name = "m3ds_terrain_draw_objective_at")
+        static native float drawObjectiveAt(Address label, Address characters, int count,
+                                            int page, int x, int y, int width, int height,
+                                            float left, float top, Address stockFont);
+
         @Import(name = "m3ds_terrain_draw_world_label")
         static native int drawWorldLabel(Address label, Address characters, int count, float x, float y, int flags, float size,
                                          int horizontal, int vertical, int lines);
+
+        @Import(name = "m3ds_terrain_minimap_upload")
+        static native void minimapUpload(Address pixels, int width, int height, int fullscreen);
+
+        @Import(name = "m3ds_terrain_minimap_draw")
+        static native void minimapDraw(float x, float y, float size, int fullscreen);
     }
 }

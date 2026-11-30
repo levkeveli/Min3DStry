@@ -12,6 +12,99 @@ This vertical slice boots and runs unmodified upstream Mindustry `v160.8` **Grou
 - [`WorldReflectionPolicy.java`](../../research/upstream-runtime/src/world/java/port/WorldReflectionPolicy.java): Registers 0-argument constructors for `arc.struct.{IntMap,IntSet,ObjectIntMap,ObjectMap,ObjectSet,StringMap}` so Arc `Json` restores populated `GameStats` (`placedBlockCount`, etc.) and `Rules` fields when reloading `.msav` saves.
 - [`prepare_terrain_assets.py`](../../research/upstream-runtime/arm11/prepare_terrain_assets.py) (`--singleplayer`) & [`build.sh`](../../research/upstream-runtime/arm11/build.sh) (`--singleplayer`): Stages `maps/groundZero.msav` and `sprites.aatls` alongside bundles, `world-atlas`, `block_colors.png`, menu icons, and stock fonts, then links the ARM11 `.elf`/`.3dsx` (default `-Os`).
 
+## Ground Zero save and reload
+
+The offline runtime caches only the stock flowfields it creates. Cache keys
+retain the original team, cost and field IDs, and the game still uses the
+upstream code for creating and updating flowfields. This removes the nested
+cache access that threw during map decode in the optimized C replay.
+
+The [hosted replay](https://github.com/levkeveli/Min3DStry/actions/runs/45338932257)
+matched JVM and generated C at both `-O0` and `-Os`. It exercised mining,
+building, deconstruction, pause, an enemy wave and save/reload, with the same
+final world fingerprint in all three builds. This run used the host runtime.
+
+### Session controls
+
+The same probe asserts the handheld session controls on stock Ground Zero:
+pause freezes `Vars.state.updateId` for 30 ticks and resume continues, the
+pause-disabled rule keeps the simulation running, the wave trigger spawns wave 1
+and reaches wave 2 with an advancing enemy, and the quick-save writes a non-empty
+`.msav` that reloads to the same wave, core copper and enemy count.
+
+```bash
+./gradlew -p research/upstream-runtime -Pprobe=singleplayer-sim runProbeJvm \
+  --args=/path/to/groundZero.msav /tmp/sp-save.msav
+UPSTREAM_SP_CONTROLS pause=ok pauseDisabled=ok wave=2 save=ok reload=ok
+```
+
+The singleplayer baseline job greps that marker next to `UPSTREAM_SP_SIM_PASS`.
+
+### Stock fonts and locale bundles
+
+`test_stock_font.c` exercises the original rasterizer on the host against the
+v160.8 font assets. It opens the 18 px game face, the Japanese face, the 30 px
+icon face and the 2 px outline, then checks the Latin glyph mask, the Japanese
+face choice for `0x63a1`, the Iconc.tree icon glyph, the outline border and the
+RGBA texel packing.
+
+```bash
+gcc -O2 -I research/upstream-runtime/arm11 -I /usr/include/freetype2 \
+  research/upstream-runtime/arm11/test_stock_font.c \
+  research/upstream-runtime/arm11/m3ds_stock_font.c -lfreetype -o test_stock_font
+./test_stock_font /path/to/v160.8/core/assets/fonts
+UPSTREAM_STOCK_FONT latin=ok japanese=ok tree=ok outline=ok fallback=ok texel=ok distinct=ok
+```
+
+The marker reports structural facts (non-empty, distinct Latin/Japanese/icon
+masks, outline border, RGBA texel packing) rather than FreeType-build-specific
+hashes, so a runner package upgrade cannot flip it.
+
+`UpstreamStockLocaleReference` loads every shipped bundle through the port's
+`UpstreamInterfaceLocale` and checks the catalog, liquid, unit and formatting
+keys with English and Japanese labels kept distinct.
+
+```bash
+./gradlew -p research/upstream-runtime \
+  -PupstreamCheckout=/path/to/v160.8 -PreferenceJar=/path/to/server-release.jar \
+  -ParcCheckout=/path/to/arc -Pprobe=unified runStockLocalesJvm \
+  --args=/path/to/assets/bundles/bundle
+UPSTREAM_STOCK_LOCALES files=35 localized=34 parsed=ok keys=ok fallback=ok en=Conveyor ja=ok
+```
+
+The unified-build smoke job runs both checks, plus the objective-label marker
+from the building-layer reference (`UPSTREAM_OBJECTIVE_HUD_REFERENCE
+item=beryllium build=turbine-condenser hidden=filtered`).
+
+## World lighting and block shadows
+
+The handheld client now keeps the stock light accumulation as a low-resolution
+coverage buffer instead of drawing only additive sprites. Every `Drawf.light`
+request in the world pass (buildings, units, bullets, markers) is rasterized
+with the pinned `circle-shadow` falloff, the map `rules.ambientLight` is mixed
+in, and the result is composited at `Layer.light` as an RGBA texture, so areas
+without light are darkened exactly where the stock shader would darken them.
+The light colour itself still comes from the additive stock sprite pass, and
+non-radial segment/region requests feed the same coverage buffer.
+
+Block shadows follow `BlockRenderer.drawShadows`: every building whose
+`Block.displayShadow` reports true gets the stock `blendShadowColor` darkening
+(white lerped 0.71 toward black) at `Layer.block - 1`.
+
+Host markers:
+
+```
+UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on
+UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1
+UPSTREAM_BUILDING_SHADOWS wall=ok
+```
+
+The unified-build smoke job greps all three next to the building-layer and
+liquid registries. The ARM11 build compiles the same path and the offline/live
+replays exercise it on both Azahar profiles when the replayed sector enables
+`rules.lighting`; the frame-time cost on real hardware remains in the hardware
+queue.
+
 ## Weather in the graphical campaign
 
 The graphical campaign uses the v160.8 weather entities, particle and debris
@@ -87,8 +180,65 @@ Copy the original `bundle.properties` and `planets/serpulo.json` alongside the
 fixtures to run `-Pprobe=singleplayer runCampaignResumeJvm --args="/path/to/fixtures /path/to/new-scratch-dir"`
 with the normal pinned runtime Gradle properties. Use
 `python3 tools/verify_upstream_campaign_resume.py --rom upstream-probe.3dsx --fixtures /path/to/fixtures`
-to exercise sole-save resume, graphical selection, and save-back on both
-Azahar profiles.
+to exercise sole-save resume, graphical selection, and save-back in Azahar's
+New 3DS profile.
+
+On pause-menu Load, the port drops old player and UI references before the
+stock save decoder runs. The upstream reset also clears the retired building
+and floor indexes and the backing slots of the temporary block lists. The
+live world rebuilds its indexes during the normal WorldLoad event. If decode
+fails, the exit path leaves the selected save and backup available for recovery.
+
+In a non-campaign world the stock pause rows are Back, Settings, Save Game,
+Load Game and Quit. Load opens the stock save list: every valid non-sector
+`.msav` under `Vars.saveDirectory`, newest first, seven rows per page with
+`<`/`>` page rows. Choosing a row decodes that save and logs
+`UPSTREAM_PAUSE_MENU load=true picker=saves ...`; B returns to the pause menu.
+Campaign Load keeps the current-slot reload because campaign slots must decode
+with their sector context. The paging maths is shared with the title Load Game
+route (`UpstreamSavePicker`) and asserted on the host by the status-hud probe:
+
+```
+UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok
+```
+
+For the dense Serpulo 242 replay, generate fixtures from the same stock Java
+server and use the matching emulator verifier flag.
+
+```sh
+python3 tools/campaign_resume_fixtures.py --dense --server server-release.jar --output build/dense-fixtures
+python3 tools/verify_upstream_campaign_resume.py --dense --rom upstream-probe.3dsx --fixtures build/dense-fixtures --server server-release.jar
+```
+
+The dense run uses Ground Zero as the first slot and checks that the second
+slot loads and reloads at 600×600, draws a frame, and saves with its original
+backup. The server readback confirms the saved sector ID, dimensions, and
+gameplay patch. Keep the dense and standard fixture sets in separate directories.
+
+Campaign saves write the upstream stream to a same-directory temporary file
+and check its stock metadata before moving the old primary to the standard
+backup. A failed temporary write leaves both existing files intact. If a
+replacement stops after rotating the backup, the campaign menu can reopen
+the remaining backup and write the next save to the original slot name.
+Pass `--backup-only` to the campaign resume verifier to exercise that scenario.
+The [New 3DS replay at `f28cf81`](https://github.com/levkeveli/Min3DStry/actions/runs/45724376512/artifacts/15075271195)
+started with a backup-only Frozen Forest slot, loaded and reloaded the
+original 200 by 200 world, then wrote a new primary while preserving the
+backup. Unmodified v160.8 Java reopened the replacement and checked sector 64.
+
+When a campaign primary passes the metadata check but fails while loading the
+world, the next save preserves the backup that actually loaded. The recovered
+world is staged and installed in the primary slot. Pass `--truncated-primary`
+with `--server` to replay this case and have stock Java reopen the replacement.
+
+Pass `--dense-resave` with `--dense --server server-release.jar` to check both
+a manual save after reload and a later exit save. An [instrumented 56 MiB
+diagnostic ROM](https://github.com/levkeveli/Min3DStry/actions/runs/45711354495)
+completed the dense reload and saved with the original fixture backup.
+The [two-save replay](https://github.com/levkeveli/Min3DStry/actions/runs/45716873959/artifacts/15070698663)
+reused that exact ROM. It verified each backup against its predecessor, and
+the unmodified v160.8 server reopened both 600×600 saves with the original
+embedded patch. The release-build heap and physical New 3DS performance remain open.
 
 The [ARM11 build from `1390790`](https://github.com/levkeveli/Min3DStry/actions/runs/45035851013)
 resumed a lone Ground Zero slot from `saves/` and used the D-pad to select a
@@ -220,6 +370,24 @@ python3 tools/campaign_research_fixture.py --server server-release.jar --check-p
 python3 tools/verify_upstream_campaign_research.py --rom upstream-probe.3dsx --fixtures /path/to/fixtures --server server-release.jar
 ```
 
+The New 3DS research tree uses the original positions and branches from
+v160.8 `ResearchDialog` and `BranchTreeLayout`. The D-pad or Circle Pad
+selects a node and centers it on the top screen. A or the Info touch button
+opens the objectives and research requirements. Zoom with the C-Stick
+or the touch buttons. Y opens the Core Database and closes the research
+screen, matching the stock research menu. Unlocking a node reveals
+its descendants in their original positions. The stock JVM reference
+compares the complete Serpulo and Erekir layouts, and the emulator verifier
+captures the tree before examining the node details and stock save readback.
+The [re-landed New 3DS replay](https://github.com/levkeveli/Min3DStry/actions/runs/46213501005)
+partially researched Conveyor on Serpulo and unlocked Duct on Erekir against
+the stock unified build flags (Thumb, `-ffunction-sections` link-time veneers),
+not the earlier custom layout. Stock Java reopened both saves and checked their
+inventory and research settings. The globe replay zoomed to 90%, switched from
+Serpulo to Erekir and back, and contributed to Conveyor without rewriting the
+stored sector. The replay checks that the original root icons render inside
+their nodes.
+
 ## Serpulo background production and exports
 
 The offline session advances the original universe through
@@ -334,7 +502,7 @@ sector. Selecting another sector resumes its save or starts its launch
 sequence in the same app. Regular **SELECT** saves, and **START** exits play.
 
 Use `python3 tools/verify_upstream_campaign_launch.py --rom upstream-probe.3dsx`
-to replay the fresh campaign menu on both Azahar profiles. The verifier
+to replay the fresh campaign menu in Azahar New 3DS mode. The verifier
 captures the menu and starting worlds, then collects the resulting saves and
 settings from an empty test SD directory. Pass `--server server-release.jar`
 to compare those outputs with a fresh stock Java launch.
@@ -662,6 +830,13 @@ Both profiles executed Boot 1 (load `groundZero.msav`, select Mine + copper ore 
 - **`new3ds` (`is_new_3ds=true`):** `UPSTREAM_MEMORY appHeap=108834816 linearHeap=4194304 stack=262144`, `saved=wave:2,copper:29,bytes:18700`, `reloaded=wave:2,copper:29`, `game_fps=4.72` (unoptimized headless emulator baseline).
 - **`old3ds` (`is_new_3ds=false`):** `UPSTREAM_MEMORY appHeap=79474688 linearHeap=4194304 stack=262144` (~`75.8 MiB` emulator-reported `envGetHeapSize()` region, not the physical retail Original 3DS `64 MiB` `APPMEMTYPE 0` limit against which the `44.44 MiB` static subtotal is budgeted), `saved=wave:2,copper:29,bytes:18685`, `reloaded=wave:2,copper:29`, `game_fps=3.48` (unoptimized headless emulator baseline).
 
+The verifier distinguishes the two stock pause rules. A pause-enabled world
+must log `UPSTREAM_SP_PAUSE paused=true` and `paused=false`. A world with
+`rules.pauseDisabled` must log `UPSTREAM_SP_PAUSE disabled=true`; the pause
+menu still opens and closes, but the simulation keeps running. Menu traffic
+alone no longer satisfies the pause milestone, so a broken pause path cannot
+pass just by drawing the overlay.
+
 ## Original floor and wall extractors
 
 The offline and live building passes use the v160.8 renderers for all six
@@ -839,6 +1014,15 @@ water and nitrogen in the tanks, the configured source, and both bridge
 spans when loading the save offline and after joining the unmodified
 Java v160.8 server.
 
+## Building-specific status bars
+
+The offline and multiplayer status overlays show the selected friendly
+building's stock status bars in addition to health, power, items and
+liquids. The handheld draws their original v160.8 providers, localized
+values, colors and fill animation using the original bar sprites. This
+includes the heat amount on redirectors, the heat and efficiency on
+crucibles, reactor instability, and unit factory progress.
+
 ## Erekir heat and neoplasm
 
 The same world pass now draws the original heat conductors. Their stock
@@ -866,6 +1050,25 @@ The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/4513780353
 showed the active heat layers on both Azahar console profiles. Stock
 Mindustry v160.8 reopened the two ARM11 saves and read back the original
 reactor heat, carbide, and neoplasm.
+
+### Erekir ducts
+
+`UpstreamErekirDuctProbe` runs the original duct, armored duct, duct router and
+duct unloader blocks inside the port's offline tick loop on the stock
+`maps/erekir/onset.msav`. It asserts the pinned speed, capacity, armored and
+bridge-replacement flags, keeps the overflow/underflow polarity, and checks
+that a two-duct line still delivers 20 copper items by tick 10, that the
+armored duct takes its input through the facing edge, and that a sorted duct
+router forwards its item into the facing duct.
+
+```
+./gradlew -p research/upstream-runtime -Pprobe=erekir-ducts \
+  -Pglacier=/path/to/onset.msav runErekirDuctsJvm
+UPSTREAM_EREKIR_DUCTS duct=4 armored=4 unloader=4 router=4 arrival=10 delivered=20 armoredArrival=10 armoredDelivered=8 bridge=duct-bridge overflow=normal underflow=inverted sort=copper routerDelivered=1
+```
+
+The unified-build smoke job runs the same probe and greps that marker, so the
+stock duct family stays covered without a handheld run.
 
 ## Original liquid puddles
 
@@ -912,6 +1115,45 @@ python3 tools/verify_offline_turret_buildings.py \
   --output build/offline-turret-buildings
 ```
 
+## Stock processor source and connections
+
+Use Config on a reachable, accessible Mindustry processor. Edit opens the
+multiline 3DS keyboard with the current source, and backing out keeps the
+running program. Import File and Export File use plain UTF-8 Mindustry logic
+in `sd:/3ds/min3dstry/logic-clipboard.mlog`. Use the file for programs longer
+than the keyboard can edit. The menu directs you to Import File when the
+source exceeds the keyboard limit. Imported programs follow the stock limits
+of 102,400 UTF-8 bytes and 16,000 compressed bytes. Export explicitly replaces
+the clipboard.
+
+Logic opens the stock instruction list with its original names and available
+instruction types. Add from the original palette, edit an instruction,
+duplicate it, move it up or down, or remove it. Jumps keep their destination
+instructions through rearrangements. Apply sends the resulting stock program;
+backing out keeps the previous source. The stock assembler parses and writes
+the instructions.
+
+The processor keeps its existing stock connections when source changes.
+Link lets the player tap a building to toggle its connection through the
+original processor range and permission checks. The same stock
+configuration path applies edits offline and sends the original
+configured bytes to a Java v160.8 server in multiplayer.
+
+The stock Java reference checks source, preserved links, Canvas execution,
+and input size limits. The grouped New 3DS replay at `d698870` captured
+the processor configuration and instruction menus in both session modes.
+It exercised file import, a fresh export, stock link toggling, duplication
+of an End instruction, and Apply. The unmodified v160.8 Java server
+verified the resulting source byte for byte, both links, and Canvas pixel
+5 in the live session and after reopening the offline save.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46058780743)
+· [Processor screenshots and stock server logs](https://github.com/levkeveli/Min3DStry/actions/runs/46058780743/artifacts/15228822960)
+
+Physical hardware verification and the full desktop visual editor remain
+open.
+The ARM11 workflow reuses the unified ROM for both processor editor replays
+in a dedicated job with its own screenshots and stock-server logs.
+
 ## Original Canvas and Logic Displays
 
 Offline games draw the v160.8 Canvas and Logic Display blocks in the original
@@ -931,6 +1173,24 @@ The [combined ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/4
 passed this replay on the Original and New 3DS profiles in Azahar. Stock
 Mindustry v160.8 reopened both saves and verified the updated Canvas pixel,
 three processor links and the display-linked marker.
+
+### Logic VM instruction coverage
+
+`UpstreamLogicInstructionsProbe` runs the pinned `LExecutor` on the host JVM
+without a world or content. It asserts that all 52 stock instruction classes
+are present, executes all 45 `LogicOp` opcodes through `OpI` and compares each
+result with the pinned function, drives `SelectI` with all 8 `ConditionOp`
+values, and checks jump taken/fall-through, `end`, `stop`, `print`,
+`printchar`, `format`, `packcolor` and `unpackcolor`:
+
+```
+./gradlew -p research/upstream-runtime -Pprobe=logic-instructions runProbeJvm
+UPSTREAM_LOGIC_INSTRUCTIONS classes=52 ops=45 conditions=8 jump=ok end=ok print=ok format=ok color=ok
+```
+
+The unified-build smoke job runs the same probe and greps that marker. World-
+and unit-bound instructions (links, cells, sensors, radar, unit control and
+world processors) execute in the offline and live replays above.
 
 ### Renderer timing
 

@@ -2,7 +2,7 @@
 
 **Issue:** [#31](https://github.com/levkeveli/Min3DStry/issues/31) / [#44](https://github.com/levkeveli/Min3DStry/issues/44)
 
-**Stage:** `host-tested` (wire-exact framing & host session baseline verified live against unmodified Mindustry v8 build `160.8` `server-release.jar` via `tools/verify_upstream_net.py`; `net_3ds.c` compiled into `min3dstry.3dsx`; separate TeaVM ARM11 Azahar sessions are tracked in [`research/upstream-runtime/`](../../research/upstream-runtime/README.md) and [`port-capabilities.json`](../port-capabilities.json); physical Old/New 3DS console Wi-Fi sessions remain pending under `#44` / `#43`)
+**Stage:** `host-tested` (wire-exact framing & host session baseline verified live against unmodified Mindustry v8 build `160.8` `server-release.jar` via `tools/verify_upstream_net.py`; `net_3ds.c` compiled into `min3dstry.3dsx`; separate TeaVM ARM11 Azahar sessions are tracked in [`research/upstream-runtime/`](../../research/upstream-runtime/README.md) and [`port-capabilities.json`](../port-capabilities.json); physical New Nintendo 3DS/2DS Wi-Fi sessions remain pending under `#44` / `#43`)
 
 ---
 
@@ -29,6 +29,105 @@
 
 - **Code:** [include/net/mindustry_net.h](../../include/net/mindustry_net.h), [src/net/mindustry_net.c](../../src/net/mindustry_net.c)
 - **3DS platform adapter:** [src/platform/3ds/net_3ds.h](../../src/platform/3ds/net_3ds.h), [src/platform/3ds/net_3ds.c](../../src/platform/3ds/net_3ds.c) (`libctru` `socInit` initialized on demand with a 1 MiB aligned buffer, not allocated until networking starts; descriptor cleanup on reconnect)
+
+### Host transport
+
+The host registration and frame reader use pinned ArcNet's server order.
+The TCP listener's connection ID is sent in `RegisterTCP`. After the peer's
+UDP socket returns that ID in `RegisterUDP`, the host sends the stock
+acknowledgement over TCP. The TCP reader returns only complete incoming
+frames and leaves incomplete bytes with the caller. It applies the stock
+provider's 16 KiB incoming object-buffer bound.
+
+The host C tests cover split and coalesced frames, rejected registrations,
+and the stock acknowledgement. The nonblocking socket adapter queues TCP
+frames, receives UDP by registered endpoint, and exposes connection,
+disconnect and discovery events to the ARM11 bridge. The host listens for
+the stock direct broadcast and joins the stock multicast discovery group
+when the socket service supports it. A local loopback check
+used the unmodified v160.8 Arc client and packet serializer to complete
+registration, deliver the original `ConnectPacket` and a UDP ping, and
+disconnect. The stock world stream and gameplay dispatch through `NetServer`
+are tracked in [#713](https://github.com/levkeveli/Min3DStry/issues/713).
+
+The host packet adapter uses the original v160.8 generated packet types and
+their stock read/write methods. It selects the bundled pure-Java LZ4
+implementation directly for TeaVM. The adapter supplies the ARM
+architecture property when the runtime leaves it unset, before the bundled
+compressor initializes. The reusable packet bodies are Java
+arrays behind Arc's data streams, so the adapter holds no cached native
+address across world loads or heap collections. The unified build runs
+`runStockHostPacketCodecJvm` to exchange compressed `ConnectPacket` data
+in both directions, check byte-identical raw `StreamChunk` framing, and
+read handheld-encoded state and entity snapshots with the stock serializer.
+The hosted-world replay checks delivery on ARM11 separately.
+The host socket uses the configured peer capacity as its TCP listen backlog
+so it also builds against libctru. The unified ARM11 build emits individual
+function sections so the linker can reach generated functions beyond the
+range of an ARM branch as the stock server code increases text size.
+
+The hosted provider hands original packets to `Net.handleServerReceived`
+and queues world streams as stock `StreamBegin` and `StreamChunk` packets.
+It uses `NetworkIO.writeServerData` for LAN advertisements. The unified
+app starts the stock `NetServer` after world load and advances it each
+frame. In a loaded world, open the pause menu and press R to host or close
+the server. The game keeps simulating while guests are connected and the
+menu is open. Hold X and Y at startup or pass `--host` to host on launch.
+
+The New 3DS replay at `0f94cc2` accepted the stock Java transport and
+queued the 18,936-byte Ground Zero world. The host then threw before
+the PC read the world. `UPSTREAM_HOST_TICK_ERROR` identifies whether an
+exception came from transport polling or the original server update.
+The unified app reports the stack for an unhandled host failure.
+[Exact ARM11 replay](https://github.com/levkeveli/Min3DStry/actions/runs/45741527039/artifacts/15082593063)
+
+A focused New 3DS replay at `87bb39c` queued the original world and
+reported the exception in the stock server tick. The compact ARM11
+stack has no source names. `UPSTREAM_HOST_SYNC_ERROR` identifies the
+failing snapshot phase, and `UPSTREAM_HOST_PACKET_ERROR encode`
+identifies an outgoing packet if its serializer fails. The hosted
+world replay still runs if an independent controller replay fails.
+The build adapts the stock debug message for stream sizes to use bytes
+because TeaVM lacks the Java formatter.
+
+The New 3DS replay at `0ccd85f` got past snapshot compression. The stock
+Java transport then received 19 full 1,024-byte chunks for an advertised
+18,934-byte world. TeaVM 0.16's allocating `ByteArrayInputStream.readNBytes`
+implementation leaves the cursor in place. The host uses a bulk read into
+an exactly sized chunk to consume the stream. The stock fixture checks that
+the bytes received equal the announced size before loading the world.
+
+The hosted-world Azahar replay uses the unmodified v160.8 Java transport
+to receive a world stream. Stock `NetworkIO.loadWorld` opens the map and
+checks the player's core before the client confirms the join, waits for the
+original server's first state snapshot, and sends a chat message through the
+stock handler. It requests a live snapshot of the player's core over UDP and
+reads the reply using the original Java client handler. The replay repeats
+these checks after disconnecting and rejoining with the same stock identity.
+
+The graphical v160.8 desktop client joined the Ground Zero host in Azahar
+2126.2 New 3DS mode. It mined copper at `(126, 46)` and queued a conveyor
+at `(125, 50)`. The ARM11 host committed the conveyor at the same tile
+with rotation 0, the stock desktop received the finished placement, and
+the host released the peer slot on disconnect. The handheld uses the
+remote builder's plans for the stock preview and keeps the stock build
+beam. This replay used commit `5401c27` and ROM SHA-256
+`a0fdee63cb98b678752b0ad2aa261af037262fe48e92238ec64fcc13a0a082ec`.
+[ARM11 ROM artifact](https://github.com/levkeveli/Min3DStry/actions/runs/46043454166/artifacts/15222975748)
+
+The grouped ARM11 run at `1401321` passed both the stock Java transport
+join/rejoin and graphical v160.8 replay on the same ROM. The graphical
+client and host logs both reported the conveyor at `(125, 50)`, and the
+host log showed the peer slot released on disconnect. Both framebuffers
+were inspected. This evidence covers emulated New 3DS hosting.
+[Replay screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46050081057/artifacts/15225851380) ·
+[Exact ARM11 ROM](https://github.com/levkeveli/Min3DStry/actions/runs/46050081057/artifacts/15224299432)
+
+```sh
+python3 tools/verify_upstream_hosted_world.py --rom upstream-probe.3dsx \
+  --stock-jar server-release.jar --desktop-jar Mindustry.jar \
+  --output build/hosted-world-smoke
+```
 
 1. **TCP Outer Framing:** `uint16_be payload_len` + `payload` bytes, read via stateful `TcpFrameReader` so partial headers/bodies across TCP segments and short UDP poll windows resume cleanly without dropping bytes.
 2. **ArcNet `FrameworkMessage` (`0xFE` sentinel + id):**
@@ -91,13 +190,14 @@ DECODE_PKT_OK id=141 compression=1 wire_len=140 payload_len=182
 
 - **Two bidirectional gameplay sessions (build, disconnect/rejoin persistence, and deconstruct):**
   - **Session 1 (`run=1`):** Completed `ConnectPacket` -> `WorldStream` (`150x250` `Glacier`, `2` core origins, `copper=200`) -> `ConnectConfirmCallPacket`, applied incoming `StateSnapshotCallPacket` + `EntitySnapshotCallPacket` on the main thread until the server-spawned player unit was synced, transmitted outbound UDP `ClientSnapshotCallPacket` build plans for a `Conveyor` at `(85, 26)` rotation `1` and a `Copper Wall` at `(86, 26)`, applied server `ConstructFinishCallPacket` confirmations, and verified authoritative core copper sync (`200 -> 193`, `buildings=2->4`).
+    The starting Glacier tiles may be air or replaceable stock decoration, such as snow boulders. Both targets must be unoccupied by buildings.
   - **Session 2 (`run=2`):** Reset client state (`Vars.logic.reset()`), reconnected with the same UUID, confirmed the server's fresh rejoin `WorldStream` persisted all `4` buildings and `copper=193`, sent an outbound `ClientSnapshotCallPacket` deconstruction `BuildPlan(86, 26)`, applied `DeconstructFinishCallPacket`, and verified authoritative core copper refund sync (`193 -> 196`, `buildings=4->3`).
 - **Live LZ4 parity:** The raw `net.jpountz.lz4`-compressed server packet (`id=141`, `compressed_bytes=140`, `payload_len=182`, `compression=1`) decoded byte-for-byte identically via C11 `m3ds_net_decode_packet` (`DECODE_PKT_OK`).
 - **Run-to-run variability:** Because this harness connects to a freshly started live `server-release.jar`, server-assigned `playerId`s, `state_snapshots` / `entity_snapshots` / `lz4_packets` counts, and the captured `UPSTREAM_LZ4_PACKET` SHA-256 vary between runs (for example, `lz4_packets=15` and `16` across consecutive runs); `tools/verify_upstream_net.py` asserts the deterministic `UPSTREAM_NET_DISCOVERY`, `UPSTREAM_NET_MISMATCH`, both `UPSTREAM_NET_ACTION` build/rejoin/deconstruct lines, non-zero `entity_snapshots`, and C11 `DECODE_PKT_OK` invariants rather than fixed snapshot counts or hashes.
 
 ### 4. 3DS ARM11 Build (`./dev.sh build`)
 - **3DS-build-tested:** `src/net/mindustry_net.c` and `src/platform/3ds/net_3ds.c` compile cleanly under devkitARM `arm-none-eabi-gcc` (`-std=c11 -Wall -Wextra -Werror`) into `build/min3dstry.3dsx`.
-- **Not yet tested:** Physical Original/New 3DS console Wi-Fi handshake and play sessions (`#31`, `#44`, `#43`); this host/wire document stays at `host-tested` while separate TeaVM ARM11 emulator runs are recorded under [`research/upstream-runtime/`](../../research/upstream-runtime/README.md).
+- **Not yet tested:** Physical New Nintendo 3DS/2DS Wi-Fi handshake and play sessions (`#31`, `#44`, `#43`); this host/wire document stays at `host-tested` while separate TeaVM ARM11 emulator runs are recorded under [`research/upstream-runtime/`](../../research/upstream-runtime/README.md).
 
 ---
 
@@ -126,6 +226,62 @@ server's formatted echo. The following wave snapshot reached the client
 with the composer open and another arrived after submission. A stock PC
 client displayed the ARM11-origin text in the shared local session.
 
+## Stock server kicks and restart
+
+The 3DS client displays the stock kick reason or the message supplied by the
+server. A stock `serverRestarting` reason opens the reconnect screen and
+triggers discovery at the same address. Press **B** on that screen to cancel.
+
+Run `tools/verify_upstream_live_net.py` with the matching ARM11 ROM and the
+stock v160.8 server. Use `--server-kick restart` to stop and reopen the server
+and require a second join. Use `--server-kick restart-cancel` to keep the server
+offline, press **B**, and require cancellation without a second join.
+Use `--verify-kick-notice` with `--server-kick text` or `--server-kick enum`
+to check the rendered reason for a regular disconnect.
+
+The restart replay passed on both Azahar console profiles. The cancellation
+replay passed on the New 3DS profile.
+[New 3DS restart](https://github.com/levkeveli/Min3DStry/actions/runs/45290486799) ·
+[Original 3DS restart](https://github.com/levkeveli/Min3DStry/actions/runs/45293324404) ·
+[New 3DS cancellation](https://github.com/levkeveli/Min3DStry/actions/runs/45296040600)
+
 ## License Audit
 
 All C wire/framing code in `src/net/mindustry_net.c` and `src/platform/3ds/net_3ds.c` was written cleanly for Min3DStry from the wire specification documented in pinned upstream Mindustry (`GPLv3`) and Arc (`Apache-2.0` / `BSD-style` ArcNet heritage), with zero proprietary Nintendo code and zero undistributable third-party binaries.
+
+### Scripted map bounds
+
+The live client applies the original v160.8 `SetMapArea` packet through
+the stock map-area handler. The JVM replay contracts the playable area,
+checks that the inside drill stays enabled and the outside drill is
+suspended, then reopens the world and checks that the drill runs again
+and the border darkness clears.
+The live ARM11 replay also sends the pinned server's generated
+`Call.setMapArea` broadcasts and checks the client's actual rule state
+after both changes. In the
+[New 3DS replay at `e59111d`](https://github.com/levkeveli/Min3DStry/actions/runs/45758795565/job/139709347324),
+the stock server narrowed Glacier from 150×250 to 142×242, then restored
+the full bounds. The handheld applied both updates and completed the
+movement, wave and disconnect checks. The stock graphical border pass
+remains open.
+
+The grouped [CI replay at `da46fff`](https://github.com/levkeveli/Min3DStry/actions/runs/46044299973)
+repeated the stock broadcast and movement checks. The current verifier
+compares the server's expected dimensions directly with the handheld's
+effective rule bounds after each packet.
+
+### Entity visibility and disconnects
+
+The live client dispatches the original HiddenSnapshot and PlayerDisconnect
+packets. Hidden units leave the synchronized group and can return when the
+server sends a visible update. The original disconnect handler removes the
+player and rejects delayed snapshots for their ID. The stock Java packet
+reference checks both lifecycles and verifies that the local player remains
+in the player group. The grouped New 3DS replay also sends an original
+entity snapshot followed by the hidden and disconnect packets. It checks
+that the unit and player are present before their packets and absent afterward.
+The New 3DS replay at `f006b90` kept the hidden entity eligible for later
+snapshots, retired the departed player's network ID, and completed movement
+and disconnect with the same local player.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46052317222)
+· [Replay evidence](https://github.com/levkeveli/Min3DStry/actions/runs/46052317222/artifacts/15227000629)

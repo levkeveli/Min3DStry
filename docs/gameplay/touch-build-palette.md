@@ -26,6 +26,36 @@ full upstream catalog/layout parity remains open.
 - The ARM11 client drew the constructed sprites after each stock-server
   acknowledgement.
 
+## Config tables
+
+The touch config menu now covers every stock table shape the catalog exposes:
+item selectors (Sorter, Unloader, Routers), link blocks (Power Node, Item
+Bridge, Mass Driver, Payload Mass Driver), unit factory plans, the Boolean
+switch toggle and the payload-router block content table.
+
+- **Switch** toggles on tap like the stock block, instead of opening an empty
+  table.
+- **Payload Router** opens the stock block content list and clears it on a
+  second tap of the selected row; the config menu uses the block icon catalog.
+
+Host markers from `runBuildControlsJvm` against a captured stock WorldStream:
+
+```
+UPSTREAM_CONFIG_TABLES switch=ok payload=blocks selected=graphite-press
+UPSTREAM_CONFIG_TOGGLE x=88 y=26 before=true after=false
+```
+
+The unified-build smoke job also greps the catalog audit that classifies every
+configurable catalog block by its stock config shape:
+
+```
+UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok item=4 content=1 toggle=1 factory=3 link=8 command=4 text=1 color=4 action=2 unclassified=0
+```
+
+`command` covers the reconstructor command table (#449) and `text`/`color`/
+`action` are the stock non-table dialogs (message, illuminator colour, launch
+pads); the logic processor editor remains #688.
+
 ## Stock schematics
 
 Copy Mindustry v160.8 `.msch` files into
@@ -63,11 +93,48 @@ and verified the same results.
 
 To create a file, tap **Schem**, choose **Capture**, and tap two
 opposite corners on the build grid. The top screen marks the
-selection. Press **A** to save or **B** to cancel. The original
+selection. Press **A** to open the naming keyboard or **B** to cancel. The original
 capture routine crops the selection and preserves visible buildings,
-rotations, and configuration. Capture returns to the picker with
-the next free `Schematic-N.msch` filename. That file can be imported
-into the unmodified Java game.
+rotations, and configuration. The picker shows the name stored inside the
+schematic. New captures use the next free `Schematic-N.msch` filename and
+can be imported into the unmodified Java game.
+
+Entering an existing schematic name opens a replacement prompt. Confirm in
+the prompt to replace the layout, or cancel to keep the saved file.
+Replacement preserves the existing description and labels.
+
+To change a saved schematic's metadata, tap **Edit** and choose a row.
+The keyboard opens with the current name and then the current description.
+Confirm both fields to save the changes to the same file. Cancel either
+prompt to keep the previous metadata.
+
+The **Share** mode uses `sd:/3ds/min3dstry/schematics/clipboard.txt` in
+place of a system clipboard. For import, save the text from Mindustry's
+**Copy to Clipboard** action in that file, then tap **Share** and
+**Import**. The original clipboard reader decodes the text and the
+picker saves a new `.msch` file. For export, tap a schematic row while
+in **Share** mode. Copy the resulting text file into the original
+game's clipboard import. Export replaces the text file. The saved
+schematic keeps its original layout and metadata. From the title
+screen, **Database → Schematics** also offers **Import** at the end of
+the library and **Export** in each schematic's details. Add
+`--clipboard` to the schematic replay above to verify both the title
+library and in-game sharing. The replay requires the exported text
+to replace the Workshop-tagged input and uses unmodified Java
+v160.8 to check its contents.
+
+The ARM11 build at `e1a88dc` passed the title, offline and multiplayer
+share replays in New 3DS Azahar 2126.2. Unmodified Java v160.8 read the
+exported text from all three routes. It confirmed in both the offline
+save and the live session that rotating and building the schematic
+spent materials, linked both Bridge Conveyors, and kept the Sorter's
+Lead filter.
+[Exact ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/45743676841)
+
+The hosted New 3DS replay used `verify_stock_schematic_capture.py --xdotool
+--edit` to change both fields. Unmodified Mindustry v160.8 Java reopened
+the file and verified the original block layout, bridge link, and Lead filter.
+[New 3DS metadata replay](https://github.com/levkeveli/Min3DStry/actions/runs/45309147560)
 
 The capture check selects two linked Bridge Conveyors and a Lead
 Sorter. It also checks that a cancelled or empty selection creates no
@@ -88,6 +155,10 @@ The unmodified v160.8 reader verified the exact three buildings, the
 Lead selection, and the bridge link. The preexisting file was unchanged
 in all four runs.
 [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/45106252940)
+
+The [New 3DS naming replay](https://github.com/levkeveli/Min3DStry/actions/runs/45300000652)
+entered a name through the 3DS keyboard offline and in a live session.
+The stock Java reader reopened both files and verified the bridge and sorter.
 
 ## Stock item selectors
 
@@ -249,6 +320,11 @@ passed on Azahar 2126.2 Original and New 3DS profiles. Stock Java
 verified that both Daggers moved and that the Ground Factory had the
 chosen rally point in both offline saves and both live sessions.
 
+The [schematic sharing build](https://github.com/levkeveli/Min3DStry/actions/runs/45743676841)
+also passed the command replay in New 3DS mode. Pressing R queued the
+move for both Daggers. Unmodified Java v160.8 confirmed their movement
+and the stock factory rally point in the offline save and live session.
+
 ```bash
 python3 tools/verify_stock_command_orders.py \
   --rom /path/to/unified/upstream-probe.3dsx \
@@ -348,9 +424,12 @@ python3 tools/verify_upstream_factory_plans.py \
 
 ## Limits
 
+- The 240 px bottom screen uses the port's six-row icon+name layout instead of
+  the desktop grid; categories, stock unlock order, icons and paging match the
+  pinned PlacementFragment data.
 - The palette is a bounded prototype, not the final upstream layout; not every
   catalog page or configurable block has an automated replay.
-- Physical touch hardware and the full catalog remain open with #27/#43.
+- Physical touch hardware, frame time and the full catalog remain open with #27/#43.
 
 ## Reconstructor output commands
 
