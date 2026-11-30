@@ -56,6 +56,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      stock_minimap_fog:
+        description: Verify visible, explored and undiscovered pixels in both New 3DS minimaps
+        type: boolean
+        default: false
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -1631,6 +1635,18 @@ jobs:
           --rom build/unified-smoke/upstream-probe.3dsx
           --colors build/unified-smoke/block_colors.png
           --azahar "$AZAHAR_BIN" --output build/live-minimap-smoke
+      - name: Stock minimap fog in offline and live Java sessions
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.stock_minimap_fog == true }}
+        run: |
+          for mode in offline live; do
+            flags=()
+            if [ "$mode" = live ]; then flags+=(--live); fi
+            xvfb-run -a python3 tools/verify_stock_minimap_fog.py "${flags[@]}" \
+              --server build/unified-smoke/server-release.jar \
+              --rom build/unified-smoke/upstream-probe.3dsx \
+              --colors build/unified-smoke/block_colors.png \
+              --azahar "$AZAHAR_BIN" --output "build/minimap-fog-smoke/$mode"
+          done
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1671,6 +1687,7 @@ jobs:
             build/audio-smoke/
             build/hosted-world-smoke/
             build/building-bar-smoke/
+            build/minimap-fog-smoke/
             build/live-minimap-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
