@@ -16,6 +16,24 @@ From an x64 Visual Studio developer prompt, compile the generated C.
 
 Both runs should print UPSTREAM_LOGIC quotient=-3 remainder=1 xor=6.
 
+## Stock scripted mods
+
+The opt-in `mod-script` probe uses the Rhino interpreter from the official
+v160.8 server JAR and checks the JAR digest before compiling. It exercises
+interpreted JavaScript, sandboxed CommonJS module loading, Unicode
+normalization and collation, and access to an original Arc Java field.
+
+    gradle -Pprobe=mod-script -PupstreamCheckout=/path/to/Mindustry \
+      -PreferenceJar=/path/to/server-release.jar runProbeJvm
+
+The pinned Java 17 reference prints
+`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok`.
+Running `generateC` with the same inputs reproduces the current TeaVM 0.16.0
+link failures for `StampedLock`, `Collator`, `Normalizer` and
+`Proxy.getProxyClass`. Loading stock scripts on ARM11 requires equivalents
+for those operations and verification of the native Java bindings.
+[Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).
+
 ## Continuous verification
 
 [`upstream-arm11-smoke.yml`](../../.github/workflows/upstream-arm11-smoke.yml)

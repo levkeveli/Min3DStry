@@ -76,6 +76,7 @@ def entryPoints = [
     'terrain-render': 'UpstreamTerrainRenderProbe',
     'file-metadata': 'port.UpstreamFileMetadataProbe',
     'mod-discovery': 'UpstreamLocalModsProbe',
+    'mod-script': 'UpstreamStockRhinoProbe',
     'campaign-settings': 'UpstreamCampaignSettingsProbe',
     'campaign-sector': 'UpstreamCampaignSectorProbe',
     'campaign-content': 'UpstreamCampaignContentStateProbe',
@@ -394,6 +395,19 @@ if (usesArcSources || usesExecutor) {
     dependencies { implementation files(contentDependencies.flatMap { it.archiveFile }).builtBy(contentDependencies) }
 } else {
     dependencies { implementation files(referenceJar) }
+}
+if (probe == 'mod-script') {
+    sourceSets.main.java.srcDir('src/mod-script/java')
+    def verifyStockRhinoJar = tasks.register('verifyStockRhinoJar') {
+        inputs.file(referenceJar)
+        doLast {
+            def sha256 = MessageDigest.getInstance('SHA-256').digest(referenceJar.bytes).encodeHex().toString()
+            if (sha256 != 'faeaf247a8b622de940181a96cb21cb20692d3c3da4e8ac3f79cb4af5059aa6c') {
+                throw new GradleException('The mod-script probe requires the official Mindustry v160.8 server JAR')
+            }
+        }
+    }
+    tasks.named('compileJava') { dependsOn verifyStockRhinoJar }
 }
 if (usesArcSources) {
     sourceSets.main.java.srcDir('src/resource/java')
