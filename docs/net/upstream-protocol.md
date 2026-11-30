@@ -278,6 +278,13 @@ on where the unit stops while snapshots continue. The regression test uses
 the captured Gamma replacement during the Glacier replay.
 [New 3DS and stock Java logs](https://github.com/levkeveli/Min3DStry/actions/runs/46336881322/artifacts/15342066847)
 
+Two saved-server replays also recorded a Gamma replacement between inputs.
+The updated verifier accepts both recordings through the idle snapshots,
+using the replacement spawn at `(648, 208)` in each. The old assertion
+stopped before those runs requested a wave.
+[Lighting branch recording](https://github.com/levkeveli/Min3DStry/actions/runs/46340500992/artifacts/15343049110) ·
+[Autosave branch recording](https://github.com/levkeveli/Min3DStry/actions/runs/46337869751/artifacts/15341604847)
+
 ### Entity visibility and disconnects
 
 The live client dispatches the original HiddenSnapshot and PlayerDisconnect
