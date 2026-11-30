@@ -92,6 +92,10 @@ final class UpstreamLogicStatements {
         restoreTargets(targets);
     }
 
+    void clear() {
+        statements.clear();
+    }
+
     boolean replace(int row, String editableSource) {
         Seq<LStatement> parsed;
         try {

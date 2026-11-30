@@ -36,6 +36,7 @@ on:
       - "tools/verify_upstream_singleplayer.py"
       - "tools/verify_stock_fullscreen_minimap.py"
       - "tools/verify_stock_processor_editor.py"
+      - "tools/verify_stock_processor_actions.py"
       - "tools/verify_stock_command_orders.py"
       - "tools/verify_upstream_campaign_resume.py"
       - "tools/campaign_resume_fixtures.py"
@@ -1600,12 +1601,19 @@ jobs:
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --output build/processor-editor
+      - name: Restart and clear original processors, then verify stock configuration
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_processor_actions.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --output build/processor-actions
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: arm11-processor-editor-evidence
           path: |
             build/processor-editor/
+            build/processor-actions/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
 
   live-smoke:

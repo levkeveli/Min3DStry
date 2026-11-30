@@ -98,6 +98,7 @@ CAMPAIGN_RESUME_EXACT = {
 
 PROCESSOR_EDITOR_EXACT = {
     "tools/verify_stock_processor_editor.py",
+    "tools/verify_stock_processor_actions.py",
     "tools/verify_stock_command_orders.py",
     "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
     "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",

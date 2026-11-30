@@ -442,6 +442,12 @@ Java v160.8. The stock Java readback confirmed the exact program, two links
 and a Canvas value of five after inspection. The corrected capture shows the
 [stock `@this` description](../rendering/evidence/new3ds-processor-global-description-bbc35e5d.png).
 
+Open **Edit** inside the processor's **Logic** list to restart its executor
+or clear its draft. **Restart** resubmits the original compressed program
+and links through the stock configuration path. **Clear** asks for
+confirmation. The confirmed draft takes effect when you leave the program
+list or select **Apply**. Both actions preserve the processor's links.
+
 ## Limits
 
 - The 240 px bottom screen uses the port's six-row icon+name layout instead of
