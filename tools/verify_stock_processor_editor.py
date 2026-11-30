@@ -71,7 +71,8 @@ def setup_sd(root):
     (root / "logic-clipboard.mlog").write_text(PROGRAM, encoding="utf-8", newline="\n")
 
 
-def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3), hidden_rows=()):
+def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3), hidden_rows=(),
+                   short_title=False):
     # Sample both sides of each row inside the menu. The left build sidebar
     # shares the menu's panel color and cannot distinguish the two screens.
     panel = (45, 52, 64)
@@ -82,16 +83,23 @@ def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3),
     expected = dict.fromkeys(common_rows, panel)
     expected.update(dict.fromkeys(first_row, background if instructions else panel))
     expected.update({(x, 286 + row * 25): background for x in edges for row in hidden_rows})
+    # The Add dialog has a short centered title. The preceding building menu
+    # shares the same row colors, but its Micro Processor title spans the sides.
+    title = tuple((x, y) for y in range(252, 271) for x in range(129, 271)) if short_title else ()
     deadline = time.monotonic() + 5
     while True:
         screenshot = rpc.screenshot(res_scale=1)
-        pixels = sp.az.inspect_png(screenshot, tuple(expected))["samples"]
-        if pixels == expected:
+        pixels = sp.az.inspect_png(screenshot, tuple(expected) + title)["samples"]
+        title_ink = [x for x, y in title if pixels[(x, y)][0] > 150]
+        title_matches = not short_title or (bool(title_ink) and 165 <= min(title_ink) <= max(title_ink) <= 235)
+        rows = {pos: pixels[pos] for pos in expected}
+        if title_matches and rows == expected:
             destination.write_bytes(screenshot)
             return
         if time.monotonic() >= deadline:
             destination.write_bytes(screenshot)
-            raise AssertionError(f"Processor menu was not visible in {destination}: {pixels}")
+            raise AssertionError(f"Processor menu was not visible in {destination}: "
+                                 f"title={title_matches}, rows={rows}")
         time.sleep(0.1)
 
 
@@ -111,7 +119,7 @@ def inspect_editor(log, proc, rpc, output):
                      r"(?s)UPSTREAM_PROCESSOR_INSTRUCTIONS count=3\b.*?UPSTREAM_PROCESSOR_EDIT x=74 y=29 bytes=[1-9]\d*",
                      40)
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_PALETTE index=1\b", 70)
-    capture_editor(rpc, output / "processor-add-after-selection.png", visible_rows=(1,))
+    capture_editor(rpc, output / "processor-add-after-selection.png", visible_rows=(1,), short_title=True)
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=variables rows=(?:[2-9]|[1-9]\d+) paused=false", 60)
     capture_editor(rpc, output / "processor-variables.png", visible_rows=(1,))
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=globals rows=[1-9]\d* paused=false", 35)

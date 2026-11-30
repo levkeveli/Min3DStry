@@ -442,7 +442,7 @@ final class UpstreamBuildingConfig {
                     case 1 -> "editor.copy";
                     case 2 -> "editor.moveup";
                     case 3 -> "editor.movedown";
-                    case 4 -> "remove";
+                    case 4 -> "delete";
                     default -> "add";
                 });
                 case variables -> row == 0 ? Core.bundle.get("logic.globals")

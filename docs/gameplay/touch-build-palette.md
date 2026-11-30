@@ -433,9 +433,12 @@ list of instructions allowed by the active rules.
 The [stock JVM reference](../../research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java)
 checks localized and stock type names, an empty result, cancellation, and
 insertion without breaking the original jump destination or building link.
-The [New 3DS replay](../../tools/verify_stock_processor_editor.py) checks
-insertion from the touch palette and compares the saved program and the
-live program with unmodified Java v160.8.
+The [New 3DS replay](../../tools/verify_stock_processor_editor.py) inserts
+the stock Read instruction after Get Link. Unmodified Java v160.8 confirmed
+the exact program, both building links and Canvas output in the offline
+save and in the live session.
+[Replay logs](https://github.com/levkeveli/Min3DStry/actions/runs/46484662052/artifacts/15412632543)
+and the [Add dialog capture](../rendering/evidence/new3ds-processor-add-after-selection-a443713.png).
 
 ## Processor variables
 
