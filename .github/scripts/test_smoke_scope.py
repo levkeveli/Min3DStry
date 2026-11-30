@@ -175,6 +175,22 @@ class SmokeScopeTests(unittest.TestCase):
         other = smoke_scope.classify_smoke_scope(["tools/verify_stock_local_mod_content.py"], "pull_request")
         self.assertFalse(other["run_mod_startup"])
 
+    def test_installed_mod_dependencies_preserve_other_verification(self) -> None:
+        cases = {
+            "include/net/mindustry_net.h": False,
+            "research/upstream-runtime/arm11/m3ds_net_bridge.c": True,
+            "research/upstream-runtime/src/network-live/java/UpstreamPlayerIdentity.java": True,
+            "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerSession.java": True,
+            "research/upstream-runtime/src/content/java/UpstreamWorldLoadProbe.java": True,
+            "research/upstream-runtime/build.gradle": True,
+        }
+        for path, offline_required in cases.items():
+            with self.subTest(path=path):
+                scope = smoke_scope.classify_smoke_scope([path], "pull_request")
+                self.assertTrue(scope["run_net"])
+                self.assertTrue(scope["run_mod_startup"])
+                self.assertEqual(scope["run_singleplayer"], offline_required)
+
     def test_processor_editor_uses_the_unified_rom_without_requiring_the_campaign_replay(self) -> None:
         for path in ("tools/verify_stock_processor_editor.py",
                      "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java"):

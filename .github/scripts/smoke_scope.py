@@ -71,6 +71,17 @@ MOD_STARTUP_EXACT = {
     "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamInstalledModStartupReference.java",
 }
 
+MOD_STARTUP_DEPENDENCIES = {
+    "include/net/mindustry_net.h",
+    "src/net/mindustry_net.c",
+    "research/upstream-runtime/arm11/m3ds_net_bridge.c",
+    "research/upstream-runtime/arm11/m3ds_net_bridge.h",
+    "research/upstream-runtime/src/content/java/UpstreamWorldLoadProbe.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamLiveNetworkProbe.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamPlayerIdentity.java",
+    "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerSession.java",
+}
+
 SAVE_EXACT = {
     "tools/verify_stock_fullscreen_minimap.py",
     "research/upstream-runtime/host/UpstreamCurrentSaveFixture.java",
@@ -196,6 +207,10 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
 
     if norm in FULL_SUITE_EXACT:
         return "full"
+
+    if norm in MOD_STARTUP_DEPENDENCIES:
+        flags["run_mod_startup"] = True
+        flags["run_net"] = True
 
     if norm.startswith(RUNTIME) and norm.endswith(".md"):
         return "unrelated"

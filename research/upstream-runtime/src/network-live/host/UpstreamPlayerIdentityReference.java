@@ -6,8 +6,10 @@ import arc.util.io.Reads;
 import arc.util.serialization.Base64Coder;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.zip.CRC32;
 import mindustry.core.Version;
 import mindustry.net.Packets.ConnectPacket;
 
@@ -59,15 +61,24 @@ public final class UpstreamPlayerIdentityReference {
         var decoded = new ConnectPacket();
         try (var data = new DataInputStream(new ByteArrayInputStream(payload))) {
             decoded.read(Reads.get(data));
+            // Stock ConnectPacket.write appends the CRC in an eight-byte long.
+            // Its reader base64-encodes the entire identity and checksum field.
+            byte[] uuid = identity.uuid();
+            var expectedCrc = new CRC32();
+            expectedCrc.update(uuid);
             byte[] networkUuid = Base64Coder.decode(decoded.uuid);
+            if (networkUuid.length != uuid.length + Long.BYTES
+                    || !Arrays.equals(uuid, Arrays.copyOf(networkUuid, uuid.length))
+                    || ByteBuffer.wrap(networkUuid).getLong(uuid.length) != expectedCrc.getValue()) {
+                throw new AssertionError("The stock ConnectPacket UUID or CRC differs");
+            }
             if (Version.build != previousBuild || decoded.version != 159
                     || !decoded.name.equals(identity.name()) || !decoded.locale.equals(identity.locale())
                     || !decoded.usid.equals(identity.usid()) || decoded.color != identity.color()
-                    || networkUuid.length != 16 || !Arrays.equals(identity.uuid(), Arrays.copyOf(networkUuid, 8))
                     || !mods.equals(decoded.mods) || data.read() != -1) {
                 throw new AssertionError("The stock server decoded a different ConnectPacket");
             }
         }
-        System.out.println("UPSTREAM_CONNECT_PAYLOAD mods=41 identity=stock version=159");
+        System.out.println("UPSTREAM_CONNECT_PAYLOAD mods=41 identity=stock version=159 crc=stock");
     }
 }
