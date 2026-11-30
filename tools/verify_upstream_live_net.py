@@ -708,19 +708,22 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
     if touch_config:
         verify_touch_config(log, emulator, server_log, server, timeout, capture, baseline,
                             menu_icons, stock_menu_font)
+    previous_stop = 0
     for device, direction, axis in (("dpad", "right", 2), ("circle", "up", 3)):
         print(f"Move {direction} with the {device}, then release it.", flush=True)
         stopped = re.compile(rf"UPSTREAM_LIVE_CONTROLS_STOPPED unit=(\d+) input={device} "
                              rf"x=({NUMBER}) y=({NUMBER})")
         transcript = wait_for(log, emulator, stopped, timeout)
-        client_unit, client_x, client_y = stopped.search(transcript).groups()
+        stop = stopped.search(transcript)
+        client_unit, client_x, client_y = stop.groups()
         origin = baseline[2:]
         if client_unit != baseline[0]:
-            origin = respawn_origin(transcript, baseline[0], client_unit, device)
+            origin = respawn_origin(transcript[previous_stop:stop.end()], baseline[0], client_unit, device)
             if origin is None:
                 raise RuntimeError(f"{device} changed unit without a stock respawn: {baseline[0]} -> {client_unit}")
             print(f"UPSTREAM_SERVER_CONTROLS_RESPAWN input={device} previous={baseline[0]} unit={client_unit} "
                   f"x={origin[0]} y={origin[1]}", flush=True)
+        previous_stop = stop.end()
         time.sleep(0.4)  # Allow the stock server to finish interpolating the stopped unit.
         result = server_position(server_log, server, f"UPSTREAM_SERVER_CONTROLS_STOP input={device}")
         settled = result.groups()
