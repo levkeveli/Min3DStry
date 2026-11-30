@@ -305,6 +305,13 @@ before the D-pad release. This browser replay shares the saved-server fixture
 settings and checks both movement devices and the manual wave.
 [Recovered community recording](https://github.com/levkeveli/Min3DStry/actions/runs/46347613359/artifacts/15346546203)
 
+The LAN title replay for the profile branch recorded both input releases,
+then the server destroyed Gamma 726 before Java could sample the Circle Pad
+stop. The test fixture now applies the same stock damage settings to all
+title-screen movement replays. The separate entity lifecycle and combat
+replays exercise live packet handling and lethal combat.
+[LAN title recording](https://github.com/levkeveli/Min3DStry/actions/runs/46348033529/artifacts/15346476954)
+
 ### Entity visibility and disconnects
 
 The live client dispatches the original HiddenSnapshot and PlayerDisconnect

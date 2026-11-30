@@ -641,17 +641,17 @@ def verify_scripted_map_area(log, emulator, server_log, server, timeout):
     print("UPSTREAM_LIVE_MAP_AREA_REPLAY contracted=ok restored=ok", flush=True)
 
 
-def protect_browser_movement(server_log, server):
+def protect_title_movement(server_log, server):
     # Glacier already has stock enemy defenses before a manual wave. Keep the
-    # server-browser replays focused on client input and transport.
+    # title-screen replays focused on client input and transport.
     server.stdin.write(
         'js (() => { const r=Vars.state.rules, enemy=r.teams.get(r.waveTeam); '
         'enemy.unitDamageMultiplier=0; enemy.blockDamageMultiplier=0; '
-        'return "UPSTREAM_BROWSER_CONTROLS_SETUP unitDamage=" + r.unitDamage(r.waveTeam) '
+        'return "UPSTREAM_TITLE_CONTROLS_SETUP unitDamage=" + r.unitDamage(r.waveTeam) '
         '+ " blockDamage=" + r.blockDamage(r.waveTeam); })()\n'
     )
     server.stdin.flush()
-    wait_for(server_log, server, r"UPSTREAM_BROWSER_CONTROLS_SETUP unitDamage=0 blockDamage=0\b", 10)
+    wait_for(server_log, server, r"UPSTREAM_TITLE_CONTROLS_SETUP unitDamage=0 blockDamage=0\b", 10)
 
 
 def verify_entity_lifecycle(log, emulator, server_log, server, timeout):
@@ -1825,8 +1825,8 @@ def run_model(args, model, config, original_config, log, output):
                                    'js "UPSTREAM_CONTROLS_SETUP waveTimer=" + Vars.state.rules.waveTimer\n')
                 server.stdin.flush()
                 wait_for(server_log, server, r"UPSTREAM_CONTROLS_SETUP waveTimer=false\b", 10)
-                if args.saved_servers_settings or args.community_directory:
-                    protect_browser_movement(server_log, server)
+                if args.join_from_title:
+                    protect_title_movement(server_log, server)
             world_size = (150, 250)
             if args.verify_canvas or args.verify_canvas_quads or args.verify_client_processor:
                 small_column = PROCESSOR_CANVAS_COLUMN if args.verify_client_processor else 77
