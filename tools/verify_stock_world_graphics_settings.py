@@ -128,7 +128,8 @@ def main():
             if live:
                 verify_packets(log, proc, rpc, output, *server_state, not status)
 
-        buttons = {0: sp.KEY_X, 96: sp.KEY_START} if live else {82: sp.KEY_SELECT, 96: sp.KEY_START}
+        # Leave a live session before the shared replay's disconnect deadline.
+        buttons = {0: sp.KEY_X, 75: sp.KEY_START} if live else {82: sp.KEY_SELECT, 96: sp.KEY_START}
         replay(args, "new3ds", fixtures / "config/saves/graphics.msav", live, taps={}, buttons=buttons,
                button_durations={when: 5 for when in buttons}, movie_seconds=112,
                read_stock=read_stock, verify_input=capture, prepare_sd=stage,
