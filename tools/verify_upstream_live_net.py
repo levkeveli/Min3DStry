@@ -684,11 +684,25 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
     if touch_config:
         verify_touch_config(log, emulator, server_log, server, timeout, capture, baseline,
                             menu_icons, stock_menu_font)
+    previous_stop = 0
     for device, direction, axis in (("dpad", "right", 2), ("circle", "up", 3)):
         print(f"Move {direction} with the {device}, then release it.", flush=True)
         stopped = re.compile(rf"UPSTREAM_LIVE_CONTROLS_STOPPED unit=(\d+) input={device} "
                              rf"x=({NUMBER}) y=({NUMBER})")
-        client_unit, client_x, client_y = stopped.search(wait_for(log, emulator, stopped, timeout)).groups()
+        transcript = wait_for(log, emulator, stopped, timeout)
+        stop = stopped.search(transcript)
+        client_unit, client_x, client_y = stop.groups()
+        if client_unit != baseline[0]:
+            # A stock respawn between gestures changes the unit and its origin.
+            # A mismatched ID alone is not enough to reset the movement baseline.
+            respawn = re.search(
+                rf"UPSTREAM_LIVE_UNIT_DESTROY id={baseline[0]}\b[\s\S]*?"
+                rf"UPSTREAM_LIVE_CONTROLS_READY unit={client_unit} x=({NUMBER}) y=({NUMBER})",
+                transcript[previous_stop:stop.start()],
+            )
+            if respawn:
+                baseline = (client_unit, baseline[1], *respawn.groups())
+        previous_stop = stop.end()
         time.sleep(0.4)  # Allow the stock server to finish interpolating the stopped unit.
         result = server_position(server_log, server, f"UPSTREAM_SERVER_CONTROLS_STOP input={device}")
         settled = result.groups()
