@@ -75,6 +75,9 @@ public final class UpstreamSinglePlayerSession {
     private Saves campaignSaves;
     private Fi recoveredCampaignSlot;
     private float deltaSeconds = FIXED_STEP_SECONDS;
+    private Fi currentSaveSlot;
+    private String autosavePreference;
+    private float autosaveTicks;
     private long playtimeMillis, playtimeRemainderNanos, playtimeFrameNanos;
     private UnitType savedControlledType;
     private String savedControlGroups = "null";
@@ -199,6 +202,7 @@ public final class UpstreamSinglePlayerSession {
             if (sector == null) SaveIO.load(sourceSave, Vars.world.context, playerTags);
             else loadCampaignSave(saveFile, sector, playerTags);
             resetPlaytime(playerTags.getLong("playtime"));
+            trackSaveSlot(saveFile);
             restorePlayerMetadata(playerTags);
             app.runPosted();
             Vars.avoidance.init();
@@ -671,6 +675,13 @@ public final class UpstreamSinglePlayerSession {
     private void resetPlaytime(long savedMillis) {
         playtimeMillis = Math.max(0, savedMillis);
         playtimeRemainderNanos = 0;
+        trackSaveSlot(null);
+    }
+
+    private void trackSaveSlot(Fi slot) {
+        currentSaveSlot = slot;
+        autosavePreference = slot == null ? null : "save-" + slot.nameWithoutExtension() + "-autosave";
+        autosaveTicks = 0f;
     }
 
     void beginPlaytimeInterval(long now) {
@@ -686,7 +697,31 @@ public final class UpstreamSinglePlayerSession {
         playtimeMillis = Math.min(playtimeMillis, Long.MAX_VALUE - millis) + millis;
     }
 
+    void updateAutosave(float elapsedTicks) {
+        // Pinned v160.8 Saves.update and SaveSlot.isAutosave.
+        var slot = currentSaveSlot;
+        if (slot == null || !Vars.state.isGame() || Vars.state.gameOver
+                || !Core.settings.getBool(autosavePreference, true)) {
+            autosaveTicks = 0f;
+            return;
+        }
+        // The renderer feeds frame delta in stock Arc ticks. The fixed simulation clock is separate.
+        autosaveTicks += elapsedTicks;
+        if (autosaveTicks > Core.settings.getInt("saveinterval", 60) * 60f && !Vars.disableSave) {
+            try {
+                save(slot, true);
+            } catch (Throwable failure) {
+                System.out.println("UPSTREAM_SP_AUTOSAVE_ERROR " + failure.getClass().getName() + ": " + failure.getMessage());
+            }
+            autosaveTicks = 0f;
+        }
+    }
+
     long save(Fi saveFile) throws IOException {
+        return save(saveFile, false);
+    }
+
+    private long save(Fi saveFile, boolean automatic) throws IOException {
         if (saveFile.parent() != null) {
             saveFile.parent().mkdirs();
         }
@@ -718,10 +753,14 @@ public final class UpstreamSinglePlayerSession {
             Core.settings.put("last-sector-save", Core.settings.getString(key));
         }
         Core.settings.autosave();
+        if (Vars.state.isGame() && !saveFile.equals(currentSaveSlot)) {
+            trackSaveSlot(saveFile);
+        }
         long bytes = saveFile.length();
         var core = core();
         int copper = core == null ? 0 : core.items.get(Items.copper);
-        System.out.println("UPSTREAM_SP_SAVED path=" + saveFile.path() + " bytes=" + bytes
+        String marker = automatic ? "UPSTREAM_SP_AUTOSAVED" : "UPSTREAM_SP_SAVED";
+        System.out.println(marker + " path=" + saveFile.path() + " bytes=" + bytes
             + " wave=" + Vars.state.wave + " copper=" + copper);
         return bytes;
     }
