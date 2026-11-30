@@ -21,6 +21,7 @@ on:
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
+      - "tools/verify_stock_assembler_inspection.py"
       - "tools/verify_stock_community_tls.py"
       - "tools/verify_stock_live_crafting.py"
       - "tests/tools/test_audio_assets.py"
@@ -1363,6 +1364,7 @@ jobs:
             "--args='$fixture/caldera-erekir.msav' '$fixture/halfway.msav' '$fixture/completed.msav' '$fixture/bundle'" \
             | tee "$fixture/probe.log"
           grep -E '^UPSTREAM_STOCK_ASSEMBLER .* drones=4 output=vanquish$' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_ASSEMBLER_INSPECTION owner=stock plans=vanquish,conquer,vanquish' "$fixture/probe.log"
           python3 tools/verify_stock_assembler.py --server "$RUNNER_TEMP/server-release.jar" \
             --halfway "$fixture/halfway.msav" --completed "$fixture/completed.msav"
 
@@ -1777,6 +1779,13 @@ jobs:
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/building-bar-smoke
+      - name: Inspect the original assembler plans in offline and stock Java sessions
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_assembler_inspection.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/assembler-inspection-smoke
       - name: Stock offline campaign audio
         if: needs.changes.outputs.run_audio == 'true'
         run: >-
@@ -1803,6 +1812,7 @@ jobs:
             build/audio-smoke/
             build/hosted-world-smoke/
             build/building-bar-smoke/
+            build/assembler-inspection-smoke/
             build/community-tls-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
