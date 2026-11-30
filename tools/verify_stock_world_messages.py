@@ -14,8 +14,9 @@ from verify_upstream_factory_plans import stock_command
 from verify_upstream_live_net import SERVER_SHA256, stop
 
 
-# Only a client with a unit runs the fixture. The failed nonblocking toast must
-# leave its text buffered for the following stock @wait retry.
+# Only a client with a unit runs the fixture. The nonblocking calls check the
+# shared announcement slot and the separate notification slot. Failed calls
+# leave text buffered for each following @wait retry.
 PROGRAM = """jump 0 strictEqual @clientUnit null
 print "[accent]World signal[]"
 message announce 8 announced
@@ -26,10 +27,20 @@ end
 message toast 8 @wait
 print "@back"
 message notify 0 notified
-print "Mission active"
+jump 12 equal notified 1
+end
+print "Second notification"
+message announce 0 toastBusy
+jump 16 equal toastBusy 0
+end
+message notify 0 notifyBusy
+jump 19 equal notifyBusy 0
+end
+message notify 0 @wait
+print "[accent]Mission active[]"
 message mission 0 mission
 wait 120
-jump 12 always 0 0
+jump 22 always 0 0
 """
 SETUP = (
     "const rules=Vars.state.rules, team=rules.defaultTeam; rules.waves=false; rules.fog=false; "
@@ -39,7 +50,7 @@ SETUP = (
     f"const program={json.dumps(PROGRAM)}; "
     "try { p.configured(null,type.compress(program,new Seq())); } "
     "finally { rules.allowEditWorldProcessors=allowWorldProcessors; } "
-    "if(String(p.code)!==program || p.executor.instructions.length!==14) "
+    "if(String(p.code)!==program || p.executor.instructions.length!==24) "
     "throw 'Incorrect stock processor code or instruction count: '+p.executor.instructions.length; "
     "return 'STOCK_WORLD_MESSAGE_FIXTURE';"
 )
@@ -57,7 +68,7 @@ def create_fixture(args):
 
 
 def read_stock(server, log, live):
-    mission = "r.mission!==null && String(r.mission)!==''" if live else "String(r.mission)!=='Mission active'"
+    mission = "r.mission!==null && String(r.mission)!==''" if live else "String(r.mission)!=='[accent]Mission active[]'"
     script = (
         "const r=Vars.state.rules,p=Vars.world.build(77,26); "
         f"if(p===null || p.block!==Blocks.worldProcessor || String(p.code)!=={json.dumps(PROGRAM)} "
@@ -67,24 +78,29 @@ def read_stock(server, log, live):
     stock_command(server, log, "js (() => { " + script + " })()", "STOCK_WORLD_MESSAGE_READBACK")
 
 
-def capture(log, proc, rpc, output):
-    sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=announce text=\[accent\]World signal\[\] font=v160\.8", 60)
-    points = tuple((x, y) for x in range(166, 235) for y in range(111, 131))
-    # Wait through the opening fade so the captured frame contains the accent color.
+def capture_accent(rpc, output, name, xs, ys):
+    points = tuple((x, y) for x in xs for y in ys)
     deadline = time.monotonic() + 4
     while True:
         frame = rpc.screenshot(res_scale=1)
         colors = sp.az.inspect_png(frame, points)["samples"].values()
         if sum(r > 180 and 120 <= g < r and b < 170 for r, g, b in colors) >= 10:
-            (output / "announcement.png").write_bytes(frame)
-            break
+            (output / f"{name}.png").write_bytes(frame)
+            return
         if time.monotonic() >= deadline:
-            (output / "announcement-failed.png").write_bytes(frame)
-            raise AssertionError("The announcement did not draw its stock accent text near screen center")
+            (output / f"{name}-failed.png").write_bytes(frame)
+            raise AssertionError(f"The {name} did not draw its stock accent text")
         time.sleep(0.15)
+
+
+def capture(log, proc, rpc, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=announce text=\[accent\]World signal\[\] font=v160\.8", 60)
+    capture_accent(rpc, output, "announcement", range(166, 235), range(111, 131))
     sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=toast text=Retry accepted font=v160\.8", 30)
     sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=notify text=Back font=v160\.8", 20)
     (output / "toast-notification.png").write_bytes(rpc.screenshot(res_scale=1))
+    sp._wait_for_log(log, proc, r"UPSTREAM_WORLD_MESSAGE type=notify text=Second notification font=v160\.8", 20)
+    capture_accent(rpc, output, "mission", range(49, 153), range(99, 114))
 
 
 def main():

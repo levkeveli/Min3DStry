@@ -12,8 +12,10 @@ import mindustry.logic.MessageType;
 
 /** Platform presentation for the pinned world-processor message instruction. */
 public final class UpstreamWorldMessages {
+    private static final float NOTIFICATION_SLOT = 3.5f;
+    private static final float NOTIFICATION_DURATION = 4.5f;
     private static boolean installed;
-    private static Message announcement, notification;
+    private static Message announcement, notification, departingNotification;
 
     public record Message(MessageType type, String text, long started, float duration) {
         public float age() {
@@ -22,9 +24,10 @@ public final class UpstreamWorldMessages {
 
         public float opacity() {
             float elapsed = age();
+            if (duration <= 0f) return 0f;
             return switch (type) {
-                case announce -> 1f - (float)Math.pow(Math.min(1f, elapsed / duration), 4);
-                case toast -> Math.min(1f, Math.max(0f, (duration - elapsed) / (duration * 0.1f)));
+                case announce -> 1f - (float)Math.pow(Mathf.clamp((elapsed + 0.1f) / duration), 4);
+                case toast -> 1f - Interp.fade.apply(Mathf.clamp((elapsed - duration * 0.9f) / (duration * 0.1f)));
                 case notify -> Interp.fade.apply(Mathf.clamp(Math.min(elapsed, duration - elapsed)));
                 default -> 1f;
             };
@@ -47,9 +50,11 @@ public final class UpstreamWorldMessages {
     }
 
     public static boolean busy(MessageType type) {
+        // UI.announce and UI.showInfoToast both set UI.lastAnnouncement.
+        // HudFragment.hasToast holds a separate notification slot for the first 3.5 seconds.
         return switch (type) {
             case announce, toast -> announcement() != null;
-            case notify -> current(notification) && notification.age() < 3.5f;
+            case notify -> notification != null && notification.age() < NOTIFICATION_SLOT;
             default -> false;
         };
     }
@@ -57,9 +62,11 @@ public final class UpstreamWorldMessages {
     public static void show(MessageType type, String text, float seconds) {
         if (type == MessageType.notify) {
             if (Vars.state.isMenu()) return;
-            notification = new Message(type, text, Time.millis(), 4.5f);
+            departingNotification = notification();
+            notification = new Message(type, text, Time.millis(), NOTIFICATION_DURATION);
+            // HudFragment.showToast plays this sound when the notification enters.
             Sounds.uiNotify.play();
-        } else if (seconds > 0f) {
+        } else {
             announcement = new Message(type, text, Time.millis(), seconds);
         }
     }
@@ -74,12 +81,19 @@ public final class UpstreamWorldMessages {
         return notification;
     }
 
+    public static Message departingNotification() {
+        if (!current(departingNotification)) departingNotification = null;
+        return departingNotification;
+    }
+
     private static boolean current(Message message) {
-        return message != null && message.age() < message.duration;
+        // A zero-duration Scene action remains attached until the next HUD update.
+        return message != null && message.age() < Math.max(1f / 60f, message.duration);
     }
 
     private static void clear() {
         announcement = null;
         notification = null;
+        departingNotification = null;
     }
 }

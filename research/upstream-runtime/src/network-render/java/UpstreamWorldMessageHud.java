@@ -8,11 +8,13 @@ import port.render.UpstreamLabelText;
 /** Presents map announcements, toasts and notifications with the shared stock HUD font. */
 final class UpstreamWorldMessageHud {
     private final Banner main = new Banner();
+    private final Banner departingNotification = new Banner();
     private final Banner notification = new Banner();
 
     void draw(UpstreamTerrainRenderProbe target) {
-        main.draw(target, UpstreamWorldMessages.announcement());
-        notification.draw(target, UpstreamWorldMessages.notification());
+        main.draw(target, UpstreamWorldMessages.announcement(), true);
+        departingNotification.draw(target, UpstreamWorldMessages.departingNotification(), false);
+        notification.draw(target, UpstreamWorldMessages.notification(), true);
     }
 
     private static final class Banner {
@@ -22,7 +24,7 @@ final class UpstreamWorldMessageHud {
         private int lastAlpha = -1;
         private boolean reported;
 
-        void draw(UpstreamTerrainRenderProbe target, Message current) {
+        void draw(UpstreamTerrainRenderProbe target, Message current, boolean report) {
             if (current == null) {
                 message = null;
                 text = null;
@@ -54,7 +56,7 @@ final class UpstreamWorldMessageHud {
                 case notify -> 3;
                 default -> throw new IllegalStateException("Invalid banner type " + current.type());
             };
-            if (target.drawWorldMessage(text, faded, kind, opacity) && !reported) {
+            if (target.drawWorldMessage(text, faded, kind, opacity) && report && !reported) {
                 reported = true;
                 System.out.println("UPSTREAM_WORLD_MESSAGE type=" + current.type()
                     + " text=" + current.text().replace('\n', '|') + " font=v160.8");
