@@ -100,14 +100,17 @@ offline game uses the stock simulation update.
 Display Block Status draws the original status diamonds for previously
 revealed buildings on the viewed team that have consumers. It calls the
 stock `Building.drawStatus` method at the original detail threshold.
-The JVM reference compares the emitted quads to the stock method and
-checks the opposing building and disabled setting.
+The JVM reference compares the original diamonds' sprite positions, dimensions,
+rotations and colors. It checks the opposing building and disabled setting.
 
 The grouped `stock_graphics_preferences` replay stages a stock Glacier
 save with allied and opposing Silicon Smelters. It checks the original
 `noInput` color and replays server effect packets with separate Arc
 settings for the two preferences. Stock Java verified the fixture and
-wrote the distinct settings files.
+wrote the distinct settings files. The New 3DS replay on the `87445d66` ROM
+showed allied status offline and in cross-play, checked effect suppression,
+then rendered five received effects with Effects on and Block Status off.
+[ARM11 build and JVM reference](https://github.com/levkeveli/Min3DStry/actions/runs/46335122433)
 
 ## Camera zoom
 
