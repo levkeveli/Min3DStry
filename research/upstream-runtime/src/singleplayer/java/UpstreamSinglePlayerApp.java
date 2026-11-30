@@ -463,6 +463,7 @@ public final class UpstreamSinglePlayerApp {
         controls.buildingConfig().editProcessorsWith(
             code -> UpstreamTerrainRenderProbe.editProcessorText(code, UpstreamProcessorConfiguration.APPLET_CHARACTERS),
             UpstreamTerrainRenderProbe::readContentSearch,
+            UpstreamTerrainRenderProbe::readWorldProcessorName,
             new Fi("/3ds/min3dstry/logic-clipboard.mlog"));
         return controls;
     }

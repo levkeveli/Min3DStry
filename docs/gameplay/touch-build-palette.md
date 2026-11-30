@@ -452,6 +452,19 @@ The stock JVM reference checks copy, deferred load, rejection and original
 link preservation. The grouped New 3DS replay copies the modified draft,
 clears it, loads it again and checks the applied program in stock Java.
 
+## World Processor names
+
+When the current rules permit editing a World Processor, open **Logic**,
+then **Edit** and **Edit Name**. The New 3DS keyboard starts with the existing
+tag and uses the original limit of 31 UTF-16 code units. Confirming sends the
+stock String configuration without applying changes to the instruction draft.
+
+The [stock JVM reference](../../research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java)
+checks that a permitted rename sends a config event, cancel and oversized
+input preserve the tag, and loss of access while the prompt is open prevents
+the rename. Original v160.8 Java reopened the save with the exact name,
+program and Canvas link. New 3DS keyboard verification is pending.
+
 ## Processor variables
 
 Open the processor's **Logic** action, then select **Vars**. The list

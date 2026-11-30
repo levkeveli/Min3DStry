@@ -1,4 +1,7 @@
+import arc.Events;
 import arc.files.Fi;
+import arc.func.Cons;
+import arc.struct.Seq;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
@@ -7,7 +10,9 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.content.SectorPresets;
 import mindustry.core.GameState.State;
+import mindustry.game.EventType.ConfigEvent;
 import mindustry.gen.Player;
+import mindustry.io.SaveIO;
 import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
 import mindustry.logic.LStatements.JumpStatement;
@@ -92,7 +97,7 @@ public final class UpstreamProcessorConfigurationReference {
             Vars.player = Player.create();
             Vars.player.team(processor.team);
             var config = new UpstreamBuildingConfig();
-            config.editProcessorsWith(original -> original, query -> query, new Fi(clipboard.toFile()));
+            config.editProcessorsWith(original -> original, query -> query, original -> null, new Fi(clipboard.toFile()));
 
             String source = "getlink canvas 0\nwrite 8 canvas 0\nend\n";
             Files.writeString(clipboard, source);
@@ -119,6 +124,7 @@ public final class UpstreamProcessorConfigurationReference {
             checkDraftClipboard(config, processor, clipboard);
             checkVariables(config, processor);
             checkProgramActions(config, processor);
+            checkWorldProcessorName(config, processor, clipboard);
         } finally {
             Vars.player = previousPlayer;
             Files.deleteIfExists(clipboard);
@@ -138,7 +144,7 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("The stock search query was lost or replaced on cancellation");
             }
             return responses[attempt];
-        }, new Fi(clipboard.toFile()));
+        }, original -> null, new Fi(clipboard.toFile()));
         processor.configured(null, UpstreamProcessorConfiguration.encode(processor, source));
         config.open(processor);
         config.tap(160, 156); // Logic
@@ -200,6 +206,90 @@ public final class UpstreamProcessorConfigurationReference {
             throw new AssertionError("Applying the loaded draft changed its source or link");
         }
         System.out.println("UPSTREAM_PROCESSOR_DRAFT_REFERENCE copied=stock load=deferred oversized=preserved links=unchanged");
+    }
+
+    private static void checkWorldProcessorName(UpstreamBuildingConfig config, LogicBuild ordinary,
+                                                 Path clipboard) throws Exception {
+        var rules = Vars.state.rules;
+        boolean previous = rules.allowEditWorldProcessors, previousLinks = rules.worldProcessorPlayerLink;
+        var tile = Vars.world.tile(128, 60);
+        tile.setBlock(Blocks.worldProcessor, ordinary.team);
+        var processor = (LogicBuild)tile.build;
+        var names = new Seq<String>();
+        Cons<ConfigEvent> capture = event -> {
+            if (event.tile == processor && event.value instanceof String name) names.add(name);
+        };
+        Events.on(ConfigEvent.class, capture);
+        try {
+            rules.allowEditWorldProcessors = false;
+            config.open(processor);
+            if (config.isOpen()) throw new AssertionError("Stock rules did not lock the World Processor");
+            rules.allowEditWorldProcessors = true;
+            rules.worldProcessorPlayerLink = true;
+            String program = "set result 7\nend\n";
+            processor.configured(null, UpstreamProcessorConfiguration.encode(processor, program));
+            var canvas = Vars.world.build(131, 60);
+            processor.configured(null, canvas.pos());
+            if (processor.links.size != 1 || processor.executor.links[0] != canvas) {
+                throw new AssertionError("The stock World Processor did not link the fixture Canvas");
+            }
+            processor.configured(null, "Original");
+            String replacement = "\u00c5".repeat(LogicBlock.maxNameLength - 1);
+            String[] answers = {null, "X".repeat(LogicBlock.maxNameLength), replacement, "Forbidden"};
+            int[] attempts = {0};
+            config.editProcessorsWith(source -> source, query -> query, initial -> {
+                int attempt = attempts[0]++;
+                if (!initial.equals(attempt < 3 ? "Original" : replacement)) {
+                    throw new AssertionError("Edit Name did not load the original stock tag");
+                }
+                if (attempt == 3) rules.allowEditWorldProcessors = false;
+                return answers[attempt];
+            }, new Fi(clipboard.toFile()));
+
+            config.open(ordinary);
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 156);
+            if (attempts[0] != 0) throw new AssertionError("An ordinary processor offered Edit Name");
+            config.close();
+
+            config.open(processor);
+            config.tap(160, 156);
+            for (int i = 0; i < 4; i++) {
+                config.tap(160, 131); // Edit
+                config.tap(160, 156); // Edit Name
+                String expected = i < 2 ? "Original" : replacement;
+                if (!expected.equals(processor.tag) || names.size != (i < 2 ? 0 : 1)) {
+                    throw new AssertionError("The stock tag or configuration changed unexpectedly");
+                }
+            }
+            if (!names.first().equals(replacement) || !processor.code.equals(program)
+                    || processor.links.size != 1 || processor.executor.links[0] != canvas) {
+                throw new AssertionError("Naming changed the running program or link");
+            }
+            if (config.isOpen()) config.close();
+            Path directory = Files.createTempDirectory("min3ds-world-processor-name-");
+            Path save = directory.resolve("named.msav");
+            try {
+                SaveIO.save(new Fi(save.toFile()));
+                SaveIO.load(new Fi(save.toFile()));
+                var reopened = (LogicBuild)Vars.world.build(128, 60);
+                if (!replacement.equals(reopened.tag) || !program.equals(reopened.code)
+                        || reopened.links.size != 1 || reopened.links.first().x != 131 || reopened.links.first().y != 60) {
+                    throw new AssertionError("The original save lost the World Processor tag, program or link");
+                }
+            } finally {
+                Files.deleteIfExists(save);
+                Files.deleteIfExists(directory);
+            }
+            System.out.println("UPSTREAM_WORLD_PROCESSOR_NAME_REFERENCE stock=ok cancel=preserved oversized=rejected "
+                + "access=rechecked save=stock");
+        } finally {
+            if (config.isOpen()) config.close();
+            Events.remove(ConfigEvent.class, capture);
+            Vars.state.rules.allowEditWorldProcessors = previous;
+            Vars.state.rules.worldProcessorPlayerLink = previousLinks;
+        }
     }
 
     private static void checkVariables(UpstreamBuildingConfig config, LogicBuild processor) throws InterruptedException {

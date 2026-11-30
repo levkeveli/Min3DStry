@@ -114,6 +114,7 @@ public final class UpstreamRenderedNetworkProbe {
             code -> UpstreamLiveNetworkProbe.whileKeepingAlive(() ->
                 UpstreamTerrainRenderProbe.editProcessorText(code, UpstreamProcessorConfiguration.APPLET_CHARACTERS)),
             query -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.readContentSearch(query)),
+            tag -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.readWorldProcessorName(tag)),
             new Fi("/3ds/min3dstry/logic-clipboard.mlog"));
     }
 

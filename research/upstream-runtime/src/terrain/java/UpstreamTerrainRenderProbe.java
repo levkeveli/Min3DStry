@@ -117,13 +117,12 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     static String editProcessorText(String original, int maxCharacters) {
-        byte[] text = new byte[4 * maxCharacters + 1];
-        byte[] initial = original.getBytes(StandardCharsets.UTF_8);
-        if (initial.length >= text.length) return null;
-        System.arraycopy(initial, 0, text, 0, initial.length);
-        byte[] hint = (Core.bundle.get("edit") + "\0").getBytes(StandardCharsets.UTF_8);
-        int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), 3);
-        return length >= 0 && length < text.length ? new String(text, 0, length, StandardCharsets.UTF_8) : null;
+        return editText(Core.bundle.get("edit"), original, 3, maxCharacters);
+    }
+
+    static String readWorldProcessorName(String original) {
+        return editText(Core.bundle.get("editor.name"), original, 2,
+            mindustry.world.blocks.logic.LogicBlock.maxNameLength - 1);
     }
 
     static String readContentSearch(String original) {
@@ -135,8 +134,13 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     private static String editText(String caption, String original, int mode) {
-        byte[] text = new byte[Math.max(1000, original.length()) * 4 + 1];
+        return editText(caption, original, mode, Math.max(1000, original.length()));
+    }
+
+    private static String editText(String caption, String original, int mode, int maxCharacters) {
+        byte[] text = new byte[4 * maxCharacters + 1];
         byte[] initialBytes = original.getBytes(StandardCharsets.UTF_8);
+        if (initialBytes.length >= text.length) return null;
         System.arraycopy(initialBytes, 0, text, 0, initialBytes.length);
         byte[] hint = (caption + "\0").getBytes(StandardCharsets.UTF_8);
         int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), mode);

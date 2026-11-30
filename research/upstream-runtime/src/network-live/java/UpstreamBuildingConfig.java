@@ -19,6 +19,7 @@ import mindustry.type.UnitType;
 import mindustry.world.blocks.distribution.ItemBridge;
 import mindustry.world.blocks.distribution.MassDriver;
 import mindustry.world.blocks.payloads.PayloadMassDriver;
+import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.payloads.PayloadRouter;
 import mindustry.world.blocks.power.PowerNode;
@@ -37,7 +38,7 @@ final class UpstreamBuildingConfig {
     private byte[] labels;
     private final int[] iconIds = new int[UpstreamBuildMenu.ROWS];
 
-    private Function<String, String> processorEditor, processorSearch;
+    private Function<String, String> processorEditor, processorSearch, processorNameEditor;
     private Fi logicClipboard;
     private enum LogicView { program, statement, palette, variables, globals, globalInfo, actions, confirmClear }
     private static final int FIRST_STATEMENT_ROW = 4;
@@ -55,9 +56,11 @@ final class UpstreamBuildingConfig {
     private Seq<String> descriptionRows;
     private int globalsPage;
 
-    void editProcessorsWith(Function<String, String> editor, Function<String, String> search, Fi clipboard) {
+    void editProcessorsWith(Function<String, String> editor, Function<String, String> search,
+                            Function<String, String> rename, Fi clipboard) {
         processorEditor = editor;
         processorSearch = search;
+        processorNameEditor = rename;
         logicClipboard = clipboard;
     }
 
@@ -364,6 +367,7 @@ final class UpstreamBuildingConfig {
                     case 1 -> applyProgram(processor, instructionProgram.source(), true);
                     case 2 -> copyInstructionDraft();
                     case 3 -> loadInstructionDraft(processor);
+                    case 4 -> renameWorldProcessor(processor);
                     default -> { }
                 }
             }
@@ -380,6 +384,23 @@ final class UpstreamBuildingConfig {
                 }
             }
         }
+    }
+
+    private boolean canRenameWorldProcessor(LogicBuild processor) {
+        return processor.block.privileged && processor.shouldShowConfigure(player) && !Vars.state.isEditor();
+    }
+
+    private void renameWorldProcessor(LogicBuild processor) {
+        if (!canRenameWorldProcessor(processor)) return;
+        String tag = processorNameEditor.apply(processor.tag == null ? "" : processor.tag);
+        validate();
+        if (target != processor || !canRenameWorldProcessor(processor)) return;
+        if (tag != null && tag.length() < LogicBlock.maxNameLength) {
+            processor.configure(tag);
+            processor.tag = tag;
+            System.out.println("UPSTREAM_WORLD_PROCESSOR_NAME applied=true");
+        }
+        showInstructions(LogicView.program);
     }
 
     private boolean hasLogicClipboard() {
@@ -440,7 +461,7 @@ final class UpstreamBuildingConfig {
             case variables -> 1 + variableRows.size;
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
-            case actions -> 4;
+            case actions -> canRenameWorldProcessor((LogicBuild)target) ? 5 : 4;
             case confirmClear -> descriptionRows.size + 2;
         };
     }
@@ -497,7 +518,8 @@ final class UpstreamBuildingConfig {
                     case 0 -> Core.bundle.get("clear");
                     case 1 -> Core.bundle.get("logic.restart");
                     case 2 -> Core.bundle.get("copy.clipboard");
-                    default -> hasLogicClipboard() ? Core.bundle.get("load.clipboard") : "";
+                    case 3 -> hasLogicClipboard() ? Core.bundle.get("load.clipboard") : "";
+                    default -> Core.bundle.get("editor.worldprocessors.editname");
                 };
                 case confirmClear -> row < descriptionRows.size ? descriptionRows.get(row)
                     : Core.bundle.get(row == descriptionRows.size ? "ok" : "cancel");
