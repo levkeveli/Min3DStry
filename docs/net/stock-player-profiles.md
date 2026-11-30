@@ -6,7 +6,10 @@ same SD settings file as the rest of the port's game settings. The client
 sends the stock player name, locale and `color-0` settings through the
 original `ConnectPacket.write` method. The enabled, visible mod entries come
 from the original `Mods.getModStrings()` list. The libctru transport wraps
-that payload in the existing Arc frames.
+that payload in the existing Arc frames. When stock Java sends its kick
+packet before the world stream, the bridge retains the packet bytes for
+the pinned Java decoder. The client uses the usual kick notice for the
+stock text or enum, including the incompatible-mod list.
 
 Set a name for each 3DS by putting a UTF-8 line in
 `/3ds/min3dstry/player-name.txt`. This overrides the saved stock name. The

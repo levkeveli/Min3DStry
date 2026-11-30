@@ -87,8 +87,15 @@ normal SD `mods/` directory. It starts stock Glacier, runs the loaded
 refiner with two copper and three units of the mod ore, and saves four
 alloy and 6.75 units of the mod liquid. The unmodified v160.8 Java server
 reopened that save with the two valid packages and read the same original
-block and resource IDs. The New 3DS playable replay and the multiplayer
-mod-list check remain pending in #853.
+block and resource IDs. The New 3DS Azahar replay with ROM SHA-256
+`10963ecb46c55765ae85051ef48d87f9be93edb4dff6afd807a75401e6b32ffc`
+opened that fixture from the title's Load Game screen and saved it again.
+Unmodified v160.8 reopened the handheld save, verifying refiner 447,
+alloy 23, solvent 11 and the four alloy and 6.75 solvent output. A client
+with both installed packages joined and left the unmodified Java server
+through the title. The clean-profile rejection presentation is still
+being verified in #853.
+[Exact ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/46352097661/artifacts/15347239858)
 
 For an installed definition without a sprite, the playable renderer now
 draws the pinned atlas's original error region. The JVM reference drew the

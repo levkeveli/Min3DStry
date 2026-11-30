@@ -124,6 +124,7 @@ def replay(args, fixture, source, tag):
             else:
                 wait_for(args.log, proc, r"UPSTREAM_SP_READY\b", 130)
                 wait_for(args.log, proc, r"UPSTREAM_MOD_ATLAS_FALLBACK region=error", 45)
+                wait_for(args.log, proc, r"UPSTREAM_SP_FRAME unit=\d+", 30)
                 (output / "offline.png").write_bytes(rpc.screenshot(res_scale=1))
                 wait_for(args.log, proc, r"UPSTREAM_SP_SAVED\b", 115)
                 wait_for(args.log, proc, r"UPSTREAM_SP_EXIT\b", 45)

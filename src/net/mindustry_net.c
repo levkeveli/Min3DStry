@@ -756,7 +756,9 @@ static bool handshake(
     M3dsNetHandshakeResult *out_result,
     bool keep_connected,
     uint8_t kick_text_id,
-    uint8_t kick_reason_id) {
+    uint8_t kick_reason_id,
+    uint8_t *rejection,
+    size_t rejection_cap) {
   if (!out_result) {
     return false;
   }
@@ -987,6 +989,10 @@ cleanup:
     }
     transport->tcp_close(transport->user_data);
   }
+  if (status == M3DS_HANDSHAKE_SERVER_REJECTED && rejection &&
+      out_result->first_server_payload_len <= rejection_cap) {
+    memcpy(rejection, payload_buf, out_result->first_server_payload_len);
+  }
   free(frame_buf);
   free(payload_buf);
   free(tx_buf);
@@ -1000,7 +1006,7 @@ bool m3ds_net_handshake(
   uint8_t payload[2048];
   size_t length = 0U;
   m3ds_net_encode_connect_packet(connect_pkt, payload, sizeof(payload), &length);
-  return handshake(transport, host, port, timeout_ms, payload, length, out_result, false, 0, 0);
+  return handshake(transport, host, port, timeout_ms, payload, length, out_result, false, 0, 0, NULL, 0U);
 }
 
 struct M3dsNetClient {
@@ -1018,13 +1024,14 @@ M3dsNetClient *m3ds_net_client_open(
   size_t length = 0U;
   m3ds_net_encode_connect_packet(connect_pkt, payload, sizeof(payload), &length);
   return m3ds_net_client_open_payload(transport, host, port, timeout_ms, payload, length,
-      kick_text_id, kick_reason_id, out_result);
+      kick_text_id, kick_reason_id, NULL, 0U, out_result);
 }
 
 M3dsNetClient *m3ds_net_client_open_payload(
     const M3dsNetTransport *transport, const char *host, uint16_t port,
     uint32_t timeout_ms, const uint8_t *payload, size_t length,
-    uint8_t kick_text_id, uint8_t kick_reason_id, M3dsNetHandshakeResult *out_result) {
+    uint8_t kick_text_id, uint8_t kick_reason_id, uint8_t *rejection, size_t rejection_cap,
+    M3dsNetHandshakeResult *out_result) {
   if (!out_result) {
     return NULL;
   }
@@ -1035,7 +1042,7 @@ M3dsNetClient *m3ds_net_client_open_payload(
     return NULL;
   }
   if (!handshake(transport, host, port, timeout_ms, payload, length, out_result, true,
-      kick_text_id, kick_reason_id)) {
+      kick_text_id, kick_reason_id, rejection, rejection_cap)) {
     free(client);
     return NULL;
   }

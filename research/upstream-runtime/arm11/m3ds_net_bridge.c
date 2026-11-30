@@ -66,9 +66,11 @@ void m3ds_live_net_close(void) {
 }
 
 int32_t m3ds_live_net_open(const void *address, int32_t length, int32_t port,
-    int32_t kick_text_id, int32_t kick_reason_id, const uint8_t *payload, int32_t payload_length) {
+    int32_t kick_text_id, int32_t kick_reason_id, const uint8_t *payload, int32_t payload_length,
+    uint8_t *rejection, int32_t rejection_cap) {
     char host[256];
-    if (!payload || payload_length <= 0 || payload_length > (int32_t)M3DS_NET_MAX_PACKET_SIZE ||
+    memset(&handshake, 0, sizeof(handshake));
+    if (!rejection || rejection_cap <= 0 || !payload || payload_length <= 0 || payload_length > (int32_t)M3DS_NET_MAX_PACKET_SIZE ||
             !address || length <= 0 || length >= (int32_t)sizeof(host) ||
             port <= 0 || port > UINT16_MAX || memchr(address, '\0', (size_t)length) ||
             kick_text_id < 0 || kick_text_id > UINT8_MAX || kick_reason_id < 0 || kick_reason_id > UINT8_MAX) {
@@ -81,7 +83,7 @@ int32_t m3ds_live_net_open(const void *address, int32_t length, int32_t port,
         return M3DS_HANDSHAKE_TRANSPORT_ERROR;
     }
     client = m3ds_net_client_open_payload(&transport, host, (uint16_t)port, 5000, payload, (size_t)payload_length,
-        (uint8_t)kick_text_id, (uint8_t)kick_reason_id, &handshake);
+        (uint8_t)kick_text_id, (uint8_t)kick_reason_id, rejection, (size_t)rejection_cap, &handshake);
     if (!client) m3ds_net_3ds_exit(&context);
     return handshake.status;
 }
@@ -90,6 +92,7 @@ int32_t m3ds_live_net_stream_id(void) { return handshake.stream_id; }
 int32_t m3ds_live_net_stream_total(void) { return handshake.stream_total; }
 int32_t m3ds_live_net_stream_type(void) { return handshake.stream_type; }
 int32_t m3ds_live_net_packet_id(void) { return handshake.first_server_packet_id; }
+int32_t m3ds_live_net_rejection_length(void) { return (int32_t)handshake.first_server_payload_len; }
 
 int32_t m3ds_live_net_ping(const void *address, int32_t length, int32_t port) {
     char host[256];

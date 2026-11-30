@@ -266,6 +266,10 @@ public final class UpstreamLiveNetworkProbe {
     private void connect(byte[] host, int port, UpstreamWorldLoadProbe.ProbeApplication app, int join)
             throws IOException {
         int result = open(host, port, BUILD);
+        if (result == REJECTED) {
+            var kick = decodeKick(Native.rejectedPacket(), Native.rejectionLength());
+            if (kick != null) throw kick;
+        }
         if (result != ACCEPTED || Native.streamType() != Net.packetIdWorldStream || Native.streamTotal() <= 0) {
             throw new IOException("Expected a live multiplayer WorldStream, status=" + result
                 + " packet=" + Native.rejectedPacket() + " streamType=" + Native.streamType());
@@ -563,12 +567,9 @@ public final class UpstreamLiveNetworkProbe {
             if (received == TIMEOUT && i == 0) received = receive(0, 8);
             if (received == TIMEOUT) break;
             int id = received >>> 16;
-            if (id == unsignedId(KickCallPacket.class)) {
-                throw new ServerKick(decode(new KickCallPacket(), received).reason, null);
-            } else if (id == unsignedId(KickCallPacket2.class)) {
-                var reason = decode(new KickCallPacket2(), received).reason;
-                throw new ServerKick(reason.name(), reason);
-            } else if (id == stateId) {
+            var kick = decodeKick(id, received & 0xffff);
+            if (kick != null) throw kick;
+            if (id == stateId) {
                 var unit = controlledUnit();
                 var ore = unit == null || unit.mineTile == null ? null : unit.getMineResult(unit.mineTile);
                 var core = ore == null ? null : Vars.player.team().core();
@@ -984,6 +985,18 @@ public final class UpstreamLiveNetworkProbe {
         if (Native.keepAlive(reliable) == 0) throw new IOException("Unable to send Arc keepalive");
     }
 
+    private ServerKick decodeKick(int id, int length) {
+        if (length <= 0 || length > packet.length) return null;
+        if (id == unsignedId(KickCallPacket.class)) {
+            return new ServerKick(decode(new KickCallPacket(), length).reason, null);
+        }
+        if (id == unsignedId(KickCallPacket2.class)) {
+            var reason = decode(new KickCallPacket2(), length).reason;
+            return new ServerKick(reason.name(), reason);
+        }
+        return null;
+    }
+
     private <T extends Packet> T decode(T decoded, int received) {
         decoded.read(reader(received), received & 0xffff);
         decoded.handled();
@@ -1010,7 +1023,7 @@ public final class UpstreamLiveNetworkProbe {
         var payload = identity.connectPayload(version, Vars.mods.getModStrings());
         return Native.open(Address.ofData(host), host.length, port,
             unsignedId(KickCallPacket.class), unsignedId(KickCallPacket2.class),
-            Address.ofData(payload), payload.length);
+            Address.ofData(payload), payload.length, Address.ofData(packet), packet.length);
     }
 
     /** Supplies original StreamChunk data without buffering a second copy of the entire world. */
@@ -1074,7 +1087,8 @@ public final class UpstreamLiveNetworkProbe {
     private static final class Native {
         @Import(name = "m3ds_live_net_open")
         static native int open(Address host, int length, int port,
-                               int kickTextId, int kickReasonId, Address payload, int payloadLength);
+                               int kickTextId, int kickReasonId, Address payload, int payloadLength,
+                               Address rejection, int rejectionCapacity);
         @Import(name = "m3ds_live_net_stream_id")
         static native int streamId();
         @Import(name = "m3ds_live_net_stream_total")
@@ -1083,6 +1097,8 @@ public final class UpstreamLiveNetworkProbe {
         static native int streamType();
         @Import(name = "m3ds_live_net_packet_id")
         static native int rejectedPacket();
+        @Import(name = "m3ds_live_net_rejection_length")
+        static native int rejectionLength();
         @Import(name = "m3ds_live_net_receive")
         static native int receive(Address packet, int capacity, int reliable, int timeoutMs);
         @Import(name = "m3ds_live_net_send")
