@@ -27,7 +27,7 @@ normalization and collation, and access to an original Arc Java field.
       -PreferenceJar=/path/to/server-release.jar runProbeJvm
 
 The Java 17 reference prints
-`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok slots=thread-safe`.
+`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok slots=thread-safe collation=ok`.
 It includes an interpreted JavaScript callback coerced to a Java `Runnable`.
 
 Add `-PrhinoCheckout=/path/to/rhino` to test the TeaVM bridge variant.
@@ -48,8 +48,9 @@ Add `-PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod` to stage the
 original Java 17 normalization classes and ICU data. The build checks the
 module version and both ICU 67 data files. It keeps the module's legal
 notices in the intermediate archive. With the Rhino checkout and Java module
-enabled, the integrated interpreter probe reaches the remaining
-`java.text.Collator` linker gap.
+enabled, the build also exports the collator rules of the same Java 17
+installation and reuses its original `RuleBasedCollator`. Rhino keeps its
+locale, identical-strength comparison and canonical decomposition settings.
 
 The independent normalization probe has passed on Java 17 and in a
 TeaVM-generated C executable on Windows. It covers all four normalization
@@ -59,8 +60,15 @@ forms, combining-mark order, Hangul and supplementary characters.
       -PreferenceJar=/path/to/server-release.jar \
       -PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod runProbeJvm generateC
 
-The ARM11 runtime still needs stock collation and native verification of the
-integrated scripts and Java bindings.
+The independent `mod-collator` entry point uses the same command as
+`mod-normalizer` with the probe name changed. The exported data had 744
+locale entries and 31 distinct rule sets on the checked Java 17 build.
+The Java and TeaVM-generated Windows executables agreed on English,
+Swedish, Turkish, Japanese, Thai, canonical equivalence and locale fallback.
+The integrated Rhino fixture also passed on Java 17. TeaVM's C optimizer
+throws while transforming resource code into fibers when the interpreter,
+thread-safe slot map and Unicode classes are built together. The integrated
+ARM11 script runtime remains open.
 [Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
 · [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
 · [Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).

@@ -78,6 +78,7 @@ def entryPoints = [
     'mod-discovery': 'UpstreamLocalModsProbe',
     'mod-script': 'UpstreamStockRhinoProbe',
     'mod-normalizer': 'UpstreamStockNormalizerReference',
+    'mod-collator': 'UpstreamStockCollationReference',
     'campaign-settings': 'UpstreamCampaignSettingsProbe',
     'campaign-sector': 'UpstreamCampaignSectorProbe',
     'campaign-content': 'UpstreamCampaignContentStateProbe',
@@ -100,10 +101,11 @@ def entryPoint = entryPoints[probe]
 def rhinoCheckout = providers.gradleProperty('rhinoCheckout')
 def usesStockRhinoAdapters = probe == 'mod-script' && rhinoCheckout.isPresent()
 def jdkBaseModule = providers.gradleProperty('jdkBaseModule').map { file(it) }
-def usesStockJdkNormalizer = probe == 'mod-normalizer' || (usesStockRhinoAdapters && jdkBaseModule.isPresent())
+def usesStockJdkNormalizer = probe in ['mod-normalizer', 'mod-collator'] || (usesStockRhinoAdapters && jdkBaseModule.isPresent())
 if (usesStockJdkNormalizer && !jdkBaseModule.isPresent()) {
     throw new GradleException('Set -PjdkBaseModule to the Java 17 java.base.jmod')
 }
+def usesStockJdkCollator = probe == 'mod-collator' || (usesStockRhinoAdapters && usesStockJdkNormalizer)
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
@@ -409,10 +411,12 @@ if (usesStockRhinoAdapters) {
     def bridgeSource = layout.buildDirectory.dir('stock-rhino-bridge')
     def bridgeFile = bridgeSource.map { it.file('rhino/VMBridge.java') }
     def slotMapFile = bridgeSource.map { it.file('rhino/ThreadSafeSlotMapContainer.java') }
+    def stringSource = bridgeSource.map { it.file('rhino/NativeString.java') }
     def stageBridge = tasks.register('prepareStockRhinoAdapters') {
         inputs.property('rhinoRevision', rhinoRevision)
         inputs.property('rhinoCheckout', rhinoCheckout)
-        outputs.files(bridgeFile, slotMapFile)
+        inputs.property('stockJdkCollator', usesStockJdkCollator)
+        outputs.files(bridgeFile, slotMapFile, stringSource)
         doLast {
             def readRhino = { String sourceName ->
                 providers.exec {
@@ -451,9 +455,20 @@ if (usesStockRhinoAdapters) {
                 .replace('StampedLock', 'SlotMapLock')
                 .replaceAll(optimistic, '        long stamp = lock.readLock();')
             slotMapFile.get().asFile.setText(slots, 'UTF-8')
+
+            def nativeString = readRhino('NativeString')
+            if (usesStockJdkCollator) {
+                def localeFactory = 'Collator.getInstance(cx.getLocale())'
+                if (nativeString.count(localeFactory) != 1) {
+                    throw new GradleException('Pinned Rhino collation call changed')
+                }
+                nativeString = nativeString.replace(localeFactory, 'port.rhino.StockCollation.forLocale(cx.getLocale())')
+            }
+            stringSource.get().asFile.setText(nativeString, 'UTF-8')
         }
     }
-    def stagedRhinoClasses = ['rhino/VMBridge.class', 'rhino/ThreadSafeSlotMapContainer.class']
+    def stagedRhinoClasses = ['rhino/VMBridge.class', 'rhino/ThreadSafeSlotMapContainer.class',
+        'rhino/NativeString.class', 'rhino/NativeString$*.class']
     def bridgeDependencies = tasks.register('prepareStockRhinoDependencies', Zip) {
         inputs.property('stagedRhinoClasses', stagedRhinoClasses)
         from(zipTree(referenceJar)) { exclude stagedRhinoClasses }
@@ -466,10 +481,18 @@ if (usesStockRhinoAdapters) {
     tasks.named('compileJava') { dependsOn stageBridge }
 }
 if (usesStockJdkNormalizer) {
+    def jdkUnicodeClasses = ['classes/java/text/Normalizer.class', 'classes/java/text/Normalizer$*.class',
+        'classes/sun/text/Normalizer.class', 'classes/jdk/internal/icu/**']
+    if (usesStockJdkCollator) {
+        jdkUnicodeClasses += ['Collator', 'CollationElementIterator', 'CollationKey', 'RuleBasedCollator',
+            'RBCollationTables', 'RBTableBuilder', 'PatternEntry', 'MergeCollation', 'EntryPair']
+            .collectMany { ["classes/java/text/${it}.class", "classes/java/text/${it}\$*.class"] }
+        jdkUnicodeClasses += 'classes/sun/text/**'
+    }
     def jdkNormalizer = tasks.register('prepareStockJdkNormalizer', Zip) {
+        inputs.property('jdkUnicodeClasses', jdkUnicodeClasses)
         from(zipTree(jdkBaseModule)) {
-            include 'classes/java/text/Normalizer.class', 'classes/java/text/Normalizer$*.class',
-                'classes/sun/text/Normalizer.class', 'classes/jdk/internal/icu/**'
+            include jdkUnicodeClasses
             eachFile { path = path.substring('classes/'.length()) }
             includeEmptyDirs = false
         }
@@ -492,6 +515,26 @@ if (usesStockJdkNormalizer) {
     dependencies { implementation files(jdkNormalizer.flatMap { it.archiveFile }).builtBy(jdkNormalizer) }
     sourceSets.main.java.srcDir('src/mod-script/normalizer-java')
     sourceSets.main.resources.srcDir('src/mod-script/normalizer-resources')
+}
+if (usesStockJdkCollator) {
+    def outputDir = layout.buildDirectory.dir('stock-collation-resources')
+    def exportSource = file('src/mod-script/tools/ExportStockCollation.java')
+    def exportCollation = tasks.register('prepareStockCollationRules', Exec) {
+        inputs.file(exportSource)
+        inputs.file(jdkBaseModule)
+        outputs.dir(outputDir)
+        doFirst {
+            def javaHome = jdkBaseModule.get().parentFile.parentFile
+            def javaExe = new File(javaHome, 'bin/java')
+            if (!javaExe.isFile()) javaExe = new File(javaHome, 'bin/java.exe')
+            def output = outputDir.get().file('stock-collation.bin').asFile
+            output.parentFile.mkdirs()
+            commandLine javaExe, exportSource, output
+        }
+    }
+    sourceSets.main.java.srcDir('src/mod-script/collation-java')
+    sourceSets.main.resources.srcDir(outputDir)
+    tasks.named('processResources') { dependsOn exportCollation }
 }
 if (probe == 'mod-script') {
     sourceSets.main.java.srcDir('src/mod-script/java')
@@ -3038,7 +3081,7 @@ if (usesContentSources) {
 
 teavm {
     all { mainClass = entryPoint }
-    if (usesExecutor) {
+    if (usesExecutor || probe in ['mod-script', 'mod-normalizer', 'mod-collator']) {
         c { obfuscated = false }
     }
     if (usesSinglePlayerApp) {
