@@ -15,7 +15,8 @@ from verify_upstream_live_net import SERVER_SHA256, stop, wait_for
 
 
 OFFLINE_LOAD = (
-    r"UPSTREAM_SP_LOADED source=load map=Glacier size=150x250 wave=1 copper=173\b"
+    r"UPSTREAM_TITLE_LOAD_SELECTED file=singleplayer-save\.msav\b"
+    r".*?UPSTREAM_SP_LOADED source=save map=Glacier size=150x250 wave=1 copper=173\b"
     r".*?UPSTREAM_SP_FRAME unit=\d+ left=73 bottom=20 sprites=1"
 )
 LIVE_LOAD = (
