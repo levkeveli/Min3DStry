@@ -16,6 +16,7 @@ import mindustry.core.World;
 import mindustry.ctype.Content;
 import mindustry.ctype.ContentType;
 import mindustry.ctype.MappableContent;
+import mindustry.graphics.CacheLayer;
 import mindustry.mod.Mods;
 import mindustry.type.Item;
 import mindustry.type.ItemStack;
@@ -48,6 +49,7 @@ public final class UpstreamLocalModContentProbe {
         Version.revision = 8;
 
         Vars.mods.load();
+        CacheLayer.init();
         Vars.content.createBaseContent();
         var original = new Seq<Seq<Content>>();
         for (var type : ContentType.all) original.add(Vars.content.<Content>getBy(type).copy());
@@ -106,6 +108,11 @@ public final class UpstreamLocalModContentProbe {
         if (broken == null || broken.erroredContent.size != 1
                 || !broken.erroredContent.first().minfo.sourceFile.name().equals("invalid.json")) {
             throw new AssertionError("Expected one stock parser error for invalid.json");
+        }
+        for (var mod : Vars.mods.getMods()) {
+            if (mod != broken && mod.hasContentErrors()) {
+                throw new AssertionError("Valid fixture failed to load: " + mod.name);
+            }
         }
         System.out.println("UPSTREAM_MOD_CONTENT_ITEM " + ore.name + " id=" + ore.id
             + " hardness=" + ore.hardness + " flammability=" + ore.flammability);

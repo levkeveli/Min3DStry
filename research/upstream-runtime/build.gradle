@@ -2827,8 +2827,10 @@ teavm {
     }
 }
 
-if (usesWorldSources) {
+if (usesWorldSources || usesModContent) {
     apply from: 'gradle/world-compiler.gradle'
+}
+if (usesWorldSources) {
     tasks.register('makeWorldSaveFixture', JavaExec) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamCurrentSaveFixture'
