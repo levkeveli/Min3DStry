@@ -11,9 +11,10 @@ import time
 
 from verify_stock_command_orders import replay
 from verify_stock_inventory_transfer import stock_session
+from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import stock_command
 import verify_upstream_singleplayer as sp
-from verify_upstream_live_net import SERVER_SHA256, stop, wait_for, write_controls_replay
+from verify_upstream_live_net import SERVER_SHA256, stop, wait_for
 
 
 SETUP = """
@@ -133,10 +134,14 @@ def observe_belts(log, proc, phase, minimum_frame):
         samples = [match.groups() for match in TRACE.finditer(log.read_text(encoding="utf-8", errors="replace"))
                    if int(match[1]) > minimum_frame]
         if phase in ("idle", "cooled"):
-            latest = {tile: (int(frame), empty) for frame, tile, _, _, empty in samples}
-            tiles = INTAKE + OUTPUT if phase == "idle" else OUTPUT
-            if all(tile in latest and latest[tile][1] for tile in tiles):
-                return max(frame for frame, _ in latest.values())
+            required = set(INTAKE + OUTPUT if phase == "idle" else OUTPUT)
+            empty_by_frame = {}
+            for frame, tile, _, _, empty in samples:
+                if empty:
+                    empty_by_frame.setdefault(int(frame), set()).add(tile)
+            complete = [frame for frame, tiles in empty_by_frame.items() if required <= tiles]
+            if complete:
+                return max(complete)
         else:
             tiles, cargo = (INTAKE, "sand") if phase == "intake" else (OUTPUT, "silicon")
             progress = {tile: {int(position) for _, t, name, position, _ in samples
@@ -159,7 +164,8 @@ def verify_live(args, server, server_log):
     (directory / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     (directory / "conveyor-trace.txt").write_bytes(" ".join(INTAKE + OUTPUT).encode("ascii"))
     movie = output / "factory-chain.ctm"
-    write_controls_replay(movie, model="new3ds", unified_boot=True, stationary=True)
+    # Keep the stationary replay running while the last stock cargo drains into storage.
+    write_input_replay(movie, "new3ds", [(0, 6, sp.KEY_X)], 230, b"Min3DStry factory chain")
     emulator = sp.az.resolve_azahar_bin(args.azahar)
     config, log = sp.az.resolve_azahar_paths(emulator)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}

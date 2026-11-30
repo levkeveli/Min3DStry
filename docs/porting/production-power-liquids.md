@@ -129,12 +129,16 @@ output belts empty after starvation. The optional `conveyor-trace.txt` file
 lists up to eight `x,y` tile coordinates separated by spaces. The replay matches screenshots and
 the cargo arrays used by the stock draw path. The offline replay starts
 with the same empty Container and both stock sources enabled. After a save
-on New 3DS, the stock Java reader loads that exact file and measures the
-stored silicon before advancing the simulation. In the local replay of
-`bdf1041`, the stock reader found one silicon in the Container at (84, 22)
-in the handheld save. The saved file SHA-256 was
-`94fe548263a51aab6f41f1f63ed4bcb44885d988f96d6af48f831c50f6d8f736`.
-Both replays run in the grouped smoke workflow.
+on New 3DS, the stock Java reader measures the stored silicon before
+advancing the simulation. Both modes passed locally using the exact
+`06ceac1` ARM11 ROM and an extended stationary input recording. The stock
+server counted 13 delivered silicon before the inputs were cut off and 17
+after the last cargo drained. The output stayed stable for 90 ticks, and
+all four output belts were empty on the handheld. Stock Java reopened the
+offline save with one silicon in the original Container at (84, 22).
+The saved file SHA-256 was
+`dbcfced917266dfc7e75c6472fd1be59353013f3b1aba3ab14371db22d6a67d3`.
+[Local result and hosted evidence](https://github.com/levkeveli/Min3DStry/issues/824).
 
 ## Remaining scope for issue #39
 
