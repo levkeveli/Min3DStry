@@ -199,6 +199,8 @@ public final class UpstreamSinglePlayerApp {
         Fi atlas = firstExisting("/romfs/sprites.aatls", "/3ds/min3dstry/sprites.aatls");
         Fi mapDir = saveFile.parent() != null ? saveFile.parent() : new Fi("/3ds/min3dstry");
         var settings = UpstreamSinglePlayerSession.loadSettings(mapDir);
+        // Upstream title services such as ServerGroup read these preferences before a world opens.
+        Core.settings = settings;
         Fi preference = new Fi("/3ds/min3dstry/locale.txt");
         String requested = requestedLocale(preference, settings);
 
@@ -1775,7 +1777,8 @@ public final class UpstreamSinglePlayerApp {
                     boolean aimHeld = (input & UpstreamSinglePlayerInput.X_HELD) != 0;
                     boolean fireHeld = (input & UpstreamSinglePlayerInput.L_HELD) != 0;
                     if (weaponInput.releasePauses((input & UpstreamSinglePlayerInput.X_PRESSED) != 0,
-                            aimHeld, !moveInput.isZero(), fireHeld, now)) {
+                            aimHeld, !moveInput.isZero(), fireHeld, now)
+                            && !buildingControls.buildingConfig().editingInstructions()) {
                         openPauseMenu();
                     }
                     if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) {
@@ -2030,7 +2033,8 @@ public final class UpstreamSinglePlayerApp {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
+                    : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
                     : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
                     : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {

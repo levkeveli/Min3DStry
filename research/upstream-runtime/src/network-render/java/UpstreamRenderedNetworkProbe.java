@@ -63,6 +63,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
     private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
+    private final UpstreamWorldPings worldPings = new UpstreamWorldPings();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
@@ -150,7 +151,9 @@ public final class UpstreamRenderedNetworkProbe {
             if (preparedApp == null) Arm11Audio.open();
             var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
                 view::render, view::newSessionControls, view::receiveChat, view.chatInput,
-                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")), preparedApp, settings, winner -> view.winner = winner);
+                winner -> view.winner = winner,
+                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
+                preparedApp, settings);
             if (kick != null) view.showServerKick(kick);
         } finally {
             if (preparedApp == null) Arm11Audio.close();
@@ -417,8 +420,9 @@ public final class UpstreamRenderedNetworkProbe {
                 System.out.println("UPSTREAM_LIVE_ENEMY_GONE id=" + id);
             }
         }
-        UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
-            worldLabel);
+        float displayScale = 240f / (viewport.height() * Vars.tilesize);
+        UpstreamObjectiveMarkers.draw(Vars.state.rules, displayScale, worldLabel);
+        worldPings.draw(Math.min(frameSeconds * 60f, Vars.maxDeltaClient), displayScale, worldLabel);
         var orders = buildingControls.orders();
         orders.draw(viewport);
         var schematics = buildingControls.schematics();
@@ -462,7 +466,8 @@ public final class UpstreamRenderedNetworkProbe {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
+                    : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
                     : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
                     : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {
@@ -597,6 +602,7 @@ public final class UpstreamRenderedNetworkProbe {
             String type = switch (catalog) {
                 case UpstreamTerrainRenderProbe.BLOCK_CATALOG -> "block";
                 case UpstreamTerrainRenderProbe.UNIT_CATALOG -> "unit";
+                case UpstreamTerrainRenderProbe.COMMAND_CATALOG -> "command";
                 default -> "item";
             };
             System.out.println("UPSTREAM_MENU_ICONS type=" + type + " drawn=" + drawn);

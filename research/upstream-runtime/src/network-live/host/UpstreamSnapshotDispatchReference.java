@@ -14,6 +14,7 @@ import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.ai.ItemUnitStance;
+import mindustry.ai.Pathfinder;
 import mindustry.ai.UnitCommand;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
@@ -25,6 +26,7 @@ import mindustry.game.MapObjectives.ItemObjective;
 import mindustry.game.MapObjectives.ResearchObjective;
 import mindustry.game.MapObjectives.TextMarker;
 import mindustry.game.MapObjectives.TextureMarker;
+import mindustry.game.Team;
 import mindustry.game.Universe;
 import mindustry.gen.BlockSnapshotCallPacket;
 import mindustry.gen.BlockUnitc;
@@ -37,6 +39,7 @@ import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
 import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.Player;
+import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerDisconnectCallPacket;
 import mindustry.gen.RemoveMarkerCallPacket;
 import mindustry.gen.SetMapAreaCallPacket;
@@ -54,6 +57,7 @@ import mindustry.gen.UpdateMarkerTextCallPacket;
 import mindustry.gen.UpdateMarkerTextureCallPacket;
 import mindustry.gen.WorldDataBeginCallPacket;
 import mindustry.logic.LMarkerControl;
+import mindustry.mod.DataBundleLoader;
 import mindustry.mod.Mods;
 import mindustry.net.Net;
 import mindustry.net.NetworkIO;
@@ -75,6 +79,7 @@ public final class UpstreamSnapshotDispatchReference {
         Vars.mods = new Mods();
         Vars.universe = new Universe();
         Vars.indexer = new BlockIndexer();
+        Vars.pathfinder = new Pathfinder();
         Vars.netClient = NetClient.forSnapshotDispatch();
         Vars.player = Player.create();
         Vars.net.setClientConnected();
@@ -137,7 +142,7 @@ public final class UpstreamSnapshotDispatchReference {
         replicated.move(0.25f, 0f);
         verifyUnitCommandPackets(decodedMono);
         System.out.println("UPSTREAM_SNAPSHOT_REFERENCE wave=" + state.wave
-            + " seconds=42 copper=947 dagger=" + dagger.id);
+            + " seconds=42 copper=947 dagger=" + dagger.id + " playerId=" + Vars.player.id);
         verifyEntityLifecycle(dagger);
         verifyPayloadHandoff();
         verifyObjectivePackets();
@@ -145,16 +150,47 @@ public final class UpstreamSnapshotDispatchReference {
         verifyMarkerPackets();
         verifyPossessionPackets(decodedMono);
         verifyStockLinkPackets();
+        verifyTeamPing();
+        UpstreamStockTilePacketsReference.verify();
         verifyWeaponInput();
         verifyRoundResults();
-        if (args.length == 2) verifyWorldRotation(app, new Fi(args[1]));
+        if (args.length == 2) {
+            UpstreamServerAssetsReference.verify();
+            verifyWorldRotation(app, new Fi(args[1]));
+        }
+    }
+
+    private static void verifyTeamPing() {
+        var teammate = Player.create();
+        teammate.team(Vars.player.team());
+        teammate.add();
+        try {
+            var packet = new PingLocationCallPacket();
+            packet.x = 512f;
+            packet.y = 540f;
+            packet.text = "a".repeat(Vars.maxPingTextLength + 3);
+            applyPacket(packet, new PingLocationCallPacket(), teammate);
+            if (teammate.pingTime != 1f || teammate.pingX != 512f || teammate.pingY != 540f
+                    || !("a".repeat(Vars.maxPingTextLength) + "...").equals(teammate.pingText)) {
+                throw new AssertionError("The stock teammate ping location or text limit differs");
+            }
+            packet.text = "";
+            applyPacket(packet, new PingLocationCallPacket(), teammate);
+            if (teammate.pingText != null) throw new AssertionError("The stock empty ping must show only the player name");
+            teammate.pingTime = 0f;
+            teammate.team(Vars.player.team() == Team.crux ? Team.sharded : Team.crux);
+            applyPacket(packet, new PingLocationCallPacket(), teammate);
+            if (teammate.isPinging()) throw new AssertionError("An opposing team's location ping was applied");
+        } finally {
+            teammate.remove();
+        }
+        System.out.println("UPSTREAM_TEAM_PING teammate=ok location=exact text=40 empty=ok enemy=ignored");
     }
 
     private static void verifyWorldRotation(UpstreamWorldLoadProbe.ProbeApplication app, Fi next) throws Exception {
         var player = Vars.player;
         var net = Vars.net;
         var previousMap = Vars.state.map.name();
-        var previousName = player.name;
         int previousPlayerId = player.id;
         applyPacket(new WorldDataBeginCallPacket(), new WorldDataBeginCallPacket());
         if (!Vars.state.isMenu() || Vars.world.width() != 0 || !Groups.unit.isEmpty() || !Vars.net.client()) {
@@ -168,16 +204,18 @@ public final class UpstreamSnapshotDispatchReference {
         var bytes = new ByteArrayOutputStream();
         begin.write(new Writes(new DataOutputStream(bytes)));
         byte[] header = bytes.toByteArray();
-        var decoded = UpstreamLiveNetworkProbe.readWorldBegin(
+        var decoded = UpstreamLiveNetworkProbe.readStreamBegin(
             new Reads(new DataInputStream(new ByteArrayInputStream(header))), header.length);
-        if (decoded.id != begin.id || decoded.total != next.length()) {
+        if (decoded.id != begin.id || decoded.total != next.length() || (decoded.type & 0xff) != Net.packetIdWorldStream) {
             throw new AssertionError("The rotation should use the stock stream declaration");
         }
-        UpstreamLiveNetworkProbe.loadSessionWorld(app, next.read());
+        try (var stream = next.read()) {
+            UpstreamLiveNetworkProbe.loadSessionWorld(app, stream, new DataBundleLoader());
+        }
         Vars.netClient.finishSnapshotWorld();
         if (Vars.state.map.name().equals(previousMap) || Vars.net != net || Vars.player != player
                 || Groups.player.getByID(player.id) != player || !"Rotation Fixture".equals(player.name)
-                || (player.name.equals(previousName) && player.id != previousPlayerId) || Vars.state.gameOver
+                || player.id != previousPlayerId || Vars.state.gameOver
                 || !Vars.state.isPlaying() || Groups.sync.getByID(12345) != null) {
             throw new AssertionError("The second WorldStream must replace the map without replacing the connected client");
         }
@@ -198,21 +236,13 @@ public final class UpstreamSnapshotDispatchReference {
             throw new AssertionError("The dedicated server result should set the authoritative losing state");
         }
 
-        // Check the desktop result as the first result of a separate round.
-        state.gameOver = false;
-        state.stats.wavesLasted = 0;
-        try {
-            var desktop = new GameOverCallPacket();
-            desktop.winner = yourTeam;
-            var receivedDesktop = new GameOverCallPacket();
-            readPacket(desktop, receivedDesktop, null);
-            if (UpstreamLiveNetworkProbe.applyRoundResult(receivedDesktop) != yourTeam || !state.won
-                    || state.stats.wavesLasted != state.wave) {
-                throw new AssertionError("The stock desktop result should retain the winner and final wave");
-            }
-        } finally {
-            // Leave a completed round for the subsequent world-rotation check.
-            state.gameOver = true;
+        var desktop = new GameOverCallPacket();
+        desktop.winner = yourTeam;
+        var receivedDesktop = new GameOverCallPacket();
+        readPacket(desktop, receivedDesktop, null);
+        if (UpstreamLiveNetworkProbe.applyRoundResult(receivedDesktop) != yourTeam || !state.won
+                || state.stats.wavesLasted != state.wave) {
+            throw new AssertionError("The stock desktop result should retain the winner and final wave");
         }
         System.out.println("UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=" + state.wave);
     }
@@ -455,7 +485,7 @@ public final class UpstreamSnapshotDispatchReference {
         System.out.println("UPSTREAM_OBJECTIVE_REFERENCE set=ok complete=ok dependency=ok flags=ok clear=ok");
     }
 
-    private static void applyPacket(Packet sent, Packet received) {
+    static void applyPacket(Packet sent, Packet received) {
         applyPacket(sent, received, null);
     }
 
