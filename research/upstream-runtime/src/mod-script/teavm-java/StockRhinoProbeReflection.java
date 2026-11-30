@@ -15,6 +15,11 @@ public final class StockRhinoProbeReflection extends SimpleReflectionPolicy {
             "getStackTraceLimit", "setStackTraceLimit", "getPrepareStackTrace", "setPrepareStackTrace"));
         selectClass("rhino.Interpreter").foundByName()
             .reflectableMethods(withParameterCount(0).and(IntrospectMethod::isConstructor));
+        selectClass("rhino.ContextFactory").foundByName();
+        selectClass("rhino.NativeJavaTopPackage").foundByName()
+            .reflectableMethods(namedEither("init"));
+        selectClass("rhino.regexp.NativeRegExp").foundByName()
+            .reflectableMethods(namedEither("init"));
         proxyGroup(Scriptable.class);
         proxyGroup(Runnable.class);
     }

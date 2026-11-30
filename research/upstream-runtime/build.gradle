@@ -184,6 +184,7 @@ def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSett
 def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings || usesModRuntime
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
 def pluginsToLoad = []
+if (usesStockRhinoAdapters) pluginsToLoad.add('StockRhinoClassLookup')
 if (usesArcSources) pluginsToLoad.add('port.ResourceVirtualMethods')
 if (usesExecutor) pluginsToLoad.add('port.concurrent.ArcPoolSupport')
 if (usesWorldSources || usesModRuntime) pluginsToLoad.add('port.ModClassLoaderSupport')

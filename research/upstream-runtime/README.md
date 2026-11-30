@@ -75,11 +75,20 @@ array typing. The 3 GiB compiler heap is used on the build host.
       -PreferenceJar=/path/to/server-release.jar -PrhinoCheckout=/path/to/rhino \
       -PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod runProbeJvm generateC
 
-The full probe generates C and builds with MSVC on Windows. An initial
-native run reached Rhino startup and exposed the reflection metadata
-needed by the pinned `ScriptableObject` and `NativeError` accessors. The
-fixture policy registers those stock methods explicitly. The integrated
-ARM11 script runtime remains open.
+The full probe generates C and builds with MSVC on Windows. The probe
+policy registers the original built-in accessors, interpreter constructor,
+and `Scriptable` proxy. The compiler overlay retains classes registered for
+name lookup as TeaVM discovers them, and skips static interface methods
+when it generates proxy instance methods. It registers the cached Java
+method objects as garbage-collection roots before runtime initialization.
+The native interpreter starts and
+reaches the fixture script. The native class-lookup adapter uses TeaVM's
+linked class registry to resolve Java references within Rhino's existing
+class visibility checks. The original JAR supplies Rhino's error messages.
+Dispatch `upstream-arm11-smoke.yml` with `stock_rhino_script=true` to check
+the standalone fixture in New 3DS mode. The job retains the JVM reference,
+the emulator log and the console capture. Playable-runtime integration
+remains open.
 
 [Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
 · [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)

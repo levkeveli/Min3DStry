@@ -465,7 +465,9 @@ def main() -> int:
 
     mod_probe = None
     if event_name == "workflow_dispatch":
-        if os.environ.get("STOCK_LOCAL_MOD_CONTENT") == "true":
+        if os.environ.get("STOCK_RHINO_SCRIPT") == "true":
+            mod_probe = "mod-script"
+        elif os.environ.get("STOCK_LOCAL_MOD_CONTENT") == "true":
             mod_probe = "mod-content"
         elif os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
             mod_probe = "mod-discovery"

@@ -1,0 +1,13 @@
+--- a/org/teavm/reflection/ProxyDependencySupport.java
++++ b/org/teavm/reflection/ProxyDependencySupport.java
+@@ -140,7 +140,9 @@
+         }
+         var itf = agent.getClassSource().get(itfName);
+         for (var method : itf.getMethods()) {
+-            if (method.hasModifier(ElementModifier.BRIDGE)) {
++            // A proxy dispatches public interface instance methods, not static
++            // methods or the interface class initializer.
++            if (method.hasModifier(ElementModifier.BRIDGE) || method.hasModifier(ElementModifier.STATIC)) {
+                 continue;
+             }
+             var signature = new Signature(method.getName(), method.getDescriptor().getParameterTypes());

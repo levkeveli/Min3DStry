@@ -1,6 +1,8 @@
 import java.net.URI;
 import java.util.Locale;
 
+import arc.graphics.Color;
+
 import rhino.Context;
 import rhino.ContextFactory;
 import rhino.ImporterTopLevel;
@@ -46,7 +48,7 @@ public final class UpstreamStockRhinoProbe {
                     return [sum, unicode, collation, java].join('|');
                 })()
                 """, "scripted-mod.js", 1));
-            if (!result.equals("30|true|true|1")) {
+            if (!result.equals("30|true|true|" + (int)Color.white.r)) {
                 throw new AssertionError("Unexpected stock Rhino result: " + result);
             }
             Object callback = context.evaluateString(scope,
