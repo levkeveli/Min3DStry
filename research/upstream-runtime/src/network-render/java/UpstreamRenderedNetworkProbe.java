@@ -62,6 +62,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
     private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
+    private final UpstreamAssemblerInspection assemblerInspection = new UpstreamAssemblerInspection();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final UpstreamWorldPings worldPings = new UpstreamWorldPings();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
@@ -337,6 +338,7 @@ public final class UpstreamRenderedNetworkProbe {
                 if (build instanceof TileableLogicDisplayBuild display) display.updateTile();
                 if (build instanceof ConduitBuild conduit) conduit.advanceLiquidDraw();
                 if (build instanceof UnitFactoryBuild factory) advanceFactoryDraw(factory);
+                UpstreamAssemblerInspection.refreshLinkedModule(build);
             }
             for (var unit : Groups.unit) {
                 if (unit instanceof UnitWaterMove boat) boat.advanceWake();
@@ -429,6 +431,7 @@ public final class UpstreamRenderedNetworkProbe {
         schematics.draw(viewport);
         weatherLayers.drawOver();
         port.render.UpstreamBuildingLights.end();
+        if (!chatInput.open()) assemblerInspection.drawSelection(buildingControls, Vars.player.team());
         float hudY = drawStatusHud();
         // Base Block.setBars order: health, power, items, then liquids.
         hudY = buildingBasicBars.drawHealth(target, buildingControls, Vars.player.team(), hudY);
@@ -436,6 +439,7 @@ public final class UpstreamRenderedNetworkProbe {
         hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
+        hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
         drawObjectives(hudY);
         drawChat();
         if (chatInput.open()) {
