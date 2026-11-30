@@ -131,7 +131,8 @@ public final class UpstreamSinglePlayerSession {
         // Blocks capture their default cache layer while the content registry is created.
         CacheLayer.init();
         settings.defaults("locale", locale == null || locale.isEmpty() ? "en" : locale);
-        var app = UpstreamWorldLoadProbe.initialize(mapDirectory, settings, campaignMaps != null);
+        boolean installedMods = mapDirectory.child("mods").isDirectory();
+        var app = UpstreamWorldLoadProbe.initialize(mapDirectory, settings, campaignMaps != null, installedMods);
         Core.audio = audio;
         Core.files = new MockFiles();
         final UpstreamSinglePlayerSession[] holder = new UpstreamSinglePlayerSession[1];
@@ -147,7 +148,7 @@ public final class UpstreamSinglePlayerSession {
             }
         };
         Time.setDeltaProvider(() -> 1f);
-        Vars.mods = new Mods();
+        if (!installedMods) Vars.mods = new Mods();
         Vars.indexer = new BlockIndexer();
         Vars.spawner = new WaveSpawnerProxy().create();
         Vars.universe = new Universe();

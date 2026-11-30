@@ -82,6 +82,14 @@ matching requirements, inputs, outputs and craft time. The original parser
 rejected the malformed definition, and disabled and unresolved packages
 added nothing.
 
+The playable-session JVM reference exercises the same loader with the
+normal SD `mods/` directory. It starts stock Glacier, runs the loaded
+refiner with two copper and three units of the mod ore, and saves four
+alloy and 6.75 units of the mod liquid. The unmodified v160.8 Java server
+reopened that save with the two valid packages and read the same original
+block and resource IDs. The New 3DS playable replay and the multiplayer
+mod-list check remain pending in #853.
+
 ## Unified ARM11 Core Database
 
 Open the Core Database from the offline pause menu with Y or from the unified
