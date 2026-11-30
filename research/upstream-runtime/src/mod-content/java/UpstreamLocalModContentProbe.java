@@ -28,6 +28,15 @@ import mindustry.world.consumers.ConsumeItems;
 public final class UpstreamLocalModContentProbe {
     public static void main(String[] args) {
         var directory = new Fi(args.length == 0 ? "/3ds/min3dstry/mod-content-probe" : args[0]);
+        try {
+            verify(directory);
+        } catch (RuntimeException | AssertionError | LinkageError error) {
+            System.out.println("UPSTREAM_MOD_CONTENT_ERROR " + error);
+            throw error;
+        }
+    }
+
+    private static void verify(Fi directory) {
         Core.app = new MockApplication();
         Core.files = new MockFiles();
         Core.bundle = I18NBundle.createEmptyBundle();

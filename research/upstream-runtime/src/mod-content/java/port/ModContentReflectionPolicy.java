@@ -18,6 +18,12 @@ public final class ModContentReflectionPolicy extends SimpleReflectionPolicy {
                 .reflectableFields(field -> INSTANCE.test(field) && !TRANSIENT.test(field));
         }
 
+        // Arc Json expands the stock item/amount and liquid/amount forms into these objects.
+        for (String name : new String[] {"mindustry.type.ItemStack", "mindustry.type.LiquidStack"}) {
+            selectClass(name).reflectableMethods(withParameterCount(0).and(IntrospectMethod::isConstructor))
+                .reflectableFields(field -> INSTANCE.test(field) && !TRANSIENT.test(field));
+        }
+
         // Arc Json collects inherited fields when it binds a stock content definition.
         for (String name : new String[] {
             "mindustry.ctype.Content",

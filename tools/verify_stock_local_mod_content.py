@@ -85,7 +85,7 @@ def main():
     (args.output / "stock-empty.txt").write_text("\n".join(stock_empty) + "\n", encoding="utf-8")
     print("\n".join(stock))
     if args.rom:
-        done = r"UPSTREAM_MOD_CONTENT_DONE (?:empty=true|inactive=skipped invalid=rejected)"
+        done = r"UPSTREAM_MOD_CONTENT_(?:DONE (?:empty=true|inactive=skipped invalid=rejected)|ERROR [^\r\n]+)"
         for name, directory, expected in (("installed", fixture, stock), ("empty", empty, stock_empty)):
             text = capture_arm11_log(args.rom, args.azahar, directory, args.output / name, "mod-content-probe", done)
             actual = CONTENT_LINE.findall(text)
