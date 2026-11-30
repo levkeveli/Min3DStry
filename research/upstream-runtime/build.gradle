@@ -1659,7 +1659,9 @@ import port.audio.Arm11Audio;''')
             def policy = reflectionPolicyFile.get().asFile
             policy.parentFile.mkdirs()
             def policyClass = usesModRuntime ? 'port.ModMetaReflectionPolicy' : 'port.SectorInfoReflectionPolicy'
-            policy.setText(policyClass + '\n', 'UTF-8')
+            def policies = [policyClass]
+            if (usesModContent) policies.add('port.ModContentReflectionPolicy')
+            policy.setText(policies.join('\n') + '\n', 'UTF-8')
         }
         def sha256 = MessageDigest.getInstance('SHA-256').digest(referenceJar.bytes).encodeHex().toString()
         if (sha256 != 'faeaf247a8b622de940181a96cb21cb20692d3c3da4e8ac3f79cb4af5059aa6c') {
