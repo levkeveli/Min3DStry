@@ -649,7 +649,7 @@
       "domain": "Multiplayer & Integration",
       "name": "3DS Multiplayer Host/LAN Server & In-App Server Browser",
       "weight": 2,
-      "status": "live-arm11",
+      "status": "complete",
       "modes": ["multiplayer"],
       "issue": 31,
       "evidence": [
@@ -661,7 +661,7 @@
         "tools/verify_upstream_live_net.py",
         "tools/verify_stock_community_tls.py"
       ],
-      "notes": "The unified ROM hosts Ground Zero for an unmodified Java v160.8 client and joins stock servers by manual address. The graphical PC replay mined and placed a conveyor on the New 3DS emulator host. The German title flow also discovered, displayed, joined and left an unmodified Java v160.8 LAN server in New 3DS Azahar. A New 3DS replay deleted one legacy saved address, joined Glacier through the remaining entry, and verified the rewritten list with the stock Java settings reader. On 159d665 the New 3DS replay recovered the stock community cache, displayed Glacier, joined and moved on the unmodified Java server, and read back the original preferences. The empty-cache replays verified the pinned HTTPS primary and mirror. The exact run is linked from docs/ui/main-menu.md. Physical Wi-Fi verification remains in HWT-05."
+      "notes": "The unified ROM hosts Ground Zero for an unmodified Java v160.8 client and joins stock servers by manual address. The graphical PC replay mined and placed a conveyor on the New 3DS emulator host. The German title flow also discovered, displayed, joined and left an unmodified Java v160.8 LAN server in New 3DS Azahar. A New 3DS replay deleted one legacy saved address, joined Glacier through the remaining entry, and verified the rewritten list with the stock Java settings reader. On 159d665 the New 3DS replay recovered the stock community cache, displayed Glacier, joined and moved on the unmodified Java server, and read back the original preferences. The empty-cache replays verified the pinned HTTPS primary and mirror. The exact run is linked from docs/ui/main-menu.md. Hosting, LAN discovery, saved addresses and the stock community directory are all covered by emulator and host evidence; only the physical Wi-Fi retest remains and is logged as HWT-05 in docs/hardware-test-queue.md, which is outside the software gauges."
     },
     {
       "id": "unified-single-3dsx",
