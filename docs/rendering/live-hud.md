@@ -111,6 +111,8 @@ wrote the distinct settings files. The New 3DS replay on the `87445d66` ROM
 showed allied status offline and in cross-play, checked effect suppression,
 then rendered five received effects with Effects on and Block Status off.
 [ARM11 build and JVM reference](https://github.com/levkeveli/Min3DStry/actions/runs/46335122433)
+The integrated `d4fa7e71` replay passed all three cases.
+[New 3DS captures and Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46338250718/artifacts/15342483940)
 
 ## Camera zoom
 
