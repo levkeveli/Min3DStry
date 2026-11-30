@@ -341,7 +341,7 @@ jobs:
           if-no-files-found: error
 
       - name: Set up Azahar for the local mod inventory
-        if: matrix.probe == 'mod-discovery'
+        if: matrix.probe == 'mod-discovery' || matrix.probe == 'mod-content'
         run: bash .github/scripts/setup_smoke_azahar.sh
 
       - name: Compare New 3DS mod discovery with the stock JVM
@@ -352,11 +352,19 @@ jobs:
           --rom research/upstream-runtime/build/probe-3ds/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/mod-discovery-smoke
 
+      - name: Compare New 3DS declarative mod content with the stock JVM
+        if: matrix.probe == 'mod-content'
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_local_mod_content.py
+          --server "$RUNNER_TEMP/server-release.jar"
+          --rom research/upstream-runtime/build/probe-3ds/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/mod-content-smoke
+
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && matrix.probe == 'mod-discovery' }}
+        if: ${{ !cancelled() && (matrix.probe == 'mod-discovery' || matrix.probe == 'mod-content') }}
         with:
-          name: stock-mod-discovery-evidence
-          path: build/mod-discovery-smoke/
+          name: stock-${{ matrix.probe }}-evidence
+          path: build/${{ matrix.probe }}-smoke/
           if-no-files-found: ignore
 
   save-baseline:

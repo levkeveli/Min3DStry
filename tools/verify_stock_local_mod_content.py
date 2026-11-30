@@ -5,10 +5,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import zipfile
 
-from verify_stock_local_mod_discovery import SERVER_SHA256, stage
+from verify_stock_local_mod_discovery import SERVER_SHA256, capture_arm11_log, stage
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,7 @@ PROBE = ROOT / "research/upstream-runtime/src/mod-content/java/UpstreamLocalModC
 STOCK_IDS = "UPSTREAM_MOD_CONTENT_STOCK_IDS unchanged=true hash="
 EMPTY = "UPSTREAM_MOD_CONTENT_DONE empty=true"
 INSTALLED = "UPSTREAM_MOD_CONTENT_DONE inactive=skipped invalid=rejected"
+CONTENT_LINE = re.compile(r"\b(UPSTREAM_MOD_CONTENT_[^\r\n]*)")
 
 
 def write_content(path, text):
@@ -65,6 +67,8 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--rom", type=Path)
+    parser.add_argument("--azahar")
     args = parser.parse_args()
     with args.server.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
@@ -80,6 +84,14 @@ def main():
     (args.output / "stock-content.txt").write_text("\n".join(stock) + "\n", encoding="utf-8")
     (args.output / "stock-empty.txt").write_text("\n".join(stock_empty) + "\n", encoding="utf-8")
     print("\n".join(stock))
+    if args.rom:
+        done = r"UPSTREAM_MOD_CONTENT_DONE (?:empty=true|inactive=skipped invalid=rejected)"
+        for name, directory, expected in (("installed", fixture, stock), ("empty", empty, stock_empty)):
+            text = capture_arm11_log(args.rom, args.azahar, directory, args.output / name, "mod-content-probe", done)
+            actual = CONTENT_LINE.findall(text)
+            if actual != expected:
+                raise AssertionError(f"ARM11 {name} content registry differs:\n" + "\n".join(actual))
+        print("UPSTREAM_MOD_CONTENT_PASS new3ds installed=stock empty=stock")
 
 
 if __name__ == "__main__":
