@@ -72,11 +72,12 @@ def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3),
     # shares the menu's panel color and cannot distinguish the two screens.
     panel = (45, 52, 64)
     background = (24, 27, 32)
-    first_row = ((94, 290), (304, 290))
-    common_rows = tuple((x, 286 + row * 25) for x in (94, 304) for row in visible_rows)
+    edges = (52, 348)
+    first_row = tuple((x, 290) for x in edges)
+    common_rows = tuple((x, 286 + row * 25) for x in edges for row in visible_rows)
     expected = dict.fromkeys(common_rows, panel)
     expected.update(dict.fromkeys(first_row, background if instructions else panel))
-    expected.update({(x, 286 + row * 25): background for x in (94, 304) for row in hidden_rows})
+    expected.update({(x, 286 + row * 25): background for x in edges for row in hidden_rows})
     deadline = time.monotonic() + 5
     while True:
         screenshot = rpc.screenshot(res_scale=1)
