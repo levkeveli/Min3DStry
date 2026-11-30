@@ -35,9 +35,22 @@ UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok forma
 
 The [offline replay](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076074292)
 also reopens a saved HUD setting on Azahar, covering the handheld persistence
-path. Mod handling is not part of this shell: v160.8 loads mods as JVM code via
-`Mods.platform.loadJar` (a `URLClassLoader`), which the TeaVM/ARM11 runtime
-cannot execute.
+path.
+
+## Local mods
+
+The pinned v160.8 loader enumerates installed folders and archives, resolves
+their manifests and dependencies, and reads the enabled flags from Arc Settings.
+The discovery fixture in #835 records the original loader's menu order, load
+order, and serialized mod versions by running
+`tools/verify_stock_local_mod_discovery.py` with the unmodified v160.8 server JAR.
+It covers a nested ZIP, an HJSON folder, an absent dependency, a disabled
+installation, an invalid archive, and an empty mods directory.
+
+ARM11 discovery and the title route are pending. Full mod support also needs
+stock content loading, asset repacking, scripts, and support for desktop JVM
+class mods, which upstream loads through `Platform.loadJar`.
+[Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
 ## Unified ARM11 Core Database
 
