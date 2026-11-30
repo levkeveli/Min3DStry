@@ -339,8 +339,13 @@ notification-above-item-list draw order (#542).
 ## Campaign Planet Map from Pause
 
 The campaign pause menu opens the globe focused on the current sector
-through the existing campaign selector. The port uses the original `planetmap` label and saves
-the current sector before opening the map. Cancel returns to the same
-world, and an eligible destination uses the original campaign launch
-flow. The standalone menu keeps its existing actions. New 3DS replay
-verification is tracked in [#828](https://github.com/levkeveli/Min3DStry/issues/828).
+through the existing campaign selector. The port uses the original
+`planetmap` label and saves the current sector before opening the map.
+Cancel returns to the same world, and an eligible destination uses the
+original campaign launch flow.
+
+The New 3DS replay at `779bf4a` opened the pause action in The Onset,
+drew the Erekir globe focused on sector 10, and returned to the same sector.
+The unmodified Java v160.8 reader reopened the resulting campaign save.
+The replay now waits for the highlighted Planet Map row before capturing
+the menu. [Globe capture, log and save](https://github.com/levkeveli/Min3DStry/actions/runs/46324756811/artifacts/15337543385)

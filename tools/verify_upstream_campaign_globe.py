@@ -39,6 +39,24 @@ def capture_globe(rpc, path):
         time.sleep(0.1)
 
 
+def capture_pause_selection(rpc, path):
+    # Planet Map is row 5 of the seven-action pause menu at x=170, y=170.
+    panel = ((172, 25), (172, 171), (176, 171), (180, 171))
+    label = tuple((x, y) for x in range(176, 264) for y in range(175, 187))
+    deadline = time.monotonic() + 65
+    while True:
+        png = rpc.screenshot(res_scale=1)
+        pixels = sp.az.inspect_png(png, panel + label)["samples"]
+        accent = sum(r >= 180 and 120 <= g < r and b < 170 for r, g, b in (pixels[p] for p in label))
+        if accent >= 12 and all(max(pixels[p]) < 92 for p in panel):
+            path.write_bytes(png)
+            return
+        if time.monotonic() >= deadline:
+            path.with_name("new3ds-pause-menu-failed.png").write_bytes(png)
+            raise AssertionError("The highlighted Planet Map pause row was not visible")
+        time.sleep(0.15)
+
+
 def verify(args):
     args.output.mkdir(parents=True)
     sd = (args.output / "sdmc").resolve()
@@ -118,7 +136,7 @@ def verify(args):
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=campaign-new map=The_Onset size=512x512\b", 180)
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GENERATION_DONE planet=erekir sector=10\b", 20)
             sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU open=true selected=0 options=7\b", 165)
-            (args.output / "new3ds-pause-menu.png").write_bytes(rpc.screenshot(res_scale=1))
+            capture_pause_selection(rpc, args.output / "new3ds-pause-menu.png")
             action = r"UPSTREAM_PAUSE_MENU planetmap=true sector=10\b"
             current_globe = r"UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=erekir sector=10 selection=-1"
             sp._wait_for_log(log, proc, rf"{action}(?s:.*?){current_globe}", 75)
