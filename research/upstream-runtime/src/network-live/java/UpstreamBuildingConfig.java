@@ -7,7 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.function.Function;
 import mindustry.Vars;
+import mindustry.ai.UnitCommand;
 import mindustry.core.GameState.State;
+import mindustry.ctype.MappableContent;
 import mindustry.ctype.UnlockableContent;
 import mindustry.entities.Units;
 import mindustry.gen.Building;
@@ -20,12 +22,13 @@ import mindustry.world.blocks.payloads.PayloadMassDriver;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.payloads.PayloadRouter;
 import mindustry.world.blocks.power.PowerNode;
+import mindustry.world.blocks.units.Reconstructor.ReconstructorBuild;
 import mindustry.world.blocks.units.UnitFactory;
 import static mindustry.Vars.player;
 
 /** Touch access to upstream configuration tables and building links. */
 final class UpstreamBuildingConfig {
-    private record Choice(UnlockableContent content, String label, Object value) {}
+    private record Choice(MappableContent content, String label, Object value) {}
 
     private final Seq<Choice> choices = new Seq<>();
     private Building target;
@@ -88,7 +91,8 @@ final class UpstreamBuildingConfig {
             return;
         }
         if ((!itemSelector && !(build instanceof UnitFactory.UnitFactoryBuild)
-                && !(build.block instanceof PayloadRouter)) || !build.configTapped()) return;
+                && !(build.block instanceof PayloadRouter) && !(build instanceof ReconstructorBuild))
+                || !build.configTapped()) return;
         choices.clear();
         if (itemSelector) {
             for (var item : Vars.content.items()) {
@@ -105,6 +109,11 @@ final class UpstreamBuildingConfig {
                 var unit = factory.plans.get(index).unit;
                 if (unit.unlockedNow() && !unit.isBanned()) choices.add(new Choice(unit, unit.localizedName, index));
             }
+        } else if (build instanceof ReconstructorBuild reconstructor) {
+            // Stock lists the produced unit's commands, or every command when no output is set.
+            var unit = reconstructor.unit();
+            var commands = unit == null ? Vars.content.unitCommands() : unit.commands;
+            for (var command : commands) choices.add(new Choice(command, command.localized(), command));
         }
         if (choices.isEmpty()) return;
         target = build;
@@ -174,7 +183,11 @@ final class UpstreamBuildingConfig {
             if (index >= choices.size) return;
             var choice = choices.get(index);
             boolean clear = Objects.equals(choice.value(), target.config());
-            if (target instanceof UnitFactory.UnitFactoryBuild && choice.content() instanceof UnitType unit) {
+            if (choice.value() instanceof UnitCommand command) {
+                target.configure(command);
+                System.out.println("UPSTREAM_RECONSTRUCTOR_COMMAND x=" + target.tileX() + " y=" + target.tileY()
+                    + " command=" + command.name);
+            } else if (target instanceof UnitFactory.UnitFactoryBuild && choice.content() instanceof UnitType unit) {
                 if (!unit.unlockedNow() || unit.isBanned()) {
                     close();
                     return;
@@ -518,6 +531,7 @@ final class UpstreamBuildingConfig {
     }
     boolean unitPlans() { return target instanceof UnitFactory.UnitFactoryBuild; }
     boolean blockPlans() { return target != null && target.block instanceof PayloadRouter; }
+    boolean reconstructorCommands() { return target instanceof ReconstructorBuild; }
     int selectedRow() { return target instanceof LogicBuild ? -1 : selectedIndex() - page * UpstreamBuildMenu.ROWS; }
 
     private int selectedIndex() {

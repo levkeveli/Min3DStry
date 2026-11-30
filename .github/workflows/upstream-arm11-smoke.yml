@@ -17,6 +17,7 @@ on:
       - "tools/stage_music_assets.py"
       - "tools/verify_upstream_net.py"
       - "tools/verify_upstream_live_net.py"
+      - "tools/verify_stock_live_rotation.py"
       - "tools/verify_upstream_hosted_world.py"
       - "tools/VerifyHostedDesktop.java"
       - "tools/verify_stock_building_bars.py"
@@ -1208,6 +1209,24 @@ jobs:
           test -s research/upstream-runtime/build/probe-3ds-singleplayer/upstream-probe.3dsx
           test -s research/upstream-runtime/build/probe-3ds-singleplayer/upstream-probe.elf
 
+      - name: Reopen an embedded PC map image through the shared asset cache
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-embedded-map.XXXXXX")
+          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
+          python3 tools/stock_embedded_map_assets.py --server "$RUNNER_TEMP/server-release.jar" --directory "$fixture" \
+            --stock-bundle "$fixture/bundle.properties"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            -Pprobe=singleplayer runStockEmbeddedAssetJvm "--args='$fixture'" | tee "$fixture/probe.log"
+          grep -E '^UPSTREAM_EMBEDDED_MAP_ASSET bytes=[0-9]+ stock=embedded disk=verified reload=ok$' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_OFFLINE_MAP_LOCALE imported=ok resumed=ok switched=restored exit=restored' "$fixture/probe.log"
+          python3 tools/stock_embedded_map_assets.py --server "$RUNNER_TEMP/server-release.jar" \
+            --directory "$fixture" --readback
+
       - name: Resume and save stock PC campaign slots on the JVM
         shell: bash
         run: |
@@ -1263,6 +1282,20 @@ jobs:
           grep -Fx 'UPSTREAM_BACKGROUND_TURN live=37 import=30 remote=100 lead=0 frozen=11' "$check_dir/probe.log"
           python3 tools/campaign_background_fixture.py --server "$RUNNER_TEMP/server-release.jar" --check "$check_dir/save"
 
+      - name: Apply a stock Erekir gameplay patch after server rotation
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-planet-patch.XXXXXX")
+          unzip -p "$RUNNER_TEMP/server-release.jar" maps/erekir/caldera-erekir.msav > "$fixture/caldera.msav"
+          python3 tools/capture_stock_rotating_server.py --server "$RUNNER_TEMP/server-release.jar" \
+            --next-map "$fixture/caldera.msav" --output "$fixture/capture" --planet-patch
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" -Pprobe=unified runStockPlanetPatchJvm \
+            "--args='$fixture/capture/world-1.bin' '$fixture/capture/world-2.bin'" | tee "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PLANET_PATCH Glacier=stock Caldera=7.5 GlacierAgain=restored' "$fixture/probe.log"
       - name: Verify stock save playtime, player restoration, and PC readback
         run: |
           set -o pipefail
@@ -1434,6 +1467,19 @@ jobs:
             --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/sprites.aatls $PWD/build/smoke-assets/block_colors.png" \
             | tee "$RUNNER_TEMP/light-lines.log"
           grep -Fx 'UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1' "$RUNNER_TEMP/light-lines.log"
+      - name: Verify the stock minimap core marker pixels
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=singleplayer runStockMinimapJvm \
+            --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/block_colors.png" \
+            | tee "$RUNNER_TEMP/minimap-core.log"
+          grep -Fx 'UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact' "$RUNNER_TEMP/minimap-core.log"
+          grep -Fx 'UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored' "$RUNNER_TEMP/minimap-core.log"
+          grep -Fx 'UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact' "$RUNNER_TEMP/minimap-core.log"
       - name: Verify stock Erekir duct transport in the port tick loop
         run: |
           set -o pipefail
@@ -1709,6 +1755,14 @@ jobs:
           xvfb-run -a python3 tools/verify_stock_community_tls.py \
             --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/mirror \
             --expected-endpoint 1
+      - name: Replay the stock match result and rotate maps without reconnecting
+        if: needs.changes.outputs.run_net == 'true'
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_live_rotation.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --terrain-atlas build/unified-smoke/sprites.aatls
+          --azahar "$AZAHAR_BIN" --output build/unified-smoke/upstream-live-net/rotation
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-

@@ -58,6 +58,7 @@ AUDIO_EXACT = {
 NET_EXACT = {
     "tools/verify_upstream_net.py",
     "tools/verify_upstream_live_net.py",
+    "tools/verify_stock_live_rotation.py",
     "tools/verify_stock_building_bars.py",
     "tools/verify_stock_live_crafting.py",
 }
@@ -108,6 +109,7 @@ PROCESSOR_EDITOR_EXACT = {
 }
 
 SINGLEPLAYER_EXACT = {
+    "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamStockMinimapReference.java",
     "tools/verify_upstream_singleplayer.py",
     "tools/verify_upstream_campaign_globe.py",
     "tools/UpstreamCampaignPlanetMeshes.java",
