@@ -29,6 +29,7 @@ import mindustry.core.UI;
 import mindustry.game.EventType.ResetEvent;
 import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.gen.Building;
+import mindustry.game.Team;
 import mindustry.gen.Groups;
 import mindustry.gen.Payloadc;
 import mindustry.gen.Sounds;
@@ -62,11 +63,21 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
     private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
+    private final UpstreamAssemblerInspection assemblerInspection = new UpstreamAssemblerInspection();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
+    private final UpstreamWorldPings worldPings = new UpstreamWorldPings();
     private final Cons<ResetEvent> clearBuildingBars = event -> buildingSpecificBars.clear();
     private final Cons<WorldLoadEvent> resetPresentation = event -> {
         Arm11Audio.reset();
         weatherLayers.reset();
+        winner = null;
+        previousVisualFrame = 0;
+        lastLeft = lastBottom = Integer.MIN_VALUE;
+        reportedConveyors.clear();
+        reportedEnemies.clear();
+        goneEnemies.clear();
+        reportedWorldLabels.clear();
+        reportedStockWorldLabels.clear();
     };
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
@@ -89,6 +100,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final ObjectSet<String> reportedStockWorldLabels = new ObjectSet<>();
     private final Seq<ChatLine> chatLines = new Seq<>();
     private float chatFade;
+    private Team winner;
     private UpstreamLabelText.Label encodedLabel;
     private int[] encodedCharacters;
     private byte[] lastMenu;
@@ -154,7 +166,9 @@ public final class UpstreamRenderedNetworkProbe {
             if (preparedApp == null) Arm11Audio.open();
             var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
                 view::render, view::newSessionControls, view::receiveChat, view.chatInput,
-                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")), preparedApp, settings);
+                winner -> view.winner = winner,
+                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
+                preparedApp, settings);
             if (kick != null) view.showServerKick(kick);
         } finally {
             Events.remove(ResetEvent.class, view.clearBuildingBars);
@@ -330,6 +344,7 @@ public final class UpstreamRenderedNetworkProbe {
                 if (build instanceof TileableLogicDisplayBuild display) display.updateTile();
                 if (build instanceof ConduitBuild conduit) conduit.advanceLiquidDraw();
                 if (build instanceof UnitFactoryBuild factory) advanceFactoryDraw(factory);
+                UpstreamAssemblerInspection.refreshLinkedModule(build);
             }
             for (var unit : Groups.unit) {
                 if (unit instanceof UnitWaterMove boat) boat.advanceWake();
@@ -413,14 +428,16 @@ public final class UpstreamRenderedNetworkProbe {
                 System.out.println("UPSTREAM_LIVE_ENEMY_GONE id=" + id);
             }
         }
-        UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
-            worldLabel);
+        float displayScale = 240f / (viewport.height() * Vars.tilesize);
+        UpstreamObjectiveMarkers.draw(Vars.state.rules, displayScale, worldLabel);
+        worldPings.draw(Math.min(frameSeconds * 60f, Vars.maxDeltaClient), displayScale, worldLabel);
         var orders = buildingControls.orders();
         orders.draw(viewport);
         var schematics = buildingControls.schematics();
         schematics.draw(viewport);
         weatherLayers.drawOver();
         port.render.UpstreamBuildingLights.end();
+        if (!chatInput.open()) assemblerInspection.drawSelection(buildingControls, Vars.player.team());
         float hudY = drawStatusHud();
         // Base Block.setBars order: health, power, items, then liquids.
         hudY = buildingBasicBars.drawHealth(target, buildingControls, Vars.player.team(), hudY);
@@ -428,6 +445,7 @@ public final class UpstreamRenderedNetworkProbe {
         hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
+        hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
         drawObjectives(hudY);
         drawChat();
         if (chatInput.open()) {
@@ -458,7 +476,8 @@ public final class UpstreamRenderedNetworkProbe {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
+                    : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
                     : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
                     : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {
@@ -514,7 +533,7 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     private float drawStatusHud() {
-        var rows = UpstreamStatusHud.collect();
+        var rows = UpstreamStatusHud.collect(winner);
         boolean changed = !rows.equals(lastStatus);
         if (changed) {
             statusLabels = new byte[rows.size()][];
@@ -593,6 +612,7 @@ public final class UpstreamRenderedNetworkProbe {
             String type = switch (catalog) {
                 case UpstreamTerrainRenderProbe.BLOCK_CATALOG -> "block";
                 case UpstreamTerrainRenderProbe.UNIT_CATALOG -> "unit";
+                case UpstreamTerrainRenderProbe.COMMAND_CATALOG -> "command";
                 default -> "item";
             };
             System.out.println("UPSTREAM_MENU_ICONS type=" + type + " drawn=" + drawn);
