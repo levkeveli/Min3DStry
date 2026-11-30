@@ -17,6 +17,7 @@ ALL_PROBES = [
     "map",
     "resource",
     "executor",
+    "mod-discovery",
     "campaign-settings",
     "campaign-content",
     "campaign-research",
@@ -240,6 +241,10 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
         probes.add("wave-routing")
         return "scoped"
 
+    if norm == "tools/verify_stock_local_mod_discovery.py" or norm.startswith(RUNTIME + "src/mod-discovery/"):
+        probes.add("mod-discovery")
+        return "scoped"
+
     if norm in COMBAT_EXACT or norm.startswith("research/upstream-runtime/host/UpstreamCombat"):
         flags["run_combat"] = True
         probes.add("wave-routing")
@@ -452,7 +457,11 @@ def main() -> int:
             event = json.load(fh)
         changed_files = push_changed_files(event.get("before", ""), event.get("after", ""))
 
-    scope = classify_smoke_scope(changed_files, event_name)
+    if event_name == "workflow_dispatch" and os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
+        scope = {key: False for key in _full_scope()}
+        scope.update(run_probes=True, probes=["mod-discovery"])
+    else:
+        scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)
     write_outputs(outputs)
     print(f"Smoke scope ({event_name or 'local'}): {json.dumps(outputs, sort_keys=True)}")
