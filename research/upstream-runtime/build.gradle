@@ -2485,7 +2485,7 @@ ${barOracle}""")
     public void finishSnapshotWorld(){
         state.set(State.playing);
         connecting = false;
-        // The native receiver owns its packet queue and only resumes dispatch after the world loads.
+        // Native dispatch resumes after loading and does not use Net\'s clientLoaded flag.
         lastSnapshotTimestamp = Time.millis();
     }
 

@@ -64,6 +64,7 @@ NET_EXACT = {
 }
 
 SAVE_EXACT = {
+    "tools/verify_stock_fullscreen_minimap.py",
     "research/upstream-runtime/host/UpstreamCurrentSaveFixture.java",
 }
 
