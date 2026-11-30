@@ -73,6 +73,7 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
     private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
     private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
+    private final UpstreamAssemblerInspection assemblerInspection = new UpstreamAssemblerInspection();
     private UpstreamLiveBuildControls buildingControls = createBuildControls();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
@@ -1779,7 +1780,8 @@ public final class UpstreamSinglePlayerApp {
                     boolean aimHeld = (input & UpstreamSinglePlayerInput.X_HELD) != 0;
                     boolean fireHeld = (input & UpstreamSinglePlayerInput.L_HELD) != 0;
                     if (weaponInput.releasePauses((input & UpstreamSinglePlayerInput.X_PRESSED) != 0,
-                            aimHeld, !moveInput.isZero(), fireHeld, now)) {
+                            aimHeld, !moveInput.isZero(), fireHeld, now)
+                            && !buildingControls.buildingConfig().editingInstructions()) {
                         openPauseMenu();
                     }
                     if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) {
@@ -1997,6 +1999,7 @@ public final class UpstreamSinglePlayerApp {
         var schematics = buildingControls.schematics();
         schematics.draw(viewport);
         port.render.UpstreamBuildingLights.end();
+        if (!pauseOpen) assemblerInspection.drawSelection(buildingControls, Vars.player.team());
         drawCoreItems();
         drawPositionReadout();
         float hudY = drawStatusHud();
@@ -2006,6 +2009,7 @@ public final class UpstreamSinglePlayerApp {
         hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
+        hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
         drawObjectives(hudY);
         worldMessages.draw(target);
         drawBossBar();
@@ -2035,7 +2039,8 @@ public final class UpstreamSinglePlayerApp {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
+                    : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
                     : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
                     : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {
