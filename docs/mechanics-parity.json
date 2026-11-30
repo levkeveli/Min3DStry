@@ -638,6 +638,7 @@
       "evidence": [
         "docs/net/upstream-protocol.md",
         "tools/verify_stock_live_rotation.py",
+        ".github/workflows/upstream-arm11-smoke.yml",
         "research/upstream-runtime/arm11/m3ds_net_bridge.c",
         "research/upstream-runtime/src/network-live/java/UpstreamLiveNetworkProbe.java",
         "research/upstream-runtime/src/network-render/java/UpstreamRenderedNetworkProbe.java",
