@@ -47,7 +47,9 @@ order, and serialized mod versions by running
 It covers a nested ZIP, an HJSON folder, an absent dependency, a disabled
 installation, an invalid archive, and an empty mods directory.
 
-ARM11 discovery and the title route are pending. Full mod support also needs
+The `stock_local_mod_discovery` ARM11 smoke dispatch compares the staged JVM
+probe with that stock result before generating TeaVM C and building the ROM.
+ARM11 runtime verification and the title route are pending. Full mod support also needs
 stock content loading, asset repacking, scripts, and support for desktop JVM
 class mods, which upstream loads through `Platform.loadJar`.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
