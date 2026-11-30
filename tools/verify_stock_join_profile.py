@@ -45,7 +45,7 @@ def screenshot_palette(rpc, output):
         time.sleep(0.1)
 
 
-def check_profile(server, log, directory, edit):
+def check_profile(server, log, directory, host, edit):
     state = (
         f"var pilot = Groups.player.find(boolf(p => String(p.name)==={json.dumps(NAME)})); "
         "if (pilot === null || (pilot.color().rgba8888() >>> 0) !== 0x2cabfeff) "
@@ -53,9 +53,15 @@ def check_profile(server, log, directory, edit):
         "var profile = new Packages.arc.Settings(); "
         f"profile.setDataDirectory(new Packages.arc.files.Fi({json.dumps(directory.as_posix())})); "
         "profile.load(); "
+        "var base64 = Packages.arc.util.serialization.Base64Coder; "
+        # The stock server's UUID includes the eight-byte CRC field from ConnectPacket.
+        "var raw = base64.decode(String(pilot.uuid())); "
+        "var saved = base64.decode(String(profile.getString('uuid'))); "
+        "var Arrays = Packages.java.util.Arrays; "
         f"if (String(profile.getString('name')) !== {json.dumps(NAME)} "
         "|| (profile.getInt('color-0') >>> 0) !== 0x2cabfeff "
-        "|| String(profile.getString('uuid')) !== String(pilot.uuid())) "
+        "|| raw.length !== 16 || saved.length !== 8 || !Arrays.equals(Arrays.copyOf(raw, 8), saved) "
+        f"|| String(profile.getString({json.dumps('usid-' + host)})) !== String(pilot.usid())) "
         "throw 'Saved original settings differ from the session'; "
     )
     if edit:
@@ -88,8 +94,11 @@ def replay(args, server, server_log, directory, edit):
             wait_for(args.log, proc, r"UPSTREAM_PLAYER_PROFILE palette=open colors=16", 45)
             screenshot_palette(rpc, output / "stock-palette.png")
             wait_for(args.log, proc, r"UPSTREAM_PLAYER_PROFILE color=saved index=15\b", 35)
+        selected = r"UPSTREAM_LAN_SELECTED address=(\S+) port=6567\b"
+        client_log = wait_for(args.log, proc, selected, 85)
+        host = re.search(selected, client_log).group(1)
         wait_for(args.log, proc, r"UPSTREAM_NETWORK_FRAME unit=\d+", 135)
-        check_profile(server, server_log, directory, edit)
+        check_profile(server, server_log, directory, host, edit)
         (output / "joined.png").write_bytes(rpc.screenshot(res_scale=1))
         wait_for(args.log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT\b", 80)
         wait_for(server_log, server, rf"{re.escape(NAME)} has disconnected", 30)
