@@ -67,7 +67,7 @@ def setup_sd(root):
     (root / "logic-clipboard.mlog").write_text(PROGRAM, encoding="utf-8", newline="\n")
 
 
-def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3)):
+def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3), hidden_rows=()):
     # Sample both sides of each row inside the menu. The left build sidebar
     # shares the menu's panel color and cannot distinguish the two screens.
     panel = (45, 52, 64)
@@ -76,6 +76,7 @@ def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3))
     common_rows = tuple((x, 286 + row * 25) for x in (94, 304) for row in visible_rows)
     expected = dict.fromkeys(common_rows, panel)
     expected.update(dict.fromkeys(first_row, background if instructions else panel))
+    expected.update({(x, 286 + row * 25): background for x in (94, 304) for row in hidden_rows})
     deadline = time.monotonic() + 5
     while True:
         screenshot = rpc.screenshot(res_scale=1)
@@ -109,7 +110,7 @@ def inspect_editor(log, proc, rpc, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=globals rows=[1-9]\d* paused=false", 35)
     capture_editor(rpc, output / "processor-globals.png")
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=globalInfo rows=[1-9]\d* paused=false", 35)
-    capture_editor(rpc, output / "processor-global-description.png", visible_rows=())
+    capture_editor(rpc, output / "processor-global-description.png", visible_rows=(), hidden_rows=(1, 3))
 
 
 def inspect_stock(server, log):
