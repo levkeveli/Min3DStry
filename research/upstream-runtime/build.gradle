@@ -75,6 +75,7 @@ def entryPoints = [
     'terrain-draw': 'UpstreamTerrainDrawProbe',
     'terrain-render': 'UpstreamTerrainRenderProbe',
     'file-metadata': 'port.UpstreamFileMetadataProbe',
+    'mod-discovery': 'UpstreamLocalModsProbe',
     'campaign-settings': 'UpstreamCampaignSettingsProbe',
     'campaign-sector': 'UpstreamCampaignSectorProbe',
     'campaign-content': 'UpstreamCampaignContentStateProbe',
@@ -147,6 +148,7 @@ def fluidSources = [
 ]
 def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks', 'erekir-ducts']
 def usesCampaignSettings = probe == 'campaign-settings'
+def usesModDiscovery = probe == 'mod-discovery'
 def usesCampaignSector = probe == 'campaign-sector'
 def usesCampaignContent = probe == 'campaign-content'
 def usesCampaignResearch = probe == 'campaign-research'
@@ -160,17 +162,18 @@ def usesStatusHud = probe == 'status-hud'
 def usesCampaignSaves = probe == 'campaign-saves'
 def usesCampaignSavesLoad = probe == 'campaign-saves-load'
 def usesCampaignSlotDiscovery = probe == 'campaign-slot-discovery'
-def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery || usesSinglePlayerApp
+def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery || usesSinglePlayerApp || usesModDiscovery
 def usesWorldSources = probe in ['world', 'world-save', 'world-roundtrip', 'world-stream',
                                  'terrain-draw', 'save-decode', 'save-rows'] || usesCampaignSector || usesCampaignSlotMeta || usesCampaignLaunch || usesCampaignCapture || usesCampaignSavesLoad || usesCampaignSlotDiscovery || usesLiveNetwork || usesTerrainRenderer || usesSimulation || usesSinglePlayer
 def initializesContent = probe == 'content-init' || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
 def usesContentSources = probe in ['content', 'stock-settings'] || initializesContent || usesStatusHud
-def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings
-def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings
+def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings || usesModDiscovery
+def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings || usesModDiscovery
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
 def pluginsToLoad = []
 if (usesArcSources) pluginsToLoad.add('port.ResourceVirtualMethods')
 if (usesExecutor) pluginsToLoad.add('port.concurrent.ArcPoolSupport')
+if (usesWorldSources || usesModDiscovery) pluginsToLoad.add('port.ModClassLoaderSupport')
 if (usesWorldSources || usesCampaignSectorInfo) {
     pluginsToLoad.add('port.AnonymousClassSupport')
 }
@@ -362,6 +365,9 @@ if (usesArcSources || usesExecutor) {
     if (usesCampaignJsonCompat) {
         stagedClasses.addAll(['arc/util/serialization/Json.class', 'arc/util/serialization/Json$*.class'])
     }
+    if (usesModDiscovery) {
+        stagedClasses.addAll(['mindustry/core/Platform.class', 'mindustry/core/Platform$*.class'])
+    }
     // TeaVM resolves dependency classes before compiled project classes.
     def contentDependencies = tasks.register('prepareContentDependencies', Zip) {
         dependsOn 'prepareUpstreamProbe'
@@ -395,7 +401,7 @@ if (usesArcSources) {
 if (!pluginsToLoad.isEmpty() || usesCampaignJsonCompat) {
     dependencies {
         compileOnly 'org.teavm:teavm-core:0.16.0'
-        if (usesCampaignSectorInfo) {
+        if (usesCampaignSectorInfo || usesModDiscovery) {
             compileOnly 'org.teavm:teavm-extension-apis:0.16.0'
             compileOnly 'org.teavm:teavm-extension-spi:0.16.0'
         }
@@ -624,6 +630,9 @@ if (probe == 'unified') {
 if (probe == 'file-metadata') {
     sourceSets.main.java.srcDir('src/file/java')
 }
+if (usesModDiscovery) {
+    sourceSets.main.java.srcDir('src/mod-discovery/java')
+}
 if (usesCampaignSettings) {
     sourceSets.main.java.srcDir('src/campaign-settings/java')
 }
@@ -773,7 +782,10 @@ tasks.register('prepareUpstreamProbe') {
     if (usesCampaignJsonCompat) {
         outputs.file(arcJsonFile)
     }
-    if (usesCampaignSectorInfo) {
+    if (usesModDiscovery) {
+        outputs.file(sourceDir.map { it.file('mindustry/core/Platform.java') })
+    }
+    if (usesCampaignSectorInfo || usesModDiscovery) {
         outputs.file(reflectionPolicyFile)
     }
     if (usesSinglePlayer || (usesRenderedClient && usesLiveNetwork)) {
@@ -1656,10 +1668,11 @@ import port.audio.Arm11Audio;''')
             service.parentFile.mkdirs()
             service.setText(pluginsToLoad.join('\n') + '\n', 'UTF-8')
         }
-        if (usesCampaignSectorInfo) {
+        if (usesCampaignSectorInfo || usesModDiscovery) {
             def policy = reflectionPolicyFile.get().asFile
             policy.parentFile.mkdirs()
-            policy.setText('port.SectorInfoReflectionPolicy\n', 'UTF-8')
+            def policyClass = usesModDiscovery ? 'port.ModMetaReflectionPolicy' : 'port.SectorInfoReflectionPolicy'
+            policy.setText(policyClass + '\n', 'UTF-8')
         }
         def sha256 = MessageDigest.getInstance('SHA-256').digest(referenceJar.bytes).encodeHex().toString()
         if (sha256 != 'faeaf247a8b622de940181a96cb21cb20692d3c3da4e8ac3f79cb4af5059aa6c') {
@@ -2346,6 +2359,24 @@ ${barOracle}""")
             adapted.parentFile.mkdirs()
             // TeaVM C runs its managed threads on one execution lane.
             adapted.setText(source.replace(processorCount, '1'), 'UTF-8')
+        }
+        if (usesModDiscovery) {
+            def path = 'mindustry/core/Platform.java'
+            def source = new String(readUpstream('core/src/' + path), 'UTF-8')
+            def signature = '    default ClassLoader loadJar(Fi jar, ClassLoader parent) throws Exception{'
+            def next = '    /** Steam: Update lobby visibility.*/'
+            def start = source.indexOf(signature)
+            def end = source.indexOf(next, start)
+            if (start < 0 || end < 0 || !source.substring(start, end).contains('new URLClassLoader(')) {
+                throw new GradleException('Pinned Platform.loadJar implementation changed')
+            }
+            def adapted = sourceDir.get().file(path).asFile
+            adapted.parentFile.mkdirs()
+            adapted.setText(source.substring(0, start) + signature + '''
+        throw new UnsupportedOperationException("Java class loading is outside the mod discovery probe");
+    }
+
+''' + source.substring(end), 'UTF-8')
         }
         if (initializesContent) {
             def bytes = providers.exec {

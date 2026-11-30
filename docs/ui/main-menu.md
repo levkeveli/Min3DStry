@@ -35,9 +35,30 @@ UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok forma
 
 The [offline replay](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076074292)
 also reopens a saved HUD setting on Azahar, covering the handheld persistence
-path. Mod handling is not part of this shell: v160.8 loads mods as JVM code via
-`Mods.platform.loadJar` (a `URLClassLoader`), which the TeaVM/ARM11 runtime
-cannot execute.
+path.
+
+## Local mods
+
+The pinned v160.8 loader enumerates installed folders and archives, resolves
+their manifests and dependencies, and reads the enabled flags from Arc Settings.
+The discovery fixture in #835 records the original loader's menu order, load
+order, and serialized mod versions by running
+`tools/verify_stock_local_mod_discovery.py` with the unmodified v160.8 server JAR.
+It covers a nested ZIP, an HJSON folder, an absent dependency, a disabled
+installation, an invalid archive, and an empty mods directory.
+
+The `stock_local_mod_discovery` ARM11 smoke dispatch compares the staged JVM
+probe with that stock result before generating TeaVM C and building the ROM.
+The same verifier accepts `--rom` to replay both the installed and empty
+inventories in New 3DS Azahar. Commit `681cc176` matched the stock JVM
+field for field and in order, including the saved disabled installation
+and the nested ZIP's dependency. The standalone probe uses the original
+`Mods.load` and retains the original metadata fields for Arc Json on TeaVM.
+[New 3DS console captures and inventory logs](https://github.com/levkeveli/Min3DStry/actions/runs/46337976105/artifacts/15340119008)
+
+The live title route, stock content loading, asset repacking, scripts and
+desktop JVM class mods remain open.
+[Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
 ## Unified ARM11 Core Database
 
