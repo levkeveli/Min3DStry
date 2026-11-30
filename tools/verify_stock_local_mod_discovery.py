@@ -69,9 +69,9 @@ def capture_stock(java, server, directory):
     return lines
 
 
-def capture_arm11(rom, azahar, directory, output):
+def capture_arm11_log(rom, azahar, directory, output, probe, done):
     sd = (output / "sdmc").resolve()
-    shutil.copytree(directory, sd / "3ds/min3dstry/mod-discovery-probe")
+    shutil.copytree(directory, sd / "3ds/min3dstry" / probe)
     emulator = sp.az.resolve_azahar_bin(azahar)
     config, log = sp.az.resolve_azahar_paths(emulator)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
@@ -82,9 +82,9 @@ def capture_arm11(rom, azahar, directory, output):
         process, rpc = sp._launch_azahar("new3ds", rom, emulator, config, log)
         try:
             sp._wait_for_log(log, process, r"UPSTREAM_MEMORY appHeap=\d+", 30)
-            text = sp._wait_for_log(log, process, r"UPSTREAM_LOCAL_MODS_DONE count=\d+", 45)
+            text = sp._wait_for_log(log, process, done, 45)
             (output / "new3ds-console.png").write_bytes(rpc.screenshot(res_scale=1))
-            return INVENTORY_LINE.findall(text)
+            return text
         finally:
             rpc.close()
             sp._stop_proc(process, emulator)
@@ -123,7 +123,9 @@ def main():
     print("\n".join(stock))
     if args.rom:
         for name, directory, expected in (("installed", fixture, stock), ("empty", empty, stock_empty)):
-            actual = capture_arm11(args.rom, args.azahar, directory, args.output / name)
+            text = capture_arm11_log(args.rom, args.azahar, directory, args.output / name,
+                                     "mod-discovery-probe", r"UPSTREAM_LOCAL_MODS_DONE count=\d+")
+            actual = INVENTORY_LINE.findall(text)
             if actual != expected:
                 raise AssertionError(f"ARM11 {name} inventory differs:\n" + "\n".join(actual))
         print("UPSTREAM_LOCAL_MODS_PASS new3ds installed=stock empty=stock")

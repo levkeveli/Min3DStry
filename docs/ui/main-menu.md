@@ -56,9 +56,31 @@ and the nested ZIP's dependency. The standalone probe uses the original
 `Mods.load` and retains the original metadata fields for Arc Json on TeaVM.
 [New 3DS console captures and inventory logs](https://github.com/levkeveli/Min3DStry/actions/runs/46337976105/artifacts/15340119008)
 
-The live title route, stock content loading, asset repacking, scripts and
+The live title route and startup integration, asset repacking, scripts and
 desktop JVM class mods remain open.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
+
+The declarative content probe for #839 uses the pinned
+`ContentLoader.createModContent` and `ContentParser`. Its JVM reference puts
+the original stock IDs and the fixture's item, liquid and crafter registry in
+`stock-content.txt`. The compressed add-on's crafter references copper and
+the folder dependency's ore and liquid. The fixture also verifies that disabled
+and unresolved mods add no content, and that an invalid JSON entry reports
+the original content error. Run `tools/verify_stock_local_mod_content.py`
+with the unmodified v160.8 server JAR to produce the reference. The
+`stock_local_mod_content` smoke dispatch builds the corresponding ARM11 probe.
+The staged Arc JSON reader keeps the original field access for this probe.
+Handheld liquid bar caches are transient so the original parser validates the
+stock block fields when loading a mod. TeaVM retains the original constructors
+and fields used by the fixture, including the item and liquid recipe stacks.
+
+The [New 3DS Azahar replay at `7553d70c`](https://github.com/levkeveli/Min3DStry/actions/runs/46342249972/artifacts/15343201784)
+matched the unmodified v160.8 JVM in both installed and empty cases. Both
+reported the unchanged stock ID fingerprint `eecf02f6694a0e22`. The
+installed case registered ore 22, alloy 23, solvent 11 and refiner 447 with
+matching requirements, inputs, outputs and craft time. The original parser
+rejected the malformed definition, and disabled and unresolved packages
+added nothing.
 
 ## Unified ARM11 Core Database
 
