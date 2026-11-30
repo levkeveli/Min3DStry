@@ -449,8 +449,10 @@ keeps the loaded instructions in the draft until you select **Apply** or
 leave the program list. Oversized clipboard files leave the draft intact.
 
 The stock JVM reference checks copy, deferred load, rejection and original
-link preservation. The grouped New 3DS replay copies the modified draft,
-clears it, loads it again and checks the applied program in stock Java.
+link preservation. The grouped New 3DS replay at `37997d4` copied the
+modified draft, cleared it, loaded it again and applied it in both modes.
+Unmodified v160.8 Java confirmed exact source, both links and Canvas output.
+[New 3DS captures and original Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46494172213/artifacts/15419126316).
 
 ## Processor variables
 
