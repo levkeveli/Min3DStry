@@ -48,6 +48,7 @@ def capture_pause_selection(rpc, path):
     deadline = time.monotonic() + 22
     best = (-1, -1)
     diagnostic = None
+    diagnostic_png = None
     while True:
         png = rpc.screenshot(res_scale=1)
         pixels = sp.az.inspect_png(png, panel + marker + quit_marker + label)["samples"]
@@ -64,8 +65,9 @@ def capture_pause_selection(rpc, path):
         if score > best:
             best = score
             diagnostic = (planet_count, quit_count, label_count, panel_pixels)
-            path.with_name("new3ds-pause-menu-failed.png").write_bytes(png)
+            diagnostic_png = png
         if time.monotonic() >= deadline:
+            path.with_name("new3ds-pause-menu-failed.png").write_bytes(diagnostic_png)
             raise AssertionError(f"Planet Map selection missing: planet, quit, label, panel={diagnostic}")
         time.sleep(0.15)
 

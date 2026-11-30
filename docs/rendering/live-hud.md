@@ -350,3 +350,8 @@ The unmodified Java v160.8 reader reopened the resulting campaign save.
 The replay waits for the Planet Map selection and checks the visible selector
 chevron and row label before capturing the menu.
 [Globe capture, log and save](https://github.com/levkeveli/Min3DStry/actions/runs/46324756811/artifacts/15337543385)
+
+The integrated New 3DS replay at `c1cc6020` captured the selected Planet Map
+row and The Onset globe, then logged the return to sector 10 and a clean save.
+Stock Java reopened the save from the same run.
+[Integrated campaign captures and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46342546671/artifacts/15345756323)
