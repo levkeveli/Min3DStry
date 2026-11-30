@@ -27,7 +27,7 @@ normalization and collation, and access to an original Arc Java field.
       -PreferenceJar=/path/to/server-release.jar runProbeJvm
 
 The Java 17 reference prints
-`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok`.
+`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok slots=thread-safe`.
 It includes an interpreted JavaScript callback coerced to a Java `Runnable`.
 
 Add `-PrhinoCheckout=/path/to/rhino` to test the TeaVM bridge variant.
@@ -38,10 +38,16 @@ reflection policy for the fixture. The callback passes on Java 17 in both
 variants. A separate TeaVM-generated C executable also invoked a registered
 `Runnable` proxy on the Windows host.
 
-With the bridge variant enabled, `generateC` reaches the remaining TeaVM
-0.16.0 linker gaps for `StampedLock`, `Collator` and `Normalizer`.
-The ARM11 runtime still needs those APIs and native verification of the
-stock script and Java bindings.
+The same variant stages the original thread-safe slot map with monitor-backed
+shared reads and exclusive writes. The iterator keeps its caller-held read
+lock. The Java 17 fixture exercises the thread-safe object setting with and
+without the adapters. A standalone TeaVM-generated C check verified shared
+reads, exclusive writes, and interrupt preservation on Windows.
+
+With both adapters enabled, `generateC` reaches the remaining TeaVM 0.16.0
+linker gaps for `Collator` and `Normalizer`. The ARM11 runtime still needs
+those Unicode operations and native verification of the stock script and Java
+bindings.
 [Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
 · [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
 · [Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).

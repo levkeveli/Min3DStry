@@ -97,7 +97,7 @@ if (!entryPoints.containsKey(probe)) {
 }
 def entryPoint = entryPoints[probe]
 def rhinoCheckout = providers.gradleProperty('rhinoCheckout')
-def usesStockRhinoProxy = probe == 'mod-script' && rhinoCheckout.isPresent()
+def usesStockRhinoAdapters = probe == 'mod-script' && rhinoCheckout.isPresent()
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
@@ -395,21 +395,25 @@ if (usesArcSources || usesExecutor) {
         tasks.named('compileJava') { dependsOn audit }
     }
     dependencies { implementation files(contentDependencies.flatMap { it.archiveFile }).builtBy(contentDependencies) }
-} else if (!usesStockRhinoProxy) {
+} else if (!usesStockRhinoAdapters) {
     dependencies { implementation files(referenceJar) }
 }
-if (usesStockRhinoProxy) {
+if (usesStockRhinoAdapters) {
     def rhinoRevision = '32395f942976a6d1d21ec9877664554cd5762306'
     def bridgeSource = layout.buildDirectory.dir('stock-rhino-bridge')
     def bridgeFile = bridgeSource.map { it.file('rhino/VMBridge.java') }
-    def stageBridge = tasks.register('prepareStockRhinoBridge') {
+    def slotMapFile = bridgeSource.map { it.file('rhino/ThreadSafeSlotMapContainer.java') }
+    def stageBridge = tasks.register('prepareStockRhinoAdapters') {
         inputs.property('rhinoRevision', rhinoRevision)
         inputs.property('rhinoCheckout', rhinoCheckout)
-        outputs.file(bridgeFile)
+        outputs.files(bridgeFile, slotMapFile)
         doLast {
-            def source = providers.exec {
-                commandLine 'git', '-C', rhinoCheckout.get(), 'show', "${rhinoRevision}:src/rhino/VMBridge.java"
-            }.standardOutput.asText.get()
+            def readRhino = { String sourceName ->
+                providers.exec {
+                    commandLine 'git', '-C', rhinoCheckout.get(), 'show', "${rhinoRevision}:src/rhino/${sourceName}.java"
+                }.standardOutput.asText.get()
+            }
+            def source = readRhino('VMBridge')
             def helper = source.indexOf('        // XXX: How to handle interfaces array')
             def helperEnd = source.indexOf('\n    }', helper)
             def instantiate = source.indexOf('        Object proxy;')
@@ -430,10 +434,23 @@ if (usesStockRhinoProxy) {
             File output = bridgeFile.get().asFile
             output.parentFile.mkdirs()
             output.setText(source, 'UTF-8')
+
+            // Protect every slot read, including the iterator's externally held read lock.
+            def slots = readRhino('ThreadSafeSlotMapContainer')
+            def optimistic = /(?ms)^        long stamp = lock\.tryOptimisticRead\(\);\n.*?^        stamp = lock\.readLock\(\);/
+            if ((slots =~ optimistic).count != 3 || !slots.contains('new StampedLock()')) {
+                throw new GradleException('Pinned Rhino slot map layout changed')
+            }
+            slots = slots.replace('import java.util.concurrent.locks.*;', 'import port.rhino.SlotMapLock;')
+                .replace('StampedLock', 'SlotMapLock')
+                .replaceAll(optimistic, '        long stamp = lock.readLock();')
+            slotMapFile.get().asFile.setText(slots, 'UTF-8')
         }
     }
+    def stagedRhinoClasses = ['rhino/VMBridge.class', 'rhino/ThreadSafeSlotMapContainer.class']
     def bridgeDependencies = tasks.register('prepareStockRhinoDependencies', Zip) {
-        from(zipTree(referenceJar)) { exclude 'rhino/VMBridge.class' }
+        inputs.property('stagedRhinoClasses', stagedRhinoClasses)
+        from(zipTree(referenceJar)) { exclude stagedRhinoClasses }
         destinationDirectory = layout.buildDirectory.dir('probe-dependencies/mod-script')
         archiveFileName = 'stock-rhino-dependencies.jar'
     }

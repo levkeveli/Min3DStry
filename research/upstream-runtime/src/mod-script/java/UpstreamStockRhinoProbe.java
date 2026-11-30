@@ -1,6 +1,7 @@
 import java.net.URI;
 
 import rhino.Context;
+import rhino.ContextFactory;
 import rhino.ImporterTopLevel;
 import rhino.ScriptRuntime;
 import rhino.module.ModuleScript;
@@ -9,7 +10,13 @@ import rhino.module.RequireBuilder;
 /** Verifies the interpreter and Java bridge in the official v160.8 server JAR. */
 public final class UpstreamStockRhinoProbe {
     public static void main(String[] args) {
-        Context context = Context.enter();
+        var factory = new ContextFactory() {
+            @Override
+            protected boolean hasFeature(Context context, int feature) {
+                return feature == Context.FEATURE_THREAD_SAFE_OBJECTS || super.hasFeature(context, feature);
+            }
+        };
+        Context context = factory.enterContext();
         try {
             context.setOptimizationLevel(-1);
             var scope = new ImporterTopLevel(context);
@@ -43,7 +50,7 @@ public final class UpstreamStockRhinoProbe {
             }, context, scope, scope, new Object[0], false);
             Object calls = context.evaluateString(scope, "callbacks", "callback.js", 1);
             if (Context.toNumber(calls) != 1) throw new AssertionError("Stock Java callback did not run");
-            System.out.println("UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok");
+            System.out.println("UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok slots=thread-safe");
         } finally {
             Context.exit();
         }
