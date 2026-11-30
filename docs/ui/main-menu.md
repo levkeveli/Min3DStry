@@ -38,6 +38,12 @@ world, the session log and the unmodified Java readback. The replay at
 
 Pass `--exit-mode kick` to replay an original Java server kick. The replay
 checks the dismissal notice before returning to title and reopening the save.
+The kick replay passed in Azahar 2126.2 New 3DS mode on ROM `a43662a9`.
+The original Java v160.8 server reopened the resulting Glacier save with
+173 copper. Its SHA-256 is
+`8e447d34305f303308c236c925d5b3e9eb35dd049692a554aeaba4156262a404`.
+[Kick notice](../rendering/evidence/new3ds-stock-title-kick-a43662a9.png)
+· [Reloaded offline world](../rendering/evidence/new3ds-stock-title-kick-offline-a43662a9.png)
 
 ## Stock settings
 
