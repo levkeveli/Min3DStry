@@ -119,11 +119,13 @@ static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int32_t draws;
 static int32_t world_blend = -1;
 static u32 world_fade;
-static C3D_Tex minimap_texture;
-static C2D_Image minimap_image;
-static Tex3DS_SubTexture minimap_subtexture;
-static bool minimap_ready;
-static int minimap_width, minimap_height;
+typedef struct {
+    C3D_Tex texture;
+    Tex3DS_SubTexture subtexture;
+    bool ready;
+} MinimapTexture;
+
+static MinimapTexture minimap_textures[2];
 static uint8_t minimap_pixels[128 * 128 * 4] __attribute__((aligned(8)));
 
 static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
@@ -135,24 +137,21 @@ static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
     return ((y / 8) * (row_width / 8) + x / 8) * 64 + morton;
 }
 
-void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height) {
+void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height, int32_t fullscreen) {
     if (!pixels || width < 8 || height < 8 || width > 128 || height > 128
             || (width & (width - 1)) || (height & (height - 1))) return;
-    if (!minimap_ready || width != minimap_width || height != minimap_height) {
-        if (minimap_ready) C3D_TexDelete(&minimap_texture);
-        minimap_ready = false;
-        if (!C3D_TexInit(&minimap_texture, (u16)width, (u16)height, GPU_RGBA8)) return;
-        C3D_TexSetFilter(&minimap_texture, GPU_NEAREST, GPU_NEAREST);
-        C3D_TexSetWrap(&minimap_texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-        minimap_subtexture = (Tex3DS_SubTexture){
+    MinimapTexture *map = &minimap_textures[fullscreen != 0];
+    if (!map->ready || width != map->subtexture.width || height != map->subtexture.height) {
+        if (map->ready) C3D_TexDelete(&map->texture);
+        map->ready = false;
+        if (!C3D_TexInit(&map->texture, (u16)width, (u16)height, GPU_RGBA8)) return;
+        C3D_TexSetFilter(&map->texture, GPU_NEAREST, GPU_NEAREST);
+        C3D_TexSetWrap(&map->texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        map->subtexture = (Tex3DS_SubTexture){
             .width = (u16)width, .height = (u16)height,
             .left = 0.0f, .top = 1.0f, .right = 1.0f, .bottom = 0.0f
         };
-        minimap_image.tex = &minimap_texture;
-        minimap_image.subtex = &minimap_subtexture;
-        minimap_width = width;
-        minimap_height = height;
-        minimap_ready = true;
+        map->ready = true;
     }
     // PICA200 stores ABGR texels in Morton order within each 8-by-8 tile.
     // The source starts at world Y=0, which belongs at the bottom of the map.
@@ -166,11 +165,12 @@ void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t h
             abgr[3] = rgba[0];
         }
     }
-    C3D_TexUpload(&minimap_texture, minimap_pixels);
+    C3D_TexUpload(&map->texture, minimap_pixels);
 }
 
-void m3ds_terrain_minimap_draw(float x, float y, float size) {
-    if (!minimap_ready || !target || size <= 0.0f) return;
+void m3ds_terrain_minimap_draw(float x, float y, float size, int32_t fullscreen) {
+    MinimapTexture *map = &minimap_textures[fullscreen != 0];
+    if (!map->ready || !target || size <= 0.0f) return;
     // The build palette rebinds the bottom screen inside drawEntities().
     // Rebind the world target before drawing the HUD minimap.
     C2D_SceneBegin(target);
@@ -183,8 +183,9 @@ void m3ds_terrain_minimap_draw(float x, float y, float size) {
         C2D_Color32(95, 105, 122, 255));
     C2D_ImageTint tint;
     C2D_PlainImageTint(&tint, C2D_Color32(255, 255, 255, 255), 1.0f);
-    C2D_DrawImageAt(minimap_image, x, y, 0.3f, &tint,
-        size / (float)minimap_width, size / (float)minimap_height);
+    C2D_Image image = {&map->texture, &map->subtexture};
+    C2D_DrawImageAt(image, x, y, 0.3f, &tint,
+        size / map->subtexture.width, size / map->subtexture.height);
 }
 
 int32_t m3ds_terrain_mount_assets(void) {
@@ -1675,14 +1676,8 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
         stock_labels &= catalog_label(">", 285, 15, 0.55f, 50, text);
     }
     const bool schematics = catalog == schematic_catalog;
-    if (schematics) {
-        C2D_DrawRectSolid(152, 4, 0.5f, 64, 34, panel);
-        stock_labels &= catalog_label("Edit", 184, 15, 0.52f, 58, text);
-        C2D_DrawRectSolid(224, 4, 0.5f, 88, 34, panel);
-        stock_labels &= catalog_label("Capture", 268, 15, 0.52f, 82, text);
-    }
-    stock_labels &= catalog_label(labels, schematics ? 76 : 160, 15, 0.52f,
-                                  categories ? 190 : schematics ? 144 : 300, text);
+    stock_labels &= catalog_label(labels, schematics ? 49 : 160, 15, 0.52f,
+                                  categories ? 190 : schematics ? 82 : 300, text);
     int32_t visible_icons = 0;
     for (int row = 0; row < 6; row++) {
         labels += strlen(labels) + 1;
@@ -1692,6 +1687,17 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
         C2D_DrawRectSolid(8, y, 0.5f, 304, 23, active ? selected_panel : panel);
         if (draw_menu_icon(row, icons[row], catalog, y)) visible_icons++;
         stock_labels &= catalog_label(labels, 177, y + 4, 0.50f, 254, active ? accent : text);
+    }
+    if (schematics) {
+        C2D_DrawRectSolid(96, 4, 0.5f, 48, 34, panel);
+        C2D_DrawRectSolid(152, 4, 0.5f, 64, 34, panel);
+        C2D_DrawRectSolid(224, 4, 0.5f, 88, 34, panel);
+        labels += strlen(labels) + 1;
+        stock_labels &= catalog_label(labels, 120, 15, 0.48f, 44, text);
+        labels += strlen(labels) + 1;
+        stock_labels &= catalog_label(labels, 184, 15, 0.52f, 58, text);
+        labels += strlen(labels) + 1;
+        stock_labels &= catalog_label(labels, 268, 15, 0.52f, 82, text);
     }
     if (previous) {
         C2D_DrawRectSolid(8, 201, 0.5f, 88, 34, panel);
@@ -1728,9 +1734,12 @@ void m3ds_terrain_fini(void) {
     release_campaign_skybox();
 #endif
 #endif
-    if (minimap_ready) {
-        C3D_TexDelete(&minimap_texture);
-        minimap_ready = false;
+    for (unsigned i = 0; i < sizeof(minimap_textures) / sizeof(*minimap_textures); i++) {
+        MinimapTexture *map = &minimap_textures[i];
+        if (map->ready) {
+            C3D_TexDelete(&map->texture);
+            map->ready = false;
+        }
     }
 #ifdef M3DS_STOCK_FONT
     m3ds_stock_text_close();

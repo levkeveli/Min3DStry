@@ -14,7 +14,7 @@ gradle_log="$RUNNER_TEMP/gradle-generate.log"
 for attempt in 1 2 3; do
   if bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
       "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
-      "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified generateC 2>&1 | tee "$gradle_log"; then
+      "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runStockHostPacketCodecJvm generateC 2>&1 | tee "$gradle_log"; then
     break
   fi
   if [ "$attempt" -eq 3 ] || ! grep -Eq '429|Could not resolve' "$gradle_log"; then
@@ -63,6 +63,14 @@ python3 research/upstream-runtime/arm11/prepare_terrain_assets.py \
   --desktop "$RUNNER_TEMP/desktop.jar" --output-dir build/smoke-assets \
   --tex3ds "$RUNNER_TEMP/smoke-tex3ds" --singleplayer --live-audio
 python3 tools/verify_live_stock_audio.py build/smoke-assets
+servers_check="$RUNNER_TEMP/saved-servers-check"
+mkdir -p "$servers_check/classes" "$servers_check/settings"
+javac -cp "$stock_jar" -d "$servers_check/classes" \
+  "$runtime/src/unified/java/UpstreamServerAddress.java" \
+  "$runtime/src/unified/java/UpstreamSavedServers.java" \
+  "$runtime/src/unified/host/UpstreamSavedServersReference.java"
+java -cp "$servers_check/classes:$stock_jar" UpstreamSavedServersReference "$servers_check/settings"
+
 globe_reference="$RUNNER_TEMP/campaign-globe-reference"
 mkdir -p "$globe_reference"
 javac -cp "$RUNNER_TEMP/desktop.jar" -d "$globe_reference" \
@@ -112,5 +120,5 @@ for face in right left top bottom front back; do
   asset="cubemaps/stars/$face.png"
   unzip -p "$RUNNER_TEMP/desktop.jar" "$asset" | cmp - "build/smoke-arm11/romfs/$asset"
 done
-cp build/smoke-arm11/upstream-probe.3dsx "$RUNNER_TEMP/server-release.jar" build/unified-smoke/
+cp build/smoke-arm11/upstream-probe.3dsx "$RUNNER_TEMP/server-release.jar" build/smoke-assets/block_colors.png build/unified-smoke/
 unzip -p "$RUNNER_TEMP/assets.jar" assets/sprites/sprites.aatls > build/unified-smoke/sprites.aatls
