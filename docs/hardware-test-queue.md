@@ -51,8 +51,8 @@ merge:
 - `ndsp-mixer-ogg-streamer`: audible DSP output from the live mixer.
 - `live-ingame-sfx-music`: audible in-game DSP output.
 - `production-power-liquids`: physical New 3DS production/power/liquid run and
-  the Old 3DS XL AppMem footprint measurement (software evidence: host JVM,
-  TeaVM C `-O0`/`-O2`, Azahar New/Old).
+  application-memory footprint (software evidence: host JVM, TeaVM C
+  `-O0`/`-O2`, and New 3DS Azahar).
 - `world-sprite-renderer`: physical New 3DS frame-time sample and visual check
   of the textured world/unit pass (software evidence: host atlas/region tests,
   Azahar `ATLAS loaded`, textured screenshots, parity).
@@ -405,13 +405,13 @@ test SD directory and select the save from the title. Pan or zoom to keep
 the turrets, enemies and conveyor lines in view. Capture the screen at the
 measured camera position and confirm the cargo is moving.
 
-The New 3DS Azahar replay on `482c2b6` recorded 64 live enemies in wave two.
-In window 8, the viewport contained 30 enemies, 14 firing Duos, nine turret
+The New 3DS Azahar replay on `221b190a` recorded 67 live enemies in wave two.
+In window 8, the viewport contained 28 enemies, 14 firing Duos, nine turret
 projectiles and 48 items on belts at camera tile (121, 49). Window 9 also
 contained all four kinds of activity. The captured frame shows the turret
-line, combat and loaded conveyors. The fixture SHA-256 is
-`be7bf2e52798c1c0f846678f7a944bc45305adeb8342133ae02054710c5d7764`.
-[Save, trace and screenshot](https://github.com/levkeveli/Min3DStry/actions/runs/46316797457/artifacts/15332964328)
+line and loaded conveyors. The fixture SHA-256 is
+`f732a6d9376af306372f2480e37d1627a3e2a42f6cdc31f7fb43a5a77579fce6`.
+[Save, trace and screenshot](https://github.com/levkeveli/Min3DStry/actions/runs/46326183125/artifacts/15337481237)
 
 The New 3DS Azahar Ground Zero script checks the trace format and timing
 arithmetic. The stock workload replay additionally requires at least 20 live
