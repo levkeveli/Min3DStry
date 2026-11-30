@@ -354,7 +354,12 @@ replays, and stock Java multiplayer replay. The archived frames show the
 original Glacier view, the darkened exterior with the active core still
 visible, and the original view after the server restores the map area.
 The checks also sampled two exposed stock Core Nucleus texels through the
-localized HUD. [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46051348802/artifacts/15225957206)
+localized HUD. To reproduce the darkness replay with the unified ROM,
+invoke the stock multiplayer verifier with `--unified-boot --controls
+--controls-replay --world-atlas --join-from-title --locale de --model new3ds
+--world-darkness` and provide the ROM, atlas and stock server JAR. The hosted
+`stock_tile_shadows` dispatch runs this check alongside the separate
+stationary shadow replay. [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46051348802/artifacts/15225957206)
 
 ### Tile shadows
 

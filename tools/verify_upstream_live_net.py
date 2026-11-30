@@ -2697,6 +2697,8 @@ def main():
     output = args.rom.parent / "upstream-live-net"
     if args.tile_shadows:
         output /= "tile-shadows"
+    elif args.world_darkness:
+        output /= "world-darkness"
     if args.verify_objective_markers and args.locale != "en":
         output /= args.locale
     output.mkdir(parents=True, exist_ok=True)

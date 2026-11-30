@@ -139,6 +139,7 @@ static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
         morton |= ((x >> bit) & 1) << (2 * bit);
         morton |= ((y >> bit) & 1) << (2 * bit + 1);
     }
+    // The 8-by-8 tiles are row-major. Only the texels inside a tile are Morton ordered.
     return ((y / 8) * (row_width / 8) + x / 8) * 64 + morton;
 }
 
@@ -761,13 +762,17 @@ static int32_t draw_world_mask(C3D_Tex *texture, const uint8_t *alpha, int32_t w
         C3D_TexSetWrap(texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     }
 
-    // The stock darkness shader uses black RGB and inverts the mask brightness into alpha.
+    // The caller supplies the stock alpha. GPU_RGBA8 stores alpha first in memory.
     for (int32_t y = 0; y < height + 2; y++) {
         for (int32_t x = 0; x < width + 2; x++) {
-            unsigned index = raster_texel((unsigned)x, (unsigned)y, world_mask_width);
-            world_mask_pixels[index * 4] = alpha[y * (width + 2) + x];
+            uint8_t *abgr = world_mask_pixels + raster_texel((unsigned)x, (unsigned)y, world_mask_width) * 4;
+            abgr[0] = alpha[y * (width + 2) + x];
+            abgr[1] = 0;
+            abgr[2] = 0;
+            abgr[3] = 0;
         }
     }
+    // C3D_TexUpload copies the bytes, so the buffer above is already in GPU tile order.
     C3D_TexUpload(texture, world_mask_pixels);
 
     const Tex3DS_SubTexture region = {
