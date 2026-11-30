@@ -1459,6 +1459,19 @@ jobs:
             --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/sprites.aatls $PWD/build/smoke-assets/block_colors.png" \
             | tee "$RUNNER_TEMP/light-lines.log"
           grep -Fx 'UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1' "$RUNNER_TEMP/light-lines.log"
+      - name: Verify the stock minimap core marker pixels
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=singleplayer runStockMinimapJvm \
+            --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/block_colors.png" \
+            | tee "$RUNNER_TEMP/minimap-core.log"
+          grep -Fx 'UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact' "$RUNNER_TEMP/minimap-core.log"
+          grep -Fx 'UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored' "$RUNNER_TEMP/minimap-core.log"
+          grep -Fx 'UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact' "$RUNNER_TEMP/minimap-core.log"
       - name: Verify stock Erekir duct transport in the port tick loop
         run: |
           set -o pipefail
