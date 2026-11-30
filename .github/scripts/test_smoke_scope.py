@@ -167,6 +167,14 @@ class SmokeScopeTests(unittest.TestCase):
         self.assertEqual(scope["probes"], ["campaign-launch"])
         self.assertFalse(scope["run_combat"])
 
+    def test_installed_mod_startup_change_requests_the_replay_and_rom(self) -> None:
+        scope = smoke_scope.classify_smoke_scope(["tools/verify_stock_mod_startup.py"], "pull_request")
+        self.assertTrue(scope["run_net"])
+        self.assertTrue(scope["run_mod_startup"])
+        self.assertEqual(smoke_scope.format_outputs(scope)["run_mod_startup"], "true")
+        other = smoke_scope.classify_smoke_scope(["tools/verify_stock_local_mod_content.py"], "pull_request")
+        self.assertFalse(other["run_mod_startup"])
+
     def test_processor_editor_uses_the_unified_rom_without_requiring_the_campaign_replay(self) -> None:
         for path in ("tools/verify_stock_processor_editor.py",
                      "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java"):

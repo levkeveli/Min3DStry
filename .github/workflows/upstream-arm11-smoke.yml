@@ -114,6 +114,7 @@ jobs:
       run_research_tree: ${{ steps.scope.outputs.run_research_tree }}
       run_campaign_resume: ${{ steps.scope.outputs.run_campaign_resume }}
       run_processor_editor: ${{ steps.scope.outputs.run_processor_editor }}
+      run_mod_startup: ${{ steps.scope.outputs.run_mod_startup }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1683,8 +1684,8 @@ jobs:
 
   stock-mod-startup-smoke:
     name: ARM11 smoke - installed mod startup
-    needs: [unified-build]
-    if: inputs.stock_mod_startup == true
+    needs: [changes, unified-build]
+    if: inputs.stock_mod_startup == true || needs.changes.outputs.run_mod_startup == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
