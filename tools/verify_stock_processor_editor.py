@@ -43,7 +43,11 @@ TAPS = {
     82: (120, 120), 88: (305, 64),
     # Open the instruction list, copy the End statement, and apply the new program.
     94: (305, 64), 100: (56, 88), 106: (160, 156),
-    114: (160, 156), 122: (160, 81), 130: (160, 56),
+    114: (160, 181), 122: (160, 81), 126: (50, 215), 130: (160, 56),
+    # Inspect the executor, then open the stock Globals documentation and return.
+    138: (305, 64), 144: (56, 88), 150: (160, 156), 156: (160, 106),
+    168: (160, 56), 180: (160, 81), 192: (160, 215),
+    198: (160, 215), 204: (160, 215), 210: (160, 215), 216: (160, 215),
 }
 
 
@@ -63,15 +67,17 @@ def setup_sd(root):
     (root / "logic-clipboard.mlog").write_text(PROGRAM, encoding="utf-8", newline="\n")
 
 
-def capture_editor(rpc, destination, *, instructions=False):
+def capture_editor(rpc, destination, *, instructions=False, visible_rows=(1, 3), hidden_rows=()):
     # Sample both sides of each row inside the menu. The left build sidebar
     # shares the menu's panel color and cannot distinguish the two screens.
     panel = (45, 52, 64)
     background = (24, 27, 32)
-    first_row = ((94, 290), (304, 290))
-    common_rows = tuple((x, y) for x in (94, 304) for y in (312, 361))
+    edges = (52, 348)
+    first_row = tuple((x, 290) for x in edges)
+    common_rows = tuple((x, 286 + row * 25) for x in edges for row in visible_rows)
     expected = dict.fromkeys(common_rows, panel)
     expected.update(dict.fromkeys(first_row, background if instructions else panel))
+    expected.update({(x, 286 + row * 25): background for x in edges for row in hidden_rows})
     deadline = time.monotonic() + 5
     while True:
         screenshot = rpc.screenshot(res_scale=1)
@@ -100,6 +106,12 @@ def inspect_editor(log, proc, rpc, output):
     sp._wait_for_log(log, proc,
                      r"(?s)UPSTREAM_PROCESSOR_INSTRUCTIONS count=3\b.*?UPSTREAM_PROCESSOR_EDIT x=74 y=29 bytes=[1-9]\d*",
                      40)
+    sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=variables rows=(?:[2-9]|[1-9]\d+) paused=false", 60)
+    capture_editor(rpc, output / "processor-variables.png", visible_rows=(1,))
+    sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=globals rows=[1-9]\d* paused=false", 35)
+    capture_editor(rpc, output / "processor-globals.png")
+    sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=globalInfo rows=[1-9]\d* paused=false", 35)
+    capture_editor(rpc, output / "processor-global-description.png", visible_rows=(), hidden_rows=(1, 3))
 
 
 def inspect_stock(server, log):
@@ -119,9 +131,9 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     save = fixture(args)
     for live in (False, True):
-        buttons = {0: sp.KEY_X, 152: sp.KEY_START} if live else {142: sp.KEY_SELECT, 152: sp.KEY_START}
-        replay(args, "new3ds", save, live, taps=TAPS, buttons=buttons, button_durations={152: 5},
-               movie_seconds=162,
+        buttons = {0: sp.KEY_X, 234: sp.KEY_START} if live else {224: sp.KEY_SELECT, 234: sp.KEY_START}
+        replay(args, "new3ds", save, live, taps=TAPS, buttons=buttons, button_durations={234: 5},
+               movie_seconds=244,
                prepare_sd=setup_sd, verify_input=inspect_editor, read_stock=inspect_stock)
         print(f"UPSTREAM_PROCESSOR_EDITOR model=new3ds live={live} source=exact links=2 canvas=5", flush=True)
 
