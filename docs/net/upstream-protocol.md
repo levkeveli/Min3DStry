@@ -249,7 +249,6 @@ replay passed on the New 3DS profile.
 
 All C wire/framing code in `src/net/mindustry_net.c` and `src/platform/3ds/net_3ds.c` was written cleanly for Min3DStry from the wire specification documented in pinned upstream Mindustry (`GPLv3`) and Arc (`Apache-2.0` / `BSD-style` ArcNet heritage), with zero proprietary Nintendo code and zero undistributable third-party binaries.
 
-<<<<<<< HEAD
 
 ### Multiplayer match results
 
@@ -343,7 +342,6 @@ The snapshot reference replays both teams and checks text truncation.
 The building-layer reference records the stock shapes and both labels,
 then advances the ping to expiry. A graphical cross-platform check is
 tracked separately.
-=======
 ### Scripted map bounds
 
 The live client applies the original v160.8 `SetMapArea` packet through
@@ -365,7 +363,6 @@ repeated the stock broadcast and movement checks. The current verifier
 compares the server's expected dimensions directly with the handheld's
 effective rule bounds after each packet.
 
->>>>>>> origin/main
 ### Entity visibility and disconnects
 
 The live client dispatches the original HiddenSnapshot and PlayerDisconnect

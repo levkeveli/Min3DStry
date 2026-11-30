@@ -2527,19 +2527,38 @@ ${barOracle}""")
             }
             def adaptedStreamable = streamableFile.get().asFile
             adaptedStreamable.parentFile.mkdirs()
+            def queueAdd = 'queue.add('
+            def queueClear = 'queue.clear();'
+            if (streamable.count(queueAdd) != 4 || streamable.count(queueClear) != 1) {
+                throw new GradleException('Pinned Streamable queue changed')
+            }
+            // One monitor: the producer, the consumer and the close/reset paths all use the
+            // instance lock, so a chunk enqueued by another thread is always visible to
+            // takeBlocking() without burning ARM11 cycles in a spin loop.
             adaptedStreamable.setText(streamable
                 .replace(blockingImport, 'import java.util.ArrayDeque;')
+                .replace(queueAdd, 'enqueue(')
+                .replace(queueClear, 'clearQueue();')
+                .replace(blockingTake, 'currentBuffer = takeBlocking();')
                 .replace(blockingField, '''private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
 
+        private synchronized void enqueue(byte[] bytes){
+            queue.addLast(bytes);
+            notifyAll();
+        }
+
+        private synchronized void clearQueue(){
+            queue.clear();
+        }
+
         private byte[] takeBlocking() throws InterruptedException{
-            while(true){
-                synchronized(queue){
-                    if(!queue.isEmpty()) return queue.poll();
+            synchronized(this){
+                while(queue.isEmpty()){
+                    wait();
                 }
-                Thread.yield();
+                return queue.pollFirst();
             }
-        }''')
-                .replace(blockingTake, 'currentBuffer = takeBlocking();'), 'UTF-8')
+        }'''), 'UTF-8')
             def buffer = '''private ReusableByteInStream byteStream = new ReusableByteInStream();
     private DataInputStream dataStream = new DataInputStream(byteStream);
     private Reads dataStreamReads = new Reads(dataStream);'''
