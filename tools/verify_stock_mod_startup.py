@@ -86,16 +86,22 @@ def replay(args, fixture, source, tag):
             sp.stage_direct_startup(sd)
     previous = {path: path.read_bytes() if path.is_file() else None for path in (args.config, args.log)}
     movie = output / "mods.ctm"
-    buttons = {0: sp.KEY_X, 142: sp.KEY_START} if live else {122: sp.KEY_SELECT, 142: sp.KEY_START}
-    if args.from_title:
-        buttons.pop(0, None)
-        buttons.update({24: sp.KEY_A, 33: sp.KEY_DOWN if live else sp.KEY_UP, 42: sp.KEY_A})
-        if not live:
-            buttons[54] = sp.KEY_A
-    hold = {142: 5}
-    if args.from_title:
-        hold.update({second: 3 for second in (24, 33, 42, 54)})
-    write_movie(movie, "new3ds", live=live, taps={}, buttons=buttons, seconds=153, button_durations=hold)
+    exit_at = 205 if args.from_title and not live else 142
+    buttons = {exit_at: sp.KEY_START}
+    if live:
+        if args.from_title:
+            buttons.update({24: sp.KEY_A, 33: sp.KEY_DOWN, 42: sp.KEY_A})
+        else:
+            buttons[0] = sp.KEY_X
+    elif args.from_title:
+        # Match the standard title replay: choose Play, move through the four
+        # Play entries, and give the modded content time to open the save picker.
+        buttons.update({24: sp.KEY_A, 48: sp.KEY_DOWN, 58: sp.KEY_DOWN, 68: sp.KEY_DOWN,
+                        78: sp.KEY_A, 108: sp.KEY_A, 185: sp.KEY_SELECT})
+    else:
+        buttons[122] = sp.KEY_SELECT
+    hold = {second: (5 if second == exit_at else 3) for second in buttons if second != 0}
+    write_movie(movie, "new3ds", live=live, taps={}, buttons=buttons, seconds=exit_at + 11, button_durations=hold)
     try:
         args.config.parent.mkdir(parents=True, exist_ok=True)
         args.config.write_text(sp.az.patch_qt_config_text((previous[args.config] or b"").decode("utf-8"), {
@@ -106,7 +112,7 @@ def replay(args, fixture, source, tag):
             if args.from_title:
                 wait_for(args.log, proc, r"UPSTREAM_BOOT mode=title\b", 90)
                 if not live:
-                    wait_for(args.log, proc, r"UPSTREAM_TITLE_LOAD_SELECTED file=singleplayer-save\.msav", 75)
+                    wait_for(args.log, proc, r"UPSTREAM_TITLE_LOAD_SELECTED file=singleplayer-save\.msav", 165)
             if tag == "mismatch":
                 text = wait_for(args.log, proc, r"UPSTREAM_LIVE_CONTROLS_KICK .*Incompatible mods!", 130)
                 if "UPSTREAM_NETWORK_FRAME" in text:
@@ -119,7 +125,7 @@ def replay(args, fixture, source, tag):
                 wait_for(args.log, proc, r"UPSTREAM_SP_READY\b", 130)
                 wait_for(args.log, proc, r"UPSTREAM_MOD_ATLAS_FALLBACK region=error", 45)
                 (output / "offline.png").write_bytes(rpc.screenshot(res_scale=1))
-                wait_for(args.log, proc, r"UPSTREAM_SP_SAVED\b", 90)
+                wait_for(args.log, proc, r"UPSTREAM_SP_SAVED\b", 115)
                 wait_for(args.log, proc, r"UPSTREAM_SP_EXIT\b", 45)
         finally:
             rpc.close()
