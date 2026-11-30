@@ -56,6 +56,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      stock_graphics_preferences:
+        description: Check stock Block Status and Effects settings on New 3DS
+        type: boolean
+        default: false
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -1369,6 +1373,8 @@ jobs:
             "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \
             --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav $PWD/build/smoke-assets/sprites.aatls $PWD/build/smoke-assets/block_colors.png $PWD/build/smoke-assets/bundles/bundle" \
             | tee "$RUNNER_TEMP/building-layers.log"
+          grep -Fx 'UPSTREAM_STOCK_BLOCK_STATUS stock=exact ally=2 opponent=0 disabled=0' "$RUNNER_TEMP/building-layers.log"
+          grep -Fx 'UPSTREAM_STOCK_EFFECTS_SETTING locals=off packets=off existing=retained' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_STOCK_LIVE_LIQUID_DRAW tested=21' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_LIQUID_BRIDGE_REFERENCE bridgeMilli=100000 phaseMilli=100000 backLink=rejected' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_LIQUID_ROUTER_REFERENCE movedMilli=60000 initialMilli=120000 remainingMilli=60000' "$RUNNER_TEMP/building-layers.log"
@@ -1623,6 +1629,13 @@ jobs:
             --saved-servers-settings "$root/fixture/settings.bin"
           java -cp "$root/classes:$jar" UpstreamSavedServersReference --check-fixture \
             build/unified-smoke/upstream-live-net/saved-servers 16686
+      - name: Stock block status and effects graphics preferences
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.stock_graphics_preferences == true }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_world_graphics_settings.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/graphics-preferences-smoke
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1663,6 +1676,7 @@ jobs:
             build/audio-smoke/
             build/hosted-world-smoke/
             build/building-bar-smoke/
+            build/graphics-preferences-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

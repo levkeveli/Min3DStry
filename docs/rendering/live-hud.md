@@ -89,6 +89,26 @@ integration is tracked in #493.
 [Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46052852198)
 · [Offline screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46052852198/artifacts/15228200432)
 
+## World graphics preferences
+
+Effects controls whether the pinned v160.8 renderer creates new particle
+effects. Offline logic effects and original Java server effect packets use
+the same test. Effects already in the world continue through their normal
+lifetimes. The client-only update advances received effects, and the
+offline game uses the stock simulation update.
+
+Display Block Status draws the original status diamonds for previously
+revealed buildings on the viewed team that have consumers. It calls the
+stock `Building.drawStatus` method at the original detail threshold.
+The JVM reference compares the emitted quads to the stock method and
+checks the opposing building and disabled setting.
+
+The grouped `stock_graphics_preferences` replay stages a stock Glacier
+save with allied and opposing Silicon Smelters. It checks the original
+`noInput` color and replays server effect packets with separate Arc
+settings for the two preferences. Stock Java verified the fixture and
+wrote the distinct settings files.
+
 ## Camera zoom
 
 On New 3DS, the C-Stick up/down changes the live and offline world span:

@@ -278,6 +278,7 @@ public final class UpstreamSinglePlayerApp {
                 try {
                     playWorld(atlas, loadRequested ? null : mapFile, saveFile, customSave, custom, campaign);
                 } finally {
+                    port.render.UpstreamEffectGate.disable();
                     sessionHooks.close();
                 }
                 if (!titleRequested || !returnToTitleRequested) return;
@@ -324,6 +325,7 @@ public final class UpstreamSinglePlayerApp {
         weatherLayers.load();
         reportWeather();
         uploadMinimap();
+        UpstreamClientEffects.load();
         session.ensurePlayerSpawn();
         sessionHooks.open();
         campaignLoop:
@@ -1982,6 +1984,7 @@ public final class UpstreamSinglePlayerApp {
                 loadBulletGraphics(bullet.type());
                 bullet.draw();
             }
+            UpstreamClientEffects.draw(viewport);
         } finally {
             Draw.sort(false);
         }
