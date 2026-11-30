@@ -198,13 +198,21 @@ public final class UpstreamSnapshotDispatchReference {
             throw new AssertionError("The dedicated server result should set the authoritative losing state");
         }
 
-        var desktop = new GameOverCallPacket();
-        desktop.winner = yourTeam;
-        var receivedDesktop = new GameOverCallPacket();
-        readPacket(desktop, receivedDesktop, null);
-        if (UpstreamLiveNetworkProbe.applyRoundResult(receivedDesktop) != yourTeam || !state.won
-                || state.stats.wavesLasted != state.wave) {
-            throw new AssertionError("The stock desktop result should retain the winner and final wave");
+        // Check the desktop result as the first result of a separate round.
+        state.gameOver = false;
+        state.stats.wavesLasted = 0;
+        try {
+            var desktop = new GameOverCallPacket();
+            desktop.winner = yourTeam;
+            var receivedDesktop = new GameOverCallPacket();
+            readPacket(desktop, receivedDesktop, null);
+            if (UpstreamLiveNetworkProbe.applyRoundResult(receivedDesktop) != yourTeam || !state.won
+                    || state.stats.wavesLasted != state.wave) {
+                throw new AssertionError("The stock desktop result should retain the winner and final wave");
+            }
+        } finally {
+            // Leave a completed round for the subsequent world-rotation check.
+            state.gameOver = true;
         }
         System.out.println("UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=" + state.wave);
     }
