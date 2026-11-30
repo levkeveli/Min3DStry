@@ -18,7 +18,12 @@ public final class UpstreamLocalModsProbe {
         Core.settings.setAutosave(false);
         Core.settings.load();
         Vars.headless = true;
-        Vars.platform = new Platform() {};
+        Vars.platform = new Platform() {
+            @Override
+            public ClassLoader loadJar(Fi jar, ClassLoader parent) {
+                throw new UnsupportedOperationException("Java class loading is outside the mod discovery probe");
+            }
+        };
         Vars.tree = new FileTree();
         Vars.modDirectory = directory.child("mods");
         Version.number = 8;

@@ -164,12 +164,13 @@ def usesWorldSources = probe in ['world', 'world-save', 'world-roundtrip', 'worl
                                  'terrain-draw', 'save-decode', 'save-rows'] || usesCampaignSector || usesCampaignSlotMeta || usesCampaignLaunch || usesCampaignCapture || usesCampaignSavesLoad || usesCampaignSlotDiscovery || usesLiveNetwork || usesTerrainRenderer || usesSimulation || usesSinglePlayer
 def initializesContent = probe == 'content-init' || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
 def usesContentSources = probe in ['content', 'stock-settings'] || initializesContent || usesStatusHud
-def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings
+def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings || usesModDiscovery
 def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings || usesModDiscovery
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
 def pluginsToLoad = []
 if (usesArcSources) pluginsToLoad.add('port.ResourceVirtualMethods')
 if (usesExecutor) pluginsToLoad.add('port.concurrent.ArcPoolSupport')
+if (usesWorldSources || usesModDiscovery) pluginsToLoad.add('port.ModClassLoaderSupport')
 if (usesWorldSources || usesCampaignSectorInfo) {
     pluginsToLoad.add('port.AnonymousClassSupport')
 }

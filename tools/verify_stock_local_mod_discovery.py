@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Stage local mod installations and record the original v160.8 loader's inventory."""
+"""Compare local mod discovery with the original v160.8 loader."""
 
 import argparse
 import hashlib
 from pathlib import Path
+import re
+import shutil
 import struct
 import subprocess
 import zipfile
 
+import verify_upstream_singleplayer as sp
 from verify_upstream_live_net import SERVER_SHA256
 
 
@@ -24,6 +27,7 @@ EXPECTED_FIXTURE = [
     "UPSTREAM_LOCAL_MOD_SERIALIZED\tfixture-core:1.2",
     "UPSTREAM_LOCAL_MODS_DONE count=4",
 ]
+INVENTORY_LINE = re.compile(r"\b(UPSTREAM_LOCAL_MOD[^\r\n]*)")
 
 
 def stage(directory):
@@ -65,11 +69,42 @@ def capture_stock(java, server, directory):
     return lines
 
 
+def capture_arm11(rom, azahar, directory, output):
+    sd = (output / "sdmc").resolve()
+    shutil.copytree(directory, sd / "3ds/min3dstry/mod-discovery-probe")
+    emulator = sp.az.resolve_azahar_bin(azahar)
+    config, log = sp.az.resolve_azahar_paths(emulator)
+    originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
+    try:
+        overrides = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode(), overrides), encoding="utf-8")
+        process, rpc = sp._launch_azahar("new3ds", rom, emulator, config, log)
+        try:
+            sp._wait_for_log(log, process, r"UPSTREAM_MEMORY appHeap=\d+", 30)
+            text = sp._wait_for_log(log, process, r"UPSTREAM_LOCAL_MODS_DONE count=\d+", 45)
+            (output / "new3ds-console.png").write_bytes(rpc.screenshot(res_scale=1))
+            return INVENTORY_LINE.findall(text)
+        finally:
+            rpc.close()
+            sp._stop_proc(process, emulator)
+            if log.is_file():
+                shutil.copyfile(log, output / "new3ds.log")
+    finally:
+        for path, original in originals.items():
+            if original is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(original)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--rom", type=Path)
+    parser.add_argument("--azahar")
     args = parser.parse_args()
     with args.server.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != SERVER_SHA256:
@@ -86,6 +121,12 @@ def main():
         raise AssertionError(f"Unexpected empty inventory: {stock_empty}")
     (args.output / "stock-inventory.txt").write_text("\n".join(stock) + "\n", encoding="utf-8")
     print("\n".join(stock))
+    if args.rom:
+        for name, directory, expected in (("installed", fixture, stock), ("empty", empty, stock_empty)):
+            actual = capture_arm11(args.rom, args.azahar, directory, args.output / name)
+            if actual != expected:
+                raise AssertionError(f"ARM11 {name} inventory differs:\n" + "\n".join(actual))
+        print("UPSTREAM_LOCAL_MODS_PASS new3ds installed=stock empty=stock")
 
 
 if __name__ == "__main__":
