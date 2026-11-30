@@ -13,6 +13,8 @@ import port.render.UpstreamLabelText;
 final class UpstreamAssemblerInspection {
     private static final float inset = 4f, rowWidth = 148f, rowHeight = 19f;
     private static final float iconSize = 14f, iconGap = 3f;
+    private Building lastSelection;
+    private UnitAssemblerBuild lastOutput;
     private String label;
     private byte[] encodedLabel;
     private int[] encodedGlyphs;
@@ -35,10 +37,18 @@ final class UpstreamAssemblerInspection {
     void drawSelection(UpstreamLiveBuildControls controls, Team viewer) {
         if (controls.blocksWeaponInput() || controls.configuring() || controls.removing()) return;
         var building = selected(controls.cursorX(), controls.cursorY(), viewer);
-        if (building == null) return;
+        if (building == null) {
+            lastSelection = null;
+            return;
+        }
         Draw.reset();
         building.drawSelect();
         Draw.reset();
+        if (building != lastSelection) {
+            lastSelection = building;
+            System.out.println("UPSTREAM_ASSEMBLER_SELECT block=" + building.block.name
+                + " tile=" + building.tileX() + "," + building.tileY());
+        }
     }
 
     float drawOutput(UpstreamTerrainRenderProbe target, UpstreamLiveBuildControls controls, Team viewer, float y) {
@@ -47,6 +57,7 @@ final class UpstreamAssemblerInspection {
             return y;
         }
         float x = inset;
+        int icons = 0;
         Block previous = null;
         // Stock display skips adjacent modules with the same block after checkTier sorts them.
         for (var module : assembler.modules) {
@@ -54,19 +65,26 @@ final class UpstreamAssemblerInspection {
             previous = module.block;
             var icon = module.block.uiIcon;
             if (icon == null || !icon.found()) continue;
-            target.hudSprite(icon, 0, 0, icon.width, icon.height,
+            icons += target.hudSprite(icon, 0, 0, icon.width, icon.height,
                 x, y + (rowHeight - iconSize) / 2f, iconSize, iconSize, 0xffffffff);
             x += iconSize + iconGap;
         }
         var output = assembler.unit();
         String name = "[accent] -> []" + output.emoji() + " " + output.localizedName;
-        if (!name.equals(label)) {
+        boolean planChanged = !name.equals(label);
+        if (planChanged) {
             label = name;
             var formatted = UpstreamLabelText.parse(UI.formatIcons(name));
             encodedLabel = (formatted.plain() + "\0").getBytes(StandardCharsets.UTF_8);
             encodedGlyphs = UpstreamHudLabels.encodeLabel(formatted);
         }
         target.hudLabel(encodedLabel, encodedGlyphs, x, y, rowWidth - (x - inset), rowHeight);
+        if (assembler != lastOutput || planChanged) {
+            lastOutput = assembler;
+            System.out.println("UPSTREAM_ASSEMBLER_DRAW tile=" + assembler.tileX() + "," + assembler.tileY()
+                + " unit=" + output.name + " modules=" + assembler.modules.size
+                + " icons=" + icons + " y=" + Math.round(y));
+        }
         return y + rowHeight + 3f;
     }
 }

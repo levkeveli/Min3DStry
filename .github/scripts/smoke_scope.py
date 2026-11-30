@@ -59,6 +59,7 @@ NET_EXACT = {
     "tools/verify_upstream_net.py",
     "tools/verify_upstream_live_net.py",
     "tools/verify_stock_building_bars.py",
+    "tools/verify_stock_assembler_inspection.py",
     "tools/verify_stock_live_crafting.py",
 }
 

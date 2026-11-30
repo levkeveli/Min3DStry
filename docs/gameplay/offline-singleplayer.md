@@ -1033,8 +1033,10 @@ the game's link and tier rules without advancing production.
 
 The Caldera stock JVM fixture checks team ownership, adds a Basic Assembler
 Module and observes the Tank Assembler's plan change from Vanquish to Conquer.
-It removes the module and verifies the original plan returns. ARM11
-selection and HUD captures are tracked in #856.
+It removes the module and verifies the original plan returns. The Glacier
+replay fixture has both stock plans and checks the New 3DS selection and
+readout in offline and unmodified v160.8 multiplayer sessions. ARM11
+captures are tracked in #856.
 
 ## Erekir heat and neoplasm
 
