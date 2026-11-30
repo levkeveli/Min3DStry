@@ -662,6 +662,17 @@ def verify_entity_lifecycle(log, emulator, server_log, server, timeout):
     print("UPSTREAM_LIVE_ENTITY_LIFECYCLE hidden=ok disconnect=ok", flush=True)
 
 
+def respawn_origin(transcript, old_unit, new_unit, device):
+    replacement = re.search(
+        rf"(?s)\bUPSTREAM_LIVE_UNIT_DESTROY id={old_unit}\b"
+        rf".*?\bUPSTREAM_LIVE_CONTROLS_READY unit={new_unit} x=({NUMBER}) y=({NUMBER})"
+        rf".*?\bUPSTREAM_LIVE_CONTROLS_MOVING unit={new_unit} input={device}\b"
+        rf".*?\bUPSTREAM_LIVE_CONTROLS_STOPPED unit={new_unit} input={device}\b",
+        transcript,
+    )
+    return replacement.groups() if replacement else None
+
+
 def verify_controls(log, emulator, server_log, server, timeout, capture=None,
                     building=False, desktop_name=None, touch_build=False, touch_config=False, menu_icons=False,
                     stock_menu_font=False):
@@ -682,7 +693,15 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
         print(f"Move {direction} with the {device}, then release it.", flush=True)
         stopped = re.compile(rf"UPSTREAM_LIVE_CONTROLS_STOPPED unit=(\d+) input={device} "
                              rf"x=({NUMBER}) y=({NUMBER})")
-        client_unit, client_x, client_y = stopped.search(wait_for(log, emulator, stopped, timeout)).groups()
+        transcript = wait_for(log, emulator, stopped, timeout)
+        client_unit, client_x, client_y = stopped.search(transcript).groups()
+        origin = baseline[2:]
+        if client_unit != baseline[0]:
+            origin = respawn_origin(transcript, baseline[0], client_unit, device)
+            if origin is None:
+                raise RuntimeError(f"{device} changed unit without a stock respawn: {baseline[0]} -> {client_unit}")
+            print(f"UPSTREAM_SERVER_CONTROLS_RESPAWN input={device} previous={baseline[0]} unit={client_unit} "
+                  f"x={origin[0]} y={origin[1]}", flush=True)
         time.sleep(0.4)  # Allow the stock server to finish interpolating the stopped unit.
         result = server_position(server_log, server, f"UPSTREAM_SERVER_CONTROLS_STOP input={device}")
         settled = result.groups()
@@ -699,9 +718,9 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
             # The server can receive one final interpolated position after release.
             # Require another advancing snapshot at that position before calling it idle.
             result, settled = idle_sample, later
-        if (client_unit != settled[0] or settled[0] != baseline[0] or settled[0] != later[0]
+        if (client_unit != settled[0] or settled[0] != later[0]
                 or int(later[1]) <= int(settled[1])
-                or float(settled[axis]) - float(baseline[axis]) < 0.05
+                or float(settled[axis]) - float(origin[axis - 2]) < 0.05
                 or abs(float(client_x) - float(settled[2])) > 0.2
                 or abs(float(client_y) - float(settled[3])) > 0.2
                 or any(abs(float(settled[i]) - float(later[i])) > 0.05 for i in (2, 3))):

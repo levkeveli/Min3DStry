@@ -270,6 +270,14 @@ repeated the stock broadcast and movement checks. The current verifier
 compares the server's expected dimensions directly with the handheld's
 effective rule bounds after each packet.
 
+The movement verifier measures each input from the assigned unit's starting
+position. If stock Java destroys a unit between inputs, the replay requires
+the original destroy packet, the replacement spawn and that unit's input
+events before using the new origin. The client and server must still agree
+on where the unit stops while snapshots continue. The regression test uses
+the captured Gamma replacement during the Glacier replay.
+[New 3DS and stock Java logs](https://github.com/levkeveli/Min3DStry/actions/runs/46336881322/artifacts/15342066847)
+
 ### Entity visibility and disconnects
 
 The live client dispatches the original HiddenSnapshot and PlayerDisconnect
