@@ -24,8 +24,11 @@ def fileSource = 'arc-core/src/arc/files/Fi.java'
 def soundSource = 'arc-core/src/arc/audio/Sound.java'
 def osSource = 'arc-core/src/arc/util/OS.java'
 def networkIoSource = 'core/src/mindustry/net/NetworkIO.java'
+def dataPatcherSource = 'core/src/mindustry/mod/DataPatcher.java'
+def liveLogicSource = 'core/src/mindustry/core/Logic.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
+def streamableSource = 'core/src/mindustry/net/Streamable.java'
 def netServerSource = 'core/src/mindustry/core/NetServer.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
 def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
@@ -197,8 +200,11 @@ def arcOsFile = sourceDir.map { it.file('arc/util/OS.java') }
 def arcPixmapFile = sourceDir.map { it.file('arc/graphics/Pixmap.java') }
 def arcJsonFile = sourceDir.map { it.file('arc/util/serialization/Json.java') }
 def networkIoFile = sourceDir.map { it.file('mindustry/net/NetworkIO.java') }
+def dataPatcherFile = sourceDir.map { it.file('mindustry/mod/DataPatcher.java') }
+def liveLogicFile = sourceDir.map { it.file('mindustry/core/Logic.java') }
 def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
+def streamableFile = sourceDir.map { it.file('mindustry/net/Streamable.java') }
 def netServerFile = sourceDir.map { it.file('mindustry/core/NetServer.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
@@ -294,11 +300,16 @@ if (usesArcSources || usesExecutor) {
     if (usesWorldStream) {
         stagedClasses.add('mindustry/net/NetworkIO.class')
     }
+    if (usesSinglePlayer || usesLiveNetwork) {
+        stagedClasses.addAll(['mindustry/mod/DataPatcher.class', 'mindustry/mod/DataPatcher$*.class'])
+    }
     if (usesBuildControls) {
         stagedClasses.addAll(['mindustry/game/Schematics.class', 'mindustry/game/Schematics$*.class'])
     }
     if (usesLiveNetwork) {
-        stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
+        stagedClasses.addAll(['mindustry/net/Streamable.class', 'mindustry/net/Streamable$*.class'])
+    stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
+                              'mindustry/core/Logic.class', 'mindustry/core/Logic$*.class',
                               'mindustry/ai/Pathfinder.class', 'mindustry/ai/Pathfinder$*.class'])
     }
     if (probe == 'unified') {
@@ -523,6 +534,10 @@ if (usesSinglePlayer) {
             mainClass = 'UpstreamOfflineMaterialsReference'
             workingDir = temporaryDir
         }
+        tasks.register('runStockEmbeddedAssetJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockEmbeddedAssetReference'
+        }
         tasks.register('runStockAssemblerJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamStockAssemblerReference'
@@ -730,11 +745,14 @@ tasks.register('prepareUpstreamProbe') {
     if (usesWorldStream) {
         outputs.file(networkIoFile)
     }
+    if (usesSinglePlayer || usesLiveNetwork) {
+        outputs.file(dataPatcherFile)
+    }
     if (usesBuildControls) {
         outputs.files(placementFile, itemChoicesFile, schematicsFile)
     }
     if (usesLiveNetwork) {
-        outputs.files(netClientFile, pathfinderFile)
+        outputs.files(netClientFile, pathfinderFile, liveLogicFile)
     }
     if (probe == 'unified') {
         outputs.file(netServerFile)
@@ -2405,6 +2423,19 @@ ${barOracle}""")
             adapted.parentFile.mkdirs()
             adapted.setText(source, 'UTF-8')
         }
+        if (usesSinglePlayer || usesLiveNetwork) {
+            def source = new String(readUpstream(dataPatcherSource), 'UTF-8')
+            def filter = '''if(Vars.headless){
+                        String[] planets ='''
+            if (source.count(filter) != 1) {
+                throw new GradleException('Pinned DataPatcher requiredPlanets filter changed')
+            }
+            def staged = dataPatcherFile.get().asFile
+            staged.parentFile.mkdirs()
+            // The handheld frontend sets headless to bypass desktop graphics and still uses client patch rules.
+            staged.setText(source.replace(filter, filter.replace('Vars.headless', 'Vars.headless && Vars.net.server()')),
+                'UTF-8')
+        }
         if (usesWorldStream) {
             def source = new String(readUpstream(networkIoSource), 'UTF-8')
             def signature = 'public static void loadWorld(InputStream is){'
@@ -2488,6 +2519,19 @@ ${barOracle}""")
                     .replace(allocateGrid, 'tiles = new int[net.client() ? 0 : world.width() * world.height()];')
                     .replace(getTile, '        return net.client() ? packTile(world.tile(x, y)) : tiles[x + y * wwidth];'), 'UTF-8')
             }
+            def logic = new String(readUpstream(liveLogicSource), 'UTF-8')
+            def headlessWinner = '''if(!headless){
+            state.won = player.team() == winner;
+        }'''
+            def restartDialog = 'Time.run(60f * 3f, () -> ui.restart.show(winner));'
+            if (logic.count(headlessWinner) != 1 || logic.count(restartDialog) != 1) {
+                throw new GradleException('Pinned multiplayer GameOver dispatch changed')
+            }
+            def adaptedLogic = liveLogicFile.get().asFile
+            adaptedLogic.parentFile.mkdirs()
+            // The rendered 3DS client has a player without the desktop scene.
+            adaptedLogic.setText(logic.replace(headlessWinner, headlessWinner.replace('!headless', 'player != null'))
+                .replace(restartDialog, 'if(ui != null) ' + restartDialog), 'UTF-8')
             def source = new String(readUpstream(netClientSource), 'UTF-8')
             if (usesLiveAudio) {
                 def soundGuard = 'if(sound == null || headless) return;'
@@ -2497,6 +2541,73 @@ ${barOracle}""")
                 source = source.replace(soundGuard,
                     'if(sound == null || (headless && !(Core.audio instanceof port.audio.Arm11Audio))) return;')
             }
+            def loading = '''        net.setClientLoaded(false);
+
+        ui.loadfrag.show("@connecting.establish");
+
+        ui.loadfrag.setButton(() -> {
+            ui.loadfrag.hide();
+
+            netClient.disconnectQuietly();
+        });'''
+            def finish = '    private void finishConnecting(){'
+            if (source.count(loading) != 1 || source.count(finish) != 1) {
+                throw new GradleException('Pinned NetClient world transition changed')
+            }
+            // Native Arc dispatch owns the stream queue and loading screen on 3DS.
+            source = source.replace(loading, '').replace(finish, '''    /** Completes the upstream state transition when the platform owns packet dispatch. */
+    public void finishSnapshotWorld(){
+        state.set(State.playing);
+        connecting = false;
+        lastSnapshotTimestamp = Time.millis();
+    }
+
+''' + finish)
+            def streamable = new String(readUpstream(streamableSource), 'UTF-8')
+            def blockingImport = 'import java.util.concurrent.*;'
+            def blockingField = 'private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();'
+            def blockingTake = 'currentBuffer = queue.take();'
+            if (streamable.count(blockingImport) != 1 || streamable.count(blockingField) != 1
+                    || streamable.count(blockingTake) != 1) {
+                throw new GradleException('Pinned Streamable queue changed')
+            }
+            def adaptedStreamable = streamableFile.get().asFile
+            adaptedStreamable.parentFile.mkdirs()
+            def queueAdd = 'queue.add('
+            def queueClear = 'queue.clear();'
+            // The queue must be touched only by add/take/clear (4/1/1); any other access would
+            // bypass the single monitor that serializes the producer and the reader.
+            if (streamable.count(queueAdd) != 4 || streamable.count(queueClear) != 1
+                    || streamable.count('queue.take()') != 1 || streamable.count('queue.') != 6) {
+                throw new GradleException('Pinned Streamable queue changed')
+            }
+            // One monitor: the producer, the consumer and the close/reset paths all use the
+            // instance lock, so a chunk enqueued by another thread is always visible to
+            // takeBlocking() without burning ARM11 cycles in a spin loop.
+            adaptedStreamable.setText(streamable
+                .replace(blockingImport, 'import java.util.ArrayDeque;')
+                .replace(queueAdd, 'enqueue(')
+                .replace(queueClear, 'clearQueue();')
+                .replace(blockingTake, 'currentBuffer = takeBlocking();')
+                .replace(blockingField, '''private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
+
+        private synchronized void enqueue(byte[] bytes){
+            queue.addLast(bytes);
+            notifyAll();
+        }
+
+        private synchronized void clearQueue(){
+            queue.clear();
+        }
+
+        private byte[] takeBlocking() throws InterruptedException{
+            synchronized(this){
+                while(queue.isEmpty()){
+                    wait();
+                }
+                return queue.pollFirst();
+            }
+        }'''), 'UTF-8')
             def buffer = '''private ReusableByteInStream byteStream = new ReusableByteInStream();
     private DataInputStream dataStream = new DataInputStream(byteStream);
     private Reads dataStreamReads = new Reads(dataStream);'''
@@ -2804,6 +2915,14 @@ tasks.register('runProbeJvm', JavaExec) {
 }
 
 if (usesLiveNetwork) {
+    tasks.register('runStockServerBundlesJvm', JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockServerBundlesReference'
+    }
+    tasks.register('runStockPlanetPatchJvm', JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockPlanetPatchReference'
+    }
     tasks.register('runBuildControlsJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath

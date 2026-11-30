@@ -107,8 +107,10 @@ opened that fixture from the title's Load Game screen and saved it again.
 Unmodified v160.8 reopened the handheld save, verifying refiner 447,
 alloy 23, solvent 11 and the four alloy and 6.75 solvent output. A client
 with both installed packages joined and left the unmodified Java server
-through the title. The clean-profile rejection presentation is still
-being verified in #853.
+through the title. The grouped New 3DS replay on `23ef37ff` confirmed the
+stock rejection notice listed both missing package versions and the clean
+client stayed out of the session.
+[New 3DS save, matching join and incompatibility trace](https://github.com/levkeveli/Min3DStry/actions/runs/46356354410/artifacts/15349169057)
 [Exact ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/46352097661/artifacts/15347239858)
 
 For an installed definition without a sprite, the playable renderer now
