@@ -282,8 +282,10 @@ Pass the two capture files to `runProbeJvm`. The JVM replay replaced
 Glacier with Ancient Caldera, preserving the server-assigned player ID
 while clearing the previous entities and result state. The separate
 `tools/build_stock_rotation_stream.py` helper writes a second fixture
-directly if only the decoding path needs verification. Live ARM11 replay
-remains open.
+directly if only the decoding path needs verification. The ARM11 smoke job
+replays the stock match result and the rotation on Azahar
+(`tools/verify_stock_live_rotation.py`) and requires the client to receive the
+round result before the replacement map appears on the same connection.
 
 Use `tools/verify_stock_live_rotation.py` with the unified ROM, the pinned
 server and atlas, and the pinned Azahar executable on New 3DS. It stages
