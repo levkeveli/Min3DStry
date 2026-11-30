@@ -79,7 +79,7 @@ tile position. The host reference compares `UpstreamMinimap.region` and
 combinations and projects the local player marker at the sampled cell:
 
 ```text
-UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127
+UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored
 UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact
 ```
 

@@ -45,6 +45,9 @@ public final class UpstreamStockMinimapReference {
                 core = floor(coreWorldWidth / 2 + 8 * (attempt + 1), coreWorldHeight / 2, false);
             }
             core.setBlock(Blocks.coreShard, coreTeam);
+            // Stock samples only the local team's cores; keep an enemy core for the contrast check.
+            Tile enemyCore = floor(coreWorldWidth / 3, coreWorldHeight / 3, false);
+            enemyCore.setBlock(Blocks.coreShard, Team.crux);
 
             var desktop = new MinimapRenderer();
             Method stock = MinimapRenderer.class.getDeclaredMethod("colorFor", Tile.class);
@@ -73,7 +76,7 @@ public final class UpstreamStockMinimapReference {
                 }
             }
             System.out.println("UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact");
-            verifyCoreMarker(core, coreTeam);
+            verifyCoreMarker(core, coreTeam, enemyCore, Team.crux);
             verifyView(desktop, stock);
         } finally {
             session.shutdown();
@@ -146,7 +149,7 @@ public final class UpstreamStockMinimapReference {
         }
     }
 
-    private static void verifyCoreMarker(Tile tile, Team team) {
+    private static void verifyCoreMarker(Tile tile, Team team, Tile enemy, Team enemyTeam) {
         int size = 64;
         int worldWidth = Vars.world.width(), worldHeight = Vars.world.height();
         if (team.cores().isEmpty()) throw new AssertionError("Stock core did not register with the local team");
@@ -166,8 +169,24 @@ public final class UpstreamStockMinimapReference {
                 }
             }
         }
+        int enemyCell = UpstreamMinimap.cellIndex(size, worldWidth, worldHeight, enemy.x, enemy.y);
+        int enemyX = enemyCell % size, enemyY = enemyCell / size;
+        int enemyRed = channel(enemyTeam.color.r), enemyGreen = channel(enemyTeam.color.g);
+        int enemyBlue = channel(enemyTeam.color.b);
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                int px = enemyX + dx, py = enemyY + dy;
+                if (px >= size || py >= size) continue;
+                int offset = (py * size + px) * 4;
+                if ((pixels[offset] & 255) == enemyRed && (pixels[offset + 1] & 255) == enemyGreen
+                        && (pixels[offset + 2] & 255) == enemyBlue) {
+                    throw new AssertionError("Enemy core marker leaked into the local minimap");
+                }
+            }
+        }
         System.out.println("UPSTREAM_STOCK_MINIMAP_CORE team=" + team.name + " cell=" + x + "," + y
-            + " blip=2x2 exact color=" + red + "," + green + "," + blue);
+            + " blip=2x2 exact color=" + red + "," + green + "," + blue
+            + " enemy=" + enemyTeam.name + " ignored");
     }
 
     private static int channel(float value) {
