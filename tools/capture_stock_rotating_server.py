@@ -12,7 +12,7 @@ import tempfile
 from verify_upstream_live_net import stop, wait_for
 
 
-CLIENT = Path(__file__).resolve().parents[1] / "research/upstream-runtime/host/UpstreamStockRotationCapture.java"
+CLIENT = Path(__file__).resolve().parents[1] / "research/upstream-runtime/src/network-live/host/UpstreamStockRotationCapture.java"
 SOURCE = CLIENT.parents[1] / "src"
 LOAD_NEXT = (
     "Vars.world.loadMap(Packages.mindustry.io.MapIO.createMap(Packages.arc.files.Fi.get('next.msav'), false));"

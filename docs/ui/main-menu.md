@@ -1,5 +1,58 @@
 # Stock title menu shell
 
+The unified Java runtime opens its title menu on ordinary startup. It uses the
+live Core Database and the existing Campaign, Join Game, Custom Game, Load
+Game and Editor routes. Settings uses the same saved HUD preferences as the
+pause menu. About shows the upstream links and the complete credits packaged
+from the pinned release. Hold X to join directly, L for Custom Game, R for
+Campaign, or L and R together for the Editor.
+
+To launch the offline session directly, pass `--direct` through the Homebrew
+Launcher or set `sd:/3ds/min3dstry/startup.txt` to `direct`. Holding Y opens
+the title even when the SD preference requests direct startup.
+
+The [New 3DS offline replay at `c225586`](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076074292)
+opened the database, reopened the saved HUD setting, rendered 200 stock
+contributors, opened a stock schematic, and loaded and exited a Ground Zero
+save. The [multiplayer replay](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076517911)
+retained the stock German locale and joined and left an unmodified v160.8
+Java server from the title's Join Game route.
+
+## Stock settings
+
+Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock
+Game, Graphics and Sound categories. Each category is driven by
+`UpstreamStockSettings`, the mobile-applicable subset of
+`SettingsMenuDialog.addSettings()` at the pinned revision: checks toggle with A,
+sliders step with Left/Right using the stock ranges and formatting (`%`, `x`,
+seconds), and every change is written through `arc.Settings` and saved. The
+category list, keys and defaults are asserted on the host and the marker is
+grep-enforced in the smoke job:
+
+```
+UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok format=ok clamp=ok toggle=ok
+```
+
+The [offline replay](https://github.com/levkeveli/Min3DStry/actions/runs/45727286685/artifacts/15076074292)
+also reopens a saved HUD setting on Azahar, covering the handheld persistence
+path. Mod handling is not part of this shell: v160.8 loads mods as JVM code via
+`Mods.platform.loadJar` (a `URLClassLoader`), which the TeaVM/ARM11 runtime
+cannot execute.
+
+## Unified ARM11 Core Database
+
+Open the Core Database from the offline pause menu with Y or from the unified
+title route. It reads the pinned v160.8 content registry and localized assets,
+including stock icons, unlock state, Serpulo and Erekir filters, search and
+entry details. The grouped replay on both 3DS emulator profiles opened Copper
+details, switched the All tab to Erekir and returned cleanly. The host reference
+also checks all 389 visible stock entries for a supported stat display path.
+Physical console verification is pending.
+
+[ARM11 offline replay and screenshots](https://github.com/levkeveli/Min3DStry/actions/runs/45439198209/artifacts/14945967038)
+
+## Historical native harness
+
 Status: **harness-only**. The navigation shell runs on host and in Azahar; the upstream Scene2D
 `MenuFragment`, the core database, schematics and RTS command are not ported.
 
@@ -171,7 +224,7 @@ MAIN_MENU screen=schematics selected=battery node detail=1
 and render `Schematics 2/2`, `Source: SD card`, `battery node`, `5x3, 2 blocks`,
 `battery-large, power-node-large`.
 
-## Remaining work
+### Historical harness gaps
 
 - Port the real upstream Scene2D `MenuFragment` rendering instead of the console shell.
 - Schematic import/export and RTS unit selection/command.
@@ -179,3 +232,46 @@ and render `Schematics 2/2`, `Source: SD card`, `battery node`, `5x3, 2 blocks`,
   bundle names only).
 - The About page is a static port page, not the upstream links/credits dialog.
 - Upstream settings dialog (graphics/audio/game/controls tabs) instead of the live-control subset.
+
+## New 3DS local server browser
+
+Open Play, then Join Game. The browser sends the pinned Arc discovery
+datagram to the local IPv4 broadcast on the stock server port and to the
+Mindustry multicast group. During the three-second scan, Back returns to
+Play. The results list keeps one response per address. Select a server to
+view the stock advertisement's map, mode, player count and version, then
+select Join Game. Address opens the manual keyboard and Refresh scans again.
+
+Remote Servers opens the saved address list. Add Server stores an IPv4
+address or DNS name and port. Select an entry to join, edit or delete it.
+The list uses the stock `servers` value in `settings.bin`, including the
+original Arc binary records. Imported desktop endpoints that exceed the
+handheld transport's current IPv4 support stay in the list and can be edited.
+As in the desktop Join dialog, an older `server-list` value takes priority
+when present. Saving an edit writes the current stock format and migrates
+the old value. An incomplete legacy list is preserved for recovery.
+[Pinned desktop loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/ui/dialogs/JoinDialog.java#L628-L639).
+
+The grouped New 3DS replay at `4a5c714` opened a legacy list of two saved
+addresses, deleted one, joined stock Java Glacier through the remaining
+entry, used both movement controls and left the session. The stock v160.8
+settings reader confirmed the rewritten list held exactly one entry on
+port 16686. [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46049884043/artifacts/15224498826)
+
+libctru handles the sockets, while the pinned Mindustry NetworkIO reader
+decodes the same bytes as the Java PC client. The loopback host reference
+checks a real stock v160.8 server reply, duplicate suppression, malformed
+packet rejection and unsigned port handling. The New 3DS smoke replay uses
+a stock Glacier session on port 6567 and removes the endpoint file so the
+join must use the discovered server. Physical LAN verification is pending.
+
+In the [New 3DS Azahar replay at `0eb9015`](https://github.com/levkeveli/Min3DStry/actions/runs/45727812457/artifacts/15076928162),
+the German Join Game route discovered one stock v160.8 Glacier session.
+The details screen showed the stock mode, player count, version and
+advertised address. The server log recorded the same client connecting and
+disconnecting after the gameplay replay.
+
+The [integrated replay at `879dd83`](https://github.com/levkeveli/Min3DStry/actions/runs/46044023907/artifacts/15222303071)
+repeated the German title route and the stock server's movement, wave, and
+leave checks. The details capture shows Glacier, Attack, build 160, and the
+advertised port 6567.

@@ -32,7 +32,9 @@ if [[ $mode == --network || $mode == --unified ]]; then
     title="Min3DStry"
     repo="$root/../../.."
     native_network=(-I"$root" -I"$repo/include" -I"$repo/src/platform/3ds"
-        "$root/m3ds_net_bridge.c" "$root/m3ds_live_audio.c" "$repo/src/net/mindustry_net.c" "$repo/src/platform/3ds/net_3ds.c")
+        "$root/m3ds_net_bridge.c" "$root/m3ds_host_net_bridge.c" "$root/m3ds_live_audio.c"
+        "$repo/src/net/mindustry_net.c" "$repo/src/net/mindustry_host_transport.c"
+        "$repo/src/net/mindustry_host_socket.c" "$repo/src/platform/3ds/net_3ds.c")
 fi
 if [[ $mode == --singleplayer || $mode == --unified ]]; then
     title="Min3DStry"
@@ -75,6 +77,10 @@ if [[ $# -gt 0 ]]; then
     if [[ ${#native_input[@]} -gt 0 &&
           ( ! -s "$1/maps/serpulo/groundZero.msav" || ! -s "$1/maps/erekir/onset.msav" ) ]]; then
         echo "Prepare singleplayer terrain assets with --singleplayer to include the original campaign maps" >&2
+        exit 2
+    fi
+    if [[ ${#native_input[@]} -gt 0 && ! -s "$1/contributors" ]]; then
+        echo "Prepare singleplayer terrain assets with --singleplayer to include the original credits" >&2
         exit 2
     fi
     if [[ ${#native_input[@]} -gt 0 && ! -s "$1/planets/serpulo.json" ]]; then
@@ -128,6 +134,9 @@ if [[ $# -gt 0 ]]; then
     if [[ -d "$1/planets" ]]; then
         cp -R "$1/planets" "$output/romfs/planets"
     fi
+    if [[ -f "$1/contributors" ]]; then
+        cp "$1/contributors" "$output/romfs/contributors"
+    fi
     if [[ -d "$1/bundles" ]]; then
         cp -R "$1/bundles" "$output/romfs/bundles"
     fi
@@ -158,12 +167,45 @@ if [[ $# -gt 0 ]]; then
         terrain_sources+=("$output/m3ds_quad_shader.s")
         cp -R "$1/world-atlas" "$output/romfs/world-atlas"
     fi
+    if [[ -d "$1/planet-meshes" ]]; then
+        terrain_flags+=(-DM3DS_CAMPAIGN_PLANETS)
+        "$DEVKITPRO/tools/bin/picasso" -o "$output/m3ds_planet.shbin" "$root/m3ds_planet.v.pica"
+        "$DEVKITPRO/tools/bin/bin2s" -a 4 -H "$output/nativeinclude/m3ds_planet_shbin.h" \
+            "$output/m3ds_planet.shbin" > "$output/m3ds_planet_shader.s"
+        terrain_sources+=("$root/m3ds_planet_mesh.c" "$output/m3ds_planet_shader.s")
+        "$DEVKITPRO/tools/bin/picasso" -o "$output/m3ds_atmosphere.shbin" "$root/m3ds_atmosphere.v.pica"
+        "$DEVKITPRO/tools/bin/bin2s" -a 4 -H "$output/nativeinclude/m3ds_atmosphere_shbin.h" \
+            "$output/m3ds_atmosphere.shbin" > "$output/m3ds_atmosphere_shader.s"
+        terrain_sources+=("$root/m3ds_planet_atmosphere.c" "$output/m3ds_atmosphere_shader.s")
+        cp -R "$1/planet-meshes" "$output/romfs/planet-meshes"
+        if [[ -d "$1/planet-icons" && -d "$1/world-atlas" ]]; then
+            terrain_flags+=(-DM3DS_CAMPAIGN_PLANET_MARKERS)
+            terrain_sources+=("$root/m3ds_planet_markers.c")
+            cp -R "$1/planet-icons" "$output/romfs/planet-icons"
+        fi
+    fi
     if [[ -d "$1/weather" ]]; then
         cp -R "$1/weather" "$output/romfs/weather"
+    fi
+    if [[ -d "$1/cubemaps/stars" && -d "$1/planet-meshes" ]]; then
+        portlibs="$DEVKITPRO/portlibs/3ds"
+        terrain_flags+=(-DM3DS_CAMPAIGN_SKYBOX -I"$portlibs/include" -L"$portlibs/lib")
+        terrain_sources+=("$root/m3ds_campaign_skybox.c" "$root/m3ds_campaign_skybox_image.c")
+        terrain_libraries+=(-lpng -lz)
+        cp -R "$1/cubemaps" "$output/romfs/cubemaps"
     fi
     "$DEVKITPRO/tools/bin/smdhtool" --create "$title" "$subtitle" \
         "Min3DStry Contributors" "$DEVKITPRO/libctru/default_icon.png" "$output/upstream-probe.smdh"
     package_flags=(--smdh="$output/upstream-probe.smdh" --romfs="$output/romfs")
+fi
+code_layout_flags=()
+debug_flags=(-g)
+if [[ $mode == --unified ]]; then
+    # Keep generated calls relocatable so the linker can insert ARM branch veneers.
+    code_layout_flags=(-ffunction-sections)
+    # The unified C unit needs line tables for diagnostics. Full local-variable
+    # DWARF makes cc1 exceed the hosted runner's memory before it can link.
+    debug_flags=(-g1 -fno-var-tracking -fno-var-tracking-assignments)
 fi
 # TODO: remove once TeaVM 0.16 C generates matching object-reference casts.
 # Scoped opt-in: only probes that need it set M3DS_RELAX_POINTER_TYPES=1.
@@ -172,11 +214,29 @@ pointer_flags=()
 if [[ "${M3DS_RELAX_POINTER_TYPES:-0}" == "1" ]]; then
     pointer_flags=(-Wno-error=incompatible-pointer-types)
 fi
-"$DEVKITARM/bin/arm-none-eabi-gcc" -std=gnu11 -g "$arm11_opt" -fwrapv -D__3DS__ -mword-relocations \
-    -march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -mtp=soft \
-    -I"$output/nativeinclude" -I"$DEVKITPRO/libctru/include" -L"$DEVKITPRO/libctru/lib" \
-    "${terrain_flags[@]}" "${save_rows_flags[@]}" "${pointer_flags[@]}" "${stack_flags[@]}" \
-    -specs=3dsx.specs "$output/all.c" "${native_network[@]}" "${native_input[@]}" \
+compiler="$DEVKITARM/bin/arm-none-eabi-gcc"
+arch_flags=(-march=armv6k -mtune=mpcore -mfpu=vfp -mfloat-abi=hard -mtp=soft)
+compile_flags=(-std=gnu11 "${debug_flags[@]}" "$arm11_opt" -fwrapv -D__3DS__ -mword-relocations
+    "${arch_flags[@]}" -I"$output/nativeinclude" -I"$DEVKITPRO/libctru/include"
+    "${terrain_flags[@]}" "${save_rows_flags[@]}" "${pointer_flags[@]}" "${stack_flags[@]}" "${code_layout_flags[@]}")
+# Keep the original compiler layout for stock JSON writes. A split unified
+# ROM exhausted the 3DS stack during the Ground Zero save replay.
+case "$mode" in
+    --unified|--singleplayer|--campaign-background) default_jobs=1 ;;
+    *) default_jobs= ;;
+esac
+# Let the linker place veneers between functions when the unified C
+# translation unit grows past the ARM branch range.
+if [[ "$mode" == --unified ]]; then
+    compile_flags+=(-ffunction-sections)
+fi
+teavm_sources=("$output/all.c")
+if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
+    python3 "$root/compile_teavm.py" "$output/all.c" "$output/objects" "$compiler" "${compile_flags[@]}"
+    teavm_sources=("$output"/objects/*.o)
+fi
+"$compiler" "${compile_flags[@]}" -L"$DEVKITPRO/libctru/lib" \
+    -specs=3dsx.specs "${teavm_sources[@]}" "${native_network[@]}" "${native_input[@]}" \
     "${terrain_sources[@]}" "${save_rows_sources[@]}" \
     "${terrain_libraries[@]}" -lctru -lm -o "$output/upstream-probe.elf"
 "$DEVKITPRO/tools/bin/3dsxtool" "$output/upstream-probe.elf" "$output/upstream-probe.3dsx" "${package_flags[@]}"

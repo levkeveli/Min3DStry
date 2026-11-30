@@ -1,4 +1,5 @@
 import arc.Core;
+import arc.Settings;
 import arc.files.Fi;
 import arc.func.Cons;
 import arc.math.Mathf;
@@ -19,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
@@ -53,6 +55,8 @@ import mindustry.gen.FillTileFloorsCallPacket;
 import mindustry.gen.FillTileOverlaysCallPacket;
 import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
+import mindustry.gen.HiddenSnapshotCallPacket;
+import mindustry.gen.PlayerDisconnectCallPacket;
 import mindustry.gen.KickCallPacket;
 import mindustry.gen.KickCallPacket2;
 import mindustry.gen.Mechc;
@@ -67,6 +71,7 @@ import mindustry.gen.SendChatMessageCallPacket;
 import mindustry.gen.SendMessageCallPacket;
 import mindustry.gen.SendMessageCallPacket2;
 import mindustry.gen.SetFloorCallPacket;
+import mindustry.gen.SetMapAreaCallPacket;
 import mindustry.gen.SetObjectivesCallPacket;
 import mindustry.gen.SetOverlayCallPacket;
 import mindustry.gen.SetPositionCallPacket;
@@ -107,6 +112,7 @@ import mindustry.net.NetworkIO;
 import mindustry.net.Packet;
 import mindustry.net.Packets.AssetRequirementStream;
 import mindustry.net.Packets.StreamBegin;
+import mindustry.net.Packets.KickReason;
 import mindustry.net.Packets.StreamChunk;
 import mindustry.world.blocks.distribution.Sorter;
 import org.teavm.interop.Address;
@@ -115,7 +121,7 @@ import org.teavm.interop.c.Include;
 
 public final class UpstreamLiveNetworkProbe {
     private static final int ACCEPTED = 0, REJECTED = 1, TIMEOUT = -2;
-    private static final int BUILD = 160;
+    static final int BUILD = 160;
     // Match Arc's pinned TcpConnection and UdpConnection default intervals.
     private static final long TCP_KEEP_ALIVE_NS = 8_000_000_000L;
     private static final long UDP_KEEP_ALIVE_NS = 19_000_000_000L;
@@ -124,7 +130,8 @@ public final class UpstreamLiveNetworkProbe {
     private final Mode mode;
     private final UpstreamPlayerIdentity identity;
     private final Consumer<Unit> frame;
-    private final UpstreamLiveBuildControls building;
+    private final Supplier<UpstreamLiveBuildControls> building;
+    private final Runnable reconnecting;
     private final Consumer<String> chat;
     private final UpstreamChatInput chatInput;
     private final Consumer<Team> roundResult;
@@ -133,12 +140,13 @@ public final class UpstreamLiveNetworkProbe {
     private Runnable deferredGraphics;
     private int nextLiveTransport = 1;
     private boolean awaitingWorld;
+    private boolean loggedHiddenEntity;
     private long worldRequestTime;
 
     private UpstreamLiveNetworkProbe(Mode mode, Runnable deferredGraphics, Consumer<Unit> frame,
-                                     UpstreamLiveBuildControls building, Consumer<String> chat,
+                                     Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                                      UpstreamChatInput chatInput, UpstreamPlayerIdentity identity, Consumer<Team> roundResult,
-                                     UpstreamServerAssets assets) {
+                                     UpstreamServerAssets assets, Runnable reconnecting) {
         this.mode = mode;
         this.deferredGraphics = deferredGraphics;
         this.frame = frame;
@@ -148,20 +156,22 @@ public final class UpstreamLiveNetworkProbe {
         this.identity = identity;
         this.roundResult = roundResult;
         this.assets = assets;
+        this.reconnecting = reconnecting;
     }
 
     public static void main(String[] args) throws IOException, InterruptedException {
         var endpoint = endpointFile(args);
-        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null);
+        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null, null);
     }
 
     static Fi endpointFile(String[] args) {
         return new Fi(args.length == 0 ? "/3ds/min3dstry/server-endpoint.txt" : args[0]);
     }
 
-    static void run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
-                    Consumer<Unit> frame, UpstreamLiveBuildControls building, Consumer<String> chat, UpstreamChatInput chatInput,
-                    Consumer<Team> roundResult)
+    static ServerKick run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
+                    Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
+                    UpstreamChatInput chatInput, Consumer<Team> roundResult, Runnable reconnecting,
+                    UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings)
                     throws IOException, InterruptedException {
         String[] endpoint = address.trim().split("\\s+");
         if (endpoint.length < 2 || endpoint.length > 3) {
@@ -194,8 +204,8 @@ public final class UpstreamLiveNetworkProbe {
             stage = "profile";
             var identity = UpstreamPlayerIdentity.load(directory, endpoint[0]);
             stage = "session";
-            new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity, roundResult, assets)
-                .run(host, port, app);
+            return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity,
+                roundResult, assets, reconnecting).run(host, port, app);
         } catch (IOException | RuntimeException | LinkageError error) {
             Throwable cause = error;
             while (cause.getCause() != null) cause = cause.getCause();
@@ -206,17 +216,30 @@ public final class UpstreamLiveNetworkProbe {
         }
     }
 
-    private void run(byte[] host, int port, UpstreamWorldLoadProbe.ProbeApplication app)
+    private ServerKick run(byte[] host, int port, UpstreamWorldLoadProbe.ProbeApplication app)
             throws IOException, InterruptedException {
         if (mode == Mode.CONTROLS) {
-            try {
-                connect(host, port, app, 1);
-            } finally {
-                worldBundles.unload();
-                Native.close();
+            for (int join = 1; ; join++) {
+                try {
+                    try {
+                        nextLiveTransport = 1;
+                        connect(host, port, app, join);
+                    } finally {
+                        worldBundles.unload();
+                        Native.close();
+                    }
+                    System.out.println("UPSTREAM_LIVE_CONTROLS_LEFT");
+                    return null;
+                } catch (ServerKick kick) {
+                    System.out.println("UPSTREAM_LIVE_CONTROLS_KICK kind=" + kick.kind + " reason=" + kick.getMessage());
+                    Vars.net = new Net(null);
+                    Vars.logic.reset();
+                    app.runPosted();
+                    System.out.println("UPSTREAM_LIVE_CONTROLS_LEFT");
+                    if (kick.stockReason != KickReason.serverRestarting) return kick;
+                    if (!waitForRestart(host, port)) return null;
+                }
             }
-            System.out.println("UPSTREAM_LIVE_CONTROLS_LEFT");
-            return;
         }
         try {
             int result = open(host, port, BUILD - 1);
@@ -244,6 +267,57 @@ public final class UpstreamLiveNetworkProbe {
             }
         }
         System.out.println("UPSTREAM_LIVE_NET_PASS");
+        return null;
+    }
+
+    static <T> T whileKeepingAlive(Supplier<T> action) {
+        boolean started = Native.beginKeepAlive(1) != 0;
+        try {
+            return action.get();
+        } finally {
+            if (started) Native.endKeepAlive();
+        }
+    }
+
+    static boolean kickNoticeDismissed() {
+        int input = Native.input();
+        return input < 0 || (input & ((1 << 17) | (1 << 19))) != 0;
+    }
+
+    static Packet entityLifecyclePacket(int id) {
+        if (id == unsignedId(HiddenSnapshotCallPacket.class)) return new HiddenSnapshotCallPacket();
+        if (id == unsignedId(PlayerDisconnectCallPacket.class)) return new PlayerDisconnectCallPacket();
+        return null;
+    }
+
+    static final class ServerKick extends IOException {
+        private final String kind;
+        final KickReason stockReason;
+
+        private ServerKick(String reason, KickReason stockReason) {
+            super(reason);
+            this.stockReason = stockReason;
+            kind = stockReason == null ? "text" : "enum";
+        }
+    }
+
+    private boolean waitForRestart(byte[] host, int port) throws InterruptedException {
+        if (reconnecting != null) reconnecting.run();
+        System.out.println("UPSTREAM_LIVE_RECONNECT_WAIT");
+        long nextPing = System.nanoTime() + 1_000_000_000L;
+        while (true) {
+            int input = Native.input();
+            if (input < 0 || (input & (1 << 19)) != 0) {
+                System.out.println("UPSTREAM_LIVE_RECONNECT_CANCEL");
+                return false;
+            }
+            long now = System.nanoTime();
+            if (now >= nextPing) {
+                if (Native.ping(Address.ofData(host), host.length, port) != 0) return true;
+                nextPing = now + 1_000_000_000L;
+            }
+            Thread.sleep(16);
+        }
     }
 
     private void connect(byte[] host, int port, UpstreamWorldLoadProbe.ProbeApplication app, int join)
@@ -255,6 +329,7 @@ public final class UpstreamLiveNetworkProbe {
         }
         if (frame != null) Vars.net = new Net(new LiveClientProvider());
         Vars.net.setClientConnected();
+        Vars.net.setClientLoaded(false);
         Vars.netClient = NetClient.forSnapshotDispatch();
         var begin = new StreamBegin();
         begin.id = Native.streamId();
@@ -298,6 +373,7 @@ public final class UpstreamLiveNetworkProbe {
     }
 
     private static void confirmSessionWorld() throws IOException {
+        Vars.net.setClientLoaded(true);
         Vars.netClient.finishSnapshotWorld();
         send(new ConnectConfirmCallPacket(), true);
     }
@@ -338,7 +414,7 @@ public final class UpstreamLiveNetworkProbe {
             if (received == TIMEOUT) continue;
             int type = received >>> 16;
             if (type == unsignedId(KickCallPacket.class) || type == unsignedId(KickCallPacket2.class)) {
-                throw new IOException("Server kicked the client during the asset exchange");
+                throw new ServerKick("Server kicked the client during the asset exchange", null);
             }
             if (type == unsignedId(StreamBegin.class)) {
                 var begin = readStreamBegin(reader(received), received & 0xffff);
@@ -527,7 +603,7 @@ public final class UpstreamLiveNetworkProbe {
     }
 
     private void driveLiveClient(UpstreamWorldLoadProbe.ProbeApplication app) throws IOException {
-        var controls = new LiveControls(building);
+        var controls = new LiveControls(building == null ? null : building.get());
         int lastWave = -1;
         // A slow first presentation must not postpone the stock TCP heartbeat.
         if (frame != null && Native.beginKeepAlive(1) == 0) {
@@ -606,7 +682,7 @@ public final class UpstreamLiveNetworkProbe {
             if (received == TIMEOUT) break;
             int id = received >>> 16;
             if (id == unsignedId(WorldDataBeginCallPacket.class)) {
-                if (building != null) building.resetWorld();
+                if (building != null) building.get().resetWorld();
                 decode(new WorldDataBeginCallPacket(), received).handleClient();
                 awaitingWorld = true;
                 worldRequestTime = System.nanoTime();
@@ -618,6 +694,7 @@ public final class UpstreamLiveNetworkProbe {
                     try {
                         var stream = prepareWorldStream(begin);
                         worldBytes = stream.remaining;
+                        Vars.net.setClientLoaded(false);
                         loadSessionWorld(app, stream, worldBundles);
                         if (stream.remaining != 0) throw new IOException("Incomplete stock map rotation stream");
                         confirmSessionWorld();
@@ -629,7 +706,7 @@ public final class UpstreamLiveNetworkProbe {
                     System.out.println("UPSTREAM_LIVE_WORLD_RELOAD map=" + Vars.state.map.name()
                         + " player=" + Vars.player.id + " bytes=" + worldBytes + " wave=" + lastWave);
                 } else if (id == unsignedId(KickCallPacket.class) || id == unsignedId(KickCallPacket2.class)) {
-                    throw new IOException("Server closed the connection during stock map rotation");
+                    throw new ServerKick("Server closed the connection during stock map rotation", null);
                 }
             } else if (id == stateId) {
                 var unit = controlledUnit();
@@ -699,10 +776,37 @@ public final class UpstreamLiveNetworkProbe {
                 // and state. Creating a second entity here can claim an ID used by a stock unit.
                 System.out.println("UPSTREAM_LIVE_WEATHER name=" + weather.weather.name);
             } else {
-                var update = tileMutationPacket(id);
+                Packet update = tileMutationPacket(id);
                 if (update == null) update = markerPacket(id);
+                if (update == null) update = entityLifecyclePacket(id);
+                if (update == null) update = rulesPacket(id);
                 if (update != null) {
-                    decode(update, received).handleClient();
+                    decode(update, received);
+                    if (update instanceof HiddenSnapshotCallPacket hidden && !loggedHiddenEntity && hidden.ids.size > 0) {
+                        int idHidden = hidden.ids.first();
+                        boolean present = Groups.sync.getByID(idHidden) != null;
+                        update.handleClient();
+                        loggedHiddenEntity = true;
+                        System.out.println("UPSTREAM_LIVE_HIDDEN_ENTITY id=" + idHidden
+                            + " present=" + present + " absent=" + (Groups.sync.getByID(idHidden) == null)
+                            + " eligible=" + !Vars.netClient.isEntityUsed(idHidden));
+                    } else if (update instanceof PlayerDisconnectCallPacket logout) {
+                        boolean present = Groups.player.getByID(logout.playerid) != null;
+                        update.handleClient();
+                        System.out.println("UPSTREAM_LIVE_PLAYER_LEFT id=" + logout.playerid
+                            + " present=" + present + " absent=" + (Groups.player.getByID(logout.playerid) == null)
+                            + " retired=" + Vars.netClient.isEntityUsed(logout.playerid));
+                    } else {
+                        update.handleClient();
+                        if (update instanceof SetMapAreaCallPacket) {
+                            var rules = Vars.state.rules;
+                            boolean limited = rules.limitMapArea;
+                            System.out.println("UPSTREAM_LIVE_MAP_AREA x=" + (limited ? rules.limitX : 0)
+                                + " y=" + (limited ? rules.limitY : 0)
+                                + " width=" + (limited ? rules.limitWidth : Vars.world.width())
+                                + " height=" + (limited ? rules.limitHeight : Vars.world.height()) + " limited=" + limited);
+                        }
+                    }
                 } else if (frame != null) {
                     applyBuildingUpdate(id, received);
                 }
@@ -745,6 +849,12 @@ public final class UpstreamLiveNetworkProbe {
         System.out.println("UPSTREAM_LIVE_CHAT_SENT chars=" + message.length());
     }
 
+    static Packet rulesPacket(int id) {
+        if (id == unsignedId(SetRulesCallPacket.class)) return new SetRulesCallPacket();
+        if (id == unsignedId(SetRuleCallPacket.class)) return new SetRuleCallPacket();
+        if (id == unsignedId(SetMapAreaCallPacket.class)) return new SetMapAreaCallPacket();
+        return null;
+    }
     static Packet markerPacket(int id) {
         if (id == unsignedId(CreateMarkerCallPacket.class)) return new CreateMarkerCallPacket();
         if (id == unsignedId(UpdateMarkerCallPacket.class)) return new UpdateMarkerCallPacket();
@@ -1101,7 +1211,7 @@ public final class UpstreamLiveNetworkProbe {
                 int id = received >>> 16;
                 if (id == unsignedId(StreamChunk.class)) break;
                 if (id == unsignedId(KickCallPacket.class) || id == unsignedId(KickCallPacket2.class)) {
-                    throw new IOException("Server kicked the client during the stream transfer");
+                    throw new ServerKick("Server kicked the client during the stream transfer", null);
                 }
             }
             if (received >>> 16 != unsignedId(StreamChunk.class)) {
@@ -1146,6 +1256,9 @@ public final class UpstreamLiveNetworkProbe {
         static native void endKeepAlive();
         @Import(name = "m3ds_live_net_input")
         static native int input();
+
+        @Import(name = "m3ds_live_net_ping")
+        static native int ping(Address host, int length, int port);
 
         @Import(name = "m3ds_live_net_touch")
         static native int touch();

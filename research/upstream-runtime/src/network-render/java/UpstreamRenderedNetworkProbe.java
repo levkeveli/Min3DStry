@@ -6,6 +6,7 @@ import port.render.UpstreamLabelText;
 import port.logic.UpstreamClientLogic;
 import arc.Core;
 import arc.Events;
+import arc.Settings;
 import arc.files.Fi;
 import arc.graphics.Camera;
 import arc.graphics.g2d.Draw;
@@ -14,6 +15,7 @@ import arc.math.Mathf;
 import arc.struct.IntSet;
 import arc.struct.ObjectSet;
 import arc.struct.Seq;
+import arc.util.I18NBundle;
 import arc.util.Time;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +25,7 @@ import mindustry.content.Blocks;
 import mindustry.content.UnitTypes;
 import mindustry.core.World;
 import mindustry.core.UI;
+import mindustry.game.EventType.ResetEvent;
 import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.gen.Building;
 import mindustry.game.Team;
@@ -53,12 +56,16 @@ public final class UpstreamRenderedNetworkProbe {
     private static final int VISIBLE_CHAT_MESSAGES = 10;
     private static final ObjectSet<UnitType> drawableUnits = new ObjectSet<>();
     private final Fi atlas;
-    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false);
+    private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
+    private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
+    private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
+    private final UpstreamBuildingBasicBars buildingBasicBars = new UpstreamBuildingBasicBars();
+    private final UpstreamBuildingSpecificBars buildingSpecificBars = new UpstreamBuildingSpecificBars();
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final UpstreamWorldPings worldPings = new UpstreamWorldPings();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
-    private final UpstreamLiveBuildControls buildingControls = new UpstreamLiveBuildControls();
+    private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
     private final Runnable drawEntities = this::drawEntities;
     private final IntSet reportedConveyors = new IntSet();
@@ -68,6 +75,7 @@ public final class UpstreamRenderedNetworkProbe {
     private Unit controlled;
     private int draws;
     private boolean projectilesVisible, projectilesActive;
+    private boolean effectsVisible, effectsActive;
     private long previousVisualFrame;
     private long frameId;
     private float frameSeconds;
@@ -94,6 +102,19 @@ public final class UpstreamRenderedNetworkProbe {
         this.atlas = atlas;
     }
 
+    private void configureSchematicPrompts() {
+        buildingControls.schematics().nameCapturesWith(
+            () -> UpstreamLiveNetworkProbe.whileKeepingAlive(UpstreamTerrainRenderProbe::readSchematicName),
+            name -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.confirmSchematicReplacement(name)));
+        buildingControls.schematics().editWith(
+            name -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editSchematicName(name)),
+            description -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editSchematicDescription(description)));
+        buildingControls.buildingConfig().editProcessorsWith(
+            code -> UpstreamLiveNetworkProbe.whileKeepingAlive(() ->
+                UpstreamTerrainRenderProbe.editProcessorText(code, UpstreamProcessorConfiguration.APPLET_CHARACTERS)),
+            new Fi("/3ds/min3dstry/logic-clipboard.mlog"));
+    }
+
     public static void main(String[] args) throws IOException, InterruptedException {
         var endpoint = UpstreamLiveNetworkProbe.endpointFile(args);
         run(endpoint, endpoint.sibling("sprites.aatls"));
@@ -104,28 +125,88 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     static void run(Fi directory, String address, Fi atlas) throws IOException, InterruptedException {
+        run(directory, address, atlas, null, false, null, null);
+    }
+
+    static void run(Fi directory, String address, Fi atlas, UpstreamWorldLoadProbe.ProbeApplication preparedApp,
+                    boolean atlasReady, I18NBundle titleBundle, Settings settings) throws IOException, InterruptedException {
         var view = new UpstreamRenderedNetworkProbe(atlas);
         int language = view.target.mountAssets();
-        var preference = directory.child("locale.txt");
-        String requested = preference.exists() && preference.length() <= 16 ? preference.readString("UTF-8").trim() : "";
-        Core.bundle = UpstreamInterfaceLocale.loadForStockClient(new Fi("/romfs/bundles/bundle"), language, requested);
+        if (preparedApp == null) {
+            if (titleBundle == null) {
+                var preference = directory.child("locale.txt");
+                String requested = preference.exists() && preference.length() <= 16
+                    ? preference.readString("UTF-8").trim() : "";
+                Core.bundle = UpstreamInterfaceLocale.loadForStockClient(new Fi("/romfs/bundles/bundle"), language, requested);
+            } else {
+                Core.bundle = titleBundle;
+            }
+            CacheLayer.init();
+        }
         var locale = Core.bundle.getLocale();
         System.out.println("UPSTREAM_INTERFACE_LOCALE system=" + language + " bundle="
             + (locale.getLanguage().isEmpty() ? "en" : locale) + " router=" + Core.bundle.get("block.router.name")
             + " copper=" + Core.bundle.get("item.copper.name"));
-        CacheLayer.init();
         try {
-            Arm11Audio.open();
-            UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, view::loadGraphics,
-                view::render, view.buildingControls, view::receiveChat, view.chatInput, winner -> view.winner = winner);
+            if (preparedApp == null) Arm11Audio.open();
+            var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
+                view::render, view::newSessionControls, view::receiveChat, view.chatInput,
+                winner -> view.winner = winner,
+                () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
+                preparedApp, settings);
+            if (kick != null) view.showServerKick(kick);
         } finally {
-            Arm11Audio.close();
+            if (preparedApp == null) Arm11Audio.close();
         }
+    }
+
+    private void showServerKick(UpstreamLiveNetworkProbe.ServerKick kick) throws InterruptedException {
+        var reason = kick.stockReason;
+        if (reason != null && reason.quiet) return;
+        String extra = reason == null ? null : reason.extraText();
+        String title = extra == null ? Core.bundle.get("disconnect") : reason.toString();
+        String detail = reason == null ? kick.getMessage() : extra == null ? reason.toString() : extra;
+
+        drawConnectionNotice(title, detail);
+        System.out.println("UPSTREAM_LIVE_KICK_NOTICE title=" + title
+            + " detail=" + (detail == null ? "" : detail.replace('\n', ' ').replace('\r', ' ')));
+        while (!UpstreamLiveNetworkProbe.kickNoticeDismissed()) Thread.sleep(16);
+    }
+
+    private void drawConnectionNotice(String title, String detail) {
+        target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+        try {
+            float y = drawKickLabel(title, 6f);
+            if (detail != null) drawKickLabel(detail, y);
+        } finally {
+            target.end();
+        }
+    }
+
+    private UpstreamLiveBuildControls newSessionControls() {
+        buildingControls = new UpstreamLiveBuildControls();
+        configureSchematicPrompts();
+        controlled = null;
+        previousVisualFrame = 0;
+        lastLeft = lastBottom = -1;
+        lastPrimaryShortcut = null;
+        lastMenu = null;
+        lastStatus = null;
+        lastObjectives = null;
+        chatLines.clear();
+        chatFade = 0;
+        return buildingControls;
+    }
+
+    private float drawKickLabel(String label, float y) {
+        var parsed = UpstreamLabelText.parse(UI.formatIcons(label));
+        return target.drawObjective((label + "\0").getBytes(StandardCharsets.UTF_8), UpstreamHudLabels.encodeLabel(parsed), null, y);
     }
 
     private void prepareClient() {
         if (Core.camera == null) Core.camera = new Camera();
         Arm11Audio.prepareMusicControl();
+        Events.on(ResetEvent.class, event -> buildingSpecificBars.clear());
         Events.on(WorldLoadEvent.class, event -> {
             Arm11Audio.reset();
             weatherLayers.reset();
@@ -150,16 +231,17 @@ public final class UpstreamRenderedNetworkProbe {
         Core.settings.put("locale", locale.getLanguage().isEmpty() ? "en" : locale.toString());
     }
 
-    private void loadGraphics() {
+    private void loadGraphics(boolean atlasReady) {
         var locale = Core.bundle.getLocale();
         System.out.println("UPSTREAM_INTERFACE_GRAPHICS atlas");
-        UpstreamTerrainDrawProbe.loadAtlas(atlas, UpstreamFluidAtlas::load);
+        if (!atlasReady) UpstreamTerrainDrawProbe.loadAtlas(atlas, UpstreamFluidAtlas::load);
         weatherLayers.load();
         UpstreamLogicGraphics.load(new Fi("/romfs"));
         Vars.content.loadColors(new Fi("/romfs/block_colors.png"));
         UpstreamCrackAtlas.load();
         drawableUnits.clear();
         UpstreamClientProjectiles.load();
+        UpstreamClientEffects.load();
         viewport = UpstreamTerrainDrawProbe.liveViewport(target);
         target.initialize();
         boolean stock = target.loadStockFont(locale.getLanguage().equals("ja"));
@@ -206,18 +288,26 @@ public final class UpstreamRenderedNetworkProbe {
         frameId++;
         updateBuildLabels();
         controlled = unit;
+        if (buildingControls != null) {
+            int zoom = buildingControls.consumeZoom();
+            if (zoom != 0) {
+                viewport.zoomBy(zoom * UpstreamTerrainDrawProbe.ZOOM_STEP);
+                System.out.println("UPSTREAM_CAMERA_ZOOM zoom=" + viewport.zoom()
+                    + " span=" + viewport.width() + "x" + viewport.height());
+            }
+        }
         float x = unit == null ? Vars.player.x() : unit.x();
         float y = unit == null ? Vars.player.y() : unit.y();
-        viewport.moveTo(World.toTile(x) - UpstreamTerrainDrawProbe.VIEW_WIDTH / 2,
-                        World.toTile(y) - UpstreamTerrainDrawProbe.VIEW_HEIGHT / 2);
-        float width = UpstreamTerrainDrawProbe.VIEW_WIDTH * Vars.tilesize;
-        float height = UpstreamTerrainDrawProbe.VIEW_HEIGHT * Vars.tilesize;
+        viewport.moveTo(World.toTile(x) - viewport.width() / 2,
+                        World.toTile(y) - viewport.height() / 2);
+        float width = viewport.width() * Vars.tilesize;
+        float height = viewport.height() * Vars.tilesize;
         Arm11Audio.updateCamera((viewport.left - 0.5f) * Vars.tilesize + width / 2f,
             (viewport.bottom - 0.5f) * Vars.tilesize + height / 2f, width, height);
         advanceVisualState();
         draws = 0;
         viewport.draw(drawWeatherUnder, drawEntities);
-        buildingControls.viewport(viewport.left, viewport.bottom);
+        buildingControls.viewport(viewport.left, viewport.bottom, viewport.width(), viewport.height());
         if (unit != null && (lastLeft != viewport.left || lastBottom != viewport.bottom)) {
             lastLeft = viewport.left;
             lastBottom = viewport.bottom;
@@ -252,7 +342,9 @@ public final class UpstreamRenderedNetworkProbe {
                 if (unit instanceof UnitWaterMove boat) boat.advanceWake();
                 if (unit instanceof Tankc tank) advanceTankTreads(tank);
             }
+            UpstreamClientEffects.follow(viewport);
             UpstreamClientProjectiles.update();
+            UpstreamClientEffects.update();
         } finally {
             Time.delta = oldDelta;
         }
@@ -275,6 +367,9 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     private void drawEntities() {
+        port.render.UpstreamBuildingLights.end();
+        port.render.UpstreamBuildingLights.begin(viewport.left, viewport.bottom,
+            viewport.width(), viewport.height());
         buildingLayers.render(viewport, Vars.player.team(), UpstreamRenderedNetworkProbe::supportsBuildingDraw);
         for (var building : Groups.build) {
             if (building.block == Blocks.conveyor && viewport.contains(building)
@@ -287,8 +382,8 @@ public final class UpstreamRenderedNetworkProbe {
         try {
             for (var unit : Groups.unit) {
                 int x = World.toTile(unit.x()), y = World.toTile(unit.y());
-                if (x < viewport.left || x >= viewport.left + UpstreamTerrainDrawProbe.VIEW_WIDTH
-                        || y < viewport.bottom || y >= viewport.bottom + UpstreamTerrainDrawProbe.VIEW_HEIGHT) continue;
+                if (x < viewport.left || x >= viewport.left + viewport.width()
+                        || y < viewport.bottom || y >= viewport.bottom + viewport.height()) continue;
                 if (!loadUnitGraphics(unit)) continue;
                 unit.draw();
                 if (unit == controlled) draws++;
@@ -307,6 +402,14 @@ public final class UpstreamRenderedNetworkProbe {
             }
             projectilesVisible = bullets > 0;
             projectilesActive = active;
+            int effects = UpstreamClientEffects.draw(viewport);
+            boolean effectsActiveNow = !Groups.effect.isEmpty();
+            if (effectsVisible != (effects > 0) || effectsActive != effectsActiveNow) {
+                System.out.println("UPSTREAM_NETWORK_EFFECTS visible=" + effects
+                    + " active=" + Groups.effect.size());
+            }
+            effectsVisible = effects > 0;
+            effectsActive = effectsActiveNow;
         } finally {
             Draw.sort(false);
         }
@@ -317,7 +420,7 @@ public final class UpstreamRenderedNetworkProbe {
                 System.out.println("UPSTREAM_LIVE_ENEMY_GONE id=" + id);
             }
         }
-        float displayScale = 240f / (UpstreamTerrainDrawProbe.VIEW_HEIGHT * Vars.tilesize);
+        float displayScale = 240f / (viewport.height() * Vars.tilesize);
         UpstreamObjectiveMarkers.draw(Vars.state.rules, displayScale, worldLabel);
         worldPings.draw(Math.min(frameSeconds * 60f, Vars.maxDeltaClient), displayScale, worldLabel);
         var orders = buildingControls.orders();
@@ -325,7 +428,15 @@ public final class UpstreamRenderedNetworkProbe {
         var schematics = buildingControls.schematics();
         schematics.draw(viewport);
         weatherLayers.drawOver();
-        drawObjectives(drawStatusHud());
+        port.render.UpstreamBuildingLights.end();
+        float hudY = drawStatusHud();
+        // Base Block.setBars order: health, power, items, then liquids.
+        hudY = buildingBasicBars.drawHealth(target, buildingControls, Vars.player.team(), hudY);
+        hudY = buildingPowerHud.draw(target, buildingControls, Vars.player.team(), hudY);
+        hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
+        hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
+        hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
+        drawObjectives(hudY);
         drawChat();
         if (chatInput.open()) {
             target.drawChatKeyboard(chatInput.labels());
@@ -355,7 +466,9 @@ public final class UpstreamRenderedNetworkProbe {
         } else if (config.isOpen()) {
             drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
                 config.previousPage(), config.nextPage(),
-                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG : UpstreamTerrainRenderProbe.ITEM_CATALOG);
+                config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                    : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
+                    : UpstreamTerrainRenderProbe.ITEM_CATALOG);
         } else if (inventory.isOpen()) {
             drawMenu(inventory.labels(), inventory.iconIds(), -1, inventory.previousPage(), inventory.nextPage(),
                 UpstreamTerrainRenderProbe.ITEM_CATALOG);
@@ -371,7 +484,7 @@ public final class UpstreamRenderedNetworkProbe {
 
     private void receiveChat(String message) {
         byte[] text = (message + "\0").getBytes(StandardCharsets.UTF_8);
-        int[] characters = encodeLabel(UpstreamLabelText.parse(UI.formatIcons(message)));
+        int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(message)));
         chatLines.insert(0, new ChatLine(++chatSequence, text, characters));
         chatLines.truncate(VISIBLE_CHAT_MESSAGES);
         chatFade = Math.min(chatFade + 1f, VISIBLE_CHAT_MESSAGES) + 1f;
@@ -396,7 +509,7 @@ public final class UpstreamRenderedNetworkProbe {
 
     private void drawWorldLabel(UpstreamLabelText.Label text, float x, float y, int flags, float size, int align, int lineAlign) {
         if (encodedLabel != text) {
-            encodedCharacters = encodeLabel(text);
+            encodedCharacters = UpstreamHudLabels.encodeLabel(text);
             encodedLabel = text;
         }
         int font = target.drawWorldLabel(text.plain(), encodedCharacters, x, y, flags, size, align, lineAlign);
@@ -408,22 +521,6 @@ public final class UpstreamRenderedNetworkProbe {
         }
     }
 
-    private static int[] encodeLabel(UpstreamLabelText.Label text) {
-        int[] encoded = new int[text.characters().size() * 7];
-        int offset = 0;
-        for (var glyph : text.characters()) {
-            var art = glyph.art();
-            encoded[offset++] = glyph.codepoint();
-            encoded[offset++] = glyph.color();
-            encoded[offset++] = art == null ? -1 : UpstreamTerrainDrawProbe.pageIndex(art);
-            encoded[offset++] = art == null ? 0 : art.getX();
-            encoded[offset++] = art == null ? 0 : art.getY();
-            encoded[offset++] = art == null ? 0 : art.width;
-            encoded[offset++] = art == null ? 0 : art.height;
-        }
-        return encoded;
-    }
-
     private float drawStatusHud() {
         var rows = UpstreamStatusHud.collect(winner);
         boolean changed = !rows.equals(lastStatus);
@@ -432,7 +529,7 @@ public final class UpstreamRenderedNetworkProbe {
             statusCharacters = new int[rows.size()][];
             for (int i = 0; i < rows.size(); i++) {
                 statusLabels[i] = (rows.get(i).text() + "\0").getBytes(StandardCharsets.UTF_8);
-                statusCharacters[i] = encodeLabel(UpstreamLabelText.parse(UI.formatIcons(rows.get(i).markup())));
+                statusCharacters[i] = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(rows.get(i).markup())));
             }
             lastStatus = rows;
             System.out.println("UPSTREAM_STATUS_HUD wave=" + Vars.state.wave
@@ -456,7 +553,7 @@ public final class UpstreamRenderedNetworkProbe {
             reportedStockObjectives = new boolean[rows.size()];
             for (int i = 0; i < rows.size(); i++) {
                 objectiveLabels[i] = (rows.get(i).text() + "\0").getBytes(StandardCharsets.UTF_8);
-                objectiveCharacters[i] = encodeLabel(UpstreamLabelText.parse(UI.formatIcons(rows.get(i).markup())));
+                objectiveCharacters[i] = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(rows.get(i).markup())));
             }
             lastObjectives = rows;
         }

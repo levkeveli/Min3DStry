@@ -180,6 +180,17 @@ def pack_weather_noise(archive: zipfile.ZipFile, output: Path, scratch: Path, te
                         "--compress", "auto", "--output", str(output / f"{name}.t3x"), str(source)], check=True)
 
 
+def pack_campaign_skybox(desktop: zipfile.ZipFile, output: Path) -> None:
+    output.mkdir(parents=True)
+    # Arc Cubemap maps these to +X, -X, +Y, -Y, +Z, -Z respectively.
+    for face in ("right", "left", "top", "bottom", "front", "back"):
+        filename = f"{face}.png"
+        asset = desktop.read(f"cubemaps/stars/{filename}")
+        if asset[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", asset[16:24]) != (1024, 1024):
+            raise ValueError(f"Unexpected original star cubemap dimensions for {filename}")
+        (output / filename).write_bytes(asset)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, required=True)
@@ -237,6 +248,8 @@ def main() -> None:
                     if re.fullmatch(r"assets/bundles/bundle(?:_[A-Za-z_]+)?\.properties", member):
                         (bundles / Path(member).name).write_bytes(archive.read(member))
                 if args.singleplayer:
+                    with zipfile.ZipFile(args.server) as server:
+                        (staged / "contributors").write_bytes(server.read("contributors"))
                     pack_planet_data(archive, staged / "planets")
                     maps_dir = staged / "maps"
                     maps_dir.mkdir(parents=True, exist_ok=True)
@@ -251,6 +264,19 @@ def main() -> None:
             subprocess.run([args.java, "-Dfile.encoding=UTF-8", "-cp", str(args.desktop.resolve()),
                             str(CONVERTER.with_name("PackUpstreamLogicFont.java")), str(logic_font),
                             str(staged / "logic-font.dat")], check=True)
+            if args.singleplayer:
+                with zipfile.ZipFile(args.desktop) as desktop:
+                    pack_campaign_skybox(desktop, staged / "cubemaps" / "stars")
+                subprocess.run([args.java, "-Dfile.encoding=UTF-8", "-cp", str(args.desktop.resolve()),
+                                str(CONVERTER.with_name("UpstreamCampaignPlanetMeshes.java")),
+                                str(staged / "planet-meshes")], check=True)
+                planet_art = Path(tmp) / "planet-art"
+                planet_art.mkdir()
+                subprocess.run([args.java, "-Djava.awt.headless=true", "-cp", str(args.desktop.resolve()),
+                                str(CONVERTER.with_name("UpstreamSpriteAtlas.java")), str(args.assets.resolve()),
+                                str(planet_art), "--campaign-icons"], check=True)
+                (planet_art / "planet-icons").rename(staged / "planet-icons")
+                (planet_art / "planet-icons.tsv").rename(staged / "planet-icons.tsv")
             if not (bundles / "bundle.properties").is_file():
                 raise ValueError("The official archive is missing its root translation bundle")
             if args.live_audio:

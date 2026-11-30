@@ -12,7 +12,6 @@ import mindustry.content.UnitTypes;
 import mindustry.core.ContentLoader;
 import mindustry.core.GameState;
 import mindustry.core.Logic;
-import mindustry.core.World;
 import mindustry.entities.EntityCollisions;
 import mindustry.game.MapObjectives.PointMarker;
 import mindustry.gen.Groups;
@@ -33,6 +32,14 @@ public final class UpstreamWorldLoadProbe {
     }
 
     static ProbeApplication load(String[] args, Runnable beforeMap) throws IOException {
+        return load(args, beforeMap, true);
+    }
+
+    static ProbeApplication loadAny(String[] args) throws IOException {
+        return load(args, () -> {}, false);
+    }
+
+    static ProbeApplication load(String[] args, Runnable beforeMap, boolean verifyGlacier) throws IOException {
         Fi file = new Fi(args.length == 0 ? "/3ds/min3dstry/glacier.msav" : args[0]);
         var app = initialize(file.parent());
         beforeMap.run();
@@ -45,7 +52,7 @@ public final class UpstreamWorldLoadProbe {
         if (Vars.state.map != map) {
             throw new IllegalStateException("Glacier did not load");
         }
-        verifyWorld();
+        if (verifyGlacier) verifyWorld();
         if (args.length > 1) {
             loadCurrentSave(app, new Fi(args[1]));
         }
@@ -73,10 +80,18 @@ public final class UpstreamWorldLoadProbe {
         Vars.content.init();
         Vars.emptyTile = new Tile(Short.MAX_VALUE - 20, Short.MAX_VALUE - 20);
         Groups.init();
-        Vars.world = new World();
+        Vars.world = new UpstreamWorld();
         Vars.collisions = new EntityCollisions();
         Vars.net = new Net(null);
-        Vars.logic = new Logic();
+        Vars.logic = new Logic() {
+            @Override
+            public void reset() {
+                super.reset();
+                // A scratch tile can keep its building and the previous power network alive.
+                mindustry.gen.UpstreamBuildingScratch.clear();
+                mindustry.world.UpstreamBlockScratch.clear();
+            }
+        };
 
         Vars.customMapDirectory = mapDirectory;
         if (!loadPresetMaps) Vars.maps = new Maps();

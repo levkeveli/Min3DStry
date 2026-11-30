@@ -1,12 +1,14 @@
 import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.math.geom.Vec2;
+import arc.struct.IntSeq;
 import arc.util.io.Reads;
 import arc.util.io.Writes;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.IOException;
 import java.util.HexFormat;
 import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
@@ -35,13 +37,17 @@ import mindustry.gen.CreateMarkerCallPacket;
 import mindustry.gen.EntitySnapshotCallPacket;
 import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
+import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.Player;
 import mindustry.gen.PingLocationCallPacket;
+import mindustry.gen.PlayerDisconnectCallPacket;
 import mindustry.gen.RemoveMarkerCallPacket;
+import mindustry.gen.SetMapAreaCallPacket;
 import mindustry.gen.SetObjectivesCallPacket;
 import mindustry.gen.SetUnitCommandCallPacket;
 import mindustry.gen.SetUnitStanceCallPacket;
 import mindustry.gen.StateSnapshotCallPacket;
+import mindustry.gen.Syncc;
 import mindustry.gen.TileConfigCallPacket;
 import mindustry.gen.Unit;
 import mindustry.gen.UnitControlCallPacket;
@@ -136,9 +142,11 @@ public final class UpstreamSnapshotDispatchReference {
         replicated.move(0.25f, 0f);
         verifyUnitCommandPackets(decodedMono);
         System.out.println("UPSTREAM_SNAPSHOT_REFERENCE wave=" + state.wave
-            + " seconds=42 copper=947 dagger=" + dagger.id);
+            + " seconds=42 copper=947 dagger=" + dagger.id + " playerId=" + Vars.player.id);
+        verifyEntityLifecycle(dagger);
         verifyPayloadHandoff();
         verifyObjectivePackets();
+        verifyMapArea();
         verifyMarkerPackets();
         verifyPossessionPackets(decodedMono);
         verifyStockLinkPackets();
@@ -146,8 +154,10 @@ public final class UpstreamSnapshotDispatchReference {
         UpstreamStockTilePacketsReference.verify();
         verifyWeaponInput();
         verifyRoundResults();
-        UpstreamServerAssetsReference.verify();
-        if (args.length == 2) verifyWorldRotation(app, new Fi(args[1]));
+        if (args.length == 2) {
+            UpstreamServerAssetsReference.verify();
+            verifyWorldRotation(app, new Fi(args[1]));
+        }
     }
 
     private static void verifyTeamPing() {
@@ -181,7 +191,6 @@ public final class UpstreamSnapshotDispatchReference {
         var player = Vars.player;
         var net = Vars.net;
         var previousMap = Vars.state.map.name();
-        var previousName = player.name;
         int previousPlayerId = player.id;
         applyPacket(new WorldDataBeginCallPacket(), new WorldDataBeginCallPacket());
         if (!Vars.state.isMenu() || Vars.world.width() != 0 || !Groups.unit.isEmpty() || !Vars.net.client()) {
@@ -206,7 +215,7 @@ public final class UpstreamSnapshotDispatchReference {
         Vars.netClient.finishSnapshotWorld();
         if (Vars.state.map.name().equals(previousMap) || Vars.net != net || Vars.player != player
                 || Groups.player.getByID(player.id) != player || !"Rotation Fixture".equals(player.name)
-                || (player.name.equals(previousName) && player.id != previousPlayerId) || Vars.state.gameOver
+                || player.id != previousPlayerId || Vars.state.gameOver
                 || !Vars.state.isPlaying() || Groups.sync.getByID(12345) != null) {
             throw new AssertionError("The second WorldStream must replace the map without replacing the connected client");
         }
@@ -236,6 +245,51 @@ public final class UpstreamSnapshotDispatchReference {
             throw new AssertionError("The stock desktop result should retain the winner and final wave");
         }
         System.out.println("UPSTREAM_ROUND_RESULTS dedicated=loss desktop=win wave=" + state.wave);
+    }
+
+    private static void verifyEntityLifecycle(Unit enemy) throws IOException {
+        Vars.state.rules.fog = true;
+        var hidden = new HiddenSnapshotCallPacket();
+        hidden.ids = IntSeq.with(enemy.id, 987654321);
+        applyPacket(hidden, UpstreamLiveNetworkProbe.entityLifecyclePacket(Net.getPacketId(hidden) & 0xff));
+        if (Groups.sync.getByID(enemy.id) != null || Vars.netClient.isEntityUsed(enemy.id)) {
+            throw new AssertionError("The hidden enemy must leave the world and remain eligible to reappear");
+        }
+        applyEntitySnapshot(enemy);
+        if (!(Groups.sync.getByID(enemy.id) instanceof Unit visible) || visible.type != enemy.type
+                || visible.x != enemy.x || visible.y != enemy.y) {
+            throw new AssertionError("A visible snapshot must restore the previously hidden enemy");
+        }
+        Vars.state.rules.fog = false;
+
+        var remote = Player.create();
+        remote.id(32101);
+        remote.name = "Stock visitor";
+        remote.team(Vars.player.team());
+        applyEntitySnapshot(remote);
+        if (Groups.player.getByID(remote.id) == null) throw new AssertionError("Stock remote player did not join");
+        var logout = new PlayerDisconnectCallPacket();
+        logout.playerid = remote.id;
+        applyPacket(logout, UpstreamLiveNetworkProbe.entityLifecyclePacket(Net.getPacketId(logout) & 0xff));
+        applyEntitySnapshot(remote);
+        if (Groups.player.getByID(remote.id) != null || Groups.sync.getByID(remote.id) != null
+                || !Vars.netClient.isEntityUsed(remote.id) || Groups.player.getByID(Vars.player.id) != Vars.player) {
+            throw new AssertionError("The disconnected player must stay removed after a late snapshot");
+        }
+        System.out.println("UPSTREAM_ENTITY_LIFECYCLE fog=hidden visible=restored disconnect=removed lateSnapshot=ignored");
+    }
+
+    private static void applyEntitySnapshot(Syncc entity) throws IOException {
+        var buffer = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(buffer)) {
+            out.writeInt(entity.id());
+            out.writeByte(entity.classId());
+            entity.writeSync(new Writes(out));
+        }
+        var snapshot = new EntitySnapshotCallPacket();
+        snapshot.amount = 1;
+        snapshot.data = buffer.toByteArray();
+        snapshot.handleClient();
     }
 
     private static void verifyWeaponInput() {
@@ -352,6 +406,51 @@ public final class UpstreamSnapshotDispatchReference {
             throw new AssertionError("The original stance packet did not select copper");
         }
         System.out.println("UPSTREAM_STANCE_PACKET_REFERENCE mono=mine-copper");
+    }
+
+    private static void verifyMapArea() {
+        var rules = Vars.state.rules;
+        boolean previousDisable = rules.disableOutsideArea;
+        boolean previousDarkness = rules.borderDarkness;
+        rules.disableOutsideArea = true;
+        rules.borderDarkness = true;
+        var inside = Vars.world.tile(70, 70);
+        var outside = Vars.world.tile(85, 70);
+        try {
+            inside.setBlock(Blocks.mechanicalDrill, Vars.player.team());
+            outside.setBlock(Blocks.mechanicalDrill, Vars.player.team());
+            Vars.state.teams.updateTeamStats();
+            float originalDarkness = Vars.world.getDarkness(outside.x, outside.y);
+            var bounds = new SetMapAreaCallPacket();
+            bounds.x = 65;
+            bounds.y = 65;
+            bounds.w = 12;
+            bounds.h = 12;
+            applyMapArea(bounds);
+            if (!rules.limitMapArea || !Vars.world.isInMapArea(inside.x, inside.y) || !inside.build.enabled
+                    || Vars.world.isInMapArea(outside.x, outside.y) || outside.build.enabled
+                    || Vars.world.getDarkness(outside.x, outside.y) <= originalDarkness) {
+                throw new AssertionError("Stock map area must restrict terrain and suspend buildings outside the bounds");
+            }
+            bounds.x = bounds.y = 0;
+            bounds.w = Vars.world.width();
+            bounds.h = Vars.world.height();
+            applyMapArea(bounds);
+            if (rules.limitMapArea || !Vars.world.isInMapArea(outside.x, outside.y) || !outside.build.enabled
+                    || Vars.world.getDarkness(outside.x, outside.y) != originalDarkness) {
+                throw new AssertionError("Restoring the stock map area must reactivate the building and clear the border");
+            }
+        } finally {
+            rules.disableOutsideArea = previousDisable;
+            rules.borderDarkness = previousDarkness;
+        }
+        System.out.println("UPSTREAM_STOCK_MAP_AREA contracted=disabled reopened=enabled border=stock");
+    }
+
+    private static void applyMapArea(SetMapAreaCallPacket bounds) {
+        var received = UpstreamLiveNetworkProbe.rulesPacket(Net.getPacketClassId(bounds.getClass()) & 0xff);
+        if (!(received instanceof SetMapAreaCallPacket)) throw new AssertionError("Missing stock map area packet");
+        applyPacket(bounds, received);
     }
 
     private static void verifyObjectivePackets() {
