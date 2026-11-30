@@ -285,6 +285,14 @@ stopped before those runs requested a wave.
 [Lighting branch recording](https://github.com/levkeveli/Min3DStry/actions/runs/46340500992/artifacts/15343049110) ·
 [Autosave branch recording](https://github.com/levkeveli/Min3DStry/actions/runs/46337869751/artifacts/15341604847)
 
+In a third saved-server replay, the replacement was destroyed before the
+Circle Pad release. The saved-server fixture now sets the stock enemy team's
+unit and turret damage multipliers to zero before joining. The movement checks
+still require a real release, matching positions and advancing snapshots.
+The stock server test also confirmed that the manual wave advances to wave
+two with those fixture settings.
+[Third recording](https://github.com/levkeveli/Min3DStry/actions/runs/46337396173/artifacts/15342455715)
+
 ### Entity visibility and disconnects
 
 The live client dispatches the original HiddenSnapshot and PlayerDisconnect
