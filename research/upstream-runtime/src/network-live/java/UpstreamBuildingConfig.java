@@ -8,9 +8,12 @@ import java.util.Objects;
 import java.util.function.Function;
 import mindustry.Vars;
 import mindustry.ai.UnitCommand;
+import mindustry.core.GameState.State;
 import mindustry.ctype.MappableContent;
+import mindustry.ctype.UnlockableContent;
 import mindustry.entities.Units;
 import mindustry.gen.Building;
+import mindustry.logic.LVar;
 import mindustry.type.Item;
 import mindustry.type.UnitType;
 import mindustry.world.blocks.distribution.ItemBridge;
@@ -36,11 +39,19 @@ final class UpstreamBuildingConfig {
 
     private Function<String, String> processorEditor;
     private Fi logicClipboard;
-    private enum LogicView { program, statement, palette }
+    private enum LogicView { program, statement, palette, variables, globals, globalInfo }
+    private static final int FIRST_STATEMENT_ROW = 3;
     private UpstreamLogicStatements instructionProgram;
     private LogicView instructionView;
     private int focusedStatement;
     private boolean instructionsChanged;
+    private boolean pauseForInstructions;
+    private final Seq<LVar> variableRows = new Seq<>();
+    private long nextVariableRefresh;
+    private boolean globalsFromLocals;
+    private String globalName;
+    private Seq<String> descriptionRows;
+    private int globalsPage;
 
     void editProcessorsWith(Function<String, String> editor, Fi clipboard) {
         processorEditor = editor;
@@ -140,10 +151,14 @@ final class UpstreamBuildingConfig {
                 refreshLabels();
             } else if (x >= 100 && x < 220) {
                 if (instructionView == LogicView.program) {
-                    instructionProgram = null;
-                    instructionView = null;
-                    focusedStatement = 0;
+                    closeInstructions();
                     refreshProcessorLabels(target.block.localizedName);
+                } else if (instructionView == LogicView.globalInfo) {
+                    showInstructions(LogicView.globals);
+                    page = globalsPage;
+                    refreshInstructionLabels();
+                } else if (instructionView == LogicView.globals && globalsFromLocals) {
+                    showInstructions(LogicView.variables);
                 } else if (instructionView != null) {
                     showInstructions(LogicView.program);
                 } else {
@@ -222,6 +237,7 @@ final class UpstreamBuildingConfig {
                     Vars.state.rules.logicUnitControl);
                 instructionsChanged = false;
                 focusedStatement = 0;
+                pauseForInstructions = !Vars.net.active() && Vars.state.isPlaying();
                 showInstructions(LogicView.program);
                 System.out.println("UPSTREAM_PROCESSOR_INSTRUCTIONS count=" + instructionProgram.size());
             }
@@ -231,8 +247,18 @@ final class UpstreamBuildingConfig {
 
     private void showInstructions(LogicView view) {
         instructionView = view;
-        page = view == LogicView.program ? Math.max(0, focusedStatement + 2) / UpstreamBuildMenu.ROWS : 0;
+        if (pauseForInstructions && !Vars.net.active() && !Vars.state.isMenu()) {
+            boolean inspecting = view == LogicView.variables
+                || (view == LogicView.globals || view == LogicView.globalInfo) && globalsFromLocals;
+            Vars.state.set(inspecting ? State.playing : State.paused);
+        }
+        page = view == LogicView.program ? Math.max(0, focusedStatement + FIRST_STATEMENT_ROW) / UpstreamBuildMenu.ROWS : 0;
+        if (view == LogicView.variables) nextVariableRefresh = System.nanoTime();
         refreshInstructionLabels();
+        if (view == LogicView.variables || view == LogicView.globals || view == LogicView.globalInfo) {
+            System.out.println("UPSTREAM_PROCESSOR_VARIABLES view=" + view + " rows=" + instructionRows()
+                + " paused=" + Vars.state.isPaused());
+        }
     }
 
     private void tapInstruction(LogicBuild processor, int row) {
@@ -242,8 +268,12 @@ final class UpstreamBuildingConfig {
                     applyProgram(processor, instructionProgram.source());
                 } else if (row == 1 && instructionProgram.canInsert()) {
                     showInstructions(LogicView.palette);
-                } else if (row >= 2 && row - 2 < instructionProgram.size()) {
-                    focusedStatement = row - 2;
+                } else if (row == 2) {
+                    globalsFromLocals = false;
+                    showInstructions(UpstreamLogicVariables.showLocals(processor.executor)
+                        ? LogicView.variables : LogicView.globals);
+                } else if (row >= FIRST_STATEMENT_ROW && row - FIRST_STATEMENT_ROW < instructionProgram.size()) {
+                    focusedStatement = row - FIRST_STATEMENT_ROW;
                     showInstructions(LogicView.statement);
                 }
             }
@@ -288,14 +318,33 @@ final class UpstreamBuildingConfig {
                 instructionsChanged = true;
                 showInstructions(LogicView.program);
             }
+            case variables -> {
+                if (row == 0) {
+                    globalsFromLocals = true;
+                    showInstructions(LogicView.globals);
+                }
+            }
+            case globals -> {
+                if (row >= Vars.logicVars.getEntries().size) return;
+                var entry = Vars.logicVars.getEntries().get(row);
+                if (UpstreamLogicVariables.isSection(entry)) return;
+                globalsPage = page;
+                globalName = entry.name;
+                descriptionRows = UpstreamLogicVariables.descriptionRows(entry);
+                showInstructions(LogicView.globalInfo);
+            }
+            case globalInfo -> { }
         }
     }
 
     private int instructionRows() {
         return switch (instructionView) {
-            case program -> 2 + instructionProgram.size();
+            case program -> FIRST_STATEMENT_ROW + instructionProgram.size();
             case statement -> 5;
             case palette -> instructionProgram.paletteSize();
+            case variables -> 1 + variableRows.size;
+            case globals -> Vars.logicVars.getEntries().size;
+            case globalInfo -> descriptionRows.size;
         };
     }
 
@@ -304,9 +353,20 @@ final class UpstreamBuildingConfig {
     }
 
     private void refreshInstructionLabels(String title) {
+        var executor = ((LogicBuild)target).executor;
+        if (instructionView == LogicView.variables) {
+            UpstreamLogicVariables.localRows(executor, variableRows);
+            int lastPage = (instructionRows() - 1) / UpstreamBuildMenu.ROWS;
+            page = Math.min(page, lastPage);
+        }
         var names = new String[UpstreamBuildMenu.ROWS + 1];
         Arrays.fill(names, "");
-        names[0] = Strings.stripColors(title);
+        names[0] = switch (instructionView) {
+            case variables -> Core.bundle.get("variables");
+            case globals -> Core.bundle.get("logic.globals");
+            case globalInfo -> globalName;
+            default -> Strings.stripColors(title);
+        };
         for (int slot = 0; slot < UpstreamBuildMenu.ROWS; slot++) {
             int row = page * UpstreamBuildMenu.ROWS + slot;
             if (row >= instructionRows()) break;
@@ -314,7 +374,8 @@ final class UpstreamBuildingConfig {
                 case program -> switch (row) {
                     case 0 -> instructionsChanged ? Core.bundle.get("editor.apply") : "";
                     case 1 -> instructionProgram.canInsert() ? Core.bundle.get("add") : "";
-                    default -> (row - 2) + " " + instructionProgram.get(row - 2).localizedName();
+                    case 2 -> Core.bundle.get(UpstreamLogicVariables.showLocals(executor) ? "variables" : "logic.globals");
+                    default -> (row - FIRST_STATEMENT_ROW) + " " + instructionProgram.get(row - FIRST_STATEMENT_ROW).localizedName();
                 };
                 case palette -> instructionProgram.paletteEntry(row).localizedName();
                 case statement -> Core.bundle.get(switch (row) {
@@ -324,6 +385,10 @@ final class UpstreamBuildingConfig {
                     case 3 -> "editor.movedown";
                     default -> "remove";
                 });
+                case variables -> row == 0 ? Core.bundle.get("logic.globals")
+                    : UpstreamLogicVariables.localLabel(variableRows.get(row - 1));
+                case globals -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));
+                case globalInfo -> descriptionRows.get(row);
             };
         }
         labels = (String.join("\0", names) + "\0").getBytes(StandardCharsets.UTF_8);
@@ -365,9 +430,18 @@ final class UpstreamBuildingConfig {
         target.onConfigureClosed();
         target = null;
         linking = false;
+        closeInstructions();
+    }
+
+    private void closeInstructions() {
+        if (pauseForInstructions && !Vars.net.active() && Vars.state.isPaused()) Vars.state.set(State.playing);
+        pauseForInstructions = false;
         instructionProgram = null;
         instructionView = null;
         focusedStatement = 0;
+        variableRows.clear();
+        globalName = null;
+        descriptionRows = null;
     }
 
     private void refreshLabels() {
@@ -394,9 +468,19 @@ final class UpstreamBuildingConfig {
     }
 
     boolean isOpen() { return target != null && !linking; }
+    boolean editingInstructions() { return instructionView != null; }
     boolean isLinking() { return linking; }
     Building linkSource() { return linking ? target : null; }
-    byte[] labels() { return labels; }
+    byte[] labels() {
+        if (instructionView == LogicView.variables) {
+            long now = System.nanoTime();
+            if (now - nextVariableRefresh >= 0) {
+                refreshInstructionLabels();
+                nextVariableRefresh = now + 250_000_000L;
+            }
+        }
+        return labels;
+    }
     int[] iconIds() { return iconIds; }
     boolean previousPage() { return page > 0; }
     boolean nextPage() {
