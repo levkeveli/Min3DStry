@@ -36,16 +36,16 @@ def stage(directory):
     core = mods / "fixture-core"
     core.mkdir()
     (core / "mod.hjson").write_text(
-        'name: Fixture Core\ndisplayName: "[accent]Core Fixture[]"\nversion: 1.2\n', encoding="utf-8"
+        'name: Fixture Core\ndisplayName: "[accent]Core Fixture[]"\nversion: 1.2\nminGameVersion: 160.8\n', encoding="utf-8"
     )
     with zipfile.ZipFile(mods / "fixture-addon.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             "release/mod.json",
-            '{"name":"Fixture Addon","version":"2.0","dependencies":["fixture-core"]}',
+            '{"name":"Fixture Addon","version":"2.0","minGameVersion":"160.8","dependencies":["fixture-core"]}',
         )
     for folder, fields in (
-        ("missing", "name: Missing Dependency\ndependencies: [absent-dependency]\n"),
-        ("disabled", "name: Disabled Fixture\n"),
+        ("missing", "name: Missing Dependency\nminGameVersion: 160.8\ndependencies: [absent-dependency]\n"),
+        ("disabled", "name: Disabled Fixture\nminGameVersion: 160.8\n"),
     ):
         path = mods / folder
         path.mkdir()

@@ -56,8 +56,14 @@ and the nested ZIP's dependency. The standalone probe uses the original
 `Mods.load` and retains the original metadata fields for Arc Json on TeaVM.
 [New 3DS console captures and inventory logs](https://github.com/levkeveli/Min3DStry/actions/runs/46337976105/artifacts/15340119008)
 
-The live title route and startup integration, asset repacking, scripts and
-desktop JVM class mods remain open.
+The title's **Mods** entry shows the original package order and status,
+including missing dependencies and versions the client cannot load. Select
+a supported package to enable or disable it. The stock loader saves its
+enable flag, and leaving the inventory after a change shows the stock
+reload-exit notice. Relaunching applies the new list before gameplay starts.
+The host reference and unmodified v160.8 client loader reopened the same
+settings and agreed on the effective enabled list. The New 3DS menu replay
+is tracked in #857.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
 The declarative content probe for #839 uses the pinned

@@ -603,7 +603,7 @@ public final class UpstreamSinglePlayerApp {
     private TitleSelection chooseTitleAction(Fi atlas, Fi defaultSave, Runnable prepare, TitleJoin join, Settings settings) throws IOException {
         loadInterfaceRenderer();
         while (true) {
-            switch (chooseTitleRow("Mindustry", "play", "database.button", "editor", "settings", "quit")) {
+            switch (chooseTitleRow("Mindustry", "play", "database.button", "editor", "settings", "mods", "quit")) {
                 case 0 -> {
                     var playKeys = join == null ? new String[]{"campaign", "customgame", "loadgame"}
                         : new String[]{"campaign", "joingame", "customgame", "loadgame"};
@@ -648,6 +648,10 @@ public final class UpstreamSinglePlayerApp {
                 case 2 -> { return new TitleSelection(TitleAction.editor, null); }
                 case 3 -> {
                     if (!chooseTitleSettings(settings)) return null;
+                }
+                case 4 -> {
+                    if (!UpstreamTitleMods.show(this, defaultSave.parent(), settings,
+                            session == null ? null : Vars.mods)) return null;
                 }
                 default -> { return null; }
             }
