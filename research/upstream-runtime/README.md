@@ -65,10 +65,22 @@ The independent `mod-collator` entry point uses the same command as
 locale entries and 31 distinct rule sets on the checked Java 17 build.
 The Java and TeaVM-generated Windows executables agreed on English,
 Swedish, Turkish, Japanese, Thai, canonical equivalence and locale fallback.
-The integrated Rhino fixture also passed on Java 17. TeaVM's C optimizer
-throws while transforming resource code into fibers when the interpreter,
-thread-safe slot map and Unicode classes are built together. The integrated
+The integrated Rhino fixture also passed on Java 17. Run the same probe
+with both adapter properties and `generateC` to generate the native host
+fixture. The adapter build uses the existing TeaVM 0.16.0 world compiler
+overlay. It preserves entry-block coroutine liveness and fixes C local and
+array typing. The 3 GiB compiler heap is used on the build host.
+
+    gradle -Pprobe=mod-script -PupstreamCheckout=/path/to/Mindustry \
+      -PreferenceJar=/path/to/server-release.jar -PrhinoCheckout=/path/to/rhino \
+      -PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod runProbeJvm generateC
+
+The full probe generates C and builds with MSVC on Windows. An initial
+native run reached Rhino startup and exposed the reflection metadata
+needed by the pinned `ScriptableObject` and `NativeError` accessors. The
+fixture policy registers those stock methods explicitly. The integrated
 ARM11 script runtime remains open.
+
 [Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
 · [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
 · [Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).

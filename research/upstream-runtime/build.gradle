@@ -3093,8 +3093,11 @@ teavm {
     }
 }
 
-if (usesWorldSources) {
+if (usesWorldSources || usesStockRhinoAdapters) {
     apply from: 'gradle/world-compiler.gradle'
+}
+
+if (usesWorldSources) {
     tasks.register('makeWorldSaveFixture', JavaExec) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamCurrentSaveFixture'
