@@ -1035,8 +1035,11 @@ The Caldera stock JVM fixture checks team ownership, adds a Basic Assembler
 Module and observes the Tank Assembler's plan change from Vanquish to Conquer.
 It removes the module and verifies the original plan returns. The Glacier
 replay fixture has both stock plans and checks the New 3DS selection and
-readout in offline and unmodified v160.8 multiplayer sessions. ARM11
-captures are tracked in #856.
+readout in offline and unmodified v160.8 multiplayer sessions. In both
+New 3DS Azahar replays, the base assembler showed Vanquish and the assembler
+with one linked module showed Conquer and the original module icon. Stock
+Java reopened the offline save and confirmed both plans.
+[New 3DS captures and stock Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46354933823/artifacts/15350345940)
 
 ## Erekir heat and neoplasm
 
