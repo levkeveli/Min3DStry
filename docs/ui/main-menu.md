@@ -60,6 +60,16 @@ The live title route, stock content loading, asset repacking, scripts and
 desktop JVM class mods remain open.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
+The declarative content probe for #839 uses the pinned
+`ContentLoader.createModContent` and `ContentParser`. Its JVM reference puts
+the original stock IDs and the fixture's item, liquid and crafter registry in
+`stock-content.txt`. The compressed add-on's crafter references copper and
+the folder dependency's ore and liquid. The fixture also verifies that disabled
+and unresolved mods add no content, and that an invalid JSON entry reports
+the original content error. Run `tools/verify_stock_local_mod_content.py`
+with the unmodified v160.8 server JAR to produce the reference. The
+`stock_local_mod_content` smoke dispatch builds the corresponding ARM11 probe.
+
 ## Unified ARM11 Core Database
 
 Open the Core Database from the offline pause menu with Y or from the unified
