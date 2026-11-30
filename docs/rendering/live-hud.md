@@ -79,8 +79,15 @@ tile position. The host reference compares `UpstreamMinimap.region` and
 combinations and projects the local player marker at the sampled cell:
 
 ```text
+UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127
 UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact
 ```
+
+The host reference also places a stock Shard core for the local team on the real
+Glacier world and asserts the original 2x2 team-coloured core blip in the
+sampled grid (`-Pprobe=singleplayer runStockMinimapJvm`), so the core marker is
+compared as pixels rather than only drawn. The full stock fullscreen panel
+remains tracked by the minimap PRs.
 
 The New 3DS smoke at `9607b4b` shows the minimap in the original Ground
 Zero campaign alongside live fog. The stock JVM comparison covers the full

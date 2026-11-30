@@ -32,6 +32,20 @@ public final class UpstreamStockMinimapReference {
             building.setBlock(Blocks.copperWall, Team.crux);
             building.build.wasVisible = false;
 
+            // The stock MinimapRenderer subscribes to tile changes, so place the core first.
+            var coreTeam = Vars.player.team();
+            var coreUnit = Vars.player.unit();
+            int coreWorldWidth = Vars.world.width(), coreWorldHeight = Vars.world.height();
+            Tile core = floor(coreWorldWidth / 2, coreWorldHeight / 2, false);
+            for (int attempt = 0; attempt < 8
+                    && coreUnit != null
+                    && UpstreamMinimap.cellIndex(64, coreWorldWidth, coreWorldHeight, coreUnit.tileX(), coreUnit.tileY())
+                        == UpstreamMinimap.cellIndex(64, coreWorldWidth, coreWorldHeight, core.x, core.y);
+                    attempt++) {
+                core = floor(coreWorldWidth / 2 + 8 * (attempt + 1), coreWorldHeight / 2, false);
+            }
+            core.setBlock(Blocks.coreShard, coreTeam);
+
             var desktop = new MinimapRenderer();
             Method stock = MinimapRenderer.class.getDeclaredMethod("colorFor", Tile.class);
             stock.setAccessible(true);
@@ -59,6 +73,7 @@ public final class UpstreamStockMinimapReference {
                 }
             }
             System.out.println("UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact");
+            verifyCoreMarker(core, coreTeam);
             verifyView(desktop, stock);
         } finally {
             session.shutdown();
@@ -129,6 +144,34 @@ public final class UpstreamStockMinimapReference {
         if (Math.abs(actual - expected) > 0.0001f) {
             throw new AssertionError("Stock minimap view differs: " + actual + " should be " + expected);
         }
+    }
+
+    private static void verifyCoreMarker(Tile tile, Team team) {
+        int size = 64;
+        int worldWidth = Vars.world.width(), worldHeight = Vars.world.height();
+        if (team.cores().isEmpty()) throw new AssertionError("Stock core did not register with the local team");
+
+        byte[] pixels = UpstreamMinimap.sample(size);
+        int cell = UpstreamMinimap.cellIndex(size, worldWidth, worldHeight, tile.x, tile.y);
+        int x = cell % size, y = cell / size;
+        int red = channel(team.color.r), green = channel(team.color.g), blue = channel(team.color.b);
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                int px = x + dx, py = y + dy;
+                if (px >= size || py >= size) throw new AssertionError("Core blip left the minimap");
+                int offset = (py * size + px) * 4;
+                if ((pixels[offset] & 255) != red || (pixels[offset + 1] & 255) != green
+                        || (pixels[offset + 2] & 255) != blue || (pixels[offset + 3] & 255) != 255) {
+                    throw new AssertionError("Core marker pixel differs at " + px + "," + py);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_STOCK_MINIMAP_CORE team=" + team.name + " cell=" + x + "," + y
+            + " blip=2x2 exact color=" + red + "," + green + "," + blue);
+    }
+
+    private static int channel(float value) {
+        return Math.max(0, Math.min(255, Math.round(value * 255f)));
     }
 
     private static Tile floor(int x, int y, boolean water) {
