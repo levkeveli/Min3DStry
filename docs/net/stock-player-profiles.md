@@ -16,6 +16,13 @@ supplies the name until you save an edit from Join Game. That edit uses the
 stock name setting and leaves the file intact. A new profile starts as
 `Min3DStry ARM11`. The original Java server validates the name and IDs.
 
+The New 3DS replay captured all 16 palette swatches, saved the selected
+blue, and joined the stock server with the name entered in the handheld
+keyboard. Unmodified Java reopened the captured SD settings and verified
+the name, color, UUID and server-specific user ID on two real stock Arc
+connections. The grouped handheld reconnect replay is still pending.
+[New 3DS palette and settings](https://github.com/levkeveli/Min3DStry/actions/runs/46353440018/artifacts/15349355773)
+
 Use the pinned upstream runtime options with `runStockPlayerIdentityJvm`
 to verify that separate installations produce different UUIDs, reopening
 a profile preserves its IDs, the USID changes with the server, and the

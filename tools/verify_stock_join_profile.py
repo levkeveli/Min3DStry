@@ -48,7 +48,7 @@ def screenshot_palette(rpc, output):
 def check_profile(server, log, directory, host, edit):
     state = (
         f"var pilot = Groups.player.find(boolf(p => String(p.name)==={json.dumps(NAME)})); "
-        "if (pilot === null || (pilot.color().rgba8888() >>> 0) !== 0x2cabfeff) "
+        "if (pilot === null || (pilot.color.rgba8888() >>> 0) !== 0x2cabfeff) "
         "throw 'Name or color differs in the stock session'; "
         "var profile = new Packages.arc.Settings(); "
         f"profile.setDataDirectory(new Packages.arc.files.Fi({json.dumps(directory.as_posix())})); "
