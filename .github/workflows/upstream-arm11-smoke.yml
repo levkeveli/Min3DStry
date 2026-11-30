@@ -1247,7 +1247,7 @@ jobs:
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
             --no-daemon --console=plain \
             "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
-            "-PParcCheckout=$RUNNER_TEMP/Arc" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
             "-PreferenceJar=$RUNNER_TEMP/server-release.jar" -Pprobe=unified runStockPlanetPatchJvm \
             "--args='$fixture/capture/world-1.bin' '$fixture/capture/world-2.bin'" | tee "$fixture/probe.log"
           grep -Fx 'UPSTREAM_STOCK_PLANET_PATCH Glacier=stock Caldera=7.5 GlacierAgain=restored' "$fixture/probe.log"

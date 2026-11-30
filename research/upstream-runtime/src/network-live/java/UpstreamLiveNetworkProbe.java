@@ -317,6 +317,7 @@ public final class UpstreamLiveNetworkProbe {
         }
         if (frame != null) Vars.net = new Net(new LiveClientProvider());
         Vars.net.setClientConnected();
+        Vars.net.setClientLoaded(false);
         Vars.netClient = NetClient.forSnapshotDispatch();
         var begin = new StreamBegin();
         begin.id = Native.streamId();
@@ -360,6 +361,7 @@ public final class UpstreamLiveNetworkProbe {
     }
 
     private static void confirmSessionWorld() throws IOException {
+        Vars.net.setClientLoaded(true);
         Vars.netClient.finishSnapshotWorld();
         send(new ConnectConfirmCallPacket(), true);
     }
@@ -680,6 +682,7 @@ public final class UpstreamLiveNetworkProbe {
                     try {
                         var stream = prepareWorldStream(begin);
                         worldBytes = stream.remaining;
+                        Vars.net.setClientLoaded(false);
                         loadSessionWorld(app, stream, worldBundles);
                         if (stream.remaining != 0) throw new IOException("Incomplete stock map rotation stream");
                         confirmSessionWorld();
