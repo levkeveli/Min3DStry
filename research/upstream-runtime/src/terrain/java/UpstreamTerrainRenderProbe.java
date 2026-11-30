@@ -126,7 +126,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         return length >= 0 && length < text.length ? new String(text, 0, length, StandardCharsets.UTF_8) : null;
     }
 
-    static String readDatabaseSearch(String original) {
+    static String readContentSearch(String original) {
         return editText(Core.bundle.get("players.search"), original, 2);
     }
 

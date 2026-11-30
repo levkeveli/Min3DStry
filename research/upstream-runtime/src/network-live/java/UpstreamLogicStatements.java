@@ -1,5 +1,6 @@
 import arc.struct.ObjectMap;
 import arc.struct.Seq;
+import java.util.Locale;
 import mindustry.gen.LogicIO;
 import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
@@ -14,6 +15,7 @@ final class UpstreamLogicStatements {
     private final boolean privileged;
     private final boolean logicUnitControl;
     private final Seq<LStatement> palette = new Seq<>();
+    private Seq<LStatement> paletteResults = palette;
 
     UpstreamLogicStatements(String code, boolean privileged, boolean logicUnitControl) {
         this.privileged = privileged;
@@ -40,12 +42,23 @@ final class UpstreamLogicStatements {
         return statements.get(row);
     }
 
+    void searchPalette(String query) {
+        if (query.isEmpty()) {
+            paletteResults = palette;
+            return;
+        }
+        String text = query.toLowerCase();
+        paletteResults = palette.select(statement ->
+            statement.localizedName().toLowerCase(Locale.ROOT).contains(text)
+                || statement.typeName().toLowerCase(Locale.ROOT).contains(text));
+    }
+
     int paletteSize() {
-        return palette.size;
+        return paletteResults.size;
     }
 
     LStatement paletteEntry(int row) {
-        return palette.get(row);
+        return paletteResults.get(row);
     }
 
     boolean canInsert() {
@@ -54,7 +67,7 @@ final class UpstreamLogicStatements {
 
     boolean insert(int row, int paletteRow) {
         if (!canInsert()) return false;
-        var statement = palette.get(paletteRow).copy();
+        var statement = paletteEntry(paletteRow).copy();
         if (statement == null) return false;
         if (statement instanceof JumpStatement jump) jump.destIndex = -1;
         var targets = captureTargets();

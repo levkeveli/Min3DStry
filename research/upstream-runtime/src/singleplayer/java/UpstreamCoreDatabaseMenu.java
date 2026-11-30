@@ -57,7 +57,7 @@ final class UpstreamCoreDatabaseMenu {
                 System.out.println("UPSTREAM_DATABASE_TAB tab=" + tabs.get(tab).name + " rows=" + rows.size());
             }
             if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0 || touch == 1) {
-                var answer = UpstreamTerrainRenderProbe.readDatabaseSearch(query);
+                var answer = UpstreamTerrainRenderProbe.readContentSearch(query);
                 if (answer != null) {
                     query = answer;
                     rows = rows(tabs.get(tab), query);

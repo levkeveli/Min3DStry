@@ -113,6 +113,7 @@ public final class UpstreamRenderedNetworkProbe {
         buildingControls.buildingConfig().editProcessorsWith(
             code -> UpstreamLiveNetworkProbe.whileKeepingAlive(() ->
                 UpstreamTerrainRenderProbe.editProcessorText(code, UpstreamProcessorConfiguration.APPLET_CHARACTERS)),
+            query -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.readContentSearch(query)),
             new Fi("/3ds/min3dstry/logic-clipboard.mlog"));
     }
 

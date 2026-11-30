@@ -1,5 +1,6 @@
 import arc.files.Fi;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.Random;
 import mindustry.Vars;
@@ -10,6 +11,7 @@ import mindustry.gen.Player;
 import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
 import mindustry.logic.LStatements.JumpStatement;
+import mindustry.logic.LStatements.PrintFlushStatement;
 import mindustry.net.Net;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicBlock;
@@ -90,7 +92,7 @@ public final class UpstreamProcessorConfigurationReference {
             Vars.player = Player.create();
             Vars.player.team(processor.team);
             var config = new UpstreamBuildingConfig();
-            config.editProcessorsWith(original -> original, new Fi(clipboard.toFile()));
+            config.editProcessorsWith(original -> original, query -> query, new Fi(clipboard.toFile()));
 
             String source = "getlink canvas 0\nwrite 8 canvas 0\nend\n";
             Files.writeString(clipboard, source);
@@ -113,12 +115,49 @@ public final class UpstreamProcessorConfigurationReference {
             if (!processor.code.equals(LAssembler.write(expected)) || processor.links.size != 1 || config.isOpen()) {
                 throw new AssertionError("The instruction palette did not apply the edit or preserve its link");
             }
+            checkSearchedInsertion(config, processor, clipboard);
             checkVariables(config, processor);
             checkProgramActions(config, processor);
         } finally {
             Vars.player = previousPlayer;
             Files.deleteIfExists(clipboard);
         }
+    }
+
+    private static void checkSearchedInsertion(UpstreamBuildingConfig config, LogicBuild processor,
+                                               Path clipboard) {
+        var printFlush = new PrintFlushStatement();
+        String source = "jump 2 always x false\nset color 5\nend\n";
+        String absent = "no-stock-statement-matches-this";
+        String[] responses = {null, absent, printFlush.typeName()};
+        int[] next = {0};
+        config.editProcessorsWith(original -> original, initial -> {
+            int attempt = next[0]++;
+            if (!initial.equals(attempt < 2 ? "" : absent)) {
+                throw new AssertionError("The stock search query was lost or replaced on cancellation");
+            }
+            return responses[attempt];
+        }, new Fi(clipboard.toFile()));
+        processor.configured(null, UpstreamProcessorConfiguration.encode(processor, source));
+        config.open(processor);
+        config.tap(160, 156); // Logic
+        config.tap(160, 156); // Jump
+        config.tap(160, 181); // Add after Jump
+        config.tap(160, 56);  // Cancel search
+        config.tap(160, 56);  // Search for an absent statement
+        config.tap(160, 81);  // No result can be selected
+        if (!processor.code.equals(source)) throw new AssertionError("Search changed the running program");
+        config.tap(160, 56);
+        config.tap(160, 81);  // Select the filtered stock Print Flush statement
+        config.tap(160, 56);  // Apply the insertion
+
+        var expected = LAssembler.read(source, false);
+        ((JumpStatement)expected.first()).destIndex = 3;
+        expected.insert(1, printFlush);
+        if (config.isOpen() || !processor.code.equals(LAssembler.write(expected)) || processor.links.size != 1) {
+            throw new AssertionError("Filtered insertion changed the target, source, or building link");
+        }
+        System.out.println("UPSTREAM_PROCESSOR_SEARCH_REFERENCE insertion=stock empty=checked cancel=preserved");
     }
 
     private static void checkVariables(UpstreamBuildingConfig config, LogicBuild processor) throws InterruptedException {
@@ -228,6 +267,12 @@ public final class UpstreamProcessorConfigurationReference {
             }
             if (row.statementKey().equals("end")) end = i;
         }
+        String localized = new PrintFlushStatement().localizedName();
+        model.searchPalette(localized);
+        if (model.paletteSize() != 1 || !(model.paletteEntry(0) instanceof PrintFlushStatement)) {
+            throw new AssertionError("The localized stock name did not select Print Flush");
+        }
+        model.searchPalette("");
         if (end < 0 || !model.insert(0, end) || ((JumpStatement)model.get(1)).destIndex != 3) {
             throw new AssertionError("Inserting before a jump changed its target");
         }

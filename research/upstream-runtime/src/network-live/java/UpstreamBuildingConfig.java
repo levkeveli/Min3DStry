@@ -37,10 +37,12 @@ final class UpstreamBuildingConfig {
     private byte[] labels;
     private final int[] iconIds = new int[UpstreamBuildMenu.ROWS];
 
-    private Function<String, String> processorEditor;
+    private Function<String, String> processorEditor, processorSearch;
     private Fi logicClipboard;
     private enum LogicView { program, statement, palette, variables, globals, globalInfo, actions, confirmClear }
     private static final int FIRST_STATEMENT_ROW = 4;
+    private String paletteQuery = "";
+    private int paletteInsertIndex;
     private UpstreamLogicStatements instructionProgram;
     private LogicView instructionView;
     private int focusedStatement;
@@ -53,8 +55,9 @@ final class UpstreamBuildingConfig {
     private Seq<String> descriptionRows;
     private int globalsPage;
 
-    void editProcessorsWith(Function<String, String> editor, Fi clipboard) {
+    void editProcessorsWith(Function<String, String> editor, Function<String, String> search, Fi clipboard) {
         processorEditor = editor;
+        processorSearch = search;
         logicClipboard = clipboard;
     }
 
@@ -278,7 +281,7 @@ final class UpstreamBuildingConfig {
                 if (row == 0 && instructionsChanged) {
                     applyProgram(processor, instructionProgram.source());
                 } else if (row == 1 && instructionProgram.canInsert()) {
-                    showInstructions(LogicView.palette);
+                    openInstructionPalette(instructionProgram.size());
                 } else if (row == 2) {
                     globalsFromLocals = false;
                     showInstructions(UpstreamLogicVariables.showLocals(processor.executor)
@@ -291,10 +294,17 @@ final class UpstreamBuildingConfig {
                 }
             }
             case palette -> {
-                if (row < instructionProgram.paletteSize()
-                        && instructionProgram.insert(instructionProgram.size(), row)) {
+                if (row == 0) {
+                    String result = processorSearch.apply(paletteQuery);
+                    if (result != null && !result.equals(paletteQuery)) {
+                        paletteQuery = result;
+                        instructionProgram.searchPalette(result);
+                        showInstructions(LogicView.palette);
+                    }
+                } else if (row <= instructionProgram.paletteSize()
+                        && instructionProgram.insert(paletteInsertIndex, row - 1)) {
                     instructionsChanged = true;
-                    focusedStatement = instructionProgram.size() - 1;
+                    focusedStatement = paletteInsertIndex;
                     showInstructions(LogicView.program);
                 }
             }
@@ -325,6 +335,10 @@ final class UpstreamBuildingConfig {
                     case 4 -> {
                         instructionProgram.remove(focusedStatement);
                         focusedStatement = Math.min(focusedStatement, instructionProgram.size() - 1);
+                    }
+                    case 5 -> {
+                        if (instructionProgram.canInsert()) openInstructionPalette(focusedStatement + 1);
+                        return;
                     }
                     default -> { return; }
                 }
@@ -366,11 +380,19 @@ final class UpstreamBuildingConfig {
         }
     }
 
+    private void openInstructionPalette(int index) {
+        paletteQuery = "";
+        paletteInsertIndex = index;
+        instructionProgram.searchPalette(paletteQuery);
+        showInstructions(LogicView.palette);
+        System.out.println("UPSTREAM_PROCESSOR_PALETTE index=" + index);
+    }
+
     private int instructionRows() {
         return switch (instructionView) {
             case program -> FIRST_STATEMENT_ROW + instructionProgram.size();
-            case statement -> 5;
-            case palette -> instructionProgram.paletteSize();
+            case statement -> instructionProgram.canInsert() ? 6 : 5;
+            case palette -> 1 + instructionProgram.paletteSize();
             case variables -> 1 + variableRows.size;
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
@@ -395,6 +417,7 @@ final class UpstreamBuildingConfig {
         names[0] = switch (instructionView) {
             case variables -> Core.bundle.get("variables");
             case globals -> Core.bundle.get("logic.globals");
+            case palette -> Core.bundle.get("add");
             case globalInfo -> globalName;
             case actions -> Core.bundle.get("edit");
             case confirmClear -> Core.bundle.get("clear");
@@ -411,13 +434,16 @@ final class UpstreamBuildingConfig {
                     case 3 -> Core.bundle.get("edit");
                     default -> (row - FIRST_STATEMENT_ROW) + " " + instructionProgram.get(row - FIRST_STATEMENT_ROW).localizedName();
                 };
-                case palette -> instructionProgram.paletteEntry(row).localizedName();
+                case palette -> row == 0
+                    ? (paletteQuery.isEmpty() ? Core.bundle.get("players.search") : Strings.stripColors(paletteQuery))
+                    : instructionProgram.paletteEntry(row - 1).localizedName();
                 case statement -> Core.bundle.get(switch (row) {
                     case 0 -> "edit";
                     case 1 -> "editor.copy";
                     case 2 -> "editor.moveup";
                     case 3 -> "editor.movedown";
-                    default -> "remove";
+                    case 4 -> "remove";
+                    default -> "add";
                 });
                 case variables -> row == 0 ? Core.bundle.get("logic.globals")
                     : UpstreamLogicVariables.localLabel(variableRows.get(row - 1));

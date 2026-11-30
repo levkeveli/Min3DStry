@@ -31,6 +31,7 @@ RESULT = (
     "const asm=Packages.mindustry.logic.LAssembler; "
     f"const instructions=asm.read({json.dumps(PROGRAM)},false); "
     "instructions.add(instructions.peek().copy()); "
+    "instructions.insert(1,new Packages.mindustry.logic.LStatements.ReadStatement()); "
     "if(String(p.code)!==String(asm.write(instructions)) || p.executor.links.length!==2 "
     "|| p.executor.links[0]!==canvas || p.executor.links[1]!==memory || canvas.getPixel(0)!==5) "
     "throw 'Edited source, stock links, or Canvas output differs'; "
@@ -44,10 +45,13 @@ TAPS = {
     # Open the instruction list, copy the End statement, and apply the new program.
     94: (305, 64), 100: (56, 88), 106: (160, 156),
     110: (268, 215), 114: (160, 56), 122: (160, 81), 126: (50, 215), 130: (160, 56),
+    # Add the first stock palette statement after the first instruction.
+    138: (305, 64), 144: (56, 88), 150: (160, 156), 156: (160, 156),
+    162: (160, 181), 170: (160, 81), 178: (160, 56),
     # Inspect the executor, then open the stock Globals documentation and return.
-    138: (305, 64), 144: (56, 88), 150: (160, 156), 156: (160, 106),
-    168: (160, 56), 180: (160, 81), 192: (160, 215),
-    198: (160, 215), 204: (160, 215), 210: (160, 215), 216: (160, 215),
+    186: (305, 64), 192: (56, 88), 198: (160, 156), 204: (160, 106),
+    216: (160, 56), 228: (160, 81), 240: (160, 215),
+    246: (160, 215), 252: (160, 215), 258: (160, 215), 264: (160, 215),
 }
 
 
@@ -106,6 +110,8 @@ def inspect_editor(log, proc, rpc, output):
     sp._wait_for_log(log, proc,
                      r"(?s)UPSTREAM_PROCESSOR_INSTRUCTIONS count=3\b.*?UPSTREAM_PROCESSOR_EDIT x=74 y=29 bytes=[1-9]\d*",
                      40)
+    sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_PALETTE index=1\b", 70)
+    capture_editor(rpc, output / "processor-add-after-selection.png", visible_rows=(1,))
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=variables rows=(?:[2-9]|[1-9]\d+) paused=false", 60)
     capture_editor(rpc, output / "processor-variables.png", visible_rows=(1,))
     sp._wait_for_log(log, proc, r"UPSTREAM_PROCESSOR_VARIABLES view=globals rows=[1-9]\d* paused=false", 35)
@@ -131,9 +137,9 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     save = fixture(args)
     for live in (False, True):
-        buttons = {0: sp.KEY_X, 234: sp.KEY_START} if live else {224: sp.KEY_SELECT, 234: sp.KEY_START}
-        replay(args, "new3ds", save, live, taps=TAPS, buttons=buttons, button_durations={234: 5},
-               movie_seconds=244,
+        buttons = {0: sp.KEY_X, 282: sp.KEY_START} if live else {272: sp.KEY_SELECT, 282: sp.KEY_START}
+        replay(args, "new3ds", save, live, taps=TAPS, buttons=buttons, button_durations={282: 5},
+               movie_seconds=292,
                prepare_sd=setup_sd, verify_input=inspect_editor, read_stock=inspect_stock)
         print(f"UPSTREAM_PROCESSOR_EDITOR model=new3ds live={live} source=exact links=2 canvas=5", flush=True)
 

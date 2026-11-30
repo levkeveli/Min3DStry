@@ -422,6 +422,21 @@ python3 tools/verify_upstream_factory_plans.py \
   --output build/factory-plans
 ```
 
+## Processor instruction search
+
+Open **Add** from the **Logic** list to append an instruction. To insert it
+after an existing instruction, select that instruction and open its **Add**
+action. Tap **Search** to open the software keyboard. Search matches the
+original localized name or stock type name. Clear the query to see the full
+list of instructions allowed by the active rules.
+
+The [stock JVM reference](../../research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java)
+checks localized and stock type names, an empty result, cancellation, and
+insertion without breaking the original jump destination or building link.
+The [New 3DS replay](../../tools/verify_stock_processor_editor.py) checks
+insertion from the touch palette and compares the saved program and the
+live program with unmodified Java v160.8.
+
 ## Processor variables
 
 Open the processor's **Logic** action, then select **Vars**. The list
