@@ -40,7 +40,9 @@ def verify_assets(args, output):
         build_fixture(args.server, args.stock_bundle, fixture)
         maps = root / "config" / "maps"
         maps.mkdir(parents=True)
-        shutil.copyfile(fixture / "embedded.msav", maps / "embedded.msav")
+        # Upstream names custom maps by file stem, so the fixture must keep the stock name
+        # it was saved with (Glacier) or the server would host the built-in map instead.
+        shutil.copyfile(fixture / "embedded.msav", maps / "Glacier.msav")
         movie = root / "join.ctm"
         write_controls_replay(movie, model="new3ds", unified_boot=True, stationary=True)
         server = subprocess.Popen([args.java, "-jar", str(args.server)], cwd=root, stdin=subprocess.PIPE,
