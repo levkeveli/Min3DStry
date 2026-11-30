@@ -37,15 +37,27 @@ off and a campaign sector is active;
   text and a total-health fill, shown only while wave rules are active;
 - a fullscreen minimap view on `R` outside build overlays. During schematic
   placement, `R` rotates the preview. In command mode it toggles order queuing.
-  The view shows the same stock sampled texture over a dark
-  backdrop, scaled from 240 px to 960 px with circle-pad/d-pad panning and
-  X/Y zoom (1x to 4x), closed with `R` or `B`;
+  The view draws the stock terrain sample at the world's aspect ratio and opens
+  centered on the player, using the camera position when the player is dead.
+  The base scale fits the 400 by 240 top screen. The Circle Pad and D-pad pan
+  the view. X and Y step through the stock 0.25x to 10x zoom range. R or B closes
+  the view offline. In multiplayer, SELECT opens the fullscreen map and
+  SELECT or B closes it. R continues to rotate build plans. While the map is
+  open, directional input pans the map and X/Y or the C-Stick steps the zoom.
+  The client continues sending stock snapshots while world input is suspended.
 - a live minimap rendered from a 64x64 sample at 56 px in the top-right
   corner, using the stock `MinimapRenderer` color path (`Block.minimapColor`,
   floor/overlay fallback through `MapIO.colorFor`, darkness and liquid/shadow
   edge tints), with the local player marked at the nearest sampled cell and
   living non-fogged units drawn as their team-colored blips; a dark inset frame
   surrounds the map, refreshed every 60 frames.
+
+The multiplayer Glacier replay at `21b69d3` opened the rectangular map
+against a black backdrop. Zoom and pan moved the visible sand strip
+36 pixels. The unmodified Java server kept sending snapshots while map
+input left the original player unit in place. D-pad movement resumed
+after closing and the corner minimap returned.
+[New 3DS screenshots and original server log](https://github.com/levkeveli/Min3DStry/actions/runs/46324592184/artifacts/15336328686)
 
 The status rows use the v160.8 font and inline item glyph pipeline shared with
 the objective HUD. Static rows share one stock-style dark panel and are drawn

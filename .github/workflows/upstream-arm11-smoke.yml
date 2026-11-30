@@ -1623,6 +1623,14 @@ jobs:
             --saved-servers-settings "$root/fixture/settings.bin"
           java -cp "$root/classes:$jar" UpstreamSavedServersReference --check-fixture \
             build/unified-smoke/upstream-live-net/saved-servers 16686
+      - name: Replay stock fullscreen minimap controls in a live Java session
+        if: needs.changes.outputs.run_net == 'true'
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_fullscreen_minimap.py --live
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --colors build/unified-smoke/block_colors.png
+          --azahar "$AZAHAR_BIN" --output build/live-minimap-smoke
       - name: Stock silicon crafting snapshots and live building draw
         if: needs.changes.outputs.run_net == 'true'
         run: >-
@@ -1663,6 +1671,7 @@ jobs:
             build/audio-smoke/
             build/hosted-world-smoke/
             build/building-bar-smoke/
+            build/live-minimap-smoke/
             build/live-crafting/
             build/unified-smoke/upstream-live-net/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/

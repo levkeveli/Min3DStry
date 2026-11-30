@@ -101,10 +101,7 @@ public final class UpstreamSinglePlayerApp {
     private boolean reportedMinimap;
     private int minimapFrame;
     private final UpstreamMinimapView minimapView = new UpstreamMinimapView();
-    private byte[] minimapViewTitle;
-    private int[] minimapViewTitleCharacters;
-    private byte[] minimapViewBack;
-    private int[] minimapViewBackCharacters;
+    private final UpstreamFullscreenMinimap fullscreenMap = new UpstreamFullscreenMinimap("R/B");
     private String inputDevice;
     private UpstreamLabelText.Label encodedLabel;
     private int[] encodedCharacters;
@@ -1750,7 +1747,11 @@ public final class UpstreamSinglePlayerApp {
                     if (mapWasOpen) {
                         minimapView.close();
                     } else {
-                        minimapView.openView();
+                        boolean useCamera = unit == null || unit.dead();
+                        float focusX = useCamera ? Core.camera.position.x : unit.x();
+                        float focusY = useCamera ? Core.camera.position.y : unit.y();
+                        minimapView.openView(Vars.world.width(), Vars.world.height(),
+                            focusX / Vars.tilesize, focusY / Vars.tilesize);
                         minimapFrame = 0;
                         uploadMinimap();
                     }
@@ -1761,8 +1762,8 @@ public final class UpstreamSinglePlayerApp {
                         minimapView.close();
                         System.out.println("UPSTREAM_MINIMAP_VIEW open=false");
                     }
-                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(-0.5f);
-                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(0.5f);
+                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
+                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
                     if ((input & (UpstreamSinglePlayerInput.X_PRESSED
                             | UpstreamSinglePlayerInput.WAVE_PRESSED)) != 0) {
                         System.out.println("UPSTREAM_MINIMAP_VIEW zoom=" + minimapView.zoom());
@@ -1860,9 +1861,8 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void uploadMinimap() {
-        byte[] pixels = UpstreamMinimap.sample(64);
+        byte[] pixels = UpstreamFullscreenMinimap.upload(target);
         if (pixels == null) return;
-        target.uploadFullscreenMinimap(pixels, 64);
         if (!reportedMinimap) {
             reportedMinimap = true;
             int marker = UpstreamMinimap.playerIndex(64);
@@ -2005,7 +2005,7 @@ public final class UpstreamSinglePlayerApp {
         drawObjectives(hudY);
         drawBossBar();
         if (pauseOpen) drawPauseMenu();
-        else drawFullscreenMinimap();
+        else fullscreenMap.draw(target, minimapView);
         var block = buildingControls.block();
         var catalog = buildingControls.catalog();
         var config = buildingControls.buildingConfig();
@@ -2097,22 +2097,6 @@ public final class UpstreamSinglePlayerApp {
             y = target.drawObjectivePlain(statusLabels[i], statusCharacters[i], rows.get(i).icon(), y);
         }
         return y;
-    }
-
-    private void drawFullscreenMinimap() {
-        if (!minimapView.open()) return;
-        target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xF0080A0C);
-        target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.size());
-        if (minimapViewTitle == null) {
-            String title = Core.bundle.get("minimap");
-            minimapViewTitle = (title + "\0").getBytes(StandardCharsets.UTF_8);
-            minimapViewTitleCharacters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(title)));
-            String back = Core.bundle.get("back") + "  R/B";
-            minimapViewBack = (back + "\0").getBytes(StandardCharsets.UTF_8);
-            minimapViewBackCharacters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(back)));
-        }
-        target.drawObjectiveAt(minimapViewTitle, minimapViewTitleCharacters, null, 8f, 4f);
-        target.drawObjectiveAt(minimapViewBack, minimapViewBackCharacters, null, 8f, 196f);
     }
 
     private void drawPositionReadout() {

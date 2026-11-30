@@ -78,6 +78,8 @@ public final class UpstreamRenderedNetworkProbe {
     private long frameId;
     private float frameSeconds;
     private int lastLeft = -1, lastBottom = -1;
+    private final UpstreamFullscreenMinimap fullscreenMap = new UpstreamFullscreenMinimap("SELECT/B");
+    private int mapFrames;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final ObjectSet<String> reportedWorldLabels = new ObjectSet<>();
     private final ObjectSet<String> reportedStockWorldLabels = new ObjectSet<>();
@@ -180,6 +182,7 @@ public final class UpstreamRenderedNetworkProbe {
 
     private UpstreamLiveBuildControls newSessionControls() {
         buildingControls = new UpstreamLiveBuildControls();
+        resetFullscreenMap();
         configureSchematicPrompts();
         controlled = null;
         previousVisualFrame = 0;
@@ -191,6 +194,12 @@ public final class UpstreamRenderedNetworkProbe {
         chatLines.clear();
         chatFade = 0;
         return buildingControls;
+    }
+
+    private void resetFullscreenMap() {
+        if (buildingControls != null) buildingControls.minimap().reset();
+        target.fullscreenMinimap(false);
+        mapFrames = 0;
     }
 
     private float drawKickLabel(String label, float y) {
@@ -205,6 +214,7 @@ public final class UpstreamRenderedNetworkProbe {
         Events.on(WorldLoadEvent.class, event -> {
             Arm11Audio.reset();
             weatherLayers.reset();
+            resetFullscreenMap();
         });
         UpstreamClientLogic.initialize(new Fi("/romfs/logicids.dat"));
         Core.graphics = new MockGraphics() {
@@ -289,8 +299,17 @@ public final class UpstreamRenderedNetworkProbe {
                         World.toTile(y) - viewport.height() / 2);
         float width = viewport.width() * Vars.tilesize;
         float height = viewport.height() * Vars.tilesize;
-        Arm11Audio.updateCamera((viewport.left - 0.5f) * Vars.tilesize + width / 2f,
-            (viewport.bottom - 0.5f) * Vars.tilesize + height / 2f, width, height);
+        float cameraX = (viewport.left - 0.5f) * Vars.tilesize + width / 2f;
+        float cameraY = (viewport.bottom - 0.5f) * Vars.tilesize + height / 2f;
+        Core.camera.position.set(cameraX, cameraY);
+        Arm11Audio.updateCamera(cameraX, cameraY, width, height);
+        var map = buildingControls.minimap();
+        target.fullscreenMinimap(map.open());
+        if (!map.open()) {
+            mapFrames = 0;
+        } else if (mapFrames++ % 30 == 0) {
+            UpstreamFullscreenMinimap.upload(target);
+        }
         advanceVisualState();
         draws = 0;
         viewport.draw(drawWeatherUnder, drawEntities);
@@ -424,6 +443,7 @@ public final class UpstreamRenderedNetworkProbe {
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         drawObjectives(hudY);
         drawChat();
+        fullscreenMap.draw(target, buildingControls.minimap());
         if (chatInput.open()) {
             target.drawChatKeyboard(chatInput.labels());
             return;
