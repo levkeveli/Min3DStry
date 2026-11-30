@@ -173,7 +173,7 @@ def pluginsToLoad = []
 if (usesArcSources) pluginsToLoad.add('port.ResourceVirtualMethods')
 if (usesExecutor) pluginsToLoad.add('port.concurrent.ArcPoolSupport')
 if (usesWorldSources || usesModRuntime) pluginsToLoad.add('port.ModClassLoaderSupport')
-if (usesWorldSources || usesCampaignSectorInfo) {
+if (usesWorldSources || usesCampaignSectorInfo || usesModContent) {
     pluginsToLoad.add('port.AnonymousClassSupport')
 }
 if (usesWorldSources) {
