@@ -19,9 +19,9 @@ stock name setting and leaves the file intact. A new profile starts as
 The New 3DS replay captured all 16 palette swatches, saved the selected
 blue, and joined the stock server with the name entered in the handheld
 keyboard. Unmodified Java reopened the captured SD settings and verified
-the name, color, UUID and server-specific user ID on two real stock Arc
-connections. The grouped handheld reconnect replay is still pending.
-[New 3DS palette and settings](https://github.com/levkeveli/Min3DStry/actions/runs/46353440018/artifacts/15349355773)
+the name, color, UUID and server-specific user ID across the two New 3DS
+joins. The archive also retained the legacy name file.
+[New 3DS profile and reconnect evidence](https://github.com/levkeveli/Min3DStry/actions/runs/46359024290/artifacts/15360340779)
 
 Use the pinned upstream runtime options with `runStockPlayerIdentityJvm`
 to verify that separate installations produce different UUIDs, reopening

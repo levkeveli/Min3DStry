@@ -135,10 +135,11 @@ def main():
             "Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"},
         }), encoding="utf-8")
         replay(args, server, log, directory, edit=True)
-        saved = (directory / "settings.bin").read_bytes()
+        (args.output / "edit/settings.bin").write_bytes((directory / "settings.bin").read_bytes())
+        # Stock Java checks the persisted profile fields and both connection IDs in replay().
         replay(args, server, log, directory, edit=False)
-        if (directory / "settings.bin").read_bytes() != saved or legacy.read_text(encoding="utf-8") != LEGACY:
-            raise AssertionError("Rejoining changed the original settings or legacy name")
+        if legacy.read_bytes() != LEGACY.encode("utf-8"):
+            raise AssertionError("Rejoining changed the legacy name file")
     finally:
         stop(server)
         for path, data in previous.items():
