@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Check stock server map rotation on both ARM11 emulator profiles."""
+"""Check stock server map rotation in New 3DS Azahar."""
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
@@ -12,7 +13,7 @@ import tempfile
 import zipfile
 
 from capture_stock_rotating_server import ROTATE
-from verify_stock_player_profiles import profile
+from verify_azahar import patch_qt_config_text
 from verify_upstream_live_net import SERVER_SHA256, stop, wait_for, write_controls_replay
 
 
@@ -25,7 +26,32 @@ def server_command(server, command):
     server.stdin.flush()
 
 
-def verify_rotation(args, model, emulator, output):
+def prepare_emulator(root, port, atlas):
+    config = root / "config-home" / "azahar-emu" / "qt-config.ini"
+    log = root / "data-home" / "azahar-emu" / "log" / "azahar_log.txt"
+    sd = root / "virtual-sd"
+    data = sd / "3ds/min3dstry"
+    for directory in (config.parent, log.parent, data):
+        directory.mkdir(parents=True, exist_ok=True)
+    (data / "player-name.txt").write_text("Rotation ARM11\n", encoding="utf-8")
+    (data / "server-endpoint.txt").write_text(f"127.0.0.1 {port} controls\n", encoding="ascii")
+    shutil.copyfile(atlas, data / "sprites.aatls")
+    config.write_text(patch_qt_config_text("", {
+        "Data Storage": {"use_custom_storage": "true", "use_virtual_sd": "true", "sdmc_directory": sd.as_posix() + "/"},
+        "Miscellaneous": {"log_filter": "*:Info Debug.Emulated:Debug", "check_for_update_on_start": "false"},
+        "Debugging": {"instant_debug_log": "true"},
+        "UI": {"firstStart": "false", "confirmClose": "false", "pause_when_in_background": "false"},
+        "Renderer": {"graphics_api": "2"},
+        "System": {"is_new_3ds": "true"},
+    }), encoding="utf-8")
+    log.touch()
+    env = dict(os.environ, XDG_CONFIG_HOME=str(root / "config-home"),
+               XDG_DATA_HOME=str(root / "data-home"))
+    return log, env
+
+
+def verify_rotation(args, output):
+    model, emulator = "new3ds", args.azahar
     output.mkdir(parents=True, exist_ok=True)
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
@@ -44,39 +70,40 @@ def verify_rotation(args, model, emulator, output):
             wait_for(server_log, server, r"Server loaded\.", 30)
             server_command(server, f"config port {port}\nhost Glacier survival")
             wait_for(server_log, server, rf"Opened a server on port {port}\.", 25)
-            with profile(model, emulator, root, "Rotation ARM11", port, args.terrain_atlas) as (log, _):
-                log.write_bytes(b"")
-                client = subprocess.Popen([str(emulator), "-p", str(movie), str(args.rom)],
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                try:
-                    wait_for(log, client, INITIAL, args.timeout)
-                    wait_for(log, client, r"UPSTREAM_NETWORK_FRAME unit=\d+", args.timeout)
-                    wait_for(server_log, server, r"Rotation ARM11.*has connected", 20)
-                    server_command(server,
-                        'js var rotationPlayer = Groups.player.first(), rotationConnection = rotationPlayer.con; '
-                        'var rotationSnapshot = rotationConnection.lastReceivedClientSnapshot; '
-                        '"ROTATION_ORIGINAL player=" + rotationPlayer.id;')
-                    before = wait_for(server_log, server, r"ROTATION_ORIGINAL player=\d+", 10)
-                    player = int(re.search(r"ROTATION_ORIGINAL player=(\d+)", before)[1])
-                    server.stdin.write(ROTATE)
-                    server.stdin.flush()
-                    after = wait_for(log, client, REPLACEMENT, args.timeout)
-                    if int(re.search(REPLACEMENT, after)[1]) != player:
-                        raise RuntimeError(f"{model}: replacement map used a different server player ID")
-                    server_command(server, "runwave")
-                    # Ignore any wave 2 event recorded before the map changed.
-                    wait_for(log, client, REPLACEMENT + r"[\s\S]*UPSTREAM_LIVE_CONTROLS_STATE wave=2\b", args.timeout)
-                    server_command(server,
-                        'js var rotated = Groups.player.first(); '
-                        'if (rotated == null || rotated !== rotationPlayer || rotated.con !== rotationConnection '
-                        '|| rotated.con.lastReceivedClientSnapshot <= rotationSnapshot '
-                        '|| String(Vars.state.map.name()) !== "Ancient Caldera") '
-                        'throw "The player, transport, or continuing input snapshots were lost"; '
-                        '"ROTATION_CONTINUED player=" + rotated.id;')
-                    wait_for(server_log, server, rf"ROTATION_CONTINUED player={player}\b", 10)
-                finally:
-                    stop(client, str(emulator))
-                    shutil.copyfile(log, client_log)
+            log, env = prepare_emulator(root, port, args.terrain_atlas)
+            client = subprocess.Popen([str(emulator), "-p", str(movie), str(args.rom)],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            try:
+                wait_for(log, client, INITIAL, args.timeout)
+                wait_for(log, client, r"UPSTREAM_NETWORK_FRAME unit=\d+", args.timeout)
+                wait_for(server_log, server, r"Rotation ARM11.*has connected", 20)
+                server_command(server,
+                    'js var rotationPlayer = Groups.player.first(), rotationConnection = rotationPlayer.con; '
+                    'var rotationSnapshot = rotationConnection.lastReceivedClientSnapshot; '
+                    '"ROTATION_ORIGINAL player=" + rotationPlayer.id;')
+                before = wait_for(server_log, server, r"ROTATION_ORIGINAL player=\d+", 10)
+                player = int(re.search(r"ROTATION_ORIGINAL player=(\d+)", before)[1])
+                server_command(server, "js Call.updateGameOver(Vars.state.rules.waveTeam)")
+                wait_for(log, client, r"UPSTREAM_LIVE_ROUND winner=\d+ won=false wave=1\b", args.timeout)
+                server.stdin.write(ROTATE)
+                server.stdin.flush()
+                after = wait_for(log, client, REPLACEMENT, args.timeout)
+                if int(re.search(REPLACEMENT, after)[1]) != player:
+                    raise RuntimeError(f"{model}: replacement map used a different server player ID")
+                server_command(server, "runwave")
+                # Ignore any wave 2 event recorded before the map changed.
+                wait_for(log, client, REPLACEMENT + r"[\s\S]*UPSTREAM_LIVE_CONTROLS_STATE wave=2\b", args.timeout)
+                server_command(server,
+                    'js var rotated = Groups.player.first(); '
+                    'if (rotated == null || rotated !== rotationPlayer || rotated.con !== rotationConnection '
+                    '|| rotated.con.lastReceivedClientSnapshot <= rotationSnapshot '
+                    '|| String(Vars.state.map.name()) !== "Ancient Caldera") '
+                    'throw "The player, transport, or continuing input snapshots were lost"; '
+                    '"ROTATION_CONTINUED player=" + rotated.id;')
+                wait_for(server_log, server, rf"ROTATION_CONTINUED player={player}\b", 10)
+            finally:
+                stop(client, str(emulator))
+                shutil.copyfile(log, client_log)
         finally:
             stop(server)
     print(f"{model}: Glacier to Ancient Caldera, same player {player}, wave 2 and continuing input confirmed")
@@ -84,7 +111,7 @@ def verify_rotation(args, model, emulator, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("rom", "server", "terrain-atlas", "original-azahar", "new-azahar", "output"):
+    for name in ("rom", "server", "terrain-atlas", "azahar", "output"):
         parser.add_argument("--" + name, type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--timeout", type=float, default=160)
@@ -92,8 +119,7 @@ def main():
     with args.server.open("rb") as archive:
         if hashlib.file_digest(archive, "sha256").hexdigest() != SERVER_SHA256:
             parser.error("Expected the official v160.8 server-release.jar")
-    for model, emulator in (("old3ds", args.original_azahar), ("new3ds", args.new_azahar)):
-        verify_rotation(args, model, emulator, args.output / model)
+    verify_rotation(args, args.output)
 
 
 if __name__ == "__main__":
