@@ -422,6 +422,20 @@ python3 tools/verify_upstream_factory_plans.py \
   --output build/factory-plans
 ```
 
+## Processor variables
+
+Open the processor's **Logic** action, then select **Variables**. The list
+reads the original executor's nonconstant variables in stock order, showing
+each name, value and type. Values refresh every quarter second. The local
+simulation runs while this list is open and pauses again when you return to
+the editor. In multiplayer the client keeps receiving and processing the
+stock session.
+
+Select **Global Variables** to browse the stock sections and select a name
+to read its description. The editor opens the global reference directly
+when the processor has no local variables to display. Back returns through
+the reference and editor without changing the source or its links.
+
 ## Limits
 
 - The 240 px bottom screen uses the port's six-row icon+name layout instead of

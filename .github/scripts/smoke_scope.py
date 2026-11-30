@@ -101,6 +101,7 @@ PROCESSOR_EDITOR_EXACT = {
     "tools/verify_stock_command_orders.py",
     "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
     "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamLogicVariables.java",
     "research/upstream-runtime/src/network-live/java/UpstreamProcessorConfiguration.java",
     "research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java",
 }
