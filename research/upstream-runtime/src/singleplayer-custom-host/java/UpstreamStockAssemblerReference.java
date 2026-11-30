@@ -18,6 +18,7 @@ import mindustry.world.blocks.payloads.UnitPayload;
 import mindustry.world.blocks.sandbox.LiquidSource.LiquidSourceBuild;
 import mindustry.world.blocks.units.UnitAssembler;
 import mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild;
+import mindustry.world.blocks.units.UnitAssemblerModule.UnitAssemblerModuleBuild;
 
 public final class UpstreamStockAssemblerReference {
     public static void main(String[] args) throws Exception {
@@ -93,11 +94,49 @@ public final class UpstreamStockAssemblerReference {
                 throw new AssertionError("Stock Vanquish, materials or assigned rally point missing");
             }
             session.save(completed);
+            verifyInspection(restored);
             System.out.println("UPSTREAM_STOCK_ASSEMBLER x=" + x + " y=" + y + " saved=" + savedProgress
                 + " drones=" + droneIds.size + " output=vanquish");
         } finally {
             session.shutdown();
         }
+    }
+
+    private static void verifyInspection(UnitAssemblerBuild assembler) {
+        if (UpstreamAssemblerInspection.selected(assembler.tileX(), assembler.tileY(), assembler.team) != assembler
+                || UpstreamAssemblerInspection.selected(assembler.tileX(), assembler.tileY(),
+                    Vars.state.rules.waveTeam) != null || assembler.unit() != UnitTypes.vanquish) {
+            throw new AssertionError("Expected the friendly stock Tank Assembler and its base plan");
+        }
+
+        var block = Blocks.basicAssemblerModule;
+        var spawn = assembler.getUnitSpawn();
+        int centerX = (int)(spawn.x / Vars.tilesize), centerY = (int)(spawn.y / Vars.tilesize);
+        for (int y = Math.max(2, centerY - 10); y <= Math.min(Vars.world.height() - 3, centerY + 10); y++) {
+            for (int x = Math.max(2, centerX - 10); x <= Math.min(Vars.world.width() - 3, centerX + 10); x++) {
+                if (!clearSquare(x, y, 2)) continue;
+                var tile = Vars.world.tile(x, y);
+                for (int rotation = 0; rotation < 4; rotation++) {
+                    if (!assembler.moduleFits(block, tile.worldx() + block.offset, tile.worldy() + block.offset,
+                            rotation)) continue;
+                    tile.setBlock(block, assembler.team, rotation);
+                    var module = (UnitAssemblerModuleBuild)tile.build;
+                    UpstreamAssemblerInspection.refreshLinkedModule(module);
+                    UpstreamAssemblerInspection.refreshLinkedModule(module);
+                    if (module.link != assembler || assembler.modules.size != 1 || assembler.unit() != UnitTypes.conquer
+                            || UpstreamAssemblerInspection.selected(x, y, assembler.team) != module) {
+                        throw new AssertionError("Expected one linked stock module and the upgraded plan");
+                    }
+                    tile.setAir();
+                    if (!assembler.modules.isEmpty() || assembler.unit() != UnitTypes.vanquish) {
+                        throw new AssertionError("Removing the stock module must restore the base plan");
+                    }
+                    System.out.println("UPSTREAM_ASSEMBLER_INSPECTION owner=stock plans=vanquish,conquer,vanquish");
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("No clear tile for the original assembler module link");
     }
 
     private static Tile emptyField() {
