@@ -18,6 +18,7 @@ ALL_PROBES = [
     "resource",
     "executor",
     "mod-discovery",
+    "mod-content",
     "campaign-settings",
     "campaign-content",
     "campaign-research",
@@ -244,6 +245,10 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
         probes.add("wave-routing")
         return "scoped"
 
+    if norm == "tools/verify_stock_local_mod_content.py" or norm.startswith(RUNTIME + "src/mod-content/"):
+        probes.add("mod-content")
+        return "scoped"
+
     if norm == "tools/verify_stock_local_mod_discovery.py" or norm.startswith(RUNTIME + "src/mod-discovery/"):
         probes.add("mod-discovery")
         return "scoped"
@@ -460,9 +465,15 @@ def main() -> int:
             event = json.load(fh)
         changed_files = push_changed_files(event.get("before", ""), event.get("after", ""))
 
-    if event_name == "workflow_dispatch" and os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
+    mod_probe = None
+    if event_name == "workflow_dispatch":
+        if os.environ.get("STOCK_LOCAL_MOD_CONTENT") == "true":
+            mod_probe = "mod-content"
+        elif os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
+            mod_probe = "mod-discovery"
+    if mod_probe:
         scope = {key: False for key in _full_scope()}
-        scope.update(run_probes=True, probes=["mod-discovery"])
+        scope.update(run_probes=True, probes=[mod_probe])
     else:
         scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)
