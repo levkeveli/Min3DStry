@@ -991,6 +991,10 @@ public final class UpstreamLiveNetworkProbe {
         send(playerSnapshot(unit, sequence, building), false);
     }
 
+    static boolean builderTransmitsPlans(Unit unit) {
+        return unit.updateBuilding() && !unit.plans().isEmpty();
+    }
+
     static ClientSnapshotCallPacket playerSnapshot(Unit unit, int sequence, boolean building) {
         var player = Vars.player;
         var snapshot = new ClientSnapshotCallPacket();
@@ -1085,7 +1089,7 @@ public final class UpstreamLiveNetworkProbe {
             if (unit.mineTile != null && !unit.validMine(unit.mineTile)) unit.mineTile = null;
             if (now - lastSnapshot >= SNAPSHOT_NS) {
                 if (buildingControls != null) unit.validatePlans();
-                sendPosition(unit, sequence++, buildingControls != null && !unit.plans().isEmpty());
+                sendPosition(unit, sequence++, buildingControls != null && builderTransmitsPlans(unit));
                 lastSnapshot = now;
             }
         }

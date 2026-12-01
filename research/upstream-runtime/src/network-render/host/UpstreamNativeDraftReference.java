@@ -2,7 +2,12 @@ import arc.Core;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
+import mindustry.content.Items;
+import mindustry.content.UnitTypes;
+import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
+import mindustry.game.Teams.BlockPlan;
+import mindustry.gen.Player;
 import port.input.WorldDraftGesture.Endpoints;
 
 public final class UpstreamNativeDraftReference {
@@ -34,9 +39,71 @@ public final class UpstreamNativeDraftReference {
         require(removal.size == 1 && removal.first().breaking && removal.first().x == 86 && removal.first().y == 25,
             "one removal for the four cells of a multiblock");
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
+        verifyQueue();
+    }
+
+    private static void verifyQueue() {
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        Vars.player = Player.create();
+        Vars.player.team(Team.sharded);
+        Vars.player.unit(unit);
+        var queue = new UpstreamNativePlanQueue();
+        var plans = new arc.struct.Seq<BuildPlan>();
+        var earlier = new BuildPlan(79, 31, 2, Blocks.conveyor);
+        var completed = new BuildPlan(80, 31, 2, Blocks.conveyor);
+        var pending = new BuildPlan(81, 31, 2, Blocks.conveyor);
+
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && !unit.updateBuilding(), "Pause the builder");
+        unit.addBuild(earlier);
+        unit.addBuild(completed);
+        unit.addBuild(pending);
+        plans.add(completed, pending);
+        queue.remember(unit, plans);
+        require(unit.plans().size == 3 && !unit.updateBuilding()
+            && !UpstreamLiveNetworkProbe.builderTransmitsPlans(unit), "Pending plans do not resume a paused builder");
+        var pausedSnapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 6,
+            UpstreamLiveNetworkProbe.builderTransmitsPlans(unit));
+        require(!pausedSnapshot.building && pausedSnapshot.plans == null, "Paused stock snapshot does not resume remote builder");
+        unit.plans().remove(completed, true);
+        Vars.world.tile(completed.x, completed.y).setBlock(Blocks.conveyor, Team.sharded);
+        require(queue.cancelLast(unit) == 1 && unit.plans().first() == earlier && unit.plans().size == 1
+                && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
+            "Cancel only pending identities in the last stroke and preserve completed work");
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderTransmitsPlans(unit),
+            "Resuming a builder sends the remaining plans");
+        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderTransmitsPlans(unit));
+        require(snapshot.building && snapshot.plans == unit.plans(), "Resume uses the stock snapshot queue");
+        queue.show();
+        queue.input(1, -1);
+        queue.input(0, touch(100, 222));
+        require(unit.plans().isEmpty(), "Cancel the selected pending plan by identity");
+        unit.addBuild(earlier);
+        unit.addBuild(pending);
+        queue.input(0, touch(221, 222));
+        queue.input(1, -1);
+        require(unit.plans().size == 2, "Default confirmation keeps pending plans");
+        queue.input(0, touch(221, 222));
+        queue.input(0, touch(220, 121));
+        require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
+            "Cancel all only clears pending builder work");
+
+        var broken = new BlockPlan(84, 32, (short)2, Blocks.sorter, Items.lead);
+        Team.sharded.data().plans.add(broken);
+        Team.sharded.data().plans.add(new BlockPlan(84, 33, (short)2, Blocks.conveyor, null));
+        var rebuild = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 0, new Endpoints(83, 30, 85, 34));
+        require(rebuild.size == 2 && rebuild.first().block == Blocks.sorter
+            && rebuild.first().rotation == Blocks.sorter.planRotation(2) && rebuild.first().config == Items.lead
+            && rebuild.peek().block == Blocks.conveyor && rebuild.peek().rotation == 2,
+            "Rebuild the stock saved placements with config and stock rotation");
+        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved snapshot=ok rebuild=stock");
     }
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static int touch(int x, int y) {
+        return x | (y << 16);
     }
 }

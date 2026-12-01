@@ -12,7 +12,7 @@ import port.input.WorldDraftGesture.Endpoints;
 
 /** Uses the same path builders as the v160.8 InputHandler. */
 final class UpstreamNativeDraftPlanner {
-    enum Tool { INSPECT, SINGLE, LINE, DIAGONAL, AREA, REMOVE }
+    enum Tool { INSPECT, SINGLE, LINE, DIAGONAL, AREA, REMOVE, REBUILD }
 
     private static final int maxLength = 100; // Pinned InputHandler removal limit.
 
@@ -20,6 +20,19 @@ final class UpstreamNativeDraftPlanner {
         var plans = new Seq<BuildPlan>();
         if (points == null) return plans;
         int x1 = points.startX(), y1 = points.startY(), x2 = points.endX(), y2 = points.endY();
+        if (tool == Tool.REBUILD) {
+            if (Vars.player == null) return plans;
+            var area = Placement.normalizeArea(x1, y1, x2, y2, rotation, false, 0);
+            var selected = new Rect(area.x * Vars.tilesize, area.y * Vars.tilesize,
+                (area.x2 - area.x) * Vars.tilesize, (area.y2 - area.y) * Vars.tilesize);
+            var bounds = new Rect();
+            for (var plan : Vars.player.team().data().plans) {
+                if (!plan.removed && plan.block.bounds(plan.x, plan.y, bounds).overlaps(selected)) {
+                    plans.add(new BuildPlan(plan.x, plan.y, plan.rotation, plan.block, plan.config));
+                }
+            }
+            return plans;
+        }
         if (tool == Tool.REMOVE) {
             var area = Placement.normalizeArea(x1, y1, x2, y2, 0, false, maxLength);
             var used = new IntSet();
