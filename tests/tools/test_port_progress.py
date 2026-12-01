@@ -33,7 +33,9 @@ class PortProgressTests(unittest.TestCase):
         summary = port_progress.compute_progress(ledger)
         self.assertEqual(summary["total_points"], 95)
         self.assertGreater(summary["percent"], 0.0)
-        self.assertLess(summary["percent"], 100.0)
+        # 100% is reachable once every capability is complete; the guard only rejects
+        # an over-count.
+        self.assertLessEqual(summary["percent"], 100.0)
         self.assertAlmostEqual(summary["earned_points"] + summary["missing_points"], 95.0, places=2)
         self.assertEqual(len(summary["capabilities"]), summary["capability_count"])
         for cap in summary["capabilities"]:
