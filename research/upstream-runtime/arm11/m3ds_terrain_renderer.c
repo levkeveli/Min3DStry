@@ -1913,7 +1913,7 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
 
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
-                                 const char *confirmation, int32_t confirm_focused) {
+                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
     if (!linked_pane()) return;
     linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
     if (confirmation[0]) {
@@ -1923,7 +1923,7 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         return;
     }
     for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, true);
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
         rows += strlen(rows) + 1;
     }
     linked_cell(0, 216, 80, 24, "Previous", false, previous);

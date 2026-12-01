@@ -46,6 +46,7 @@ public final class UpstreamNativeDraftReference {
         verifySessionMenu();
         verifyPilot();
         verifyCameraMenu();
+        verifyInspect();
     }
 
     private static void verifyQueue() {
@@ -154,6 +155,55 @@ public final class UpstreamNativeDraftReference {
         weapons.updatePilot(dagger, new PilotCommand(0, 0, null, false, true));
         require(!Vars.player.boosting, "A unit without stock boost cannot boost");
         System.out.println("UPSTREAM_NATIVE_PILOT aim=stock stick=independent release=ok boost=stock snapshot=ok");
+    }
+
+    private static void verifyInspect() {
+        var rules = Vars.state.rules;
+        rules.fog = rules.staticFog = false;
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        Vars.player.unit(unit);
+        var tile = Vars.world.tile(84, 25);
+        tile.setBlock(Blocks.air);
+        tile.setOverlay(Blocks.oreCopper);
+        unit.set(tile.worldx(), tile.worldy());
+        unit.add();
+        var inspect = new UpstreamNativeInspectMenu();
+        inspect.show(tile.x, tile.y);
+        require(UpstreamNativeInspectMenu.discovered(tile) && tile.drop() == Items.copper, "Read stock tile ore");
+        inspect.input(0, touch(160, 192));
+        require(unit.mineTile == tile && UpstreamLiveNetworkProbe.playerSnapshot(unit, 9, false).mining == tile,
+            "Touch starts mining through the stock player snapshot");
+
+        inspect.input(1, -1);
+        require(unit.mineTile == null, "A stops mining the selected ore");
+        unit.set(tile.worldx() - unit.type.mineRange - 16f, tile.worldy());
+        require("Ore is out of mining range".equals(UpstreamNativeInspectMenu.miningUnavailable(tile, unit)),
+            "Mine shows the stock range restriction");
+        inspect.input(1, -1);
+        require(unit.mineTile == null, "A cannot start mining outside range");
+        unit.set(tile.worldx(), tile.worldy());
+        unit.stack().set(Items.lead, 1);
+        require("Unit cannot carry this ore".equals(UpstreamNativeInspectMenu.miningUnavailable(tile, unit)),
+            "Mine rejects an incompatible carried stack");
+
+        var wall = Vars.world.tile(86, 25);
+        require(UpstreamNativeInspectMenu.visibleBuilding(wall) == wall.build && wall.build != null,
+            "Inspect resolves the stock building on its tile");
+        var fogControl = Vars.fogControl;
+        Vars.fogControl = null;
+        rules.fog = rules.staticFog = true;
+        require(!UpstreamNativeInspectMenu.discovered(tile) && UpstreamNativeInspectMenu.visibleBuilding(wall) == null,
+            "Terrain and building info fail closed before discovery is available");
+        require("Tile is undiscovered".equals(UpstreamNativeInspectMenu.miningUnavailable(tile, unit)),
+            "Undiscovered tiles do not disclose ore eligibility");
+        Vars.fogControl = fogControl;
+        rules.fog = rules.staticFog = false;
+        inspect.input(0, touch(150, 220));
+        require(!inspect.open(), "Touch Back closes Inspect");
+        inspect.show(tile.x, tile.y);
+        inspect.input(2, -1);
+        require(!inspect.open(), "B closes Inspect");
+        System.out.println("UPSTREAM_NATIVE_INSPECT ore=stock building=stock mine=ok stop=ok snapshot=ok range=ok carry=ok fog=ok back=ok");
     }
 
     private static void verifyCameraMenu() {

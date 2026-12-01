@@ -47,7 +47,7 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
                                    int32_t confirming, int32_t confirm_focused);
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
-                                 const char *confirmation, int32_t confirm_focused);
+                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows);
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
                                    const char *requirements, int32_t page, int32_t pages, float zoom);
 void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height, int32_t fullscreen);

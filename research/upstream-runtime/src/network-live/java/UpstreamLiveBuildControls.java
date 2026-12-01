@@ -275,20 +275,28 @@ final class UpstreamLiveBuildControls {
         removing = !removing;
     }
 
-    private void selectMine(Unit unit, Tile tile) {
+    static void selectMine(Unit unit, Tile tile) {
         if (tile == null) return;
         if (unit.mineTile == tile) {
             unit.mineTile = null;
             System.out.println("UPSTREAM_MINE_CANCEL x=" + tile.x + " y=" + tile.y);
             return;
         }
-        // Match v160.8 InputHandler.canMine after the 3DS hit test has selected a world tile.
-        if (Vars.player.dead() || !unit.validMine(tile) || !unit.acceptsItem(unit.getMineResult(tile))) return;
-        var oreLayer = tile.overlay().itemDrop == null ? tile.floor() : tile.overlay();
-        if (oreLayer.playerUnmineable && !Core.settings.getBool("doubletapmine")) return;
+        if (mineUnavailable(unit, tile) != null) return;
         unit.mineTile = tile;
         System.out.println("UPSTREAM_MINE_TARGET x=" + tile.x + " y=" + tile.y
             + " item=" + unit.getMineResult(tile).name);
+    }
+
+    static String mineUnavailable(Unit unit, Tile tile) {
+        // Match v160.8 InputHandler.canMine after the native UI selects a world tile.
+        if (unit == null || Vars.player == null || Vars.player.dead()) return "No active unit";
+        if (!unit.validMine(tile, false)) return "Unit cannot mine this tile";
+        if (!unit.validMine(tile)) return "Ore is out of mining range";
+        if (!unit.acceptsItem(unit.getMineResult(tile))) return "Unit cannot carry this ore";
+        var oreLayer = tile.overlay().itemDrop == null ? tile.floor() : tile.overlay();
+        return oreLayer.playerUnmineable && !Core.settings.getBool("doubletapmine")
+            ? "Mining blocked by settings" : null;
     }
 
     private void rotate() {
