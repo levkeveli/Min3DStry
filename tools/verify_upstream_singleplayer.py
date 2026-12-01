@@ -69,7 +69,7 @@ def write_singleplayer_ctm(
     # Hosted runners can take ~32s to reach UPSTREAM_SP_READY; start taps at 40s
     # so the mine and ore taps never land during world loading.
     t0 = 40
-    total_seconds = 392 if reopen_title_settings else 205 if database_title else t0 + (115 if verify_database else 62)
+    total_seconds = 392 if reopen_title_settings else 248 if database_title else t0 + (115 if verify_database else 62)
     frames = total_seconds * CTM_SAMPLES_PER_SECOND
     header = struct.pack(
         "<4sQ20sQQ32sIQq156x",
@@ -124,11 +124,16 @@ def write_singleplayer_ctm(
             (101, KEY_DOWN), (108, KEY_DOWN), (115, KEY_DOWN), # Select Settings.
             (123, KEY_A),    # Open Settings.
             (131, KEY_A),    # Toggle Show Core Items.
-            (139, KEY_B),    # Return to the title.
-            (147, KEY_DOWN), (154, KEY_DOWN), (161, KEY_DOWN), (168, KEY_DOWN),  # Select Mods.
-            (176, KEY_A),    # Open the Mods list.
-            (190, KEY_B),    # Back to the title.
-            (199, KEY_B),    # Exit the title cleanly.
+            (136, KEY_DOWN), (141, KEY_DOWN), (146, KEY_DOWN), (151, KEY_DOWN), (156, KEY_DOWN),  # Game category.
+            (161, KEY_A),    # Open the stock Game category.
+            (169, KEY_A),    # Toggle its first entry if it is a check.
+            (175, KEY_RIGHT),  # Adjust it if it is a slider.
+            (184, KEY_B),    # Back to the settings list.
+            (192, KEY_B),    # Return to the title.
+            (200, KEY_DOWN), (207, KEY_DOWN), (214, KEY_DOWN), (221, KEY_DOWN),  # Select Mods.
+            (229, KEY_A),    # Open the Mods list.
+            (240, KEY_B),    # Back to the title.
+            (246, KEY_B),    # Exit the title cleanly.
         )
     if reopen_title_settings:
         taps = ()
@@ -391,6 +396,8 @@ def run_singleplayer_model(
                     changed = re.search(r"UPSTREAM_SETTINGS index=0 value=(true|false)\b", toggle)
                     if initial is None or changed is None or initial[1] == changed[1]:
                         raise AssertionError(f"{model} title HUD setting did not toggle")
+                    _wait_for_log(log_path, proc3, r"UPSTREAM_STOCK_SETTINGS_OPEN category=\w+ rows=[1-9]\d*\b", timeout)
+                    _wait_for_log(log_path, proc3, r"UPSTREAM_STOCK_SETTINGS_SET category=\w+ key=\S+ kind=(check|slider)\b", timeout)
                     _wait_for_log(log_path, proc3, r"UPSTREAM_TITLE_MODS count=\d+\b", timeout)
                     log_title = _wait_for_log(log_path, proc3, r"UPSTREAM_SP_EXIT\b", timeout)
                     (out_dir / f"{model}-database-title.log").write_text(log_title, encoding="utf-8")

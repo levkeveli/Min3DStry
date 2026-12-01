@@ -330,7 +330,7 @@
       "category": "Controls & Dual-Screen UI",
       "name": "Top/Bottom HUD, Menus & Minimap",
       "weight": 6,
-      "stage": "emulator-tested",
+      "stage": "complete",
       "hardware": "verified",
       "hardware_evidence": [
         "docs/hardware/evidence/new3ds-xl-a328c70.md"

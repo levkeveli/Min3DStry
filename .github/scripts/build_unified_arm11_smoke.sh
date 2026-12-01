@@ -116,6 +116,16 @@ bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon -
   "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \
   --args="--packaged-graphics $PWD/build/smoke-assets/logic-font.dat $PWD/build/smoke-assets/sprites.aatls"
 
+# The AOT guest must not pull in the script engine or the DataManager repack orchestration;
+# docs/development/teavm-mod-support.md records why those are platform exclusions.
+teavm_c=research/upstream-runtime/build/generated/teavm/c
+for symbol in mindustry_mod_DataManager mindustry_mod_Scripts org_mozilla_javascript; do
+  if grep -rq "$symbol" "$teavm_c"; then
+    echo "unexpected $symbol in the TeaVM build" >&2
+    exit 1
+  fi
+done
+
 numa=()
 [[ -z "${M3DS_DOCKER_CPUSET_CPUS:-}" ]] || numa+=(--cpuset-cpus "$M3DS_DOCKER_CPUSET_CPUS")
 [[ -z "${M3DS_DOCKER_CPUSET_MEMS:-}" ]] || numa+=(--cpuset-mems "$M3DS_DOCKER_CPUSET_MEMS")
