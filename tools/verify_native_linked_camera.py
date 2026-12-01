@@ -51,8 +51,9 @@ def main():
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
                87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 176: sp.KEY_B,
-               183: sp.KEY_Y, 217: sp.KEY_START, 225: sp.KEY_B, 232: sp.KEY_START,
-               239: sp.KEY_UP, 245: sp.KEY_A, 251: sp.KEY_RIGHT, 257: sp.KEY_A}
+               183: sp.KEY_Y, 215: sp.KEY_Y, 240: sp.KEY_Y,
+               294: sp.KEY_B, 302: sp.KEY_START, 310: sp.KEY_B, 318: sp.KEY_START,
+               325: sp.KEY_UP, 331: sp.KEY_A, 337: sp.KEY_RIGHT, 343: sp.KEY_A}
     # Live rendering at 0.25x can miss the offline tap duration.
     durations = {75: 1.8 if args.server else 0.22}
     if args.server:
@@ -60,8 +61,12 @@ def main():
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
             155: (240, 192), 162: (33, 227), 170: (33, 227),
-            190: (200, 224), 197: (60, 76), 207: (203, 124)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=265 + delay,
+            190: (200, 224), 197: (60, 76), 207: (203, 124),
+            222: (200, 224), 228: (240, 76), 234: (200, 123),
+            246: (200, 224), 252: (235, 74), 258: (160, 91),
+            264: (160, 195), 270: (160, 142), 276: (160, 170),
+            282: (160, 116), 288: (160, 142)}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=352 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -126,6 +131,23 @@ def main():
             capture(rpc, args.output / "world-pilot.png")
             fire = "UPSTREAM_NATIVE_PILOT_FIRE live=true" if args.server else "UPSTREAM_SP_FIRE"
             sp._wait_for_log(log, proc, rf"(?s){fire} shooting=true.*?{fire} shooting=false", 35)
+            sp._wait_for_log(log, proc,
+                r"(?s)UPSTREAM_NATIVE_TOOL name=PILOT.*?UPSTREAM_NATIVE_DRAFT capture=SINGLE"
+                r".*?UPSTREAM_NATIVE_DRAFT release=staged", 55)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMERA action=ZOOM_OUT factor=0\.25", 40)
+            capture(rpc, args.output / "camera.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMERA action=CORE factor=0\.25 follow=false", 35)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMERA action=RESET factor=1\.0", 35)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMERA action=FOLLOW factor=1\.0 follow=true", 35)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMERA action=ZOOM_IN factor=2\.0", 25)
+            sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=2\.0\b", 10)
+            capture(rpc, args.output / "camera-2x.png", (49, 271), 6)
+            camera_log = sp._wait_for_log(log, proc,
+                r"(?s)UPSTREAM_NATIVE_CAMERA action=ZOOM_IN factor=2\.0.*?"
+                r"UPSTREAM_NATIVE_CAMERA action=RESET factor=1\.0", 25)
+            stages = re.findall(r"UPSTREAM_NATIVE_CAMERA action=[^\r\n]* draft=([^\s]+)", camera_log)
+            if len(stages) != 6 or stages[0] == "none" or len(set(stages)) != 1:
+                raise AssertionError(f"Camera actions changed the staged tiles: {stages}")
             live = "true" if args.server else "false"
             paused = "false" if args.server else "true"
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=true live={live} paused={paused}", 30)
