@@ -1505,6 +1505,20 @@ jobs:
           grep -Fx 'UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact' "$RUNNER_TEMP/minimap-core.log"
           grep -Fx 'UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored' "$RUNNER_TEMP/minimap-core.log"
           grep -Fx 'UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact' "$RUNNER_TEMP/minimap-core.log"
+      - name: Verify the stock processor editor actions on the JVM
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runStockProcessorEditorJvm \
+            --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav" \
+            | tee "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_EDIT_REFERENCE source=exact links=preserved canvas=5 limits=checked instructions=stock palette=ok' "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_VARIABLES_REFERENCE number=2.5 globals=stock pause=ok source=unchanged' "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_ACTIONS_REFERENCE restart=stock clear=stock cancel=preserved links=unchanged' "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_NAME_REFERENCE tag=fixture! privileged=true' "$RUNNER_TEMP/processor-editor.log"
       - name: Verify stock Erekir duct transport in the port tick loop
         run: |
           set -o pipefail

@@ -19,6 +19,7 @@ import mindustry.type.UnitType;
 import mindustry.world.blocks.distribution.ItemBridge;
 import mindustry.world.blocks.distribution.MassDriver;
 import mindustry.world.blocks.payloads.PayloadMassDriver;
+import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.payloads.PayloadRouter;
 import mindustry.world.blocks.power.PowerNode;
@@ -350,6 +351,7 @@ final class UpstreamBuildingConfig {
             case actions -> {
                 if (row == 0) showInstructions(LogicView.confirmClear);
                 else if (row == 1) applyProgram(processor, instructionProgram.source(), true);
+                else if (row == 2 && processor.block.privileged) editName(processor);
             }
             case confirmClear -> {
                 if (row == descriptionRows.size) {
@@ -374,7 +376,7 @@ final class UpstreamBuildingConfig {
             case variables -> 1 + variableRows.size;
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
-            case actions -> 2;
+            case actions -> ((LogicBuild)target).block.privileged ? 3 : 2;
             case confirmClear -> descriptionRows.size + 2;
         };
     }
@@ -423,12 +425,25 @@ final class UpstreamBuildingConfig {
                     : UpstreamLogicVariables.localLabel(variableRows.get(row - 1));
                 case globals -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));
                 case globalInfo -> descriptionRows.get(row);
-                case actions -> Core.bundle.get(row == 0 ? "clear" : "logic.restart");
+                case actions -> row == 0 ? Core.bundle.get("clear")
+                    : row == 1 ? Core.bundle.get("logic.restart")
+                    : Core.bundle.get("editor.worldprocessors.editname");
                 case confirmClear -> row < descriptionRows.size ? descriptionRows.get(row)
                     : Core.bundle.get(row == descriptionRows.size ? "ok" : "cancel");
             };
         }
         labels = (String.join("\0", names) + "\0").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Stock @editor.worldprocessors.editname: configures the tag on a privileged processor. */
+    private void editName(LogicBuild processor) {
+        String tag = processorEditor.apply(processor.tag == null ? "" : processor.tag);
+        if (tag == null) return;
+        if (tag.length() > LogicBlock.maxNameLength) tag = tag.substring(0, LogicBlock.maxNameLength);
+        processor.configure(tag);
+        // The stock dialog also writes the tag directly after configuring it.
+        processor.tag = tag;
+        System.out.println("UPSTREAM_PROCESSOR_ACTION name=" + tag.length());
     }
 
     private void applyProgram(LogicBuild processor, String code) {
