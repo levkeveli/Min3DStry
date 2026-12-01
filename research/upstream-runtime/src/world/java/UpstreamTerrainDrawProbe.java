@@ -28,6 +28,7 @@ import port.render.UpstreamUnitBuildTarget;
 import port.render.UpstreamCanvasTexture;
 import port.render.UpstreamLogicFramebuffer.RasterTexture;
 import port.render.WeatherNoiseTexture;
+import port.input.LinkedWorldCamera;
 
 /** Captures the upstream terrain draw calls before they reach a GPU. */
 public final class UpstreamTerrainDrawProbe {
@@ -41,6 +42,12 @@ public final class UpstreamTerrainDrawProbe {
 
     interface TerrainTarget {
         void begin(int left, int bottom, int width, int height);
+        default void beginLinked(LinkedWorldCamera.View view) {
+            throw new UnsupportedOperationException("Linked screens");
+        }
+        default void beginLinkedBottom() {
+            throw new UnsupportedOperationException("Linked screens");
+        }
         default void finishTerrain() {}
         void draw(int page, int left, int top, int width, int height,
                   float x, float y, float originX, float originY, float drawWidth, float drawHeight,
@@ -220,20 +227,56 @@ public final class UpstreamTerrainDrawProbe {
 
         void draw(Runnable debris, Runnable buildings) {
             if (batch.target != null) batch.target.begin(left, bottom, width, height);
+            drawPass(debris, buildings);
+            if (batch.target != null) {
+                batch.target.overlay();
+                batch.target.end();
+            }
+        }
+
+        void drawLinked(LinkedWorldCamera.View view, Runnable debris, Runnable world, Runnable controls) {
+            // The old integer viewport also serves culling. Round out to include edge tiles.
+            int oldLeft = left, oldBottom = bottom, oldWidth = width, oldHeight = height;
+            float tile = view.tileSize();
+            left = Math.max(0, (int)Math.floor(view.left() / tile + 0.5f));
+            bottom = Math.max(0, (int)Math.floor(view.bottom() / tile + 0.5f));
+            width = (int)Math.ceil((view.left() + view.width()) / tile + 0.5f) - left;
+            height = (int)Math.ceil((view.bottom() + view.height()) / tile + 0.5f) - bottom;
+            try {
+                batch.target.beginLinked(view);
+                try {
+                    drawPass(debris, world);
+                    batch.target.beginLinkedBottom();
+                    drawPass(debris, world);
+                    controls.run();
+                } finally {
+                    batch.target.end();
+                }
+            } finally {
+                left = oldLeft;
+                bottom = oldBottom;
+                width = oldWidth;
+                height = oldHeight;
+            }
+        }
+
+        private void drawPass(Runnable debris, Runnable buildings) {
             Draw.reset();
             Draw.z(0f);
             int top = Math.min(bottom + height, Vars.world.height());
             int right = Math.min(left + width, Vars.world.width());
-            for (int y = bottom; y < top; y++) {
-                for (int x = left; x < right; x++) {
+            int firstRow = Math.max(0, bottom);
+            int firstCol = Math.max(0, left);
+            for (int y = firstRow; y < top; y++) {
+                for (int x = firstCol; x < right; x++) {
                     Tile tile = Vars.world.tile(x, y);
                     tile.floor().drawBase(tile);
                 }
             }
             if (debris != null) debris.run();
             if (drawStaticBlocks) {
-                for (int y = bottom; y < top; y++) {
-                    for (int x = left; x < right; x++) {
+                for (int y = firstRow; y < top; y++) {
+                    for (int x = firstCol; x < right; x++) {
                         Tile tile = Vars.world.tile(x, y);
                         if (tile.build == null && tile.block() != Blocks.air) tile.block().drawBase(tile);
                     }
@@ -241,10 +284,6 @@ public final class UpstreamTerrainDrawProbe {
             }
             if (batch.target != null) batch.target.finishTerrain();
             buildings.run();
-            if (batch.target != null) {
-                batch.target.overlay();
-                batch.target.end();
-            }
         }
     }
 

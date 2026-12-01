@@ -14,6 +14,7 @@ import mindustry.world.Tiles;
 import org.teavm.interop.Import;
 import org.teavm.interop.Address;
 import org.teavm.interop.c.Include;
+import port.input.LinkedWorldCamera;
 import port.render.UpstreamCanvasTexture;
 import port.render.UpstreamLogicFramebuffer.RasterTexture;
 import port.render.WeatherNoiseTexture;
@@ -308,6 +309,23 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     @Override
+    public void beginLinked(LinkedWorldCamera.View view) {
+        int result = NativeTerrain.beginLinked(view.left(), view.bottom(), view.width(), view.height(), view.tileSize());
+        if (result != 1) throw new IllegalStateException("Unable to start linked terrain frame: " + result);
+    }
+
+    @Override
+    public void beginLinkedBottom() {
+        if (NativeTerrain.linkedBottom() != 1) {
+            throw new IllegalStateException("Unable to start the bottom terrain pass");
+        }
+    }
+
+    void linkedZoomControls(float zoom) {
+        NativeTerrain.linkedZoomControls(zoom);
+    }
+
+    @Override
     public void draw(int page, int left, int top, int width, int height,
                      float x, float y, float originX, float originY, float drawWidth, float drawHeight,
                      float rotation, int color, int mixColor, Blending blending) {
@@ -447,6 +465,15 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_begin")
         static native int begin(int left, int bottom, int width, int height, int tileSize);
+
+        @Import(name = "m3ds_terrain_begin_linked")
+        static native int beginLinked(float left, float bottom, float width, float height, int tileSize);
+
+        @Import(name = "m3ds_terrain_linked_bottom")
+        static native int linkedBottom();
+
+        @Import(name = "m3ds_terrain_linked_zoom_controls")
+        static native void linkedZoomControls(float zoom);
 
         @Import(name = "m3ds_terrain_draw_unit_build")
         static native int drawUnitBuild(int page, int left, int top, int width, int height,

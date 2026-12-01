@@ -1585,6 +1585,10 @@ jobs:
           path: build/unified-smoke
       - id: offline-emulator
         run: bash .github/scripts/setup_smoke_azahar.sh
+      - name: Replay linked world zoom on both displays
+        run: |
+          xvfb-run -a python3 tools/verify_native_linked_camera.py \
+            --rom build/unified-smoke/upstream-probe.3dsx --output build/offline-smoke/linked-camera
       - name: Ground Zero movement, mining, building, database and save/reload
         run: |
           for attempt in 1 2; do

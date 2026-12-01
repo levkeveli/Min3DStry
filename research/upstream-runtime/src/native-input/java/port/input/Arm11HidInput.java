@@ -13,6 +13,9 @@ public final class Arm11HidInput {
     @Import(name = "m3ds_hid_poll")
     public static native int poll();
 
+    @Import(name = "m3ds_hid_held")
+    public static native int held();
+
     @Import(name = "m3ds_hid_pressed")
     public static native int pressed();
 

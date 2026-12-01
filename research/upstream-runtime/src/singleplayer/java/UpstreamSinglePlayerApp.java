@@ -1,3 +1,4 @@
+import port.input.SelectGesture;
 import port.render.UpstreamCrackAtlas;
 import port.render.UpstreamFluidAtlas;
 import port.render.UpstreamLabelText;
@@ -78,6 +79,9 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
+    private final Runnable drawLinkedWorld = () -> drawEntities(false);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
+    private final Runnable drawLinkedControls = () -> target.linkedZoomControls(linkedView.zoom());
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -1631,6 +1635,16 @@ public final class UpstreamSinglePlayerApp {
             if (campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
                     && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) return true;
             int touch = UpstreamSinglePlayerInput.touch();
+            SelectGesture.Sample cameraInput = null;
+            if (linkedView != null) {
+                boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
+                cameraInput = linkedView.input(panel, minimapView.open(), touch);
+                input &= ~(UpstreamSinglePlayerInput.SAVE_PRESSED | (3 << 26));
+                if ((cameraInput.held() & SelectGesture.L) == 0) input &= ~UpstreamSinglePlayerInput.L_HELD;
+                if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
+                if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
+                if (!panel && !minimapView.open()) touch = -1;
+            }
 
             var sector = Vars.state.rules.sector;
             int researchKeys = UpstreamSinglePlayerInput.L_HELD | UpstreamSinglePlayerInput.SAVE_PRESSED;
@@ -1785,8 +1799,11 @@ public final class UpstreamSinglePlayerApp {
                     moveInput.limit(1f);
                 }
                 boolean mapWasOpen = minimapView.open();
-                if ((input & UpstreamSinglePlayerInput.R_PRESSED) != 0
-                        && (mapWasOpen || !buildingControls.blocksWeaponInput())) {
+                boolean toggleMap = cameraInput == null
+                    ? (input & UpstreamSinglePlayerInput.R_PRESSED) != 0
+                        && (mapWasOpen || !buildingControls.blocksWeaponInput())
+                    : cameraInput.toggleMap();
+                if (toggleMap) {
                     if (mapWasOpen) {
                         minimapView.close();
                     } else {
@@ -1805,8 +1822,15 @@ public final class UpstreamSinglePlayerApp {
                         minimapView.close();
                         System.out.println("UPSTREAM_MINIMAP_VIEW open=false");
                     }
-                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
-                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
+                    if (cameraInput == null) {
+                        if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
+                        if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
+                    } else {
+                        int step = cameraInput.zoomStep();
+                        if ((cameraInput.pressed() & SelectGesture.L) != 0) step--;
+                        if ((cameraInput.pressed() & SelectGesture.R) != 0) step++;
+                        if (step != 0) minimapView.zoomBy(step > 0 ? 1.5f : 1f / 1.5f);
+                    }
                     if ((input & (UpstreamSinglePlayerInput.X_PRESSED
                             | UpstreamSinglePlayerInput.WAVE_PRESSED)) != 0) {
                         System.out.println("UPSTREAM_MINIMAP_VIEW zoom=" + minimapView.zoom());
@@ -1951,6 +1975,17 @@ public final class UpstreamSinglePlayerApp {
         }
         float x = unit == null ? Vars.player.x() : unit.x();
         float y = unit == null ? Vars.player.y() : unit.y();
+        if (linkedView != null && !pauseOpen && !minimapView.open() && !buildingControls.blocksWeaponInput()) {
+            var view = linkedView.follow(x, y);
+            Core.camera.width = view.width();
+            Core.camera.height = view.height();
+            Core.camera.position.set(x, y);
+            advanceVisualState();
+            draws = 0;
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawLinkedControls);
+            linkedView.frameDrawn();
+            return;
+        }
         viewport.moveTo(World.toTile(x) - viewport.width() / 2,
                         World.toTile(y) - viewport.height() / 2);
         Core.camera.width = viewport.width() * Vars.tilesize;
@@ -1997,6 +2032,10 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawEntities() {
+        drawEntities(true);
+    }
+
+    private void drawEntities(boolean showHud) {
         // Close a frame abandoned by a throw so the next frame starts clean.
         port.render.UpstreamBuildingLights.end();
         // Stock light accumulation spans the whole world pass, so unit and
@@ -2030,9 +2069,13 @@ public final class UpstreamSinglePlayerApp {
         } finally {
             Draw.sort(false);
         }
-        UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
+        if (showHud) UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
             worldLabel);
         if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
+        if (!showHud) {
+            port.render.UpstreamBuildingLights.end();
+            return;
+        }
         var orders = buildingControls.orders();
         orders.draw(viewport);
         var schematics = buildingControls.schematics();
