@@ -37,9 +37,11 @@ off and a campaign sector is active;
   text and a total-health fill, shown only while wave rules are active;
 - a fullscreen minimap view on `R` outside build overlays. During schematic
   placement, `R` rotates the preview. In command mode it toggles order queuing.
-  The view shows the same stock sampled texture over a dark
-  backdrop, scaled from 240 px to 960 px with circle-pad/d-pad panning and
-  X/Y zoom (1x to 4x), closed with `R` or `B`;
+  The view draws the stock terrain sample at the world's aspect ratio and opens
+  centered on the player, using the camera position when the player is dead.
+  The base scale fits the 400 by 240 top screen. The Circle Pad and D-pad pan
+  the view. X and Y step through the stock 0.25x to 10x zoom range. R or B closes
+  the view.
 - a live minimap rendered from a 64x64 sample at 56 px in the top-right
   corner, using the stock `MinimapRenderer` color path (`Block.minimapColor`,
   floor/overlay fallback through `MapIO.colorFor`, darkness and liquid/shadow
@@ -59,6 +61,14 @@ the view closes. The New 3DS replay checks open, zoom, pan and close on a Glacie
 save with a stock terrain strip extending beyond the corner map's footprint.
 The local replay passed in New 3DS Azahar on the ARM11 ROM from `8fd2f16`,
 and the unmodified stock server reopened the resulting save. [#818](https://github.com/levkeveli/Min3DStry/issues/818).
+
+The local New 3DS replay of `e56b7b4` checked Glacier's 150 by 250 tile
+aspect ratio, player-centered 1.5x zoom and the black backdrop across the
+top screen. The sand strip moved from screen X 115.5 to 154.5 during the
+D-pad pan. Closing restored the regional map, and unmodified v160.8 Java
+reopened the resulting save.
+[Exact ROM and smoke run](https://github.com/levkeveli/Min3DStry/actions/runs/46321784169)
+
 
 The minimap is a native citro2d texture. TeaVM samples the live world into an
 RGBA8 grid using the two tile-color methods extracted at build time from the

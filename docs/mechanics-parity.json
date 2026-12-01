@@ -293,10 +293,11 @@
         "docs/rendering/live-hud.md",
         "research/upstream-runtime/src/content/java/UpstreamMinimap.java",
         "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamStockMinimapReference.java",
+        "research/upstream-runtime/src/status-hud/java/UpstreamStatusRowsProbe.java",
         "tools/verify_minimap_azahar.py",
         "tools/verify_stock_fullscreen_minimap.py"
       ],
-      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. The host reference now places a stock Shard core for the local team on a real Glacier world and asserts the original 2x2 team-coloured core blip in the sampled RGBA grid, alongside the 4,096 terrain samples and the player marker (UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored). The full stock fullscreen panel remains tracked by the minimap PRs."
+      "notes": "Both Azahar profiles verified a nonblank offline minimap and local player marker. The New 3DS Glacier replay verified opening the full-world texture, visibly zooming and panning a stock terrain strip, restoring the corner view on close, and reopening the resulting save with stock Java. The host reference now places a stock Shard core for the local team on a real Glacier world and asserts the original 2x2 team-coloured core blip in the sampled RGBA grid, alongside the 4,096 terrain samples and the player marker (UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored). The e56b7b4 replay also verified the rectangular Glacier view, player-centered zoom, the stock black backdrop and the restored corner view. The remaining fullscreen panel work is tracked by the minimap PRs."
     },
     {
       "id": "minimap-pause-overlay",
