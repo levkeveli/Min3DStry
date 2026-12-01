@@ -49,13 +49,13 @@ def main():
     replay = args.output / "linked-camera.ctm"
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
-               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 141: sp.KEY_START}
-    durations = {75: 0.22, 141: 4}
+               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 149: sp.KEY_START}
+    durations = {75: 0.22, 149: 4}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
-            126: (265, 12), 133: (45, 72)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=149 + delay,
+            126: (265, 12), 133: (45, 72), 141: (200, 123)}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=157 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -103,6 +103,7 @@ def main():
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 35)
             capture(rpc, args.output / "build.png", (49, 272), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=[a-z0-9-]+ staged=false", 40)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT release=staged", 35)
             exit_marker = "UPSTREAM_LIVE_CONTROLS_LEFT" if args.server else "UPSTREAM_SP_EXIT"
             output = sp._wait_for_log(log, proc, rf"{exit_marker}\b", 55)
             if "UPSTREAM_TOUCH_PLAN " in output:

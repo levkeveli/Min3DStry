@@ -1759,24 +1759,58 @@ void m3ds_terrain_linked_tabs(int32_t selected) {
     for (int i = 0; i < 3; i++) linked_cell(i * 107, 0, i == 2 ? 106 : 107, 24, labels[i], i == selected, true);
 }
 
-void m3ds_terrain_linked_world_footer(int32_t place, int32_t staged, int32_t valid, int32_t tools,
-                                      int32_t has_recipe, int32_t focus) {
+void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
+    if (!linked_bottom || !frame_open) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    const u32 invalid = C2D_Color32(243, 171, 155, 115);
+    const u32 valid = C2D_Color32(146, 210, 180, 110);
+    const u32 remove = C2D_Color32(243, 171, 155, 230);
+    for (int32_t i = 0; i < count; i++, quads += 4) {
+        const float size = quads[2] * scale;
+        const float x = screen_left + (quads[0] - world_left) * scale;
+        const float y = screen_bottom - (quads[1] - world_bottom) * scale;
+        if (quads[3] == 2) {
+            C2D_DrawRectSolid(x - size / 3, y - 1, 0.5f, size * 2 / 3, 2, remove);
+        } else {
+            C2D_DrawRectSolid(x - size / 2, y - size / 2, 0.5f, size, size, quads[3] == 1 ? valid : invalid);
+        }
+    }
+}
+
+void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
+                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint) {
     if (!linked_pane()) return;
+    static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
+        "Place area", "Remove area"};
     if (tools) {
-        linked_cell(0, 76, 160, 40, "Inspect", focus == 0, true);
-        linked_cell(160, 76, 160, 40, has_recipe ? "Place last" : "Choose a recipe in Build",
-            focus == 1 && has_recipe, has_recipe);
+        catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
+        for (int i = 0; i < 6; i++) {
+            bool available = i == 0 || i == 5 || has_recipe;
+            linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
+        }
+        if (!has_recipe) catalog_label("Choose a recipe in Build for placement tools", 160, 190, 0.43f, 306,
+            C2D_Color32(170, 180, 188, 255));
         return;
     }
-    if (!place) {
+    if (tool == 0) {
         linked_cell(0, 216, 128, 24, "Inspect", false, true);
         linked_cell(128, 216, 64, 24, "Tools", false, true);
         return;
     }
-    linked_cell(0, 216, 64, 24, "Rotate left", false, true);
-    linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    if (zoom_hint) linked_cell(80, 168, 160, 24, "Lift stylus to zoom", false, true);
+    bool removing = tool == 5;
+    if (removing) linked_cell(0, 216, 128, 24, "Remove area", false, true);
+    else {
+        linked_cell(0, 216, 64, 24, "Rotate left", false, true);
+        linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    }
     linked_cell(128, 216, 64, 24, "Tools", false, true);
-    linked_cell(192, 216, 64, 24, valid || !staged ? "Place" : "Blocked", staged && valid, staged && valid);
+    char action[26];
+    if (!staged) snprintf(action, sizeof(action), "%s", tool == 1 ? "Stage" : "Set start");
+    else if (count == 0) snprintf(action, sizeof(action), "Blocked");
+    else snprintf(action, sizeof(action), "%s %ld", removing ? "Remove" : "Place", (long)count);
+    linked_cell(192, 216, 64, 24, action, staged && count > 0, !staged || count > 0);
     linked_cell(256, 216, 64, 24, "Back", false, true);
 }
 
