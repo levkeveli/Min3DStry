@@ -333,9 +333,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedTabs(selected);
     }
 
-    void linkedWorldFooter(boolean place, boolean staged, boolean valid, boolean tools, boolean hasRecipe, int focus) {
-        NativeTerrain.linkedWorldFooter(place ? 1 : 0, staged ? 1 : 0, valid ? 1 : 0,
-            tools ? 1 : 0, hasRecipe ? 1 : 0, focus);
+    void linkedWorldFooter(int tool, boolean staged, int count, boolean tools, boolean hasRecipe, int focus,
+                           boolean zoomHint) {
+        NativeTerrain.linkedWorldFooter(tool, staged ? 1 : 0, count, tools ? 1 : 0, hasRecipe ? 1 : 0, focus,
+            zoomHint ? 1 : 0);
+    }
+
+    void linkedDraft(int[] quads, int count) {
+        NativeTerrain.linkedDraft(Address.ofData(quads), count);
     }
 
     void linkedStatusTab(java.util.List<String> rows, boolean resources, int page, int pages, float zoom) {
@@ -511,7 +516,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void linkedTabs(int selected);
 
         @Import(name = "m3ds_terrain_linked_world_footer")
-        static native void linkedWorldFooter(int place, int staged, int valid, int tools, int hasRecipe, int focus);
+        static native void linkedWorldFooter(int tool, int staged, int count, int tools, int hasRecipe, int focus,
+                                             int zoomHint);
+
+        @Import(name = "m3ds_terrain_linked_draft")
+        static native void linkedDraft(Address quads, int count);
 
         @Import(name = "m3ds_terrain_linked_status_tab")
         static native void linkedStatusTab(Address rows, int count, int resources, int page, int pages, float zoom);

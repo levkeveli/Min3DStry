@@ -31,6 +31,7 @@ def netClientSource = 'core/src/mindustry/core/NetClient.java'
 def streamableSource = 'core/src/mindustry/net/Streamable.java'
 def netServerSource = 'core/src/mindustry/core/NetServer.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
+def placementPathSource = 'core/src/mindustry/input/Placement.java'
 def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
 def itemSelectionSource = 'core/src/mindustry/world/blocks/ItemSelection.java'
 def logicExecutorSource = 'mindustry/logic/LExecutor.java'
@@ -211,6 +212,7 @@ def streamableFile = sourceDir.map { it.file('mindustry/net/Streamable.java') }
 def netServerFile = sourceDir.map { it.file('mindustry/core/NetServer.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
+def placementPathFile = sourceDir.map { it.file('mindustry/input/Placement.java') }
 def minimapColorsFile = sourceDir.map { it.file('UpstreamMinimapColors.java') }
 def itemChoicesFile = sourceDir.map { it.file('UpstreamItemChoices.java') }
 def planetGridFile = sourceDir.map { it.file('mindustry/graphics/g3d/PlanetGrid.java') }
@@ -483,6 +485,11 @@ if (probe in ['network-render', 'unified']) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamBuildingLayersReference'
+    }
+    tasks.register('runNativeDraftJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamNativeDraftReference'
     }
     tasks.register('runObjectiveMarkersJvm', JavaExec) {
         dependsOn 'classes'
@@ -763,6 +770,7 @@ tasks.register('prepareUpstreamProbe') {
     if (usesBuildControls) {
         outputs.files(placementFile, itemChoicesFile, schematicsFile)
     }
+    if (usesRenderedClient) outputs.file(placementPathFile)
     if (usesLiveNetwork) {
         outputs.files(netClientFile, pathfinderFile, liveLogicFile)
     }
@@ -2725,6 +2733,42 @@ final class UpstreamItemChoices {
     }
 }
 """, 'UTF-8')
+        }
+        if (usesRenderedClient) {
+            // Carry the selected block explicitly for the native client without a desktop InputHandler.
+            def placementPath = new String(readUpstream(placementPathSource), 'UTF-8')
+            def bindings = [
+                'pathfindLine(boolean conveyors, int startX, int startY, int endX, int endY){':
+                    '''pathfindLine(boolean conveyors, int startX, int startY, int endX, int endY){
+        return pathfindLine(control == null ? null : control.input.block, conveyors, startX, startY, endX, endY);
+    }
+
+    public static Seq<Point2> pathfindLine(Block block, boolean conveyors, int startX, int startY, int endX, int endY){''',
+                'upgradeLine(int startX, int startY, int endX, int endY){':
+                    '''upgradeLine(int startX, int startY, int endX, int endY){
+        return upgradeLine(control == null ? null : control.input.block, startX, startY, endX, endY);
+    }
+
+    public static Seq<Point2> upgradeLine(Block block, int startX, int startY, int endX, int endY){''',
+                'return pathfindLine(true, startX, startY, endX, endY);':
+                    'return pathfindLine(block, true, startX, startY, endX, endY);',
+                'if(astar(startX, startY, endX, endY))': 'if(astar(block, startX, startY, endX, endY))',
+                'boolean astar(int startX': 'boolean astar(Block block, int startX',
+                'float tileHeuristic(Tile tile': 'float tileHeuristic(Block block, Tile tile',
+                'boolean validNode(Tile tile': 'boolean validNode(Block block, Tile tile',
+                'tileHeuristic(next, child)': 'tileHeuristic(block, next, child)',
+                'validNode(next, child)': 'validNode(block, next, child)'
+            ]
+            bindings.each { old, replacement ->
+                if (placementPath.count(old) != 1) throw new GradleException("Pinned Placement binding changed: " + old)
+                placementPath = placementPath.replace(old, replacement)
+            }
+            def implicitSelection = '        Block block = control.input.block;'
+            if (placementPath.count(implicitSelection) != 2) throw new GradleException('Pinned Placement selection changed')
+            placementPath = placementPath.replace(implicitSelection, '')
+            def generatedPath = placementPathFile.get().asFile
+            generatedPath.parentFile.mkdirs()
+            generatedPath.setText(placementPath, 'UTF-8')
         }
         if (usesSinglePlayer || (usesRenderedClient && usesLiveNetwork)) {
             def globalVars = new String(readUpstream(globalVarsSource), 'UTF-8')

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-bash .github/scripts/fetch_upstream_v160.sh --mindustry --server-jar --arc
+bash .github/scripts/fetch_upstream_v160.sh --mindustry --server-jar --arc --glacier
 base=https://github.com/Anuken/Mindustry/releases/download/v160.8
 curl --fail --silent --show-error --location --retry 3 "$base/assets.jar" -o "$RUNNER_TEMP/assets.jar"
 curl --fail --silent --show-error --location --retry 3 "$base/Mindustry.jar" -o "$RUNNER_TEMP/desktop.jar"
@@ -110,17 +110,21 @@ javac -d "$select_gesture_check" \
   "$runtime/src/native-input/java/port/input/SelectGesture.java" \
   "$runtime/src/native-input/java/port/input/LinkedWorldCamera.java" \
   "$runtime/src/native-input/java/port/input/GameplayTabs.java" \
+  "$runtime/src/native-input/java/port/input/WorldDraftGesture.java" \
   "$runtime/src/native-input/host/SelectGestureReference.java" \
   "$runtime/src/native-input/host/LinkedWorldCameraReference.java" \
-  "$runtime/src/native-input/host/GameplayTabsReference.java"
+  "$runtime/src/native-input/host/GameplayTabsReference.java" \
+  "$runtime/src/native-input/host/WorldDraftGestureReference.java"
 java -cp "$select_gesture_check" SelectGestureReference
 java -cp "$select_gesture_check" LinkedWorldCameraReference
 java -cp "$select_gesture_check" GameplayTabsReference
+java -cp "$select_gesture_check" WorldDraftGestureReference
 
 bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
   "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
   "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \
-  --args="--packaged-graphics $PWD/build/smoke-assets/logic-font.dat $PWD/build/smoke-assets/sprites.aatls"
+  --args="--packaged-graphics $PWD/build/smoke-assets/logic-font.dat $PWD/build/smoke-assets/sprites.aatls" \
+  runNativeDraftJvm --args="$RUNNER_TEMP/glacier.msav"
 
 # The AOT guest must not pull in the script engine or the DataManager repack orchestration;
 # docs/development/teavm-mod-support.md records why those are platform exclusions.
