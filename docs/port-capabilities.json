@@ -299,7 +299,7 @@
       "category": "Controls & Dual-Screen UI",
       "name": "Top/Bottom HUD, Menus & Minimap",
       "weight": 6,
-      "stage": "complete",
+      "stage": "hardware-verified",
       "issue": 40,
       "evidence": [
         "docs/ui/main-menu.md",
