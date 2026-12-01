@@ -324,6 +324,7 @@ if (usesArcSources || usesExecutor) {
         stagedClasses.addAll(['mindustry/logic/GlobalVars.class', 'mindustry/logic/GlobalVars$*.class'])
     }
     if (usesRenderedClient) {
+        stagedClasses.addAll(['mindustry/input/Placement.class', 'mindustry/input/Placement$*.class'])
         stagedClasses.addAll(['mindustry/type/UnitType.class', 'mindustry/type/UnitType$*.class',
                               'mindustry/entities/bullet/BulletType.class', 'mindustry/entities/bullet/BulletType$*.class'])
         stagedClasses.addAll(['mindustry/type/Weather.class', 'mindustry/type/Weather$*.class',
