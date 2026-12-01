@@ -1723,7 +1723,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("+", 308, 198, 0.43f, 20, text);
 }
 
-void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
+void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1731,14 +1731,21 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
     const float x = map_x * 0.8f, y = 24 + map_y * 0.8f;
     C2D_DrawLine(x - 4, y, accent, x + 4, y, accent, 1, 0.5f);
     C2D_DrawLine(x, y - 4, accent, x, y + 4, accent, 1, 0.5f);
+    const u32 marker = C2D_Color32(146, 210, 180, 255);
+    for (int32_t i = 0; i < count; i++) {
+        const float px = pings[i * 2] * 0.8f, py = 24 + pings[i * 2 + 1] * 0.8f;
+        if (px < 0 || px >= 320 || py < 24 || py >= 216) continue;
+        C2D_DrawTriangle(px - 4, py - 5, marker, px + 4, py - 5, marker, px, py + 2, marker, 0.5f);
+    }
     C2D_Flush();
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C2D_TextBufClear(catalog_buffer);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
-    C2D_DrawRectSolid(0, 216, 0.5f, 80, 24, control);
-    C2D_DrawRectSolid(240, 216, 0.5f, 80, 24, control);
+    for (int i = 0; i < 4; i++) C2D_DrawRectSolid(i * 80, 216, 0.5f, 79, 24, control);
     catalog_label("View", 40, 222, 0.43f, 75, text);
+    catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
+    catalog_label("Options", 200, 222, 0.43f, 75, text);
     catalog_label("Back", 280, 222, 0.43f, 75, text);
     catalog_label("Map", 160, 6, 0.43f, 100, text);
 }

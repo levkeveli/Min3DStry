@@ -49,11 +49,12 @@ def main():
     replay = args.output / "linked-camera.ctm"
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
-               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 176: sp.KEY_B,
+               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 176: sp.KEY_B,
                183: sp.KEY_Y, 215: sp.KEY_Y, 252: sp.KEY_B, 259: sp.KEY_X, 266: sp.KEY_RIGHT, 273: sp.KEY_B, 280: sp.KEY_B,
                287: sp.KEY_B, 300: sp.KEY_B, 308: sp.KEY_START, 316: sp.KEY_B,
                324: sp.KEY_START, 331: sp.KEY_UP, 337: sp.KEY_A, 343: sp.KEY_RIGHT, 349: sp.KEY_A}
-    durations = {75: 0.22}
+    # Keep the deliberate offline pulse, but give the live low-zoom renderer time to poll.
+    durations = {75: 1.8 if args.server else 0.22}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
@@ -61,7 +62,10 @@ def main():
             155: (240, 192), 162: (33, 227), 170: (33, 227),
             190: (200, 224), 197: (60, 76), 207: (203, 124), 222: (235, 74),
             228: (160, 91), 234: (160, 195), 240: (160, 142), 246: (160, 170), 294: (60, 227)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=357 + delay,
+    buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
+    buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
+    taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=377 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -97,12 +101,17 @@ def main():
                 raise AssertionError("The zoom chord leaked a map or save action")
             picks = [(int(x), int(y)) for x, y in re.findall(
                 r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=0\.25\b", output)]
-            if len(picks) != 2 or picks[1] != (picks[0][0] + 1, picks[0][1]):
-                raise AssertionError(f"Expected a world tap and one rightward tile at 0.25x: {picks}")
+            if len(picks) < 2 or (not args.server and len(picks) != 2) or any(
+                after != (before[0] + 1, before[1]) for before, after in zip(picks, picks[1:])
+            ):
+                raise AssertionError(f"Expected a world tap and single-tile Right steps at 0.25x: {picks}")
             sp._wait_for_log(log, proc, r"(?s)PRESENT factor=0\.25\b.*?PRESENT factor=0\.5\b", 10)
             capture(rpc, args.output / "world-0.5x-touch.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5", 65)
             capture(rpc, args.output / "bottom-map.png", (44, 461))
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_PING x=\d+ y=\d+", 34)
+            sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_OPTIONS open=true", 30)
+            capture(rpc, args.output / "map-options.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_RETURN worldFactor=0\.5\b", 40)
             capture(rpc, args.output / "world-0.5x-after-map.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=STATUS", 40)

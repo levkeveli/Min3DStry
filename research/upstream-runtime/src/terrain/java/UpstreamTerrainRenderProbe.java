@@ -334,8 +334,8 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedTargetFooter(Address.ofData(label), Address.ofData(button), available ? 1 : 0);
     }
 
-    void linkedMapControls(float x, float y) {
-        NativeTerrain.linkedMapControls(x, y);
+    void linkedMapControls(float x, float y, float[] pings, int count, boolean canPing) {
+        NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
     }
 
     void linkedTabs(int selected) {
@@ -545,7 +545,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void linkedTargetFooter(Address notice, Address action, int available);
 
         @Import(name = "m3ds_terrain_linked_map_controls")
-        static native void linkedMapControls(float x, float y);
+        static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
 
         @Import(name = "m3ds_terrain_linked_tabs")
         static native void linkedTabs(int selected);

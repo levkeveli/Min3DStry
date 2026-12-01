@@ -13,6 +13,7 @@ import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
 import mindustry.gen.PayloadDroppedCallPacket;
@@ -32,6 +33,7 @@ import port.input.WorldDraftGesture.Endpoints;
 import port.input.LinkedWorldCamera.WorldPoint;
 import port.input.LinkedWorldCamera;
 import port.input.PilotCommand;
+import port.input.SelectGesture;
 
 public final class UpstreamNativeDraftReference {
     public static void main(String[] args) throws Exception {
@@ -75,6 +77,7 @@ public final class UpstreamNativeDraftReference {
         verifyInventory();
         verifyPayloads();
         verifyPossessionAndRespawn();
+        verifyPings();
     }
 
     private static void verifyQueue() {
@@ -631,6 +634,52 @@ public final class UpstreamNativeDraftReference {
         menu.input(0, touch(160, 113), turretTile, turretTile.build);
         require(player.unit() == null && turret.canControl(), "Touch leaves the turret through the stock control call");
         System.out.println("UPSTREAM_NATIVE_POSSESSION unit=stock turret=stock leave=separate respawn=confirmed");
+    }
+
+    private static void verifyPings() {
+        Vars.state.set(mindustry.core.GameState.State.playing);
+        var player = Vars.player;
+        player.name = "New 3DS";
+        var tile = Vars.world.tile(86, 25);
+        var map = new UpstreamLinkedMap();
+        var camera = new LinkedWorldCamera(Vars.tilesize);
+        camera.restoreZoom(0.5f);
+        map.open(tile.worldx(), tile.worldy());
+        map.input(new SelectGesture.Sample(0, 1 << 10, 0, false, false), -1, 0f, camera);
+        require(map.open() && player.pingX == tile.worldx() && player.pingY == tile.worldy() && player.pingText == null,
+            "Map X sends the stock tile coordinates and keeps the map open");
+        map.input(new SelectGesture.Sample(0, 0, 0, false, false), touch(195, 224), 0f, camera);
+        require(map.optionsOpen(), "Touch opens map options");
+        map.input(new SelectGesture.Sample(0, 1 << 7 | 1, 0, false, false), -1, 0f, camera);
+        require(map.open() && camera.zoom() == 0.5f, "Map options zoom independently of World");
+        map.input(new SelectGesture.Sample(0, 2, 0, false, false), -1, 0f, camera);
+        require(!map.optionsOpen() && map.open(), "Back closes the options first");
+        require(UpstreamNativePing.send(tile, "Move here") && "Move here".equals(player.pingText),
+            "Text pings use the pinned formatting and action");
+        UpstreamWorldPings.advance(60f);
+        require(player.pingTime > 0f && player.pingTime < 1f, "Bottom-only overlay advances the stock lifetime");
+        var menu = new UpstreamNativePossessionMenu();
+        menu.show();
+        menu.input(0, touch(160, 163), tile, tile.build);
+        require(player.pingX == tile.worldx() && player.pingText == null, "Inspect touch pings the selected World tile");
+
+        var sent = new PingLocationCallPacket[1];
+        var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+            new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
+                if (method.getName().equals("sendClient")) sent[0] = (PingLocationCallPacket)args[0];
+                return null;
+            });
+        var offline = Vars.net;
+        try {
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            map.input(new SelectGesture.Sample(0, 0, 0, false, false), touch(120, 224), 0f, camera);
+            require(sent[0] != null && sent[0].x == tile.worldx() && sent[0].y == tile.worldy(),
+                "Map Ping sends the actual stock packet while connected");
+        } finally {
+            Vars.net = offline;
+        }
+        System.out.println("UPSTREAM_NATIVE_PING map=stock inspect=stock text=stock lifetime=stock packet=stock");
     }
 
     private static void verifyCameraMenu() {

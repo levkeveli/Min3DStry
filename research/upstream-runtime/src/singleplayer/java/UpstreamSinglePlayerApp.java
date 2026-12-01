@@ -84,7 +84,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
-    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
+    private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -2064,6 +2064,10 @@ public final class UpstreamSinglePlayerApp {
         } finally {
             Time.delta = oldDelta;
         }
+    }
+
+    private void drawLinkedControls() {
+        linkedView.drawControls(target, worldLabel);
     }
 
     private void drawEntities() {

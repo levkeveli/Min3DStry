@@ -17,6 +17,7 @@ import port.input.PilotCommand;
 import port.input.PilotContact;
 import port.input.SelectGesture;
 import port.input.WorldDraftGesture;
+import port.render.UpstreamWorldLabel;
 
 /** Linked camera during the staged native UI rollout. */
 final class UpstreamLinkedWorldView {
@@ -28,6 +29,7 @@ final class UpstreamLinkedWorldView {
     private final SelectGesture select = new SelectGesture();
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
     private final UpstreamLinkedMap map = new UpstreamLinkedMap();
+    private final UpstreamWorldPings pings = new UpstreamWorldPings();
     private final UpstreamNativeStatusTab status = new UpstreamNativeStatusTab();
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
@@ -64,7 +66,7 @@ final class UpstreamLinkedWorldView {
     private float presentedZoom;
     private boolean requireNeutralStick;
     private boolean requireNeutralPad;
-    private long previousInputTime;
+    private long previousInputTime, previousPingFrame;
     private long zoomHintUntil;
     private long nextCursorRepeat;
     private int heldCursorDirections;
@@ -124,7 +126,7 @@ final class UpstreamLinkedWorldView {
         recipeOpenedWorld = false;
         setTab(next);
         var result = select.update(held, pressed, Arm11HidInput.released(),
-            !panel && !localPanel, changed, draft.captured() || pilotContact.captured());
+            !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured());
         if (result.dragBlocksZoom()) {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
@@ -563,6 +565,10 @@ final class UpstreamLinkedWorldView {
 
     LinkedWorldCamera.View view(float x, float y) {
         restore();
+        long now = System.nanoTime();
+        float elapsed = previousPingFrame == 0 ? 1f : Math.min(Vars.maxDeltaClient, (now - previousPingFrame) * 60e-9f);
+        previousPingFrame = now;
+        UpstreamWorldPings.advance(elapsed);
         if (worldTiles != Vars.world.tiles) {
             worldTiles = Vars.world.tiles;
             if (map.open()) map.close();
@@ -607,7 +613,8 @@ final class UpstreamLinkedWorldView {
         return tab == GameplayTabs.WORLD && (targetActive() || !blocksGameplay());
     }
 
-    void drawControls(UpstreamTerrainRenderProbe target) {
+    void drawControls(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
+        if (worldVisibleBelow() && drawn != null) pings.draw(0f, 192f / drawn.height(), worldLabel);
         if (targetActive()) {
             target.linkedWorldControls(zoom(), camera.following(), cursorX * Vars.tilesize,
                 cursorY * Vars.tilesize, Vars.tilesize, false);
