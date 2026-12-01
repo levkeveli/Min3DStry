@@ -1756,7 +1756,9 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
 void m3ds_terrain_linked_tabs(int32_t selected) {
     if (!linked_pane()) return;
     static const char *const labels[] = {"STATUS", "WORLD", "BUILD"};
-    for (int i = 0; i < 3; i++) linked_cell(i * 107, 0, i == 2 ? 106 : 107, 24, labels[i], i == selected, true);
+    for (int i = 0; i < 3; i++) {
+        linked_cell(i * 107, 0, i == 2 ? 106 : 107, 24, labels[i], i == selected, selected >= 0);
+    }
 }
 
 void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
@@ -1860,6 +1862,26 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
         bool available = i == 4 || (builder && (i == 0 || count > 0));
         linked_cell(i * 64, 216, 64, 24, actions[i], i == action_focus, available);
     }
+}
+
+void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+                                 int32_t selected, int32_t previous, int32_t next,
+                                 const char *confirmation, int32_t confirm_focused) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
+    if (confirmation[0]) {
+        linked_cell(8, 62, 304, 30, confirmation, false, true);
+        linked_cell(0, 110, 160, 40, "Back", !confirm_focused, true);
+        linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
+        return;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, true);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 80, 24, "Previous", false, previous);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, next);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,

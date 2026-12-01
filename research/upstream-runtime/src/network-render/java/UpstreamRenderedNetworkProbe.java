@@ -4,7 +4,6 @@ import port.render.UpstreamWorldLabel;
 import port.audio.Arm11Audio;
 import port.render.UpstreamLabelText;
 import port.logic.UpstreamClientLogic;
-import port.input.Arm11HidInput;
 import port.input.SelectGesture;
 import arc.Core;
 import arc.Events;
@@ -73,7 +72,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
     private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
@@ -208,13 +207,24 @@ public final class UpstreamRenderedNetworkProbe {
     private UpstreamLiveNetworkProbe.FrameInput routeLinkedInput(int input, int touch, long now) {
         boolean panel = chatInput.open() || buildingControls.blocksWeaponInput();
         boolean overlayOwned = linkedView.blocksGameplay();
+        boolean sessionWasOpen = linkedView.sessionOpen();
         var routed = linkedView.input(panel, touch, now);
+        if (sessionWasOpen != linkedView.sessionOpen()) {
+            System.out.println("UPSTREAM_NATIVE_SESSION open=" + linkedView.sessionOpen() + " live=true paused=false");
+        }
+        var action = linkedView.sessionAction();
+        if (action == UpstreamNativeSessionMenu.Action.DISCONNECT) {
+            return new UpstreamLiveNetworkProbe.FrameInput(-1, -1);
+        }
+        if (action == UpstreamNativeSessionMenu.Action.CHAT) {
+            return new UpstreamLiveNetworkProbe.FrameInput(1 << 22, -1);
+        }
         if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);
         if ((routed.held() & SelectGesture.L) == 0) input &= ~(1 << 21);
         if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
         if (!panel) {
-            input = (input & ~0xfffff) | (Arm11HidInput.axes() & 0xffff);
+            input = (input & ~0xfffff) | linkedView.movementAxes();
             input &= ~(1 << 22);
             if (!linkedView.statusActive()) input &= ~(1 << 21);
             touch = -1;

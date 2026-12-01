@@ -633,13 +633,14 @@ public final class UpstreamLiveNetworkProbe {
         System.out.println(frame == null ? "Circle Pad or D-pad moves. START leaves."
             : "Tap the build grid to place. R rotates. B toggles removal. Y opens chat. START leaves.");
         while (true) {
-            int input = Native.input();
+            int input = inputRoute == null ? Native.input() : Native.sessionInput();
             if (input < 0) return;
             int touch = Native.touch();
             long now = System.nanoTime();
             if (inputRoute != null && !awaitingWorld) {
                 var routed = inputRoute.route(input, touch, now);
                 input = routed.buttons();
+                if (input < 0) return;
                 touch = routed.touch();
             }
             if (chatInput != null && (chatInput.open() || UpstreamChatInput.requested(input))) {
@@ -1279,6 +1280,9 @@ public final class UpstreamLiveNetworkProbe {
         static native void endKeepAlive();
         @Import(name = "m3ds_live_net_input")
         static native int input();
+
+        @Import(name = "m3ds_live_net_session_input")
+        static native int sessionInput();
 
         @Import(name = "m3ds_live_net_ping")
         static native int ping(Address host, int length, int port);
