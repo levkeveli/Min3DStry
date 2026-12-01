@@ -168,24 +168,30 @@ void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t h
     C3D_TexUpload(&map->texture, minimap_pixels);
 }
 
-void m3ds_terrain_minimap_draw(float x, float y, float size, int32_t fullscreen) {
+void m3ds_terrain_minimap_draw(float x, float y, float width, float height, int32_t fullscreen) {
     MinimapTexture *map = &minimap_textures[fullscreen != 0];
-    if (!map->ready || !target || size <= 0.0f) return;
+    if (!map->ready || !target || width <= 0.0f || height <= 0.0f) return;
     // The build palette rebinds the bottom screen inside drawEntities().
     // Rebind the world target before drawing the HUD minimap.
     C2D_SceneBegin(target);
+    if (fullscreen) C2D_Flush();
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C2D_SetTintMode(C2D_TintMult);
-    C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.25f, size + 4.0f, size + 4.0f,
-        C2D_Color32(24, 27, 32, 235));
-    C2D_DrawRectSolid(x - 1.0f, y - 1.0f, 0.27f, size + 2.0f, size + 2.0f,
-        C2D_Color32(95, 105, 122, 255));
+    if (fullscreen) {
+        // Match MinimapFragment's black backdrop outside the world rectangle.
+        C2D_DrawRectSolid(0, 0, 0.25f, 400, 240, C2D_Color32(0, 0, 0, 255));
+    } else {
+        C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.25f, width + 4.0f, height + 4.0f,
+            C2D_Color32(24, 27, 32, 235));
+        C2D_DrawRectSolid(x - 1.0f, y - 1.0f, 0.27f, width + 2.0f, height + 2.0f,
+            C2D_Color32(95, 105, 122, 255));
+    }
     C2D_ImageTint tint;
     C2D_PlainImageTint(&tint, C2D_Color32(255, 255, 255, 255), 1.0f);
     C2D_Image image = {&map->texture, &map->subtexture};
     C2D_DrawImageAt(image, x, y, 0.3f, &tint,
-        size / map->subtexture.width, size / map->subtexture.height);
+        width / map->subtexture.width, height / map->subtexture.height);
 }
 
 int32_t m3ds_terrain_mount_assets(void) {
@@ -1351,7 +1357,8 @@ static void draw_label_art(const int32_t *glyph, float x, float y, float width, 
 static float draw_stock_panel(const char *label, const int32_t *characters, int32_t count,
                                  int32_t page, int32_t left, int32_t top,
                                  int32_t width, int32_t height, float x, float y,
-                                 int32_t *stock_font, bool chat, bool panel, float box_width, float box_height) {
+                                 int32_t *stock_font, bool chat, bool panel, float box_width, float box_height,
+                                 int32_t message_kind, float opacity) {
     *stock_font = 0;
     const float failed = chat ? -1.0f : 240.0f;
     if (!frame_open || !catalog_buffer) return failed;
@@ -1379,8 +1386,14 @@ static float draw_stock_panel(const char *label, const int32_t *characters, int3
         font_scale = fminf(chat ? 0.37f : 0.44f, (max_width - inset) / fmaxf(1.0f, text.width));
         C2D_TextGetDimensions(&text, font_scale, font_scale, &text_width, &text_height);
     }
-    float padding = chat ? 3.0f : 5.0f;
+    float padding = chat ? 3.0f : message_kind == 1 ? 8.0f : 5.0f;
     float panel_height = fmaxf(has_icon ? 32.0f : 0.0f, text_height + padding * 2.0f);
+    if (message_kind != 0) {
+        x = (400.0f - inset - text_width - 6.0f) * 0.5f;
+        if (message_kind == 1) y = (240.0f - panel_height) * 0.5f;
+        // The notification slides into and out of the top of the viewport.
+        if (message_kind == 3) y -= (1.0f - opacity) * panel_height;
+    }
     if (chat) {
         y -= panel_height;
         if (y < 72.0f) return failed;
@@ -1391,8 +1404,10 @@ static float draw_stock_panel(const char *label, const int32_t *characters, int3
 
     set_world_blend(0);
     set_world_mix(0, 0);
-    if (panel && !C2D_DrawRectSolid(x, y, 0.5f, inset + text_width + 6.0f, panel_height,
-            C2D_Color32(24, 27, 32, 224))) {
+    float alpha = message_kind == 3 ? 1.0f : opacity;
+    u32 panel_color = message_kind == 1 || message_kind == 2
+        ? C2D_Color32(0, 0, 0, (u8)(140.0f * alpha)) : C2D_Color32(24, 27, 32, 224);
+    if (panel && !C2D_DrawRectSolid(x, y, 0.5f, inset + text_width + 6.0f, panel_height, panel_color)) {
         return failed;
     }
     draws++;
@@ -1407,25 +1422,34 @@ static float draw_stock_panel(const char *label, const int32_t *characters, int3
             return failed;
         }
     }
-    float text_x = x + (box_width > 0.0f ? (box_width - text_width) * 0.5f : inset);
+    float text_x = x + (box_width > 0.0f && message_kind == 0 ? (box_width - text_width) * 0.5f : inset);
     float text_y = y + (box_height > 0.0f ? (box_height - text_height) * 0.5f : padding);
 #ifdef M3DS_STOCK_FONT
     if (using_stock) {
-        m3ds_stock_text_draw(&stock_text, text_x, text_y, font_scale, font_scale, -1, draw_label_art);
+        m3ds_stock_text_draw(&stock_text, text_x, text_y, font_scale, font_scale,
+            message_kind == 0 ? -1 : 0, draw_label_art);
         *stock_font = 1;
         return next;
     }
 #endif
     C2D_DrawText(&text, C2D_WithColor, text_x, text_y, 0.5f, font_scale, font_scale,
-        C2D_Color32(239, 241, 247, 255));
+        C2D_Color32(239, 241, 247, (u8)(255.0f * alpha)));
     return next;
+}
+
+int32_t m3ds_terrain_draw_world_message(const char *label, const int32_t *characters, int32_t count,
+                                        int32_t kind, float opacity) {
+    int32_t stock_font;
+    draw_stock_panel(label, characters, count, -1, 0, 0, 0, 0, 0.0f, kind == 2 ? 10.0f : 0.0f,
+        &stock_font, false, true, 300.0f, 0.0f, kind, opacity);
+    return stock_font;
 }
 
 float m3ds_terrain_draw_objective(const char *label, const int32_t *characters, int32_t count,
                                  int32_t page, int32_t left, int32_t top,
                                  int32_t width, int32_t height, float y, int32_t *stock_font) {
     return draw_stock_panel(label, characters, count, page, left, top, width, height,
-        screen_left + 4.0f, y, stock_font, false, true, 0.0f, 0.0f);
+        screen_left + 4.0f, y, stock_font, false, true, 0.0f, 0.0f, 0, 1.0f);
 }
 
 float m3ds_terrain_draw_objective_at(const char *label, const int32_t *characters, int32_t count,
@@ -1433,7 +1457,7 @@ float m3ds_terrain_draw_objective_at(const char *label, const int32_t *character
                                     int32_t width, int32_t height, float x, float y,
                                     int32_t *stock_font) {
     return draw_stock_panel(label, characters, count, page, left, top, width, height,
-        x, y, stock_font, false, true, 0.0f, 0.0f);
+        x, y, stock_font, false, true, 0.0f, 0.0f, 0, 1.0f);
 }
 
 float m3ds_terrain_draw_objective_plain(const char *label, const int32_t *characters, int32_t count,
@@ -1441,14 +1465,14 @@ float m3ds_terrain_draw_objective_plain(const char *label, const int32_t *charac
                                         int32_t width, int32_t height, float y,
                                         int32_t *stock_font) {
     return draw_stock_panel(label, characters, count, page, left, top, width, height,
-        screen_left + 4.0f, y, stock_font, false, false, 0.0f, 0.0f);
+        screen_left + 4.0f, y, stock_font, false, false, 0.0f, 0.0f, 0, 1.0f);
 }
 
 void m3ds_terrain_draw_hud_label(const char *label, const int32_t *characters, int32_t count,
     float x, float y, float width, float height) {
     int32_t stock_font;
     draw_stock_panel(label, characters, count, -1, 0, 0, 0, 0, screen_left + x, y,
-        &stock_font, false, false, width, height);
+        &stock_font, false, false, width, height, 0, 1.0f);
 }
 
 int32_t m3ds_terrain_draw_hud_sprite(int32_t page, int32_t left, int32_t top,
@@ -1476,7 +1500,7 @@ void m3ds_terrain_draw_hud_line(float x1, float y1, float x2, float y2, float th
 float m3ds_terrain_draw_chat_line(const char *label, const int32_t *characters, int32_t count, float bottom) {
     int32_t stock_font;
     return draw_stock_panel(label, characters, count, -1, 0, 0, 0, 0,
-        screen_left + 4.0f, bottom, &stock_font, true, true, 0.0f, 0.0f);
+        screen_left + 4.0f, bottom, &stock_font, true, true, 0.0f, 0.0f, 0, 1.0f);
 }
 
 #ifdef M3DS_STOCK_FONT

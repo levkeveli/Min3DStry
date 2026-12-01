@@ -126,6 +126,9 @@ def usesLiveNetwork = probe in ['network-live', 'network-render', 'unified']
 def usesLiveAudio = probe in ['network-render', 'unified']
 def usesRenderedClient = usesSinglePlayerApp || probe == 'network-render'
 def usesBuildControls = usesSinglePlayerApp || usesLiveNetwork
+if (usesBuildControls) {
+    sourceSets.main.java.srcDir('src/native-input/java')
+}
 def usesTerrainRenderer = usesRenderedClient || probe == 'terrain-render'
 def patchesPlanetGrid = usesRenderedClient
 def conduitSmoothing = 'smoothLiquid = Mathf.lerpDelta(smoothLiquid, liquids.currentAmount() / liquidCapacity, 0.05f);'
@@ -1417,6 +1420,35 @@ tasks.register('prepareUpstreamProbe') {
                 if(musicControl == null) return;
 
             //null music = stop''').replace(musicDispatch, 'musicControl.playMusic(music, interrupt.bool());')
+            }
+            if (usesRenderedClient) {
+                def messageGuard = 'if(headless && type != MessageType.mission){'
+                def messageBusy = '''type == MessageType.announce && ui.hasAnnouncement() ||
+                type == MessageType.notify && ui.hudfrag.hasToast() ||
+                type == MessageType.toast && ui.hasAnnouncement()'''
+                def notify = 'case notify -> ui.hudfrag.showToast(Icon.info, text);'
+                def announce = 'case announce -> ui.announce(text, duration.numf());'
+                def toast = 'case toast -> ui.showInfoToast(text, duration.numf());'
+                if ([messageGuard, messageBusy, notify, announce, toast].any { executor.count(it) != 1 }) {
+                    throw new GradleException('Pinned world message instruction changed')
+                }
+                executor = executor
+                    .replace('package mindustry.logic;', 'package mindustry.logic;\n\nimport port.logic.UpstreamWorldMessages;')
+                    .replace(messageGuard, '''boolean handheldMessage = UpstreamWorldMessages.active();
+            if(headless && !handheldMessage && type != MessageType.mission){''')
+                    .replace(messageBusy, """(handheldMessage ? UpstreamWorldMessages.busy(type) : ($messageBusy))""")
+                    .replace(notify, '''case notify -> {
+                    if(handheldMessage) UpstreamWorldMessages.show(type, text, 0f);
+                    else ui.hudfrag.showToast(Icon.info, text);
+                }''')
+                    .replace(announce, '''case announce -> {
+                    if(handheldMessage) UpstreamWorldMessages.show(type, text, duration.numf());
+                    else ui.announce(text, duration.numf());
+                }''')
+                    .replace(toast, '''case toast -> {
+                    if(handheldMessage) UpstreamWorldMessages.show(type, text, duration.numf());
+                    else ui.showInfoToast(text, duration.numf());
+                }''')
             }
             if (usesSinglePlayer) {
                 def bindingArray = '''if(exec.binds == null || exec.binds.length != content.units().size){

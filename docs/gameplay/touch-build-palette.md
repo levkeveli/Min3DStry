@@ -1,5 +1,9 @@
 # Touch build palette (Issue #27)
 
+The [native controls and dual-screen UI specification](../ui/native-controls-and-ui.md)
+defines the replacement layout and controls. This page records the existing
+build palette and its verification during the transition.
+
 Status: **Emulator-tested prototype** on Azahar `2126.2` New and Original 3DS
 profiles. The live ARM11 client drives the stock v160.8 server's build queue;
 full upstream catalog/layout parity remains open.

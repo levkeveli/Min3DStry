@@ -24,6 +24,7 @@ python3 "$root/prepare.py" "$1" "$output"
 shift 2
 native_network=()
 native_input=()
+native_hid=()
 stack_flags=()
 title="Min3DStry Terrain"
 subtitle="Mindustry v160.8 Glacier"
@@ -47,6 +48,7 @@ if [[ $mode == --unified ]]; then
     native_network+=("$repo/src/net/mindustry_srv.c")
 fi
 if [[ $mode == --network || $mode == --singleplayer || $mode == --unified ]]; then
+    native_hid=("$root/m3ds_hid.c")
     shift
 elif [[ $mode == --campaign-background ]]; then
     # The simulation probe serializes the same stock campaign as the graphical game.
@@ -243,7 +245,7 @@ if [[ "${M3DS_TEAVM_JOBS:-$default_jobs}" != 1 ]]; then
     teavm_sources=("$output"/objects/*.o)
 fi
 "$compiler" "${compile_flags[@]}" -L"$DEVKITPRO/libctru/lib" \
-    -specs=3dsx.specs "${teavm_sources[@]}" "${native_network[@]}" "${native_input[@]}" \
+    -specs=3dsx.specs "${teavm_sources[@]}" "${native_network[@]}" "${native_input[@]}" "${native_hid[@]}" \
     "${terrain_sources[@]}" "${save_rows_sources[@]}" \
     "${terrain_libraries[@]}" -lctru -lm -o "$output/upstream-probe.elf"
 "$DEVKITPRO/tools/bin/3dsxtool" "$output/upstream-probe.elf" "$output/upstream-probe.3dsx" "${package_flags[@]}"

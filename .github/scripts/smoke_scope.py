@@ -63,6 +63,8 @@ NET_EXACT = {
     "tools/verify_stock_building_bars.py",
     "tools/verify_stock_assembler_inspection.py",
     "tools/verify_stock_live_crafting.py",
+    "tools/verify_stock_live_assets.py",
+    "tools/stock_embedded_map_assets.py",
 }
 
 SAVE_EXACT = {
@@ -102,6 +104,9 @@ CAMPAIGN_RESUME_EXACT = {
 PROCESSOR_EDITOR_EXACT = {
     "tools/verify_stock_processor_editor.py",
     "tools/verify_stock_processor_actions.py",
+    "tools/verify_stock_world_messages.py",
+    "research/upstream-runtime/src/content/java/port/logic/UpstreamWorldMessages.java",
+    "research/upstream-runtime/src/network-render/java/UpstreamWorldMessageHud.java",
     "tools/verify_stock_command_orders.py",
     "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
     "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",

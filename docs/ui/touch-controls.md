@@ -1,5 +1,8 @@
 # Bottom-screen touch controls
 
+See the [native controls and dual-screen UI specification](native-controls-and-ui.md)
+for the playable upstream runtime. This page describes the platform harness.
+
 Status: **Emulator-tested prototype** (host geometry tests plus Azahar `2126.2`
 New and Original 3DS boot with the HUD; Azahar cannot inject touch input into
 the standalone app, so the touch paths remain host-tested. Visible labels are
