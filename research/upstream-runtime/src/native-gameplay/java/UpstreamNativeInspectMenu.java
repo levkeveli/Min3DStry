@@ -13,6 +13,7 @@ import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 final class UpstreamNativeInspectMenu {
     private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 1, rotateRightRow = 2, configureRow = 3, linkRow = 4, inventoryRow = 5;
     private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
+    private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
     private final boolean multiplayer;
     private Building linkSource;
@@ -41,9 +42,14 @@ final class UpstreamNativeInspectMenu {
         return source;
     }
 
+    UpstreamNativePayloadMenu.DropTarget takeDropTarget() {
+        return payload.takeDropTarget();
+    }
+
     void reset() {
         configuration.close();
         inventory.close();
+        payload.close();
         linkSource = null;
         open = false;
     }
@@ -58,6 +64,11 @@ final class UpstreamNativeInspectMenu {
     }
 
     Recipe input(int pressed, int touch, boolean staged, long now) {
+        if (payload.open()) {
+            var tile = Vars.world.tile(tileX, tileY);
+            payload.input(pressed, touch, tile, visibleBuilding(tile));
+            return null;
+        }
         if (inventory.open()) {
             inventory.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)), now);
             return null;
@@ -80,6 +91,10 @@ final class UpstreamNativeInspectMenu {
             actions = true;
             focus = rotateLeftRow;
             System.out.println("UPSTREAM_NATIVE_INSPECT_ACTIONS x=" + tileX + " y=" + tileY);
+            return null;
+        }
+        if (actions && ((pressed & (1 << 4)) != 0 || (touch >= 0 && y >= 216 && x >= 240))) {
+            payload.show();
             return null;
         }
         if (actions && ((pressed & (1 << 5)) != 0 || (touch >= 0 && y >= 216 && x < 80))) {
@@ -193,6 +208,11 @@ final class UpstreamNativeInspectMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean staged, long now) {
+        if (payload.open()) {
+            var tile = Vars.world.tile(tileX, tileY);
+            payload.draw(target, tile, visibleBuilding(tile));
+            return;
+        }
         if (inventory.open()) {
             inventory.draw(target, visibleBuilding(Vars.world.tile(tileX, tileY)), now);
             return;
@@ -244,6 +264,6 @@ final class UpstreamNativeInspectMenu {
             linkUnavailable == null ? "Link" : linkUnavailable,
             inventoryAvailable ? "Inventory" : "No accessible inventory"),
             building == null ? "Inspect  /  Actions" : "Actions  /  " + building.block.localizedName,
-            "", focus, true, false, "", false, enabledRows);
+            "", focus, true, true, "", false, enabledRows);
     }
 }

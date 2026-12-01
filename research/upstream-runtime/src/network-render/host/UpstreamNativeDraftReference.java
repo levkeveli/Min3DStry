@@ -13,6 +13,11 @@ import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.Payloadc;
+import mindustry.gen.PayloadDroppedCallPacket;
+import mindustry.gen.PickedBuildPayloadCallPacket;
+import mindustry.gen.PickedUnitPayloadCallPacket;
+import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.net.Net;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
@@ -20,6 +25,7 @@ import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
 import mindustry.world.blocks.distribution.Sorter.SorterBuild;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.payloads.PayloadMassDriver.PayloadDriverBuild;
+import mindustry.world.blocks.payloads.UnitPayload;
 import port.input.WorldDraftGesture.Endpoints;
 import port.input.LinkedWorldCamera.WorldPoint;
 import port.input.LinkedWorldCamera;
@@ -65,6 +71,7 @@ public final class UpstreamNativeDraftReference {
         verifyBuildingConfiguration();
         verifyLinkTarget();
         verifyInventory();
+        verifyPayloads();
     }
 
     private static void verifyQueue() {
@@ -504,6 +511,61 @@ public final class UpstreamNativeDraftReference {
         require(unit.stack().amount == 0 && container.items.get(Items.copper) == 6,
             "A vanished target cannot send a withdrawal");
         System.out.println("UPSTREAM_NATIVE_INVENTORY amount=stock deposit=stock cooldown=ok discard=confirmed stale=blocked");
+    }
+
+    private static void verifyPayloads() {
+        var tile = Vars.world.tile(100, 40);
+        tile.setBlock(Blocks.copperWall, Team.sharded);
+        var carrier = UnitTypes.mega.create(Team.sharded);
+        carrier.set(tile.worldx(), tile.worldy());
+        carrier.add();
+        Vars.player.unit(carrier);
+        var payloads = (Payloadc)carrier;
+        var menu = new UpstreamNativePayloadMenu();
+        menu.show();
+        menu.input(0, touch(160, 85), tile, tile.build);
+        require(payloads.hasPayload() && payloads.payloads().peek().content() == Blocks.copperWall
+            && tile.block() == Blocks.air, "Pickup uses the stock building as the carried payload");
+
+        menu.input(0, touch(160, 164), tile, null);
+        var pick = menu.takeDropTarget();
+        require(pick != null && payloads.hasPayload(), "Choose drop location leaves cargo loaded until confirmation");
+        require(!pick.confirm(Vars.world.tile(100, 48)) && payloads.hasPayload(), "Blocked drop does not move the carrier or cargo");
+        require(carrier.x == tile.worldx() && carrier.y == tile.worldy(), "Drop validation restores the carrier position");
+        require(pick.confirm(tile) && !payloads.hasPayload() && tile.block() == Blocks.copperWall,
+            "Confirm lets stock drop place the exact carried building");
+        require(!pick.confirm(tile), "The completed target cannot drop changed or missing cargo");
+
+        var unitTile = Vars.world.tile(103, 40);
+        var target = UnitTypes.dagger.create(Team.sharded);
+        target.set(unitTile.worldx(), unitTile.worldy());
+        target.add();
+        Vars.state.teams.updateTeamStats();
+        require(UpstreamNativePayloadMenu.targetUnit(carrier, unitTile) == target,
+            "The shared tile cursor resolves a stock grounded unit");
+        menu.input(0, touch(160, 110), unitTile, null);
+        require(payloads.hasPayload() && payloads.payloads().peek() instanceof UnitPayload p && p.unit == target
+            && !target.isAdded(), "Unit pickup uses the original unit entity");
+
+        var entryTile = Vars.world.tile(106, 40);
+        entryTile.setBlock(Blocks.payloadConveyor, Team.sharded);
+        var rider = UnitTypes.dagger.create(Team.sharded);
+        rider.set(entryTile.build);
+        rider.add();
+        Vars.player.unit(rider);
+        Vars.state.rules.possessionAllowed = true;
+        require(UpstreamNativePayloadMenu.entryUnavailable(rider, entryTile.build) == null,
+            "Stock payload conveyor accepts the unit standing on it");
+        menu.input(0, touch(160, 192), entryTile, entryTile.build);
+        require(entryTile.build.getPayload() instanceof UnitPayload p && p.unit == rider && !rider.isAdded(),
+            "Enter uses the stock building-control path");
+
+        for (var packet : new mindustry.net.Packet[]{new PickedBuildPayloadCallPacket(), new PickedUnitPayloadCallPacket(),
+            new PayloadDroppedCallPacket(), new UnitEnteredPayloadCallPacket()}) {
+            require(UpstreamLiveNetworkProbe.entityLifecyclePacket(Net.getPacketId(packet) & 0xff).getClass() == packet.getClass(),
+                "Live dispatch handles stock " + packet.getClass().getSimpleName());
+        }
+        System.out.println("UPSTREAM_NATIVE_PAYLOAD building=stock unit=stock drop=stock entry=stock dispatch=ok");
     }
 
     private static void verifyCameraMenu() {

@@ -36,6 +36,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
     private final UpstreamNativeLinkTarget link = new UpstreamNativeLinkTarget();
+    private UpstreamNativePayloadMenu.DropTarget dropTarget;
     private final PilotContact pilotContact = new PilotContact();
     private PilotCommand pilot = PilotCommand.IDLE;
     private final boolean multiplayer;
@@ -70,7 +71,7 @@ final class UpstreamLinkedWorldView {
     private int suppressedCursorDirections;
     private LinkedWorldCamera.View drawn;
     private Tiles worldTiles;
-    private int cursorX = -1, cursorY = -1, linkReturnX, linkReturnY;
+    private int cursorX = -1, cursorY = -1, targetReturnX, targetReturnY;
 
     private UpstreamLinkedWorldView(boolean multiplayer) {
         this.multiplayer = multiplayer;
@@ -168,8 +169,8 @@ final class UpstreamLinkedWorldView {
         if (changed) return result;
 
         int direction = result.zoomStep();
-        if (link.active()) {
-            linkInput(result, touch, seconds);
+        if (targetActive()) {
+            targetInput(result, touch, seconds);
             return result;
         }
         if (inspectMenu.open()) {
@@ -180,12 +181,11 @@ final class UpstreamLinkedWorldView {
             }
             var source = inspectMenu.takeLinkSource();
             if (source != null) {
-                linkReturnX = cursorX;
-                linkReturnY = cursorY;
-                draft.interrupt(touching);
-                requireNeutralStick = true;
+                beginTarget(touching);
                 link.begin(source);
             }
+            dropTarget = inspectMenu.takeDropTarget();
+            if (dropTarget != null) beginTarget(touching);
             return result;
         }
         if (cameraMenu.open()) {
@@ -267,12 +267,28 @@ final class UpstreamLinkedWorldView {
         return result;
     }
 
-    private void linkInput(SelectGesture.Sample input, int touch, float seconds) {
+    private boolean targetActive() {
+        return link.active() || dropTarget != null;
+    }
+
+    private void beginTarget(boolean touching) {
+        targetReturnX = cursorX;
+        targetReturnY = cursorY;
+        draft.interrupt(touching);
+        requireNeutralStick = true;
+    }
+
+    private void closeTarget() {
+        link.close();
+        dropTarget = null;
+        setCursor(targetReturnX, targetReturnY);
+    }
+
+    private void targetInput(SelectGesture.Sample input, int touch, float seconds) {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
         if ((input.pressed() & 2) != 0 || (footer && x >= 160)) {
-            link.close();
-            setCursor(linkReturnX, linkReturnY);
+            closeTarget();
             return;
         }
         if (drawn == null) return;
@@ -284,10 +300,10 @@ final class UpstreamLinkedWorldView {
             if (selected != null) setCursor(selected.x(), selected.y());
             return;
         }
-        if (oldX == cursorX && oldY == cursorY
-            && ((input.pressed() & 1) != 0 || (footer && x < 160)) && link.confirm(linkTarget())) {
-            setCursor(linkReturnX, linkReturnY);
-        }
+        if (oldX != cursorX || oldY != cursorY || ((input.pressed() & 1) == 0 && !(footer && x < 160))) return;
+        boolean confirmed = dropTarget != null ? dropTarget.confirm(Vars.world.tile(cursorX, cursorY))
+            : link.confirm(linkTarget());
+        if (confirmed) closeTarget();
     }
 
     private Building linkTarget() {
@@ -534,7 +550,7 @@ final class UpstreamLinkedWorldView {
         if (dx != 0 || dy != 0) {
             setCursor(Mathf.clamp(cursorX + dx, 0, Vars.world.width() - 1),
                 Mathf.clamp(cursorY + dy, 0, Vars.world.height() - 1));
-            if (!link.active()) draft.extend(cursorX, cursorY);
+            if (!targetActive()) draft.extend(cursorX, cursorY);
         }
     }
 
@@ -551,6 +567,7 @@ final class UpstreamLinkedWorldView {
             worldTiles = Vars.world.tiles;
             if (map.open()) map.close();
             link.close();
+            dropTarget = null;
             inspectMenu.reset();
             camera.follow();
             cursorX = cursorY = -1;
@@ -587,17 +604,23 @@ final class UpstreamLinkedWorldView {
     }
 
     boolean worldVisibleBelow() {
-        return tab == GameplayTabs.WORLD && (link.active() || !blocksGameplay());
+        return tab == GameplayTabs.WORLD && (targetActive() || !blocksGameplay());
     }
 
     void drawControls(UpstreamTerrainRenderProbe target) {
-        if (link.active()) {
-            var other = linkTarget();
+        if (targetActive()) {
             target.linkedWorldControls(zoom(), camera.following(), cursorX * Vars.tilesize,
                 cursorY * Vars.tilesize, Vars.tilesize, false);
-            String reason = link.unavailable(other);
-            target.linkedLinkFooter(reason == null ? link.label(other) : reason,
-                reason == null ? link.action(other) : "Link", reason == null);
+            if (dropTarget != null) {
+                String reason = dropTarget.unavailable(Vars.world.tile(cursorX, cursorY));
+                String label = "Drop " + dropTarget.cargo().content().localizedName + "  /  " + cursorX + ", " + cursorY;
+                target.linkedTargetFooter(reason == null ? label : reason, "Drop", reason == null);
+            } else {
+                var other = linkTarget();
+                String reason = link.unavailable(other);
+                target.linkedTargetFooter(reason == null ? link.label(other) : reason,
+                    reason == null ? link.action(other) : "Link", reason == null);
+            }
             target.linkedTabs(-1);
             return;
         }

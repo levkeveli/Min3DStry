@@ -1817,7 +1817,7 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
     }
 }
 
-void m3ds_terrain_linked_link_footer(const char *notice, const char *action, int32_t available) {
+void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available) {
     if (!linked_pane()) return;
     linked_cell(0, 192, 320, 24, notice, false, true);
     linked_cell(0, 216, 160, 24, action, false, available);
