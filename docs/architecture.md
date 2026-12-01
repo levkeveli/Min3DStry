@@ -16,7 +16,10 @@ The linked-world rendering path can be enabled for verification with
 `/3ds/min3dstry/native-view.txt` on the SD card. The 1× baseline is 20 by 12 tiles,
 retaining the former top-screen scale of 20 pixels per tile. 0.25× spans 80 by
 48 tiles at that same camera centre. Citro2D/Citro3D draw both views from that
-projection at their native viewport sizes. SELECT+L/R and the bottom zoom
+projection at their native viewport sizes.
+The renderer submits bounded Citro2D batches inside a linked frame so both
+views can finish low-zoom terrain drawing before display.
+SELECT+L/R and the bottom zoom
 buttons use one settings-backed magnification. The opt-in covers following
 the player, entering Free camera with the C-stick, restoring Follow, and
 moving the world cursor with the D-pad or a viewport tap, offline and on a

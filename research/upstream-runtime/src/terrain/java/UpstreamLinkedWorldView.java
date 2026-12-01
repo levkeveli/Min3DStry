@@ -19,6 +19,7 @@ final class UpstreamLinkedWorldView {
     private boolean previousPanel;
     private boolean previousMap;
     private boolean reportedFrame;
+    private float presentedZoom;
     private boolean requireNeutralStick;
     private long previousInputTime;
     private long nextCursorRepeat;
@@ -188,9 +189,14 @@ final class UpstreamLinkedWorldView {
     }
 
     void frameDrawn() {
-        if (reportedFrame) return;
-        reportedFrame = true;
-        System.out.println("UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor=" + camera.zoom());
+        if (!reportedFrame) {
+            reportedFrame = true;
+            System.out.println("UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor=" + camera.zoom());
+        }
+        if (presentedZoom != camera.zoom()) {
+            presentedZoom = camera.zoom();
+            System.out.println("UPSTREAM_LINKED_WORLD_PRESENT factor=" + presentedZoom);
+        }
     }
 
     private void restore() {

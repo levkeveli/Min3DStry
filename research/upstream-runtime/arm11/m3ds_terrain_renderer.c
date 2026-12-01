@@ -102,6 +102,9 @@ static C3D_RenderTarget *target;
 static C3D_RenderTarget *palette;
 static C3D_RenderTarget *world_target;
 static bool linked_world, linked_bottom;
+// Citro2D allocates one shared 2048-object buffer for the frame. Leave room for the UI and glyphs.
+enum { world_geometry_limit = 1536 };
+static unsigned world_geometry;
 static C2D_TextBuf palette_buffer;
 enum { palette_label_count = 16 };
 static C2D_Text palette_labels[palette_label_count];
@@ -268,6 +271,7 @@ static int32_t begin_frame(int32_t left, int32_t bottom) {
         if (status < 0) return status;
     }
     draws = 0;
+    world_geometry = 0;
     if (!perf_checked) {
         FILE *flag = fopen("sdmc:/3ds/min3dstry/frame-perf.txt", "rb");
         perf_enabled = flag != NULL;
@@ -364,7 +368,8 @@ static bool recycle_world_pass(void) {
     C3D_RenderTargetDetachOutput(target);
     if (linked_bottom) C3D_RenderTargetDetachOutput(palette);
     C3D_FrameEnd(0);
-    frame_open = C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    // A linked frame is presented once. Internal submissions need a queue wait, not another vblank.
+    frame_open = C3D_FrameBegin(linked_world ? 0 : C3D_FRAME_SYNCDRAW);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, transfer_flags);
     if (linked_bottom) C3D_RenderTargetSetOutput(palette, GFX_BOTTOM, GFX_LEFT, bottom_flags);
     if (perf_enabled) {
@@ -378,11 +383,27 @@ static bool recycle_world_pass(void) {
     C2D_Prepare();
     begin_world_scene();
     world_pass++;
+    world_geometry = 0;
     if (!reported_recycle) {
         static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE\n";
         svcOutputDebugString(record, sizeof(record) - 1);
         reported_recycle = true;
     }
+    return true;
+}
+
+static bool reserve_geometry(unsigned objects) {
+    if (!linked_world) return true;
+    if (world_geometry + objects > world_geometry_limit) {
+        if (!recycle_world_pass()) return false;
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_LINKED_WORLD_BATCH buffer=retired\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+    }
+    world_geometry += objects;
     return true;
 }
 
@@ -481,6 +502,7 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
         for (int x = left; x < right;) {
             int tile_x = x / tile, col_end = (tile_x + 1) * tile;
             if (col_end > right) col_end = right;
+            if (!reserve_geometry(1)) return 0;
             C2D_SpriteSheet sheet = get_world_texture(page, tile_x, tile_y);
             if (!sheet) return 0;
             C2D_Image image = C2D_SpriteSheetGetImage(sheet, 0);
@@ -609,6 +631,7 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
                                      float progress, float r, float g, float b, float alpha, float phase,
                                      int32_t vertex_color) {
 #ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(8)) return 0;
     if (!frame_open || width <= 0 || height <= 0
             || width > M3DS_UNIT_BUILD_TEXTURE_LIMIT || height > M3DS_UNIT_BUILD_TEXTURE_LIMIT
             || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
@@ -694,6 +717,9 @@ int32_t m3ds_terrain_draw(int32_t page, int32_t left, int32_t top, int32_t width
                 || width > region->width - offset_x || height > region->height - offset_y) {
             continue;
         }
+#ifdef M3DS_WORLD_ATLAS
+        if (!reserve_geometry(1)) return 0;
+#endif
         C2D_Image image = C2D_SpriteSheetGetImage(sheet, region->index);
         const Tex3DS_SubTexture *parent = image.subtex;
         Tex3DS_SubTexture subtexture = {.width = width, .height = height};
@@ -783,6 +809,7 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
                                 float draw_width, float draw_height, float rotation,
                                 int32_t color, int32_t mix_color, int32_t blend_mode) {
 #ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(1)) return 0;
     if (!frame_open || id == 0 || width < 1 || width > canvas_texture_size
             || height < 1 || height > canvas_texture_size) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
@@ -809,6 +836,9 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
 
 int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int32_t blend_mode) {
     if (!frame_open) return 0;
+#ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(2)) return 0;
+#endif
     set_world_blend(blend_mode);
     set_world_mix(0, 0);
     float x[4], y[4];
@@ -836,6 +866,9 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
     static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x"};
     static const unsigned sizes[] = {128, 256};
     if (!frame_open || (uint32_t)index >= sizeof(weather_noise) / sizeof(weather_noise[0])) return 0;
+#ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(1)) return 0;
+#endif
     if (!weather_noise[index]) {
         C2D_SpriteSheet loaded = C2D_SpriteSheetLoad(paths[index]);
         if (!loaded) return 0;
