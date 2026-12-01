@@ -39,6 +39,39 @@ def capture_globe(rpc, path):
         time.sleep(0.1)
 
 
+def capture_pause_selection(rpc, path):
+    # Planet Map is row 5 of the seven-action pause menu at x=170, y=170.
+    panel = ((172, 25), (172, 171), (176, 171), (180, 171))
+    marker = tuple((x, y) for x in range(176, 184) for y in range(175, 188))
+    quit_marker = tuple((x, y + 18) for x, y in marker)
+    label = tuple((x, y) for x in range(185, 268) for y in range(175, 188))
+    deadline = time.monotonic() + 22
+    best = (-1, -1)
+    diagnostic = None
+    diagnostic_png = None
+    while True:
+        png = rpc.screenshot(res_scale=1)
+        pixels = sp.az.inspect_png(png, panel + marker + quit_marker + label)["samples"]
+        # Both renderers draw the leading chevron for the selected row.
+        planet_count, quit_count, label_count = (
+            sum(min(pixels[p][:2]) >= 115 for p in region) for region in (marker, quit_marker, label)
+        )
+        panel_pixels = tuple(pixels[p] for p in panel)
+        panel_visible = all(max(pixel) < 92 for pixel in panel_pixels)
+        if panel_visible and planet_count >= 12 and quit_count <= 3 and label_count >= 100:
+            path.write_bytes(png)
+            return
+        score = (int(panel_visible), planet_count)
+        if score > best:
+            best = score
+            diagnostic = (planet_count, quit_count, label_count, panel_pixels)
+            diagnostic_png = png
+        if time.monotonic() >= deadline:
+            path.with_name("new3ds-pause-menu-failed.png").write_bytes(diagnostic_png)
+            raise AssertionError(f"Planet Map selection missing: planet, quit, label, panel={diagnostic}")
+        time.sleep(0.15)
+
+
 def verify(args):
     args.output.mkdir(parents=True)
     sd = (args.output / "sdmc").resolve()
@@ -57,8 +90,10 @@ def verify(args):
     # Preview and launch The Onset through its stock sector slot.
     windows = [(0, 24, 1 << 8), (44, 49, sp.KEY_X), (114, 119, 1 << 4),
                (135, 140, sp.KEY_X), (152, 156, sp.KEY_RIGHT), (170, 175, sp.KEY_A),
-               (194, 199, sp.KEY_A), (215, 220, sp.KEY_A), (372, 387, sp.KEY_START)]
-    write_input_replay(movie, "new3ds", windows, 400, b"Min3DStry Planet Map")
+               (194, 199, sp.KEY_A), (215, 220, sp.KEY_A), (372, 377, sp.KEY_X),
+               (386, 391, sp.KEY_UP), (398, 403, sp.KEY_UP), (435, 440, sp.KEY_A),
+               (468, 475, sp.KEY_B), (495, 506, sp.KEY_START)]
+    write_input_replay(movie, "new3ds", windows, 516, b"Min3DStry Planet Map")
 
     emulator = sp.az.resolve_azahar_bin(args.azahar)
     config, log = sp.az.resolve_azahar_paths(emulator)
@@ -115,7 +150,16 @@ def verify(args):
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_SELECTED slot=sector-erekir-10\.msav .*source=planet-map\b", 60)
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=campaign-new map=The_Onset size=512x512\b", 180)
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GENERATION_DONE planet=erekir sector=10\b", 20)
-            sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 145)
+            sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU open=true selected=0 options=7\b", 165)
+            sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU selected=planetmap\b", 60)
+            capture_pause_selection(rpc, args.output / "new3ds-pause-menu.png")
+            action = r"UPSTREAM_PAUSE_MENU planetmap=true sector=10\b"
+            current_globe = r"UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=erekir sector=10 selection=-1"
+            sp._wait_for_log(log, proc, rf"{action}(?s:.*?){current_globe}", 75)
+            capture_globe(rpc, args.output / "new3ds-pause-planet.png")
+            sp._wait_for_log(log, proc, rf"{action}(?s:.*?){current_globe}(?s:.*?)UPSTREAM_CAMPAIGN_WORLD_RESUME sector=10\b",
+                             80)
+            sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 50)
         finally:
             rpc.close()
             sp._stop_proc(proc, emulator)

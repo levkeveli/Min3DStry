@@ -117,6 +117,7 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamCoreItems.Tracker coreItemTracker = new UpstreamCoreItems.Tracker();
     private final UpstreamPauseMenu pauseMenu = new UpstreamPauseMenu();
     private boolean pauseOpen;
+    private boolean pausePlanetMapRequested;
     private int pauseAxis;
     private Fi sourceMap;
     private final UpstreamSettingsMenu settingsMenu = new UpstreamSettingsMenu();
@@ -272,7 +273,7 @@ public final class UpstreamSinglePlayerApp {
                     System.out.println("UPSTREAM_CAMPAIGN_SELECTED slot=" + selected.file.name() + " source=single name=" + selected.sector.name());
                     campaign = new CampaignGame(selected, null);
                 } else if (!sectorSaves.isEmpty()) {
-                    campaign = chooseCampaign(sectorSaves, mapDir.child("campaign-select.txt"), atlas);
+                    campaign = chooseCampaign(sectorSaves, mapDir.child("campaign-select.txt"), atlas, null);
                     if (campaign == null) {
                         if (titleRequested && !pickerExitRequested) continue;
                         return;
@@ -333,6 +334,8 @@ public final class UpstreamSinglePlayerApp {
         while (runMainLoop(saveFile)) {
             var origin = Vars.state.rules.sector;
             boolean defeated = Vars.state.gameOver;
+            Sector globeFocus = pausePlanetMapRequested && target.campaignPlanetAvailable() ? origin : null;
+            pausePlanetMapRequested = false;
             if (defeated) {
                 session.saveCampaignDefeat(campaignSlot);
             } else {
@@ -342,13 +345,16 @@ public final class UpstreamSinglePlayerApp {
             do {
                 if (defeated && !showCampaignDefeat(origin)) break campaignLoop;
                 System.out.println("UPSTREAM_CAMPAIGN_WORLD_MENU sector=" + origin.id);
-                next = chooseCampaign(session.campaignSlots(session.sectorSaves(), origin), null, atlas);
+                next = chooseCampaign(session.campaignSlots(session.sectorSaves(), origin), null, atlas, globeFocus);
                 if (pickerExitRequested) break campaignLoop;
             } while (defeated && next == null);
             // Opening the selector replaces the bottom-screen labels even if the player returns to this sector.
             lastPrimaryShortcut = null;
             previousVisualFrame = 0;
-            if (next == null || !defeated && next.slot().sector == origin) continue;
+            if (next == null || !defeated && next.slot().sector == origin) {
+                if (globeFocus != null) System.out.println("UPSTREAM_CAMPAIGN_WORLD_RESUME sector=" + origin.id);
+                continue;
+            }
             saveFile = openCampaign(next);
             resetWorldInput();
             weatherLayers.reset();
@@ -415,11 +421,14 @@ public final class UpstreamSinglePlayerApp {
 
     private record CampaignGame(UpstreamSinglePlayerSession.SectorSlot slot, UpstreamCampaignLoadout loadout) {}
 
-    private CampaignGame chooseCampaign(List<UpstreamSinglePlayerSession.SectorSlot> slots, Fi automatic, Fi atlas) throws IOException {
+    private CampaignGame chooseCampaign(List<UpstreamSinglePlayerSession.SectorSlot> slots, Fi automatic, Fi atlas,
+                                        Sector globeFocus) throws IOException {
         if (slots.isEmpty()) return null;
         loadInterfaceRenderer();
+        if (globeFocus != null) target.buildLabels(new byte[UpstreamTerrainRenderProbe.PALETTE_LABEL_COUNT]);
         while (!pickerExitRequested) {
-            var selected = chooseSector(slots, automatic, atlas);
+            var selected = globeFocus == null ? chooseSector(slots, automatic, atlas)
+                : chooseSectorOnGlobe(slots, globeFocus, atlas);
             if (selected == null) return null;
             if (selected.origin == null || selected.origin == selected.sector) return new CampaignGame(selected, null);
             var loadout = confirmLaunch(selected);
@@ -1660,7 +1669,12 @@ public final class UpstreamSinglePlayerApp {
                         accumulator = 0L;
                         continue;
                     }
-                    if (direction != 0) pauseMenu.move(direction);
+                    if (direction != 0) {
+                        pauseMenu.move(direction);
+                        if (pauseMenu.actionAt(pauseMenu.selected()) == UpstreamPauseMenu.Action.PLANET_MAP) {
+                            System.out.println("UPSTREAM_PAUSE_MENU selected=planetmap");
+                        }
+                    }
                     if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
                         var action = pauseMenu.activate();
                         if (action == UpstreamPauseMenu.Action.RESUME) {
@@ -1720,6 +1734,11 @@ public final class UpstreamSinglePlayerApp {
                             previousTime = System.nanoTime();
                             accumulator = 0L;
                             continue;
+                        } else if (action == UpstreamPauseMenu.Action.PLANET_MAP && campaignSlot != null) {
+                            pausePlanetMapRequested = true;
+                            closePauseMenu();
+                            System.out.println("UPSTREAM_PAUSE_MENU planetmap=true sector=" + Vars.state.rules.sector.id);
+                            return true;
                         } else if (action == UpstreamPauseMenu.Action.SETTINGS) {
                             settingsOpen = true;
                             openHudSettings(Core.settings);
@@ -2212,11 +2231,12 @@ public final class UpstreamSinglePlayerApp {
             return;
         }
         float y = 80f;
+        float rowHeight = pauseMenu.options() > 6 ? 18f : 24f;
         for (int i = 0; i < pauseMenu.options(); i++) {
             boolean selected = i == pauseMenu.selected();
             String label = Core.bundle.get(pauseMenu.actionAt(i).labelKey);
             drawPauseRow((selected ? "> " : "  ") + label, 170f, y, selected);
-            y += 24f;
+            y += rowHeight;
         }
         if (pauseMenu.confirmingQuit()) {
             drawPauseRow(Core.bundle.get("quit.confirm"), 40f, 210f, false);
