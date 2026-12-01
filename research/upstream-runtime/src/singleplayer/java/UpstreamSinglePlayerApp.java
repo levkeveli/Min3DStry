@@ -1650,6 +1650,7 @@ public final class UpstreamSinglePlayerApp {
                 var sessionAction = linkedView.sessionAction();
                 if (sessionAction != null) {
                     switch (sessionAction) {
+                        case RESPAWN -> UpstreamPlayerControl.respawn();
                         case SAVE -> {
                             session.save(saveFile);
                             linkedView.sessionNotice("Saved " + saveFile.name());

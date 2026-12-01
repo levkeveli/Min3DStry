@@ -13,6 +13,7 @@ import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
 import mindustry.gen.PayloadDroppedCallPacket;
 import mindustry.gen.PickedBuildPayloadCallPacket;
@@ -20,6 +21,7 @@ import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.net.Net;
+import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
 import mindustry.world.blocks.distribution.Sorter.SorterBuild;
@@ -72,6 +74,7 @@ public final class UpstreamNativeDraftReference {
         verifyLinkTarget();
         verifyInventory();
         verifyPayloads();
+        verifyPossessionAndRespawn();
     }
 
     private static void verifyQueue() {
@@ -566,6 +569,68 @@ public final class UpstreamNativeDraftReference {
                 "Live dispatch handles stock " + packet.getClass().getSimpleName());
         }
         System.out.println("UPSTREAM_NATIVE_PAYLOAD building=stock unit=stock drop=stock entry=stock dispatch=ok");
+    }
+
+    private static void verifyPossessionAndRespawn() {
+        var player = Vars.player;
+        var firstTile = Vars.world.tile(95, 58);
+        var driver = UnitTypes.gamma.create(Team.sharded);
+        driver.spawnedByCore(true);
+        driver.set(firstTile.worldx(), firstTile.worldy());
+        driver.add();
+        player.unit(driver);
+
+        var enemyTile = Vars.world.tile(99, 63);
+        var enemy = UnitTypes.dagger.create(Team.crux);
+        enemy.set(enemyTile.worldx(), enemyTile.worldy());
+        enemy.add();
+        var menu = new UpstreamNativePossessionMenu();
+        menu.show();
+        menu.input(1, -1, enemyTile, null);
+        require(player.unit() == driver, "Possession cannot target an enemy");
+
+        var targetTile = Vars.world.tile(103, 62);
+        var target = UnitTypes.dagger.create(Team.sharded);
+        target.set(targetTile.worldx(), targetTile.worldy());
+        target.add();
+        Vars.state.rules.possessionAllowed = false;
+        menu.input(1, -1, targetTile, null);
+        require(player.unit() == driver, "Disabled possession keeps the current unit");
+        Vars.state.rules.possessionAllowed = true;
+
+        menu.input(0, touch(160, 86), targetTile, null);
+        require(player.unit() == target && target.isPlayer(), "Touch controls the selected allied unit through the stock call");
+        menu.input((1 << 7) | 1, -1, targetTile, null);
+        require(player.unit() == null && target.isAdded() && target.isAI(),
+            "Leave releases the controlled unit without requesting an immediate respawn");
+
+        var core = player.bestCore();
+        var session = new UpstreamNativeSessionMenu();
+        session.show(true, false, false, false);
+        session.input(0, touch(140, 140));
+        session.input(1, -1);
+        require(session.open() && session.takeAction() == null && player.unit() == null,
+            "Default respawn verification keeps the current state");
+        session.input(0, touch(140, 140));
+        session.input(0, touch(240, 121));
+        require(session.takeAction() == UpstreamNativeSessionMenu.Action.RESPAWN,
+            "Only confirmation requests the stock respawn");
+        UpstreamPlayerControl.respawn();
+        require(!player.dead() && player.unit().spawnedByCore && player.unit().within(core, 1f),
+            "Stock respawn creates the player unit at the allied core");
+        var packet = new PlayerSpawnCallPacket();
+        require(UpstreamLiveNetworkProbe.entityLifecyclePacket(Net.getPacketId(packet) & 0xff) instanceof PlayerSpawnCallPacket,
+            "The live runtime processes the stock spawn packet");
+
+        var turretTile = Vars.world.tile(108, 62);
+        turretTile.setBlock(Blocks.duo, Team.sharded);
+        var turret = (ControlBlock)turretTile.build;
+        menu.show();
+        menu.input(1, -1, turretTile, turretTile.build);
+        require(player.unit() == turret.unit(), "A controls the selected stock turret");
+        menu.input(0, touch(160, 113), turretTile, turretTile.build);
+        require(player.unit() == null && turret.canControl(), "Touch leaves the turret through the stock control call");
+        System.out.println("UPSTREAM_NATIVE_POSSESSION unit=stock turret=stock leave=separate respawn=confirmed");
     }
 
     private static void verifyCameraMenu() {

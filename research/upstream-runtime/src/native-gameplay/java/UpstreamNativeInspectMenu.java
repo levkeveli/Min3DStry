@@ -13,6 +13,7 @@ import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 final class UpstreamNativeInspectMenu {
     private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 1, rotateRightRow = 2, configureRow = 3, linkRow = 4, inventoryRow = 5;
     private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
+    private final UpstreamNativePossessionMenu possession = new UpstreamNativePossessionMenu();
     private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
     private final boolean multiplayer;
@@ -50,6 +51,7 @@ final class UpstreamNativeInspectMenu {
         configuration.close();
         inventory.close();
         payload.close();
+        possession.close();
         linkSource = null;
         open = false;
     }
@@ -67,6 +69,11 @@ final class UpstreamNativeInspectMenu {
         if (payload.open()) {
             var tile = Vars.world.tile(tileX, tileY);
             payload.input(pressed, touch, tile, visibleBuilding(tile));
+            return null;
+        }
+        if (possession.open()) {
+            var tile = Vars.world.tile(tileX, tileY);
+            if (possession.input(pressed, touch, tile, visibleBuilding(tile))) payload.show();
             return null;
         }
         if (inventory.open()) {
@@ -94,7 +101,7 @@ final class UpstreamNativeInspectMenu {
             return null;
         }
         if (actions && ((pressed & (1 << 4)) != 0 || (touch >= 0 && y >= 216 && x >= 240))) {
-            payload.show();
+            possession.show();
             return null;
         }
         if (actions && ((pressed & (1 << 5)) != 0 || (touch >= 0 && y >= 216 && x < 80))) {
@@ -211,6 +218,11 @@ final class UpstreamNativeInspectMenu {
         if (payload.open()) {
             var tile = Vars.world.tile(tileX, tileY);
             payload.draw(target, tile, visibleBuilding(tile));
+            return;
+        }
+        if (possession.open()) {
+            var tile = Vars.world.tile(tileX, tileY);
+            possession.draw(target, tile, visibleBuilding(tile));
             return;
         }
         if (inventory.open()) {

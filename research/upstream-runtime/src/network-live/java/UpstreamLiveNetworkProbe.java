@@ -58,6 +58,7 @@ import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
 import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.PlayerDisconnectCallPacket;
+import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.PayloadDroppedCallPacket;
 import mindustry.gen.PickedBuildPayloadCallPacket;
 import mindustry.gen.PickedUnitPayloadCallPacket;
@@ -305,6 +306,7 @@ public final class UpstreamLiveNetworkProbe {
     static Packet entityLifecyclePacket(int id) {
         if (id == unsignedId(HiddenSnapshotCallPacket.class)) return new HiddenSnapshotCallPacket();
         if (id == unsignedId(PlayerDisconnectCallPacket.class)) return new PlayerDisconnectCallPacket();
+        if (id == unsignedId(PlayerSpawnCallPacket.class)) return new PlayerSpawnCallPacket();
         if (id == unsignedId(PayloadDroppedCallPacket.class)) return new PayloadDroppedCallPacket();
         if (id == unsignedId(PickedBuildPayloadCallPacket.class)) return new PickedBuildPayloadCallPacket();
         if (id == unsignedId(PickedUnitPayloadCallPacket.class)) return new PickedUnitPayloadCallPacket();
