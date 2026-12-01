@@ -32,6 +32,7 @@ final class UpstreamLinkedWorldView {
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
     private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
+    private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final PilotContact pilotContact = new PilotContact();
     private PilotCommand pilot = PilotCommand.IDLE;
     private final boolean multiplayer;
@@ -106,10 +107,10 @@ final class UpstreamLinkedWorldView {
         }
         if (draft.blocked()) touch = -1;
         boolean startPressed = (pressed & (1 << 3)) != 0;
-        if (startPressed && !panel && !tools && !planQueue.open() && !sessionMenu.open()) {
+        if (startPressed && !panel && !tools && !planQueue.open() && !cameraMenu.open() && !sessionMenu.open()) {
             sessionMenu.show(multiplayer, Vars.state.isCampaign(), canHost, hosting);
         }
-        boolean localPanel = tools || planQueue.open() || sessionMenu.open();
+        boolean localPanel = tools || planQueue.open() || sessionMenu.open() || cameraMenu.open();
         GameplayTabs next = panel || mapOpen || localPanel ? tab : tab.navigate(pressed, touch);
         boolean modalChanged = previousPanel != panel || previousMap != mapOpen || previousTools != localPanel;
         boolean changed = modalChanged || next != tab || recipeOpenedWorld;
@@ -162,7 +163,11 @@ final class UpstreamLinkedWorldView {
         if (changed) return result;
 
         int direction = result.zoomStep();
-        if (planQueue.open()) {
+        if (cameraMenu.open()) {
+            var action = cameraMenu.input(result.pressed(), touch);
+            if (action != null) cameraAction(action);
+            return result;
+        } else if (planQueue.open()) {
             planQueue.input(result.pressed(), touch);
             return result;
         } else if (tools) {
@@ -213,15 +218,7 @@ final class UpstreamLinkedWorldView {
             }
         }
         if (direction != 0) {
-            restore();
-            camera.stepZoom(direction);
-            if (Core.settings != null && Core.settings.getFloat(zoomSetting, 1f) != camera.zoom()) {
-                Core.settings.put(zoomSetting, camera.zoom());
-                Core.settings.forceSave();
-            }
-            var view = camera.snapshot();
-            System.out.println("UPSTREAM_LINKED_WORLD_ZOOM factor=" + camera.zoom()
-                + " span=" + view.width() / Vars.tilesize + "x" + view.height() / Vars.tilesize);
+            changeZoom(direction);
         }
         if (tab == GameplayTabs.WORLD && !tools && !recipeOpenedWorld && drawn != null) {
             if (tool != UpstreamNativeDraftPlanner.Tool.PILOT) panFromStick(seconds);
@@ -247,6 +244,43 @@ final class UpstreamLinkedWorldView {
             pilot = pilotInput(result, pilotTool);
         }
         return result;
+    }
+
+    private void cameraAction(UpstreamNativeCameraMenu.Action action) {
+        switch (action) {
+            case ZOOM_OUT -> changeZoom(-1);
+            case ZOOM_IN -> changeZoom(1);
+            case RESET -> {
+                restore();
+                camera.restoreZoom(1f);
+                saveZoom();
+            }
+            case FOLLOW -> {
+                camera.follow();
+                resumeFollow = true;
+                requireNeutralStick = true;
+            }
+            case CORE -> UpstreamNativeCameraMenu.centreOnCore(camera);
+            case FACTOR -> {}
+        }
+        System.out.println("UPSTREAM_NATIVE_CAMERA action=" + action + " factor=" + camera.zoom()
+            + " follow=" + camera.following());
+    }
+
+    private void changeZoom(int direction) {
+        restore();
+        camera.stepZoom(direction);
+        saveZoom();
+        var view = camera.snapshot();
+        System.out.println("UPSTREAM_LINKED_WORLD_ZOOM factor=" + camera.zoom()
+            + " span=" + view.width() / Vars.tilesize + "x" + view.height() / Vars.tilesize);
+    }
+
+    private void saveZoom() {
+        if (Core.settings != null && Core.settings.getFloat(zoomSetting, 1f) != camera.zoom()) {
+            Core.settings.put(zoomSetting, camera.zoom());
+            Core.settings.forceSave();
+        }
     }
 
     PilotCommand pilotCommand() {
@@ -324,9 +358,10 @@ final class UpstreamLinkedWorldView {
         }
         int dx = ((pressed & right) != 0 ? 1 : 0) - ((pressed & left) != 0 ? 1 : 0);
         int dy = ((pressed & down) != 0 ? 2 : 0) - ((pressed & up) != 0 ? 2 : 0);
-        toolFocus = secondToolPage ? 0 : Mathf.clamp(toolFocus + dx + dy, 0, queueToolSlot);
+        toolFocus = secondToolPage ? Mathf.clamp(toolFocus + dx, 0, 1)
+            : Mathf.clamp(toolFocus + dx + dy, 0, queueToolSlot);
         int selected = (pressed & 1) != 0 ? toolFocus : -1;
-        if (secondToolPage && touch >= 0 && y >= 52 && y < 92 && (touch & 0xffff) < 160) selected = 0;
+        if (secondToolPage && touch >= 0 && y >= 52 && y < 92) selected = (touch & 0xffff) < 160 ? 0 : 1;
         if (!secondToolPage && touch >= 0 && y >= 52 && y < 212) {
             selected = ((touch >>> 16) - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
         }
@@ -334,6 +369,9 @@ final class UpstreamLinkedWorldView {
             tools = false;
         } else if (secondToolPage && selected == 0) {
             selectTool(UpstreamNativeDraftPlanner.Tool.PILOT);
+            tools = false;
+        } else if (secondToolPage && selected == 1) {
+            cameraMenu.show();
             tools = false;
         } else if (!secondToolPage && selected == queueToolSlot) {
             tools = false;
@@ -472,7 +510,7 @@ final class UpstreamLinkedWorldView {
     }
 
     boolean blocksGameplay() {
-        return map.open() || tools || planQueue.open() || sessionMenu.open();
+        return map.open() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open();
     }
 
     int movementAxes() {
@@ -488,6 +526,11 @@ final class UpstreamLinkedWorldView {
     }
 
     void drawControls(UpstreamTerrainRenderProbe target) {
+        if (cameraMenu.open()) {
+            cameraMenu.draw(target, camera);
+            target.linkedTabs(-1);
+            return;
+        }
         if (sessionMenu.open()) {
             sessionMenu.draw(target, !multiplayer && !hosting && Vars.state.isPaused());
             target.linkedTabs(-1);

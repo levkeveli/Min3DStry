@@ -10,6 +10,7 @@ import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
 import port.input.WorldDraftGesture.Endpoints;
 import port.input.LinkedWorldCamera.WorldPoint;
+import port.input.LinkedWorldCamera;
 import port.input.PilotCommand;
 
 public final class UpstreamNativeDraftReference {
@@ -44,6 +45,7 @@ public final class UpstreamNativeDraftReference {
         verifyQueue();
         verifySessionMenu();
         verifyPilot();
+        verifyCameraMenu();
     }
 
     private static void verifyQueue() {
@@ -152,5 +154,25 @@ public final class UpstreamNativeDraftReference {
         weapons.updatePilot(dagger, new PilotCommand(0, 0, null, false, true));
         require(!Vars.player.boosting, "A unit without stock boost cannot boost");
         System.out.println("UPSTREAM_NATIVE_PILOT aim=stock stick=independent release=ok boost=stock snapshot=ok");
+    }
+
+    private static void verifyCameraMenu() {
+        var menu = new UpstreamNativeCameraMenu();
+        menu.show();
+        require(menu.input(1, -1) == UpstreamNativeCameraMenu.Action.FACTOR, "Zoom readout has button focus");
+        require(menu.input((1 << 7) | 1, -1) == UpstreamNativeCameraMenu.Action.ZOOM_OUT,
+            "D-pad and A select zoom out");
+        require(menu.input(0, touch(150, 143)) == UpstreamNativeCameraMenu.Action.RESET,
+            "Touch selects Reset 1x");
+        var camera = new LinkedWorldCamera(Vars.tilesize);
+        camera.restoreZoom(0.25f);
+        require(UpstreamNativeCameraMenu.centreOnCore(camera), "Centre on the stock allied core");
+        var core = Vars.player.team().core();
+        var view = camera.snapshot();
+        require(!camera.following() && camera.zoom() == 0.25f && view.bottomX(core.x) == 160f
+            && view.bottomY(core.y) == 120f, "Recentring preserves magnification and enters Free");
+        menu.input(2, -1);
+        require(!menu.open(), "Back closes Camera");
+        System.out.println("UPSTREAM_NATIVE_CAMERA_MENU focus=ok reset=ok core=stock zoom=preserved back=ok");
     }
 }
