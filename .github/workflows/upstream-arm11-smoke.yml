@@ -40,6 +40,7 @@ on:
       - "tools/verify_upstream_singleplayer.py"
       - "tools/verify_stock_fullscreen_minimap.py"
       - "tools/verify_stock_processor_editor.py"
+      - "tools/verify_stock_world_messages.py"
       - "tools/verify_stock_command_orders.py"
       - "tools/verify_upstream_campaign_resume.py"
       - "tools/campaign_resume_fixtures.py"
@@ -1670,12 +1671,19 @@ jobs:
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --output build/processor-editor
+      - name: Replay stock world processor messages and busy retry
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_world_messages.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/world-message-smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: arm11-processor-editor-evidence
           path: |
             build/processor-editor/
+            build/world-message-smoke/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
 
   live-smoke:
