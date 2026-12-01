@@ -1713,7 +1713,10 @@ jobs:
           xvfb-run -a python3 tools/verify_upstream_live_net.py \
             --server build/unified-smoke/server-release.jar --rom build/unified-smoke/upstream-probe.3dsx \
             --azahar "$AZAHAR_BIN" --terrain-atlas build/unified-smoke/sprites.aatls \
-            --unified-boot --controls --controls-replay --world-atlas --join-from-title --locale de --model new3ds --entity-lifecycle --scripted-map-area --discover-lan --port 6567
+            --unified-boot --controls --controls-replay --world-atlas --join-from-title --locale de --model new3ds --entity-lifecycle --scripted-map-area --discover-lan --port 6567 \
+            | tee "$RUNNER_TEMP/title-navigation.log"
+          grep -F 'UPSTREAM_TITLE_MENU options=play,database,editor,settings,quit' "$RUNNER_TEMP/title-navigation.log"
+          grep -F 'UPSTREAM_TITLE_PLAY options=campaign,joingame,customgame,loadgame' "$RUNNER_TEMP/title-navigation.log"
       - name: Stream stock map assets to the client
         if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
         run: |

@@ -604,10 +604,12 @@ public final class UpstreamSinglePlayerApp {
     private TitleSelection chooseTitleAction(Fi atlas, Fi defaultSave, Runnable prepare, TitleJoin join, Settings settings) throws IOException {
         loadInterfaceRenderer();
         while (true) {
+            System.out.println("UPSTREAM_TITLE_MENU options=play,database,editor,settings,quit");
             switch (chooseTitleRow("Mindustry", "play", "database.button", "editor", "settings", "quit")) {
                 case 0 -> {
                     var playKeys = join == null ? new String[]{"campaign", "customgame", "loadgame"}
                         : new String[]{"campaign", "joingame", "customgame", "loadgame"};
+                    System.out.println("UPSTREAM_TITLE_PLAY options=" + String.join(",", playKeys));
                     int route = chooseTitleRow(Core.bundle.get("play"), playKeys);
                     if (route == 0) return new TitleSelection(TitleAction.campaign, null);
                     if (route == 1 && join != null) {
