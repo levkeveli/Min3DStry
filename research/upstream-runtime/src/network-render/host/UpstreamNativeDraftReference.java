@@ -1,3 +1,5 @@
+import java.lang.reflect.Proxy;
+
 import arc.Core;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
@@ -8,6 +10,8 @@ import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.RotateBlockCallPacket;
+import mindustry.net.Net;
 import mindustry.world.blocks.distribution.Sorter.SorterBuild;
 import port.input.WorldDraftGesture.Endpoints;
 import port.input.LinkedWorldCamera.WorldPoint;
@@ -49,6 +53,7 @@ public final class UpstreamNativeDraftReference {
         verifyCameraMenu();
         verifyInspect();
         verifyPickRecipe();
+        verifyRotateBuilding();
     }
 
     private static void verifyQueue() {
@@ -245,6 +250,60 @@ public final class UpstreamNativeDraftReference {
         Vars.fogControl = fogControl;
         Vars.state.rules.staticFog = Vars.state.rules.fog = false;
         System.out.println("UPSTREAM_NATIVE_PICK_RECIPE config=stock pending=stock draft=preserved fog=ok queued=false");
+    }
+
+    private static void verifyRotateBuilding() {
+        var tile = Vars.world.tile(84, 24);
+        tile.setBlock(Blocks.conveyor, Team.sharded, 0);
+        var building = tile.build;
+        var inspect = new UpstreamNativeInspectMenu();
+        inspect.show(tile.x, tile.y);
+        inspect.input(1 << 4, -1, true);
+        require(building.rotation == 0, "Opening Actions leaves the placed building unchanged");
+        inspect.input(1 << 8, -1, true);
+        inspect.input(1 << 9, -1, true);
+        require(building.rotation == 0, "Shoulder buttons never rotate an existing building");
+        inspect.input(1, -1, true);
+        require(building.rotation == 3, "A rotates the placed conveyor left via the stock call");
+        inspect.input(0, touch(160, 140), true);
+        require(building.rotation == 0, "Tap rotates right even with an independent staged draft");
+        inspect.input(2, -1, true);
+        require(inspect.open(), "Back returns to Inspect details before closing the drawer");
+        inspect.input(2, -1, true);
+        require(!inspect.open(), "Back closes the details drawer");
+
+        tile.setBlock(Blocks.conveyor, Team.crux, 1);
+        inspect.show(tile.x, tile.y);
+        inspect.input(0, touch(280, 227), false);
+        inspect.input(0, touch(160, 140), false);
+        require(tile.build.rotation == 1, "Cannot rotate an enemy conveyor");
+
+        tile.setBlock(Blocks.conveyor, Team.sharded, 0);
+        building = tile.build;
+        var sent = new RotateBlockCallPacket[1];
+        var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+            new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
+                if (method.getName().equals("sendClient")) sent[0] = (RotateBlockCallPacket)args[0];
+                return null;
+            });
+        var offline = Vars.net;
+        try {
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            inspect.input(0, touch(160, 140), false);
+            require(building.rotation == 0 && sent[0] != null && sent[0].build == building && sent[0].direction,
+                "Live rotation sends the stock packet and waits for server authority");
+            var reply = (RotateBlockCallPacket)UpstreamLiveNetworkProbe.tileMutationPacket(Net.getPacketId(sent[0]) & 0xff);
+            require(reply != null, "The ARM11 live client dispatches the stock rotation reply");
+            reply.player = Vars.player;
+            reply.build = building;
+            reply.direction = true;
+            reply.handleClient();
+            require(building.rotation == 1, "The server reply applies the stock rotation");
+        } finally {
+            Vars.net = offline;
+        }
+        System.out.println("UPSTREAM_NATIVE_ROTATE stock=ok touch=ok buttons=ok enemy=blocked authoritative=ok");
     }
 
     private static void verifyCameraMenu() {

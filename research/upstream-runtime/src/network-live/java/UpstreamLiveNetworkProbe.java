@@ -66,6 +66,7 @@ import mindustry.gen.Player;
 import mindustry.gen.RemoveMarkerCallPacket;
 import mindustry.gen.RemoveQueueBlockCallPacket;
 import mindustry.gen.RemoveTileCallPacket;
+import mindustry.gen.RotateBlockCallPacket;
 import mindustry.gen.RequestAssetsCallPacket;
 import mindustry.gen.RequestWorldCallPacket;
 import mindustry.gen.SendChatMessageCallPacket;
@@ -904,6 +905,7 @@ public final class UpstreamLiveNetworkProbe {
         if (id == unsignedId(SetTeamCallPacket.class)) return new SetTeamCallPacket();
         if (id == unsignedId(SetTeamsCallPacket.class)) return new SetTeamsCallPacket();
         if (id == unsignedId(BuildHealthUpdateCallPacket.class)) return new BuildHealthUpdateCallPacket();
+        if (id == unsignedId(RotateBlockCallPacket.class)) return new RotateBlockCallPacket();
         if (id == unsignedId(BuildDestroyedCallPacket.class)) return new BuildDestroyedCallPacket();
         if (id == unsignedId(RemoveTileCallPacket.class)) return new RemoveTileCallPacket();
         return null;

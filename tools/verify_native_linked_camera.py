@@ -50,9 +50,9 @@ def main():
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
                87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 176: sp.KEY_B,
-               183: sp.KEY_Y, 215: sp.KEY_Y, 252: sp.KEY_B, 259: sp.KEY_X, 266: sp.KEY_B,
-               273: sp.KEY_B, 286: sp.KEY_B, 294: sp.KEY_START, 302: sp.KEY_B,
-               310: sp.KEY_START, 317: sp.KEY_UP, 323: sp.KEY_A, 329: sp.KEY_RIGHT, 335: sp.KEY_A}
+               183: sp.KEY_Y, 215: sp.KEY_Y, 252: sp.KEY_B, 259: sp.KEY_X, 266: sp.KEY_RIGHT, 273: sp.KEY_B, 280: sp.KEY_B,
+               287: sp.KEY_B, 300: sp.KEY_B, 308: sp.KEY_START, 316: sp.KEY_B,
+               324: sp.KEY_START, 331: sp.KEY_UP, 337: sp.KEY_A, 343: sp.KEY_RIGHT, 349: sp.KEY_A}
     durations = {75: 0.22}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
@@ -60,8 +60,8 @@ def main():
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
             155: (240, 192), 162: (33, 227), 170: (33, 227),
             190: (200, 224), 197: (60, 76), 207: (203, 124), 222: (235, 74),
-            228: (160, 91), 234: (160, 195), 240: (160, 142), 246: (160, 170), 280: (60, 227)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=343 + delay,
+            228: (160, 91), 234: (160, 195), 240: (160, 142), 246: (160, 170), 294: (60, 227)}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=357 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -128,6 +128,8 @@ def main():
             inspect = r"UPSTREAM_NATIVE_INSPECT open=\d+,\d+"
             sp._wait_for_log(log, proc, inspect, 35)
             capture(rpc, args.output / "inspect-button.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=\d+ y=\d+", 22)
+            capture(rpc, args.output / "inspect-actions.png", (49, 271), 6)
             sp._wait_for_log(log, proc, rf"(?s){inspect}.*?{inspect}", 40)
             capture(rpc, args.output / "inspect-stylus.png", (49, 271), 6)
             live = "true" if args.server else "false"

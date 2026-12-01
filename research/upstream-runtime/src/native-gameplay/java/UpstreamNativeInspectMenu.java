@@ -3,15 +3,16 @@ import java.util.List;
 import arc.math.geom.Rect;
 import mindustry.Vars;
 import mindustry.gen.Building;
+import mindustry.gen.Call;
 import mindustry.gen.Unit;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 
-/** Bottom-screen details and stock mining actions for the selected World tile. */
+/** Bottom-screen details and stock actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
-    private static final int mineRow = 4, recipeRow = 5;
-    private boolean open;
+    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 2, rotateRightRow = 3;
+    private boolean open, actions;
     private int tileX, tileY, focus;
 
     record Recipe(Block block, Object config, Tile tile) {
@@ -30,6 +31,7 @@ final class UpstreamNativeInspectMenu {
         tileX = x;
         tileY = y;
         open = true;
+        actions = false;
         focus = mineRow;
         System.out.println("UPSTREAM_NATIVE_INSPECT open=" + x + "," + y);
     }
@@ -37,18 +39,45 @@ final class UpstreamNativeInspectMenu {
     Recipe input(int pressed, int touch, boolean staged) {
         int x = touch & 0xffff, y = touch >>> 16;
         if ((pressed & 2) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240)) {
-            open = false;
+            if (actions) {
+                actions = false;
+                focus = mineRow;
+            } else {
+                open = false;
+            }
             return null;
         }
-        if ((pressed & (1 << 6)) != 0) focus = mineRow;
-        if ((pressed & (1 << 7)) != 0) focus = recipeRow;
+        if (!actions && ((pressed & (1 << 4)) != 0 || (touch >= 0 && y >= 216 && x >= 240))) {
+            actions = true;
+            focus = rotateLeftRow;
+            System.out.println("UPSTREAM_NATIVE_INSPECT_ACTIONS x=" + tileX + " y=" + tileY);
+            return null;
+        }
+        if (actions && ((pressed & (1 << 5)) != 0 || (touch >= 0 && y >= 216 && x < 80))) {
+            actions = false;
+            focus = mineRow;
+            return null;
+        }
+        int first = actions ? rotateLeftRow : mineRow, last = actions ? rotateRightRow : recipeRow;
+        if ((pressed & (1 << 6)) != 0) focus = first;
+        if ((pressed & (1 << 7)) != 0) focus = last;
         int row = (y - 54) / 26;
-        boolean rowTouch = touch >= 0 && x >= 8 && x < 312 && row >= mineRow && row <= recipeRow
+        boolean rowTouch = touch >= 0 && x >= 8 && x < 312 && row >= first && row <= last
             && y < 54 + row * 26 + 24;
         if (rowTouch) focus = row;
         if (!rowTouch && (pressed & 1) == 0) return null;
 
         var tile = Vars.world.tile(tileX, tileY);
+        if (actions) {
+            var building = visibleBuilding(tile);
+            if (rotationUnavailable(building) == null) {
+                boolean clockwise = focus == rotateRightRow;
+                Call.rotateBlock(Vars.player, building, clockwise);
+                System.out.println("UPSTREAM_NATIVE_ROTATE_REQUEST x=" + building.tileX() + " y=" + building.tileY()
+                    + " clockwise=" + clockwise);
+            }
+            return null;
+        }
         if (focus == mineRow) {
             var unit = Vars.player == null ? null : Vars.player.unit();
             if (miningUnavailable(tile, unit) == null) UpstreamLiveBuildControls.selectMine(unit, tile);
@@ -102,6 +131,14 @@ final class UpstreamNativeInspectMenu {
         return building;
     }
 
+    private static String rotationUnavailable(Building building) {
+        if (building == null || !building.isValid()) return "No visible building";
+        if (Vars.player.dead()) return "No active unit";
+        if (!building.interactable(Vars.player.team())) return "Cannot rotate this team's building";
+        if (!building.block.rotate || !building.block.quickRotate) return "Building cannot rotate in place";
+        return null;
+    }
+
     static String miningUnavailable(Tile tile, Unit unit) {
         if (tile != null && unit != null && unit.mineTile == tile) return null;
         if (!discovered(tile)) return "Tile is undiscovered";
@@ -119,6 +156,10 @@ final class UpstreamNativeInspectMenu {
         var unit = Vars.player == null ? null : Vars.player.unit();
         boolean known = discovered(tile);
         var building = visibleBuilding(tile);
+        if (actions) {
+            drawActions(target, building);
+            return;
+        }
         var ore = known && inVision(tile) ? tile.wallDrop() : null;
         if (known && ore == null) ore = tile.drop();
         String unavailable = miningUnavailable(tile, unit);
@@ -135,6 +176,16 @@ final class UpstreamNativeInspectMenu {
             ore == null ? "No visible ore" : "Ore: " + ore.localizedName,
             mining ? "Stop mining" : unavailable == null ? "Mine" : unavailable,
             pickUnavailable == null ? "Pick recipe: " + recipe.block().localizedName : pickUnavailable),
-            "Inspect  /  " + tileX + ", " + tileY, "", focus, false, false, "", false, enabled);
+            "Inspect  /  " + tileX + ", " + tileY, "", focus, false, true, "", false, enabled);
+    }
+
+    private void drawActions(UpstreamTerrainRenderProbe target, Building building) {
+        String unavailable = rotationUnavailable(building);
+        boolean enabled = unavailable == null;
+        target.linkedSession(List.of(
+            building == null ? "Building rotation" : building.block.localizedName,
+            enabled ? "Rotation: " + building.rotation * 90 + " degrees" : unavailable,
+            "Rotate left", "Rotate right"),
+            "Inspect  /  Actions", "", focus, true, false, "", false, enabled ? -1 : (1 << rotateLeftRow) - 1);
     }
 }
