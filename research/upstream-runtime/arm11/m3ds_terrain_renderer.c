@@ -174,16 +174,23 @@ void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t h
 void m3ds_terrain_minimap_draw(float x, float y, float width, float height, int32_t fullscreen) {
     MinimapTexture *map = &minimap_textures[fullscreen != 0];
     if (!map->ready || !target || width <= 0.0f || height <= 0.0f) return;
-    // The build palette rebinds the bottom screen inside drawEntities().
-    // Rebind the world target before drawing the HUD minimap.
-    C2D_SceneBegin(target);
+    const bool bottom_map = fullscreen && linked_bottom;
+    C2D_SceneBegin(bottom_map ? palette : target);
     if (fullscreen) C2D_Flush();
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    if (bottom_map) {
+        C3D_SetScissor(GPU_SCISSOR_NORMAL, 24, 0, 216, 320);
+        x *= 0.8f;
+        y = 24.0f + y * 0.8f;
+        width *= 0.8f;
+        height *= 0.8f;
+    } else {
+        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    }
     C2D_SetTintMode(C2D_TintMult);
     if (fullscreen) {
         // Match MinimapFragment's black backdrop outside the world rectangle.
-        C2D_DrawRectSolid(0, 0, 0.25f, 400, 240, C2D_Color32(0, 0, 0, 255));
+        C2D_DrawRectSolid(0, 0, 0.25f, bottom_map ? 320 : 400, 240, C2D_Color32(0, 0, 0, 255));
     } else {
         C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.25f, width + 4.0f, height + 4.0f,
             C2D_Color32(24, 27, 32, 235));
@@ -1680,6 +1687,26 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("-", 244, 198, 0.43f, 20, text);
     catalog_label(factor, 276, 198, 0.43f, 38, text);
     catalog_label("+", 308, 198, 0.43f, 20, text);
+}
+
+void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
+    if (!linked_bottom || !frame_open || !catalog_buffer) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    const u32 accent = C2D_Color32(208, 170, 101, 255);
+    const float x = map_x * 0.8f, y = 24 + map_y * 0.8f;
+    C2D_DrawLine(x - 4, y, accent, x + 4, y, accent, 1, 0.5f);
+    C2D_DrawLine(x, y - 4, accent, x, y + 4, accent, 1, 0.5f);
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C2D_TextBufClear(catalog_buffer);
+    const u32 control = C2D_Color32(38, 45, 52, 255);
+    const u32 text = C2D_Color32(233, 236, 238, 255);
+    C2D_DrawRectSolid(0, 216, 0.5f, 80, 24, control);
+    C2D_DrawRectSolid(240, 216, 0.5f, 80, 24, control);
+    catalog_label("View", 40, 222, 0.43f, 75, text);
+    catalog_label("Back", 280, 222, 0.43f, 75, text);
+    catalog_label("Map", 160, 6, 0.43f, 100, text);
 }
 
 static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {

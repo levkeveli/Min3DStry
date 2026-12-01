@@ -14,6 +14,7 @@ final class UpstreamLinkedWorldView {
     private static final int dpad = left | right | up | down;
     private final SelectGesture select = new SelectGesture();
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
+    private final UpstreamLinkedMap map = new UpstreamLinkedMap();
     private boolean restored;
     private boolean previousPanel;
     private boolean previousMap;
@@ -32,21 +33,38 @@ final class UpstreamLinkedWorldView {
         return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView() : null;
     }
 
-    SelectGesture.Sample input(boolean panel, boolean map, int touch, long now) {
-        boolean changed = previousPanel != panel || previousMap != map;
+    SelectGesture.Sample input(boolean panel, int touch, long now) {
+        boolean mapOpen = map.open();
+        boolean changed = previousPanel != panel || previousMap != mapOpen;
         var result = select.update(Arm11HidInput.held(), Arm11HidInput.pressed(), Arm11HidInput.released(),
             !panel, changed, false);
         previousPanel = panel;
-        previousMap = map;
+        previousMap = mapOpen;
         float seconds = Math.min(0.05f, Math.max(0f, (now - previousInputTime) / 1_000_000_000f));
         previousInputTime = now;
-        if (changed || panel || map) {
+        if (changed || panel || mapOpen) {
             drawn = null;
             requireNeutralStick = true;
             heldCursorDirections = 0;
             suppressedCursorDirections = result.held() & dpad;
         }
-        if (panel || map || changed) return result;
+        if (panel) return result;
+        if (result.toggleMap() && Vars.player != null) {
+            if (mapOpen) {
+                map.close();
+                reportMapReturn();
+            } else {
+                map.open(Vars.player.x(), Vars.player.y());
+            }
+            drawn = null;
+            return result;
+        }
+        if (mapOpen) {
+            if (!changed) map.input(result, touch, seconds, camera);
+            if (!map.open()) reportMapReturn();
+            return result;
+        }
+        if (changed) return result;
 
         int direction = result.zoomStep();
         if (touch >= 0 && drawn != null) {
@@ -79,6 +97,10 @@ final class UpstreamLinkedWorldView {
             moveCursor(result, now);
         }
         return result;
+    }
+
+    private void reportMapReturn() {
+        System.out.println("UPSTREAM_LINKED_MAP_RETURN worldFactor=" + camera.zoom());
     }
 
     private void panFromStick(float seconds) {
@@ -127,6 +149,7 @@ final class UpstreamLinkedWorldView {
         restore();
         if (worldTiles != Vars.world.tiles) {
             worldTiles = Vars.world.tiles;
+            if (map.open()) map.close();
             camera.follow();
             cursorX = cursorY = -1;
         }
@@ -145,6 +168,15 @@ final class UpstreamLinkedWorldView {
 
     boolean following() {
         return camera.following();
+    }
+
+    boolean mapOpen() {
+        return map.open();
+    }
+
+    void drawControls(UpstreamTerrainRenderProbe target) {
+        if (map.open()) map.draw(target);
+        else target.linkedWorldControls(this);
     }
 
     int cursorX() {

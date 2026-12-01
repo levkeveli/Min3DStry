@@ -4,6 +4,8 @@ import port.render.UpstreamWorldLabel;
 import port.audio.Arm11Audio;
 import port.render.UpstreamLabelText;
 import port.logic.UpstreamClientLogic;
+import port.input.Arm11HidInput;
+import port.input.SelectGesture;
 import arc.Core;
 import arc.Events;
 import arc.Settings;
@@ -70,6 +72,9 @@ public final class UpstreamRenderedNetworkProbe {
     private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
     private final Runnable drawEntities = this::drawEntities;
+    private final Runnable drawLinkedWorld = () -> drawEntities(false);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
+    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
     private final IntSet goneEnemies = new IntSet();
@@ -155,7 +160,7 @@ public final class UpstreamRenderedNetworkProbe {
                 view::render, view::newSessionControls, view::receiveChat, view.chatInput,
                 winner -> view.winner = winner,
                 () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
-                preparedApp, settings);
+                preparedApp, settings, view.linkedView == null ? null : view::routeLinkedInput);
             if (kick != null) view.showServerKick(kick);
         } finally {
             if (preparedApp == null) Arm11Audio.close();
@@ -198,6 +203,21 @@ public final class UpstreamRenderedNetworkProbe {
         chatLines.clear();
         chatFade = 0;
         return buildingControls;
+    }
+
+    private UpstreamLiveNetworkProbe.FrameInput routeLinkedInput(int input, int touch, long now) {
+        boolean panel = chatInput.open() || UpstreamChatInput.requested(input) || buildingControls.blocksWeaponInput();
+        boolean mapOwned = linkedView.mapOpen();
+        var routed = linkedView.input(panel, touch, now);
+        if (mapOwned || linkedView.mapOpen()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
+        input &= ~(3 << 26);
+        if ((routed.held() & SelectGesture.L) == 0) input &= ~(1 << 21);
+        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
+        if (!panel) {
+            input = (input & ~0x1ffff) | (Arm11HidInput.axes() & 0xffff);
+            touch = -1;
+        }
+        return new UpstreamLiveNetworkProbe.FrameInput(input, touch);
     }
 
     private float drawKickLabel(String label, float y) {
@@ -301,6 +321,20 @@ public final class UpstreamRenderedNetworkProbe {
         }
         float x = unit == null ? Vars.player.x() : unit.x();
         float y = unit == null ? Vars.player.y() : unit.y();
+        if (linkedView != null && !chatInput.open() && !buildingControls.blocksWeaponInput()) {
+            var view = linkedView.view(x, y);
+            float centerX = view.left() + view.width() / 2f;
+            float centerY = view.bottom() + view.height() / 2f;
+            Core.camera.width = view.width();
+            Core.camera.height = view.height();
+            Core.camera.position.set(centerX, centerY);
+            Arm11Audio.updateCamera(centerX, centerY, view.width(), view.height());
+            advanceVisualState();
+            draws = 0;
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, !linkedView.mapOpen(), drawLinkedControls);
+            linkedView.frameDrawn();
+            return;
+        }
         viewport.moveTo(World.toTile(x) - viewport.width() / 2,
                         World.toTile(y) - viewport.height() / 2);
         float width = viewport.width() * Vars.tilesize;
@@ -371,6 +405,10 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     private void drawEntities() {
+        drawEntities(true);
+    }
+
+    private void drawEntities(boolean showHud) {
         port.render.UpstreamBuildingLights.end();
         port.render.UpstreamBuildingLights.begin(viewport.left, viewport.bottom,
             viewport.width(), viewport.height());
@@ -423,6 +461,11 @@ public final class UpstreamRenderedNetworkProbe {
             if (Groups.unit.getByID(id) == null && goneEnemies.add(id)) {
                 System.out.println("UPSTREAM_LIVE_ENEMY_GONE id=" + id);
             }
+        }
+        if (!showHud) {
+            weatherLayers.drawOver();
+            port.render.UpstreamBuildingLights.end();
+            return;
         }
         float displayScale = 240f / (viewport.height() * Vars.tilesize);
         UpstreamObjectiveMarkers.draw(Vars.state.rules, displayScale, worldLabel);

@@ -52,6 +52,11 @@ public final class LinkedWorldCameraReference {
         camera.follow();
         camera.followPlayer(24f, 32f);
         verifyView(camera, 0.25f, 640f, 384f);
+        camera.viewLocation(56f, 0f);
+        camera.followPlayer(24f, 32f);
+        require(!camera.following() && camera.zoom() == 0.25f, "map View enters Free at the current zoom");
+        require(camera.snapshot().bottomX(56f) == 160f && camera.snapshot().bottomY(0f) == 120f,
+            "map View centres both projections on the selected location");
         System.out.println("UPSTREAM_LINKED_CAMERA extents=ok centres=ok zoom=ok projection=ok map-edges=ok");
     }
 

@@ -234,7 +234,8 @@ public final class UpstreamTerrainDrawProbe {
             }
         }
 
-        void drawLinked(LinkedWorldCamera.View view, Runnable debris, Runnable world, Runnable controls) {
+        void drawLinked(LinkedWorldCamera.View view, Runnable debris, Runnable world, boolean bottomWorld,
+                        Runnable controls) {
             // The old integer viewport also serves culling. Round out to include edge tiles.
             int oldLeft = left, oldBottom = bottom, oldWidth = width, oldHeight = height;
             float tile = view.tileSize();
@@ -247,7 +248,7 @@ public final class UpstreamTerrainDrawProbe {
                 try {
                     drawPass(debris, world);
                     batch.target.beginLinkedBottom();
-                    drawPass(debris, world);
+                    if (bottomWorld) drawPass(debris, world);
                     controls.run();
                 } finally {
                     batch.target.end();

@@ -82,7 +82,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
-    private final Runnable drawLinkedControls = () -> target.linkedWorldControls(linkedView);
+    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -1636,15 +1636,17 @@ public final class UpstreamSinglePlayerApp {
             if (campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
                     && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) return true;
             int touch = UpstreamSinglePlayerInput.touch();
-            SelectGesture.Sample cameraInput = null;
+            boolean linkedMapOwnsFrame = false;
             if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
-                cameraInput = linkedView.input(panel, minimapView.open(), touch, now);
+                linkedMapOwnsFrame = linkedView.mapOpen();
+                SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
+                linkedMapOwnsFrame |= linkedView.mapOpen();
                 input &= ~(UpstreamSinglePlayerInput.SAVE_PRESSED | (3 << 26));
                 if ((cameraInput.held() & SelectGesture.L) == 0) input &= ~UpstreamSinglePlayerInput.L_HELD;
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
-                if (!panel && !minimapView.open()) {
+                if (!panel && !linkedMapOwnsFrame) {
                     // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
                     input = (input & ~0x1ffff) | (Arm11HidInput.axes() & 0xffff);
                     touch = -1;
@@ -1664,7 +1666,10 @@ public final class UpstreamSinglePlayerApp {
             int axis = (byte)(input >> 8);
             int direction = axis > 60 && pauseAxis <= 20 ? -1 : axis < -60 && pauseAxis >= -20 ? 1 : 0;
             pauseAxis = axis;
-            if (pauseOpen) {
+            if (linkedMapOwnsFrame) {
+                moveInput.setZero();
+                if (unit != null) weaponInput.update(unit, moveInput, false, false);
+            } else if (pauseOpen) {
                 if (settingsOpen) {
                     if (direction != 0) settingsMenu.move(direction);
                     if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
@@ -1804,10 +1809,8 @@ public final class UpstreamSinglePlayerApp {
                     moveInput.limit(1f);
                 }
                 boolean mapWasOpen = minimapView.open();
-                boolean toggleMap = cameraInput == null
-                    ? (input & UpstreamSinglePlayerInput.R_PRESSED) != 0
-                        && (mapWasOpen || !buildingControls.blocksWeaponInput())
-                    : cameraInput.toggleMap();
+                boolean toggleMap = linkedView == null && (input & UpstreamSinglePlayerInput.R_PRESSED) != 0
+                    && (mapWasOpen || !buildingControls.blocksWeaponInput());
                 if (toggleMap) {
                     if (mapWasOpen) {
                         minimapView.close();
@@ -1827,15 +1830,8 @@ public final class UpstreamSinglePlayerApp {
                         minimapView.close();
                         System.out.println("UPSTREAM_MINIMAP_VIEW open=false");
                     }
-                    if (cameraInput == null) {
-                        if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
-                        if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
-                    } else {
-                        int step = cameraInput.zoomStep();
-                        if ((cameraInput.pressed() & SelectGesture.L) != 0) step--;
-                        if ((cameraInput.pressed() & SelectGesture.R) != 0) step++;
-                        if (step != 0) minimapView.zoomBy(step > 0 ? 1.5f : 1f / 1.5f);
-                    }
+                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
+                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
                     if ((input & (UpstreamSinglePlayerInput.X_PRESSED
                             | UpstreamSinglePlayerInput.WAVE_PRESSED)) != 0) {
                         System.out.println("UPSTREAM_MINIMAP_VIEW zoom=" + minimapView.zoom());
@@ -1987,7 +1983,7 @@ public final class UpstreamSinglePlayerApp {
             Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, !linkedView.mapOpen(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }

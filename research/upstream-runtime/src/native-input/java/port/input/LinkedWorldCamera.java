@@ -54,6 +54,12 @@ public final class LinkedWorldCamera {
         centerY = y;
     }
 
+    public void viewLocation(float x, float y) {
+        centerX = x;
+        centerY = y;
+        following = false;
+    }
+
     /** Pan by logical bottom-screen pixels, keeping the centre within the map. */
     public void pan(float pixelsX, float pixelsY, int mapWidth, int mapHeight) {
         if (pixelsX == 0f && pixelsY == 0f) return;

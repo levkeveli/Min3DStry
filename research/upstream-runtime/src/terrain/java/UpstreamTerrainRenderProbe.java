@@ -326,6 +326,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             view.cursorX() * Vars.tilesize, view.cursorY() * Vars.tilesize, Vars.tilesize);
     }
 
+    void linkedMapControls(float x, float y) {
+        NativeTerrain.linkedMapControls(x, y);
+    }
+
     @Override
     public void draw(int page, int left, int top, int width, int height,
                      float x, float y, float originX, float originY, float drawWidth, float drawHeight,
@@ -475,6 +479,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_world_controls")
         static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize);
+
+        @Import(name = "m3ds_terrain_linked_map_controls")
+        static native void linkedMapControls(float x, float y);
 
         @Import(name = "m3ds_terrain_draw_unit_build")
         static native int drawUnitBuild(int page, int left, int top, int width, int height,

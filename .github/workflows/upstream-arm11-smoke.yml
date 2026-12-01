@@ -38,6 +38,7 @@ on:
       - ".github/scripts/setup_smoke_azahar.sh"
       - "tools/verify_offline_stock_audio.py"
       - "tools/verify_upstream_singleplayer.py"
+      - "tools/verify_native_linked_camera.py"
       - "tools/verify_stock_fullscreen_minimap.py"
       - "tools/verify_stock_processor_editor.py"
       - "tools/verify_stock_world_messages.py"
@@ -1585,10 +1586,6 @@ jobs:
           path: build/unified-smoke
       - id: offline-emulator
         run: bash .github/scripts/setup_smoke_azahar.sh
-      - name: Replay linked world zoom on both displays
-        run: |
-          xvfb-run -a python3 tools/verify_native_linked_camera.py \
-            --rom build/unified-smoke/upstream-probe.3dsx --output build/offline-smoke/linked-camera
       - name: Ground Zero movement, mining, building, database and save/reload
         run: |
           for attempt in 1 2; do
@@ -1608,6 +1605,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Replay linked world zoom and map offline and on stock Java
+        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        run: |
+          rom=build/unified-smoke/upstream-probe.3dsx
+          root=build/offline-smoke/linked-camera
+          xvfb-run -a python3 tools/verify_native_linked_camera.py --rom "$rom" --output "$root/offline"
+          xvfb-run -a python3 tools/verify_native_linked_camera.py --rom "$rom" \
+            --server build/unified-smoke/server-release.jar --output "$root/live"
       - name: Replay the original full-world minimap, zoom, and pan
         if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
         run: |
