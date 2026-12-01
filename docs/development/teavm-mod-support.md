@@ -42,6 +42,22 @@ the handheld renderer loads its atlas from `romfs` at startup. Mod-supplied
 sprites are therefore not packed at runtime; declarative mods that reuse stock
 sprites work, and mods that add new textures do not.
 
+## Reproducing the exclusion check
+
+The unified probe generates TeaVM C under
+`research/upstream-runtime/build/generated/teavm/c`. After
+`-Pprobe=unified generateC`:
+
+```bash
+grep -rc 'mindustry_mod_DataManager' research/upstream-runtime/build/generated/teavm/c   # 0
+grep -rc 'mindustry_mod_Scripts'    research/upstream-runtime/build/generated/teavm/c   # 0
+grep -rc 'org_mozilla_javascript'   research/upstream-runtime/build/generated/teavm/c   # 0
+grep -rc 'DataImagePacker'          research/upstream-runtime/build/generated/teavm/c   # >0 (colour packing only)
+```
+
+The unified-build smoke job runs that check itself after `generateC` and fails if any
+of the three zero counts changes, so this page cannot drift from the build.
+
 ## Consequence for the parity ledger
 
 `menus-title-settings-shell` covers the title shell, the settings routes and the
