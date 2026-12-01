@@ -62,10 +62,15 @@ def main():
             155: (240, 192), 162: (33, 227), 170: (33, 227),
             190: (200, 224), 197: (60, 76), 207: (203, 124), 222: (235, 74),
             228: (160, 91), 234: (160, 195), 240: (160, 142), 246: (160, 170), 294: (60, 227)}
+    # Open object details, capture a stock terrain entry, then return to Inspect Actions.
+    buttons = {(when + 28 if when >= 266 else when): mask for when, mask in buttons.items()}
+    buttons.update({280: sp.KEY_B, 287: sp.KEY_B})
+    taps = {(when + 28 if when >= 266 else when): point for when, point in taps.items()}
+    taps.update({266: (160, 140), 273: (160, 62)})
     buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
     buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
     taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=377 + delay,
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=405 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -137,6 +142,8 @@ def main():
             inspect = r"UPSTREAM_NATIVE_INSPECT open=\d+,\d+"
             sp._wait_for_log(log, proc, inspect, 35)
             capture(rpc, args.output / "inspect-button.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_DETAIL content=[a-z0-9-]+", 35)
+            capture(rpc, args.output / "inspect-stock-detail.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=\d+ y=\d+", 22)
             capture(rpc, args.output / "inspect-actions.png", (49, 271), 6)
             sp._wait_for_log(log, proc, rf"(?s){inspect}.*?{inspect}", 40)

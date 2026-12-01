@@ -73,7 +73,8 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true,
+        (text, limit) -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText(text, limit)));
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();

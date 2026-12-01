@@ -1,4 +1,5 @@
 import java.util.List;
+import java.util.function.BiFunction;
 
 import arc.math.geom.Rect;
 import mindustry.Vars;
@@ -11,12 +12,14 @@ import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
+    private static final int detailsRow = 3;
     private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 1, rotateRightRow = 2, configureRow = 3, linkRow = 4, inventoryRow = 5;
+    private final UpstreamNativeDetailsMenu details = new UpstreamNativeDetailsMenu();
     private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
     private final UpstreamNativePossessionMenu possession = new UpstreamNativePossessionMenu();
     private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
-    private final boolean multiplayer;
+    private final BiFunction<String, Integer, String> editor;
     private Building linkSource;
     private boolean open, actions;
     private int tileX, tileY, focus;
@@ -29,8 +32,8 @@ final class UpstreamNativeInspectMenu {
         }
     }
 
-    UpstreamNativeInspectMenu(boolean multiplayer) {
-        this.multiplayer = multiplayer;
+    UpstreamNativeInspectMenu(BiFunction<String, Integer, String> editor) {
+        this.editor = editor;
     }
 
     boolean open() {
@@ -48,6 +51,7 @@ final class UpstreamNativeInspectMenu {
     }
 
     void reset() {
+        details.close();
         configuration.close();
         inventory.close();
         payload.close();
@@ -66,6 +70,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     Recipe input(int pressed, int touch, boolean staged, long now) {
+        if (details.open()) {
+            details.input(pressed, touch);
+            return null;
+        }
         if (payload.open()) {
             var tile = Vars.world.tile(tileX, tileY);
             payload.input(pressed, touch, tile, visibleBuilding(tile));
@@ -73,7 +81,7 @@ final class UpstreamNativeInspectMenu {
         }
         if (possession.open()) {
             var tile = Vars.world.tile(tileX, tileY);
-            if (possession.input(pressed, touch, tile, visibleBuilding(tile))) payload.show();
+            if (possession.input(pressed, touch, tile, visibleBuilding(tile), editor)) payload.show();
             return null;
         }
         if (inventory.open()) {
@@ -81,7 +89,7 @@ final class UpstreamNativeInspectMenu {
             return null;
         }
         if (configuration.open()) {
-            configuration.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)), this::editText);
+            configuration.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)), editor);
             return null;
         }
         int x = touch & 0xffff, y = touch >>> 16;
@@ -109,7 +117,7 @@ final class UpstreamNativeInspectMenu {
             focus = mineRow;
             return null;
         }
-        int first = actions ? rotateLeftRow : mineRow, last = actions ? inventoryRow : recipeRow;
+        int first = actions ? rotateLeftRow : detailsRow, last = actions ? inventoryRow : recipeRow;
         int step = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
         focus = first + Math.floorMod(focus + step - first, last - first + 1);
         int row = (y - 54) / 26;
@@ -135,6 +143,10 @@ final class UpstreamNativeInspectMenu {
             }
             return null;
         }
+        if (focus == detailsRow) {
+            details.show(tile);
+            return null;
+        }
         if (focus == mineRow) {
             var unit = Vars.player == null ? null : Vars.player.unit();
             if (miningUnavailable(tile, unit) == null) UpstreamLiveBuildControls.selectMine(unit, tile);
@@ -144,12 +156,6 @@ final class UpstreamNativeInspectMenu {
         if (recipeUnavailable(recipe, staged) != null) return null;
         open = false;
         return recipe;
-    }
-
-    private String editText(String text, int limit) {
-        return multiplayer
-            ? UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText(text, limit))
-            : UpstreamTerrainRenderProbe.editProcessorText(text, limit);
     }
 
     static Recipe recipeAt(Tile tile) {
@@ -215,6 +221,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean staged, long now) {
+        if (details.open()) {
+            details.draw(target);
+            return;
+        }
         if (payload.open()) {
             var tile = Vars.world.tile(tileX, tileY);
             payload.draw(target, tile, visibleBuilding(tile));
@@ -253,8 +263,9 @@ final class UpstreamNativeInspectMenu {
         target.linkedSession(List.of(
             known ? "Floor: " + tile.floor().localizedName : "Undiscovered terrain",
             building == null ? "No visible building" : building.block.localizedName + " / " + building.team.localized(),
-            building == null ? "" : "Health " + Math.round(building.health) + " / " + Math.round(building.maxHealth),
-            ore == null ? "No visible ore" : "Ore: " + ore.localizedName,
+            ore == null ? (building == null ? "No visible ore" :
+                "Health " + Math.round(building.health) + " / " + Math.round(building.maxHealth)) : "Ore  " + ore.localizedName,
+            "Stats and contents",
             mining ? "Stop mining" : unavailable == null ? "Mine" : unavailable,
             pickUnavailable == null ? "Pick recipe: " + recipe.block().localizedName : pickUnavailable),
             "Inspect  /  " + tileX + ", " + tileY, "", focus, false, true, "", false, enabled);

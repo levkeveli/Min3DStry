@@ -1,3 +1,5 @@
+import java.util.function.BiFunction;
+
 import mindustry.Vars;
 import mindustry.core.UI;
 import mindustry.gen.Call;
@@ -16,11 +18,9 @@ final class UpstreamNativePing {
         return true;
     }
 
-    static void editAndSend(Tile tile) {
+    static void editAndSend(Tile tile, BiFunction<String, Integer, String> editor) {
         if (!available(tile)) return;
-        String text = Vars.net.client()
-            ? UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText("", Vars.maxPingTextLength))
-            : UpstreamTerrainRenderProbe.editProcessorText("", Vars.maxPingTextLength);
+        String text = editor.apply("", Vars.maxPingTextLength);
         if (text != null) send(tile, text);
     }
 

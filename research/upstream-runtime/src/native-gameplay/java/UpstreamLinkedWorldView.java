@@ -1,3 +1,5 @@
+import java.util.function.BiFunction;
+
 import arc.Core;
 import arc.files.Fi;
 import arc.math.Mathf;
@@ -28,7 +30,7 @@ final class UpstreamLinkedWorldView {
     private static final int queueToolSlot = 7;
     private final SelectGesture select = new SelectGesture();
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
-    private final UpstreamLinkedMap map = new UpstreamLinkedMap();
+    private final UpstreamLinkedMap map;
     private final UpstreamWorldPings pings = new UpstreamWorldPings();
     private final UpstreamNativeStatusTab status = new UpstreamNativeStatusTab();
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
@@ -75,14 +77,15 @@ final class UpstreamLinkedWorldView {
     private Tiles worldTiles;
     private int cursorX = -1, cursorY = -1, targetReturnX, targetReturnY;
 
-    private UpstreamLinkedWorldView(boolean multiplayer) {
+    private UpstreamLinkedWorldView(boolean multiplayer, BiFunction<String, Integer, String> editor) {
         this.multiplayer = multiplayer;
-        inspectMenu = new UpstreamNativeInspectMenu(multiplayer);
+        map = new UpstreamLinkedMap(editor);
+        inspectMenu = new UpstreamNativeInspectMenu(editor);
     }
 
-    static UpstreamLinkedWorldView activate(boolean multiplayer) {
+    static UpstreamLinkedWorldView activate(boolean multiplayer, BiFunction<String, Integer, String> editor) {
         var flag = new Fi("/3ds/min3dstry/native-view.txt");
-        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer) : null;
+        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer, editor) : null;
     }
 
     void hostingOptions(boolean canHost, boolean hosting) {

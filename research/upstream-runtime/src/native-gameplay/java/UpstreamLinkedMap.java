@@ -1,4 +1,5 @@
 import java.util.List;
+import java.util.function.BiFunction;
 
 import arc.Core;
 import arc.math.Mathf;
@@ -13,8 +14,13 @@ final class UpstreamLinkedMap {
     private final UpstreamMinimapView map = new UpstreamMinimapView();
     private int x, y;
     private final FloatSeq pingMarkers = new FloatSeq();
+    private final BiFunction<String, Integer, String> editor;
     private int refresh, optionFocus;
     private boolean options;
+
+    UpstreamLinkedMap(BiFunction<String, Integer, String> editor) {
+        this.editor = editor;
+    }
 
     boolean open() {
         return map.open();
@@ -124,7 +130,7 @@ final class UpstreamLinkedMap {
                     Core.settings.forceSave();
                 }
             }
-            case 4 -> UpstreamNativePing.editAndSend(Vars.world.tile(x, y));
+            case 4 -> UpstreamNativePing.editAndSend(Vars.world.tile(x, y), editor);
         }
     }
 

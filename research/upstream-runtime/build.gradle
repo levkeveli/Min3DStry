@@ -261,11 +261,11 @@ if (usesRenderedClient) {
 
 if (usesArcSources || usesExecutor) {
     def stagedClasses = []
-    if (usesSinglePlayerApp) {
-        (sparseTileSources + databaseStatSources + databaseAbilitySources).each { path ->
-            def type = path.substring(0, path.length() - '.java'.length())
-            stagedClasses.addAll([type + '.class', type + '$*.class'])
-        }
+    def handheldSources = (usesSinglePlayerApp ? sparseTileSources : []) +
+        (usesRenderedClient ? databaseStatSources + databaseAbilitySources : [])
+    handheldSources.each { path ->
+        def type = path.substring(0, path.length() - '.java'.length())
+        stagedClasses.addAll([type + '.class', type + '$*.class'])
     }
     if (usesSinglePlayer) {
         stagedClasses.add('mindustry/io/SaveReadState.class')
@@ -615,7 +615,7 @@ if (usesSinglePlayer) {
     if (!usesSinglePlayerApp) {
         sourceSets.main.java.exclude('UpstreamSinglePlayerApp.java', 'UpstreamSinglePlayerInput.java',
             'UpstreamOfflineWeaponInput.java', 'UpstreamMapEditorApp.java',
-            'UpstreamCoreDatabaseMenu.java', 'UpstreamCoreDatabaseStats.java')
+            'UpstreamCoreDatabaseMenu.java')
     } else if (!usesLiveNetwork) {
         sourceSets.main.java.srcDir('src/network-live/java')
         sourceSets.main.java.srcDir('src/network-render/java')
@@ -744,7 +744,10 @@ tasks.register('prepareUpstreamProbe') {
     }
     if (usesSinglePlayerApp) {
         inputs.file(sparseTilePatch)
-        outputs.files(sourceDir.map { dir -> (sparseTileSources + databaseStatSources + databaseAbilitySources).collect { dir.file(it) } })
+        outputs.files(sourceDir.map { dir -> sparseTileSources.collect { dir.file(it) } })
+    }
+    if (usesRenderedClient) {
+        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources).collect { dir.file(it) } })
     }
     if (usesWorldStream) {
         outputs.file(networkIoFile)
@@ -826,7 +829,7 @@ tasks.register('prepareUpstreamProbe') {
             effectTarget.parentFile.mkdirs()
             effectTarget.setText(effectSource, 'UTF-8')
         }
-        if (usesSinglePlayerApp) {
+        if (usesRenderedClient) {
             databaseAbilitySources.each { path ->
                 def staged = sourceDir.get().file(path).asFile
                 staged.parentFile.mkdirs()
@@ -1264,7 +1267,8 @@ tasks.register('prepareUpstreamProbe') {
             if (values.count(stockDrillCell) != 1) throw new GradleException('Pinned drill rate display changed')
             values = values.replace(stockDrillCell, 'b.add(drillableRate(block, drillTime, drillMultiplier, size, multipliers))')
             valuesFile.setText(values, 'UTF-8')
-
+        }
+        if (usesSinglePlayerApp) {
             sparseTileSources.each { path ->
                 def staged = sourceDir.get().file(path).asFile
                 staged.parentFile.mkdirs()

@@ -8,6 +8,7 @@ import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
+import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
 import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
@@ -78,6 +79,7 @@ public final class UpstreamNativeDraftReference {
         verifyPayloads();
         verifyPossessionAndRespawn();
         verifyPings();
+        verifyInspectDetails();
     }
 
     private static void verifyQueue() {
@@ -198,7 +200,7 @@ public final class UpstreamNativeDraftReference {
         tile.setOverlay(Blocks.oreCopper);
         unit.set(tile.worldx(), tile.worldy());
         unit.add();
-        var inspect = new UpstreamNativeInspectMenu(false);
+        var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
         inspect.show(tile.x, tile.y);
         require(UpstreamNativeInspectMenu.discovered(tile) && tile.drop() == Items.copper, "Read stock tile ore");
         inspect.input(0, touch(160, 165), false, 0L);
@@ -242,7 +244,7 @@ public final class UpstreamNativeDraftReference {
         var tile = Vars.world.tile(85, 25);
         tile.setBlock(Blocks.sorter, Team.sharded);
         ((SorterBuild)tile.build).sortItem = Items.lead;
-        var inspect = new UpstreamNativeInspectMenu(false);
+        var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
         inspect.show(tile.x, tile.y);
         require(inspect.input((1 << 7) | 1, -1, true, 0L) == null && inspect.open() && unit.plans().isEmpty(),
             "Pick recipe cannot replace a staged draft");
@@ -280,7 +282,7 @@ public final class UpstreamNativeDraftReference {
         var tile = Vars.world.tile(84, 24);
         tile.setBlock(Blocks.conveyor, Team.sharded, 0);
         var building = tile.build;
-        var inspect = new UpstreamNativeInspectMenu(false);
+        var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
         inspect.show(tile.x, tile.y);
         inspect.input(1 << 4, -1, true, 0L);
         require(building.rotation == 0, "Opening Actions leaves the placed building unchanged");
@@ -335,7 +337,7 @@ public final class UpstreamNativeDraftReference {
         tile.setBlock(Blocks.switchBlock, Team.sharded);
         var toggle = tile.build;
         toggle.configure(false);
-        var inspect = new UpstreamNativeInspectMenu(false);
+        var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
         inspect.show(tile.x, tile.y);
         inspect.input(1 << 4, -1, true, 0L);
         inspect.input(0, touch(160, 140), true, 0L);
@@ -413,7 +415,7 @@ public final class UpstreamNativeDraftReference {
         c.setBlock(Blocks.itemBridge, Team.sharded);
         var bridge = (ItemBridgeBuild)a.build;
         var other = (ItemBridgeBuild)b.build;
-        var inspect = new UpstreamNativeInspectMenu(false);
+        var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
         inspect.show(a.x, a.y);
         inspect.input(1 << 4, -1, false, 0L);
         inspect.input(0, touch(160, 164), false, 0L);
@@ -589,7 +591,7 @@ public final class UpstreamNativeDraftReference {
         enemy.add();
         var menu = new UpstreamNativePossessionMenu();
         menu.show();
-        menu.input(1, -1, enemyTile, null);
+        menu.input(1, -1, enemyTile, null, (text, limit) -> null);
         require(player.unit() == driver, "Possession cannot target an enemy");
 
         var targetTile = Vars.world.tile(103, 62);
@@ -597,13 +599,13 @@ public final class UpstreamNativeDraftReference {
         target.set(targetTile.worldx(), targetTile.worldy());
         target.add();
         Vars.state.rules.possessionAllowed = false;
-        menu.input(1, -1, targetTile, null);
+        menu.input(1, -1, targetTile, null, (text, limit) -> null);
         require(player.unit() == driver, "Disabled possession keeps the current unit");
         Vars.state.rules.possessionAllowed = true;
 
-        menu.input(0, touch(160, 86), targetTile, null);
+        menu.input(0, touch(160, 86), targetTile, null, (text, limit) -> null);
         require(player.unit() == target && target.isPlayer(), "Touch controls the selected allied unit through the stock call");
-        menu.input((1 << 7) | 1, -1, targetTile, null);
+        menu.input((1 << 7) | 1, -1, targetTile, null, (text, limit) -> null);
         require(player.unit() == null && target.isAdded() && target.isAI(),
             "Leave releases the controlled unit without requesting an immediate respawn");
 
@@ -629,9 +631,9 @@ public final class UpstreamNativeDraftReference {
         turretTile.setBlock(Blocks.duo, Team.sharded);
         var turret = (ControlBlock)turretTile.build;
         menu.show();
-        menu.input(1, -1, turretTile, turretTile.build);
+        menu.input(1, -1, turretTile, turretTile.build, (text, limit) -> null);
         require(player.unit() == turret.unit(), "A controls the selected stock turret");
-        menu.input(0, touch(160, 113), turretTile, turretTile.build);
+        menu.input(0, touch(160, 113), turretTile, turretTile.build, (text, limit) -> null);
         require(player.unit() == null && turret.canControl(), "Touch leaves the turret through the stock control call");
         System.out.println("UPSTREAM_NATIVE_POSSESSION unit=stock turret=stock leave=separate respawn=confirmed");
     }
@@ -641,7 +643,7 @@ public final class UpstreamNativeDraftReference {
         var player = Vars.player;
         player.name = "New 3DS";
         var tile = Vars.world.tile(86, 25);
-        var map = new UpstreamLinkedMap();
+        var map = new UpstreamLinkedMap((text, limit) -> null);
         var camera = new LinkedWorldCamera(Vars.tilesize);
         camera.restoreZoom(0.5f);
         map.open(tile.worldx(), tile.worldy());
@@ -660,7 +662,7 @@ public final class UpstreamNativeDraftReference {
         require(player.pingTime > 0f && player.pingTime < 1f, "Bottom-only overlay advances the stock lifetime");
         var menu = new UpstreamNativePossessionMenu();
         menu.show();
-        menu.input(0, touch(160, 163), tile, tile.build);
+        menu.input(0, touch(160, 163), tile, tile.build, (text, limit) -> null);
         require(player.pingX == tile.worldx() && player.pingText == null, "Inspect touch pings the selected World tile");
 
         var sent = new PingLocationCallPacket[1];
@@ -680,6 +682,65 @@ public final class UpstreamNativeDraftReference {
             Vars.net = offline;
         }
         System.out.println("UPSTREAM_NATIVE_PING map=stock inspect=stock text=stock lifetime=stock packet=stock");
+    }
+
+    private static void verifyInspectDetails() {
+        var tile = Vars.world.tile(111, 61);
+        var unit = UnitTypes.dagger.create(Team.sharded);
+        unit.set(tile.worldx(), tile.worldy());
+        unit.add();
+        unit.health = 60f;
+        unit.shield = 12f;
+        unit.addItem(Items.copper, 3);
+        unit.apply(StatusEffects.burning, 120f);
+        var menu = new UpstreamNativeDetailsMenu();
+        menu.show(tile);
+        require(UpstreamNativeDetailsMenu.unitAt(tile) == unit, "Inspect selects the visible unit under the tile cursor");
+        menu.input(1, -1);
+        var rows = menu.detailRows();
+        require(rows.stream().anyMatch(row -> row.contains("Health  60 /"))
+            && rows.stream().anyMatch(row -> row.contains("Shield  12"))
+            && rows.stream().anyMatch(row -> row.contains(StatusEffects.burning.localizedName))
+            && rows.contains(Items.copper.localizedName + "  3 carried"),
+            "Unit details include the stock health, shield, status and carried stack");
+        require(rows.containsAll(UpstreamCoreDatabaseStats.describe(UnitTypes.dagger)),
+            "Unit details reuse the core database descriptions and stock stats");
+        unit.remove();
+        require(menu.detailRows().equals(java.util.List.of("Selected object is no longer visible")), "A removed unit's details are cleared");
+
+        var allied = Vars.world.tile(112, 64);
+        allied.setBlock(Blocks.container, Team.sharded);
+        allied.build.items.set(Items.lead, 19);
+        menu.show(allied);
+        menu.input(0, touch(140, 86));
+        rows = menu.detailRows();
+        require(rows.contains(Items.lead.localizedName + "  19")
+            && rows.containsAll(UpstreamCoreDatabaseStats.describe(Blocks.container)),
+            "Allied building details read actual inventory and the stock content stats");
+
+        var enemy = Vars.world.tile(115, 64);
+        enemy.setBlock(Blocks.container, Team.crux);
+        enemy.build.items.set(Items.lead, 29);
+        menu.show(enemy);
+        menu.input(0, touch(140, 86));
+        require(!menu.detailRows().contains(Items.lead.localizedName + "  29"), "Enemy building inventory stays private");
+        var fogControl = Vars.fogControl;
+        Vars.fogControl = null;
+        Vars.state.rules.fog = Vars.state.rules.staticFog = true;
+        require(menu.detailRows().equals(java.util.List.of("Selected object is no longer visible")),
+            "A building in fog cannot retain live details");
+        Vars.fogControl = fogControl;
+        Vars.state.rules.fog = Vars.state.rules.staticFog = false;
+
+        menu.show(tile);
+        menu.input(0, touch(140, 60));
+        require(menu.detailRows().containsAll(UpstreamCoreDatabaseStats.describe(tile.floor())),
+            "Terrain details use the stock floor content");
+        menu.input(2, -1);
+        require(menu.open(), "Back returns to the object selector before leaving Details");
+        menu.input(2, -1);
+        require(!menu.open(), "Back closes the object selector");
+        System.out.println("UPSTREAM_NATIVE_DETAILS unit=stock effects=stock building=stock inventory=private terrain=stock fog=ok");
     }
 
     private static void verifyCameraMenu() {
