@@ -51,9 +51,12 @@ def fetch = tasks.register('fetchWorldCompilerSources') {
     }
 }
 def patches = [
+    'org/teavm/backend/c/CTarget.java': file('patches/teavm-c-proxy-method-roots.patch'),
     'org/teavm/backend/c/generate/CodeWriter.java': file('patches/teavm-c-local-references.patch'),
     'org/teavm/backend/lowlevel/transform/CoroutineTransformation.java': file('patches/teavm-c-coroutine-entry.patch'),
-    'org/teavm/model/util/TypeInferer.java': file('patches/teavm-primitive-array-inference.patch')
+    'org/teavm/model/util/TypeInferer.java': file('patches/teavm-primitive-array-inference.patch'),
+    'org/teavm/reflection/ProxyDependencySupport.java': file('patches/teavm-proxy-instance-methods.patch'),
+    'org/teavm/reflection/ReflectionDependencyListener.java': file('patches/teavm-reflective-class-names.patch')
 ]
 def patchedSources = layout.buildDirectory.dir('world-compiler/source')
 def stage = tasks.register('patchWorldCompilerSource') {

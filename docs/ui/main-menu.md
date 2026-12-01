@@ -57,7 +57,8 @@ and the nested ZIP's dependency. The standalone probe uses the original
 [New 3DS console captures and inventory logs](https://github.com/levkeveli/Min3DStry/actions/runs/46337976105/artifacts/15340119008)
 
 The live title route and startup integration, asset repacking, scripts and
-desktop JVM class mods remain open.
+desktop JVM class mods remain open. The [stock Rhino probe](../../research/upstream-runtime/README.md#stock-scripted-mods)
+records progress on the original interpreter and its platform dependencies.
 [Pinned Mods loader](https://github.com/Anuken/Mindustry/blob/19a0f40d44514f4802a8b79770456e7e32e34da0/core/src/mindustry/mod/Mods.java)
 
 The declarative content probe for #839 uses the pinned

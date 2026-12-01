@@ -1,0 +1,51 @@
+--- a/org/teavm/reflection/ReflectionDependencyListener.java
++++ b/org/teavm/reflection/ReflectionDependencyListener.java
+@@ -138,6 +138,7 @@
+     private Set<MethodReference> virtualMethods = new HashSet<>();
+     private Set<MethodReference> virtualCallSites = new HashSet<>();
+     private Set<String> classesFoundByName = new HashSet<>();
++    private DependencyNode classesFoundByNameNode;
+     private Set<MethodReference> calledMethods = new HashSet<>();
+     private Set<FieldReference> readFields = new HashSet<>();
+     private Set<FieldReference> writtenFields = new HashSet<>();
+@@ -195,6 +196,7 @@
+     @Override
+     public void started(DependencyAgent agent) {
+         allClasses = agent.createNode();
++        classesFoundByNameNode = agent.createNode();
+         typesInReflectableSignaturesNode = agent.createNode();
+         typesInThrownNode = agent.createNode();
+         typesInGenericReflectableSignaturesNode = agent.createNode();
+@@ -214,18 +216,14 @@
+                 var className = ((ValueType.Object) type.getValueType()).getClassName();
+                 if (reflectionSuppliers.stream().anyMatch(s -> s.isClassFoundByName(reflectionContext, className))) {
+                     if (classesFoundByName.add(className)) {
+                         agent.linkClass(className);
++                        var getName = agent.linkMethod(new MethodReference(Class.class, "getName", String.class));
++                        getName.getVariable(0).propagate(agent.getType(ValueType.object("java.lang.Class")));
++                        getName.getVariable(0).getClassValueNode().propagate(type);
++                        classesFoundByNameNode.propagate(type);
+                     }
+                 }
+             }
+         });
+-
+-        if (!classesFoundByName.isEmpty()) {
+-            var getName = agent.linkMethod(new MethodReference(Class.class, "getName", String.class));
+-            getName.getVariable(0).propagate(agent.getType(ValueType.object("java.lang.Class")));
+-            for (var className : classesFoundByName) {
+-                getName.getVariable(0).getClassValueNode().propagate(agent.getType(ValueType.object(className)));
+-            }
+-        }
+     }
+
+@@ -401,8 +399,6 @@
+             });
+         } else if (method.getReference().equals(forName) || method.getReference().equals(forNameShort)) {
+             method.getResult().propagate(agent.getType(ValueType.object("java.lang.Class")));
+-            for (var className : classesFoundByName) {
+-                method.getResult().getClassValueNode().propagate(agent.getType(ValueType.object(className)));
+-            }
++            classesFoundByNameNode.connect(method.getResult().getClassValueNode());
+         } else if (method.getReference().equals(fieldGetType)
+                 || method.getReference().equals(METHOD_GET_RETURN_TYPE)) {

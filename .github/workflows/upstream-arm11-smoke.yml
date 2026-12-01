@@ -74,6 +74,10 @@ on:
         description: Build the original local mod content loader probe
         type: boolean
         default: false
+      stock_rhino_script:
+        description: Run the pinned Rhino script probe in New 3DS mode
+        type: boolean
+        default: false
 
 concurrency:
   group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
@@ -121,6 +125,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STOCK_LOCAL_MOD_DISCOVERY: ${{ inputs.stock_local_mod_discovery }}
           STOCK_LOCAL_MOD_CONTENT: ${{ inputs.stock_local_mod_content }}
+          STOCK_RHINO_SCRIPT: ${{ inputs.stock_rhino_script }}
         run: python3 .github/scripts/smoke_scope.py
 
   probe:
@@ -188,6 +193,10 @@ jobs:
             python3 tools/verify_stock_local_mod_content.py \
               --server "$RUNNER_TEMP/server-release.jar" --output "$RUNNER_TEMP/mod-content"
             probe_args=("-PprobeArgs=$RUNNER_TEMP/mod-content/fixture")
+          elif [ "${{ matrix.probe }}" = "mod-script" ]; then
+            git init "$RUNNER_TEMP/Rhino"
+            git -C "$RUNNER_TEMP/Rhino" fetch --depth=1 https://github.com/Anuken/Rhino.git 32395f942976a6d1d21ec9877664554cd5762306
+            extra=("-PrhinoCheckout=$RUNNER_TEMP/Rhino" "-PjdkBaseModule=$JAVA_HOME/jmods/java.base.jmod")
           fi
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
             --no-daemon --console=plain \
@@ -350,8 +359,8 @@ jobs:
             research/upstream-runtime/build/probe-3ds/upstream-probe.elf
           if-no-files-found: error
 
-      - name: Set up Azahar for the local mod inventory
-        if: matrix.probe == 'mod-discovery' || matrix.probe == 'mod-content'
+      - name: Set up Azahar for the stock mod probes
+        if: matrix.probe == 'mod-discovery' || matrix.probe == 'mod-content' || matrix.probe == 'mod-script'
         run: bash .github/scripts/setup_smoke_azahar.sh
 
       - name: Compare New 3DS mod discovery with the stock JVM
@@ -370,8 +379,16 @@ jobs:
           --rom research/upstream-runtime/build/probe-3ds/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/mod-content-smoke
 
+      - name: Compare the New 3DS scripted mod fixture with the stock JVM
+        if: matrix.probe == 'mod-script'
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_rhino.py
+          --jvm-log "$RUNNER_TEMP/probe.log"
+          --rom research/upstream-runtime/build/probe-3ds/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/mod-script-smoke
+
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && (matrix.probe == 'mod-discovery' || matrix.probe == 'mod-content') }}
+        if: ${{ !cancelled() && (matrix.probe == 'mod-discovery' || matrix.probe == 'mod-content' || matrix.probe == 'mod-script') }}
         with:
           name: stock-${{ matrix.probe }}-evidence
           path: build/${{ matrix.probe }}-smoke/

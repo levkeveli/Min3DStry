@@ -16,6 +16,89 @@ From an x64 Visual Studio developer prompt, compile the generated C.
 
 Both runs should print UPSTREAM_LOGIC quotient=-3 remainder=1 xor=6.
 
+## Stock scripted mods
+
+The opt-in `mod-script` probe uses the Rhino interpreter from the official
+v160.8 server JAR and checks the JAR digest before compiling. It exercises
+interpreted JavaScript, sandboxed CommonJS module loading, Unicode
+normalization and collation, and access to an original Arc Java field.
+
+    gradle -Pprobe=mod-script -PupstreamCheckout=/path/to/Mindustry \
+      -PreferenceJar=/path/to/server-release.jar runProbeJvm
+
+The Java 17 reference prints
+`UPSTREAM_STOCK_RHINO interpreter=ok module=ok unicode=ok java=ok proxy=ok slots=thread-safe collation=ok`.
+It includes an interpreted JavaScript callback coerced to a Java `Runnable`.
+
+Add `-PrhinoCheckout=/path/to/rhino` to test the TeaVM bridge variant.
+The checkout must contain Rhino commit `32395f942976a6d1d21ec9877664554cd5762306`.
+The build stages that commit's `VMBridge` and preserves the original
+invocation handler. It uses `Proxy.newProxyInstance` with a TeaVM
+reflection policy for the fixture. The callback passes on Java 17 in both
+variants. A separate TeaVM-generated C executable also invoked a registered
+`Runnable` proxy on the Windows host.
+
+The same variant stages the original thread-safe slot map with monitor-backed
+shared reads and exclusive writes. The iterator keeps its caller-held read
+lock. The Java 17 fixture exercises the thread-safe object setting with and
+without the adapters. A standalone TeaVM-generated C check verified shared
+reads, exclusive writes, and interrupt preservation on Windows.
+
+Add `-PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod` to stage the
+original Java 17 normalization classes and ICU data. The build checks the
+module version and both ICU 67 data files. It keeps the module's legal
+notices in the intermediate archive. With the Rhino checkout and Java module
+enabled, the build also exports the collator rules of the same Java 17
+installation and reuses its original `RuleBasedCollator`. Rhino keeps its
+locale, identical-strength comparison and canonical decomposition settings.
+
+The independent normalization probe has passed on Java 17 and in a
+TeaVM-generated C executable on Windows. It covers all four normalization
+forms, combining-mark order, Hangul and supplementary characters.
+
+    gradle -Pprobe=mod-normalizer -PupstreamCheckout=/path/to/Mindustry \
+      -PreferenceJar=/path/to/server-release.jar \
+      -PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod runProbeJvm generateC
+
+The independent `mod-collator` entry point uses the same command as
+`mod-normalizer` with the probe name changed. The exported data had 744
+locale entries and 31 distinct rule sets on the checked Java 17 build.
+The Java and TeaVM-generated Windows executables agreed on English,
+Swedish, Turkish, Japanese, Thai, canonical equivalence and locale fallback.
+The integrated Rhino fixture also passed on Java 17. Run the same probe
+with both adapter properties and `generateC` to generate the native host
+fixture. The adapter build uses the existing TeaVM 0.16.0 world compiler
+overlay. It preserves entry-block coroutine liveness and fixes C local and
+array typing. The 3 GiB compiler heap is used on the build host.
+
+    gradle -Pprobe=mod-script -PupstreamCheckout=/path/to/Mindustry \
+      -PreferenceJar=/path/to/server-release.jar -PrhinoCheckout=/path/to/rhino \
+      -PjdkBaseModule=/path/to/jdk-17/jmods/java.base.jmod runProbeJvm generateC
+
+The full probe generates C and builds with MSVC on Windows. The probe
+policy registers the original built-in accessors, interpreter constructor,
+and `Scriptable` proxy. The compiler overlay retains classes registered for
+name lookup as TeaVM discovers them, and skips static interface methods
+when it generates proxy instance methods. It registers the cached Java
+method objects as garbage-collection roots before runtime initialization.
+The native interpreter starts and
+reaches the fixture script. The native class-lookup adapter uses TeaVM's
+linked class registry to resolve Java references within Rhino's existing
+class visibility checks. The original JAR supplies Rhino's error messages.
+Dispatch `upstream-arm11-smoke.yml` with `stock_rhino_script=true` to check
+the standalone fixture in New 3DS mode. The job retains the JVM reference,
+the emulator log and the console capture. The standalone fixture passed on
+Java 17, Windows native C, and ARM11 in New 3DS Azahar at `347b6c4`.
+The captured console and debug log match the Java reference. The ROM
+SHA-256 was `7d8481d6c9bf759b3a973b6006b62a33caff11676501ea5c6caee17295ded281`.
+Playable-runtime integration remains open.
+[New 3DS screenshot, debug log and Java reference](https://github.com/levkeveli/Min3DStry/actions/runs/46508990910/artifacts/15423520518)
+· [ARM11 ROM](https://github.com/levkeveli/Min3DStry/actions/runs/46508990910/artifacts/15422966171).
+
+[Pinned Rhino source](https://github.com/Anuken/Rhino/blob/32395f942976a6d1d21ec9877664554cd5762306/src/rhino/VMBridge.java)
+· [TeaVM reflection policy](https://www.teavm.org/docs/runtime/compiler-extensions.html#reflectionpolicy)
+· [Scripted Mods issue](https://github.com/levkeveli/Min3DStry/issues/873).
+
 ## Continuous verification
 
 [`upstream-arm11-smoke.yml`](../../.github/workflows/upstream-arm11-smoke.yml)

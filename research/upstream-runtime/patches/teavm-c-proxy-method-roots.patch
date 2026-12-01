@@ -1,0 +1,39 @@
+--- a/org/teavm/backend/c/CTarget.java
++++ b/org/teavm/backend/c/CTarget.java
+@@ -1010,6 +1010,16 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
+         int methodCount = proxyContext.getMethodCount();
+
+         writer.println("static void* teavm_proxyMethods[" + Math.max(1, methodCount) + "];");
++        if (methodCount > 0) {
++            includes.includePath("memory.h");
++            writer.println("static void** teavm_proxyGcRoots[" + methodCount + "];");
++            writer.println("void teavm_registerProxyGcRoots(void) {").indent();
++            writer.println("for (int i = 0; i < " + methodCount + "; ++i) {").indent();
++            writer.println("teavm_proxyGcRoots[i] = &teavm_proxyMethods[i];");
++            writer.outdent().println("}");
++            writer.println("teavm_registerStaticGcRoots(teavm_proxyGcRoots, " + methodCount + ");");
++            writer.outdent().println("}");
++        }
+         writer.println();
+
+         writer.println("void* teavm_getProxyMethod(int32_t index) {").indent();
+@@ -1120,6 +1130,9 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
+         includes.includePath("runtime.h");
+         includes.includePath("strings.h");
+
++        if (proxyContext.getMethodCount() > 0) {
++            writer.println("void teavm_registerProxyGcRoots(void);");
++        }
+         generateArrayOfClassReferences(context, writer, includes, types);
+         generateMain(context, writer, includes, classes, types, typeLiterals);
+         OutputFileUtil.write(writer, "main.c", buildTarget);
+@@ -1250,6 +1263,9 @@ public class CTarget implements TeaVMTarget, TeaVMCHost {
+             includes.includeType(type);
+             writer.println(context.getNames().forClassSystemInitializer(type) + "();");
+         }
++        if (proxyContext.getMethodCount() > 0) {
++            writer.println("teavm_registerProxyGcRoots();");
++        }
+         writer.println("teavm_afterInitClasses();");
+         generateStaticInitializerCalls(classContext, writer, classes);
+         for (var type : typeLiterals) {
