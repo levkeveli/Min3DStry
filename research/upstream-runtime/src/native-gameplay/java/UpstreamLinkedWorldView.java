@@ -33,7 +33,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
     private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
-    private final UpstreamNativeInspectMenu inspectMenu = new UpstreamNativeInspectMenu();
+    private final UpstreamNativeInspectMenu inspectMenu;
     private final PilotContact pilotContact = new PilotContact();
     private PilotCommand pilot = PilotCommand.IDLE;
     private final boolean multiplayer;
@@ -72,6 +72,7 @@ final class UpstreamLinkedWorldView {
 
     private UpstreamLinkedWorldView(boolean multiplayer) {
         this.multiplayer = multiplayer;
+        inspectMenu = new UpstreamNativeInspectMenu(multiplayer);
     }
 
     static UpstreamLinkedWorldView activate(boolean multiplayer) {

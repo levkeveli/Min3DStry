@@ -11,7 +11,9 @@ import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
-    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 2, rotateRightRow = 3;
+    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 2, rotateRightRow = 3, configureRow = 4;
+    private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
+    private final boolean multiplayer;
     private boolean open, actions;
     private int tileX, tileY, focus;
 
@@ -21,6 +23,10 @@ final class UpstreamNativeInspectMenu {
             block.lastConfig = config;
             block.onPicked(tile);
         }
+    }
+
+    UpstreamNativeInspectMenu(boolean multiplayer) {
+        this.multiplayer = multiplayer;
     }
 
     boolean open() {
@@ -37,6 +43,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     Recipe input(int pressed, int touch, boolean staged) {
+        if (configuration.open()) {
+            configuration.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)), this::editText);
+            return null;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
         if ((pressed & 2) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240)) {
             if (actions) {
@@ -58,9 +68,9 @@ final class UpstreamNativeInspectMenu {
             focus = mineRow;
             return null;
         }
-        int first = actions ? rotateLeftRow : mineRow, last = actions ? rotateRightRow : recipeRow;
-        if ((pressed & (1 << 6)) != 0) focus = first;
-        if ((pressed & (1 << 7)) != 0) focus = last;
+        int first = actions ? rotateLeftRow : mineRow, last = actions ? configureRow : recipeRow;
+        int step = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
+        focus = first + Math.floorMod(focus + step - first, last - first + 1);
         int row = (y - 54) / 26;
         boolean rowTouch = touch >= 0 && x >= 8 && x < 312 && row >= first && row <= last
             && y < 54 + row * 26 + 24;
@@ -70,7 +80,9 @@ final class UpstreamNativeInspectMenu {
         var tile = Vars.world.tile(tileX, tileY);
         if (actions) {
             var building = visibleBuilding(tile);
-            if (rotationUnavailable(building) == null) {
+            if (focus == configureRow) {
+                configuration.show(building);
+            } else if (rotationUnavailable(building) == null) {
                 boolean clockwise = focus == rotateRightRow;
                 Call.rotateBlock(Vars.player, building, clockwise);
                 System.out.println("UPSTREAM_NATIVE_ROTATE_REQUEST x=" + building.tileX() + " y=" + building.tileY()
@@ -87,6 +99,12 @@ final class UpstreamNativeInspectMenu {
         if (recipeUnavailable(recipe, staged) != null) return null;
         open = false;
         return recipe;
+    }
+
+    private String editText(String text, int limit) {
+        return multiplayer
+            ? UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText(text, limit))
+            : UpstreamTerrainRenderProbe.editProcessorText(text, limit);
     }
 
     static Recipe recipeAt(Tile tile) {
@@ -152,6 +170,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean staged) {
+        if (configuration.open()) {
+            configuration.draw(target);
+            return;
+        }
         var tile = Vars.world.tile(tileX, tileY);
         var unit = Vars.player == null ? null : Vars.player.unit();
         boolean known = discovered(tile);
@@ -182,10 +204,13 @@ final class UpstreamNativeInspectMenu {
     private void drawActions(UpstreamTerrainRenderProbe target, Building building) {
         String unavailable = rotationUnavailable(building);
         boolean enabled = unavailable == null;
+        String configUnavailable = UpstreamNativeBuildingConfig.unavailable(building);
+        int enabledRows = enabled ? 15 : 3;
+        if (configUnavailable == null) enabledRows |= 1 << configureRow;
         target.linkedSession(List.of(
             building == null ? "Building rotation" : building.block.localizedName,
             enabled ? "Rotation: " + building.rotation * 90 + " degrees" : unavailable,
-            "Rotate left", "Rotate right"),
-            "Inspect  /  Actions", "", focus, true, false, "", false, enabled ? -1 : (1 << rotateLeftRow) - 1);
+            "Rotate left", "Rotate right", configUnavailable == null ? "Configure" : configUnavailable),
+            "Inspect  /  Actions", "", focus, true, false, "", false, enabledRows);
     }
 }

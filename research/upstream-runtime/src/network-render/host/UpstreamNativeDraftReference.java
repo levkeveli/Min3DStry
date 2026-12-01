@@ -1,10 +1,12 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.mock.MockAudio;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
+import mindustry.content.Liquids;
 import mindustry.content.UnitTypes;
 import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
@@ -54,6 +56,8 @@ public final class UpstreamNativeDraftReference {
         verifyInspect();
         verifyPickRecipe();
         verifyRotateBuilding();
+        Core.audio = new MockAudio();
+        verifyBuildingConfiguration();
     }
 
     private static void verifyQueue() {
@@ -174,7 +178,7 @@ public final class UpstreamNativeDraftReference {
         tile.setOverlay(Blocks.oreCopper);
         unit.set(tile.worldx(), tile.worldy());
         unit.add();
-        var inspect = new UpstreamNativeInspectMenu();
+        var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
         require(UpstreamNativeInspectMenu.discovered(tile) && tile.drop() == Items.copper, "Read stock tile ore");
         inspect.input(0, touch(160, 165), false);
@@ -218,7 +222,7 @@ public final class UpstreamNativeDraftReference {
         var tile = Vars.world.tile(85, 25);
         tile.setBlock(Blocks.sorter, Team.sharded);
         ((SorterBuild)tile.build).sortItem = Items.lead;
-        var inspect = new UpstreamNativeInspectMenu();
+        var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
         require(inspect.input((1 << 7) | 1, -1, true) == null && inspect.open() && unit.plans().isEmpty(),
             "Pick recipe cannot replace a staged draft");
@@ -256,7 +260,7 @@ public final class UpstreamNativeDraftReference {
         var tile = Vars.world.tile(84, 24);
         tile.setBlock(Blocks.conveyor, Team.sharded, 0);
         var building = tile.build;
-        var inspect = new UpstreamNativeInspectMenu();
+        var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
         inspect.input(1 << 4, -1, true);
         require(building.rotation == 0, "Opening Actions leaves the placed building unchanged");
@@ -304,6 +308,80 @@ public final class UpstreamNativeDraftReference {
             Vars.net = offline;
         }
         System.out.println("UPSTREAM_NATIVE_ROTATE stock=ok touch=ok buttons=ok enemy=blocked authoritative=ok");
+    }
+
+    private static void verifyBuildingConfiguration() {
+        var tile = Vars.world.tile(86, 23);
+        tile.setBlock(Blocks.switchBlock, Team.sharded);
+        var toggle = tile.build;
+        toggle.configure(false);
+        var inspect = new UpstreamNativeInspectMenu(false);
+        inspect.show(tile.x, tile.y);
+        inspect.input(1 << 4, -1, true);
+        inspect.input(0, touch(160, 164), true);
+        inspect.input(1, -1, true);
+        require(Boolean.FALSE.equals(toggle.config()), "Opening Configure and selecting On does not toggle the switch");
+        inspect.input(2, -1, true);
+        inspect.input(1, -1, true);
+        require(Boolean.FALSE.equals(toggle.config()), "Back from discard confirmation preserves the draft");
+        inspect.input(0, touch(160, 136), true);
+        require(Boolean.TRUE.equals(toggle.config()), "Inspect Apply invokes the stock switch callback");
+        require(inspect.open(), "Apply returns to Inspect Actions");
+
+        var config = new UpstreamNativeBuildingConfig();
+        var sorterTile = Vars.world.tile(85, 23);
+        sorterTile.setBlock(Blocks.sorter, Team.sharded);
+        var sorter = (SorterBuild)sorterTile.build;
+        require(UpstreamNativeBuildingConfig.unavailable(sorter) == null, "Stock item filter has a native form");
+        sorter.configure(Items.copper);
+        config.show(sorter);
+        config.input(0, touch(160, 85), sorter, null);
+        require(sorter.sortItem == Items.copper, "Selecting Clear stages it without clearing the filter");
+        config.input(2, -1, sorter, null);
+        config.input(0, touch(245, 123), sorter, null);
+        require(!config.open() && sorter.sortItem == Items.copper, "Confirmed Cancel leaves the item filter unchanged");
+        config.show(sorter);
+        config.input(0, touch(160, 85), sorter, null);
+        config.input(0, touch(160, 164), sorter, null);
+        require(sorter.sortItem == null && !config.open(), "Apply calls stock configClear for the sorter");
+
+        tile.setBlock(Blocks.message, Team.sharded);
+        var message = tile.build;
+        message.configure("Before");
+        config.show(message);
+        config.input(1, -1, message, (original, limit) -> {
+            require(original.equals("Before") && limit == 400, "Message editor opens with the stock value and limit");
+            return "New text";
+        });
+        require("Before".equals(message.config()), "The message editor stages without applying");
+        config.input(0, touch(160, 110), null, null);
+        require(config.open() && "Before".equals(message.config()), "Apply refuses a building that is no longer visible");
+        config.input(0, touch(160, 110), message, null);
+        require(!config.open() && "New text".equals(message.config()), "Apply uses the stock message callback");
+
+        tile.setBlock(Blocks.liquidSource, Team.sharded);
+        var liquidSource = tile.build;
+        liquidSource.configure(Liquids.water);
+        config.show(liquidSource);
+        config.input(0, touch(160, 85), liquidSource, null);
+        config.input(0, touch(160, 164), liquidSource, null);
+        require(liquidSource.config() == null && !config.open(), "A liquid filter clears through the stock callback");
+
+        var factoryTile = Vars.world.tile(90, 23);
+        factoryTile.setBlock(Blocks.groundFactory, Team.sharded);
+        var factory = factoryTile.build;
+        factory.configure(0);
+        config.show(factory);
+        config.input(0, touch(160, 85), factory, null);
+        require(Integer.valueOf(0).equals(factory.config()), "Staging No production keeps the current factory plan");
+        config.input(0, touch(160, 164), factory, null);
+        require(Integer.valueOf(-1).equals(factory.config()) && !config.open(),
+            "The factory applies the stock stop-production plan index");
+
+        tile.setBlock(Blocks.sorter, Team.crux);
+        config.show(tile.build);
+        require(!config.open(), "Configuration rejects an enemy sorter");
+        System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
     }
 
     private static void verifyCameraMenu() {
