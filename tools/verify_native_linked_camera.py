@@ -50,7 +50,9 @@ def main():
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
                87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 114: sp.KEY_START}
-    durations = {75: 0.22, 114: 4}
+    # A live dual-screen frame at 0.25x can outlast a short input pulse.
+    # Allow stock cursor repeats while still checking that each step is exactly one tile.
+    durations = {75: 1.8 if args.server else 0.22, 114: 4}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     write_movie(replay, "new3ds", live=bool(args.server), seconds=122 + delay,
@@ -89,8 +91,10 @@ def main():
                 raise AssertionError("The zoom chord leaked a map or save action")
             picks = [(int(x), int(y)) for x, y in re.findall(
                 r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=0\.25\b", output)]
-            if len(picks) != 2 or picks[1] != (picks[0][0] + 1, picks[0][1]):
-                raise AssertionError(f"Expected a world tap and one rightward tile at 0.25x: {picks}")
+            if len(picks) < 2 or (not args.server and len(picks) != 2) or any(
+                after != (before[0] + 1, before[1]) for before, after in zip(picks, picks[1:])
+            ):
+                raise AssertionError(f"Expected a world tap and single-tile Right steps at 0.25x: {picks}")
             sp._wait_for_log(log, proc, r"(?s)PRESENT factor=0\.25\b.*?PRESENT factor=0\.5\b", 10)
             capture(rpc, args.output / "world-0.5x-touch.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5", 65)
