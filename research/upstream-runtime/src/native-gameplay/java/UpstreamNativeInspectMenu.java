@@ -1,16 +1,26 @@
 import java.util.List;
 
+import arc.math.geom.Rect;
 import mindustry.Vars;
 import mindustry.gen.Building;
 import mindustry.gen.Unit;
+import mindustry.world.Block;
 import mindustry.world.Tile;
+import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 
 /** Bottom-screen details and stock mining actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
-    private static final int mineRow = 5;
-    private static final int mineY = 54 + mineRow * 26;
+    private static final int mineRow = 4, recipeRow = 5;
     private boolean open;
-    private int tileX, tileY;
+    private int tileX, tileY, focus;
+
+    record Recipe(Block block, Object config, Tile tile) {
+        void select() {
+            // Pinned PlacementFragment.updatePick; nextConfig applies the block's saveConfig policy.
+            block.lastConfig = config;
+            block.onPicked(tile);
+        }
+    }
 
     boolean open() {
         return open;
@@ -20,20 +30,61 @@ final class UpstreamNativeInspectMenu {
         tileX = x;
         tileY = y;
         open = true;
+        focus = mineRow;
         System.out.println("UPSTREAM_NATIVE_INSPECT open=" + x + "," + y);
     }
 
-    void input(int pressed, int touch) {
+    Recipe input(int pressed, int touch, boolean staged) {
         int x = touch & 0xffff, y = touch >>> 16;
         if ((pressed & 2) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240)) {
             open = false;
-            return;
+            return null;
         }
-        if ((pressed & 1) == 0 && !(touch >= 0 && x >= 8 && x < 312 && y >= mineY && y < mineY + 24)) return;
+        if ((pressed & (1 << 6)) != 0) focus = mineRow;
+        if ((pressed & (1 << 7)) != 0) focus = recipeRow;
+        int row = (y - 54) / 26;
+        boolean rowTouch = touch >= 0 && x >= 8 && x < 312 && row >= mineRow && row <= recipeRow
+            && y < 54 + row * 26 + 24;
+        if (rowTouch) focus = row;
+        if (!rowTouch && (pressed & 1) == 0) return null;
 
         var tile = Vars.world.tile(tileX, tileY);
-        var unit = Vars.player == null ? null : Vars.player.unit();
-        if (miningUnavailable(tile, unit) == null) UpstreamLiveBuildControls.selectMine(unit, tile);
+        if (focus == mineRow) {
+            var unit = Vars.player == null ? null : Vars.player.unit();
+            if (miningUnavailable(tile, unit) == null) UpstreamLiveBuildControls.selectMine(unit, tile);
+            return null;
+        }
+        var recipe = recipeAt(tile);
+        if (recipeUnavailable(recipe, staged) != null) return null;
+        open = false;
+        return recipe;
+    }
+
+    static Recipe recipeAt(Tile tile) {
+        if (tile == null || Vars.player == null || !Vars.player.isBuilder()) return null;
+        // The stock eyedropper prefers the player's pending placement over the visible building.
+        var bounds = new Rect();
+        for (var plan : Vars.player.unit().plans()) {
+            if (!plan.breaking && plan.block.bounds(plan.x, plan.y, bounds).contains(tile.worldx(), tile.worldy())) {
+                return new Recipe(plan.block, plan.config, tile);
+            }
+        }
+        var build = visibleBuilding(tile);
+        if (build == null) return null;
+        var block = build instanceof ConstructBuild construct ? construct.current : build.block;
+        return block == null ? null : new Recipe(block, build.block.copyConfig ? build.config() : null, tile);
+    }
+
+    static String recipeUnavailable(Recipe recipe, boolean staged) {
+        if (staged) return "Finish or cancel the current draft";
+        if (Vars.player == null || !Vars.player.isBuilder()) return "No active builder";
+        if (recipe == null || !recipe.block().isVisible()) return "No placeable recipe here";
+        var block = recipe.block();
+        if (!block.unlockedNowHost()) return "Research required";
+        if (!block.environmentBuildable() || !block.supportsEnv(Vars.state.rules.env)) {
+            return "Unavailable in this environment";
+        }
+        return block.placeablePlayer ? null : "Player cannot place this block";
     }
 
     static boolean discovered(Tile tile) {
@@ -63,7 +114,7 @@ final class UpstreamNativeInspectMenu {
             && Vars.fogControl.isVisibleTile(Vars.player.team(), tile.x, tile.y));
     }
 
-    void draw(UpstreamTerrainRenderProbe target) {
+    void draw(UpstreamTerrainRenderProbe target, boolean staged) {
         var tile = Vars.world.tile(tileX, tileY);
         var unit = Vars.player == null ? null : Vars.player.unit();
         boolean known = discovered(tile);
@@ -72,13 +123,18 @@ final class UpstreamNativeInspectMenu {
         if (known && ore == null) ore = tile.drop();
         String unavailable = miningUnavailable(tile, unit);
         boolean mining = tile != null && unit != null && unit.mineTile == tile;
-        target.linkedSession(List.of("Tile " + tileX + ", " + tileY,
+        var recipe = recipeAt(tile);
+        String pickUnavailable = recipeUnavailable(recipe, staged);
+        int enabled = (1 << mineRow) - 1;
+        if (unavailable == null) enabled |= 1 << mineRow;
+        if (pickUnavailable == null) enabled |= 1 << recipeRow;
+        target.linkedSession(List.of(
             known ? "Floor: " + tile.floor().localizedName : "Undiscovered terrain",
             building == null ? "No visible building" : building.block.localizedName + " / " + building.team.localized(),
             building == null ? "" : "Health " + Math.round(building.health) + " / " + Math.round(building.maxHealth),
             ore == null ? "No visible ore" : "Ore: " + ore.localizedName,
-            mining ? "Stop mining" : unavailable == null ? "Mine" : unavailable),
-            "Inspect", "", unavailable == null ? mineRow : -1, false, false, "", false,
-            unavailable == null ? -1 : (1 << mineRow) - 1);
+            mining ? "Stop mining" : unavailable == null ? "Mine" : unavailable,
+            pickUnavailable == null ? "Pick recipe: " + recipe.block().localizedName : pickUnavailable),
+            "Inspect  /  " + tileX + ", " + tileY, "", focus, false, false, "", false, enabled);
     }
 }

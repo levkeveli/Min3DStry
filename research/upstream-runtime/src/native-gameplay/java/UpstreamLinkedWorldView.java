@@ -166,7 +166,11 @@ final class UpstreamLinkedWorldView {
 
         int direction = result.zoomStep();
         if (inspectMenu.open()) {
-            inspectMenu.input(result.pressed(), touch);
+            var picked = inspectMenu.input(result.pressed(), touch, draft.endpoints() != null);
+            if (picked != null) {
+                picked.select();
+                selectRecipe(picked.block());
+            }
             return result;
         }
         if (cameraMenu.open()) {
@@ -183,15 +187,7 @@ final class UpstreamLinkedWorldView {
             status.input(result.pressed(), touch);
         } else if (tab == GameplayTabs.BUILD) {
             Block block = build.input(result, touch);
-            if (block != null) {
-                recipe = block;
-                rotation = recipe.planRotation(rotation);
-                selectTool(UpstreamNativeDraftPlanner.Tool.SINGLE);
-                draft.cancel();
-                setTab(GameplayTabs.WORLD);
-                recipeOpenedWorld = true;
-                System.out.println("UPSTREAM_NATIVE_RECIPE name=" + recipe.name + " staged=false");
-            }
+            if (block != null) selectRecipe(block);
         } else if (drawn != null && (result.pressed() & (1 << 10)) != 0 && cursorX >= 0) {
             inspectMenu.show(cursorX, cursorY);
             return result;
@@ -397,6 +393,16 @@ final class UpstreamLinkedWorldView {
         }
     }
 
+    private void selectRecipe(Block block) {
+        recipe = block;
+        rotation = block.planRotation(rotation);
+        selectTool(UpstreamNativeDraftPlanner.Tool.SINGLE);
+        draft.cancel();
+        setTab(GameplayTabs.WORLD);
+        recipeOpenedWorld = true;
+        System.out.println("UPSTREAM_NATIVE_RECIPE name=" + block.name + " staged=false");
+    }
+
     private void selectTool(UpstreamNativeDraftPlanner.Tool next) {
         if (tool != next) {
             tool = next;
@@ -542,7 +548,7 @@ final class UpstreamLinkedWorldView {
 
     void drawControls(UpstreamTerrainRenderProbe target) {
         if (inspectMenu.open()) {
-            inspectMenu.draw(target);
+            inspectMenu.draw(target, draft.endpoints() != null);
             target.linkedTabs(-1);
             return;
         }

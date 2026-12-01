@@ -8,6 +8,7 @@ import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.world.blocks.distribution.Sorter.SorterBuild;
 import port.input.WorldDraftGesture.Endpoints;
 import port.input.LinkedWorldCamera.WorldPoint;
 import port.input.LinkedWorldCamera;
@@ -47,6 +48,7 @@ public final class UpstreamNativeDraftReference {
         verifyPilot();
         verifyCameraMenu();
         verifyInspect();
+        verifyPickRecipe();
     }
 
     private static void verifyQueue() {
@@ -170,16 +172,16 @@ public final class UpstreamNativeDraftReference {
         var inspect = new UpstreamNativeInspectMenu();
         inspect.show(tile.x, tile.y);
         require(UpstreamNativeInspectMenu.discovered(tile) && tile.drop() == Items.copper, "Read stock tile ore");
-        inspect.input(0, touch(160, 192));
+        inspect.input(0, touch(160, 165), false);
         require(unit.mineTile == tile && UpstreamLiveNetworkProbe.playerSnapshot(unit, 9, false).mining == tile,
             "Touch starts mining through the stock player snapshot");
 
-        inspect.input(1, -1);
+        inspect.input(1, -1, false);
         require(unit.mineTile == null, "A stops mining the selected ore");
         unit.set(tile.worldx() - unit.type.mineRange - 16f, tile.worldy());
         require("Ore is out of mining range".equals(UpstreamNativeInspectMenu.miningUnavailable(tile, unit)),
             "Mine shows the stock range restriction");
-        inspect.input(1, -1);
+        inspect.input(1, -1, false);
         require(unit.mineTile == null, "A cannot start mining outside range");
         unit.set(tile.worldx(), tile.worldy());
         unit.stack().set(Items.lead, 1);
@@ -198,12 +200,51 @@ public final class UpstreamNativeDraftReference {
             "Undiscovered tiles do not disclose ore eligibility");
         Vars.fogControl = fogControl;
         rules.fog = rules.staticFog = false;
-        inspect.input(0, touch(150, 220));
+        inspect.input(0, touch(150, 220), false);
         require(!inspect.open(), "Touch Back closes Inspect");
         inspect.show(tile.x, tile.y);
-        inspect.input(2, -1);
+        inspect.input(2, -1, false);
         require(!inspect.open(), "B closes Inspect");
         System.out.println("UPSTREAM_NATIVE_INSPECT ore=stock building=stock mine=ok stop=ok snapshot=ok range=ok carry=ok fog=ok back=ok");
+    }
+
+    private static void verifyPickRecipe() {
+        var unit = Vars.player.unit();
+        var tile = Vars.world.tile(85, 25);
+        tile.setBlock(Blocks.sorter, Team.sharded);
+        ((SorterBuild)tile.build).sortItem = Items.lead;
+        var inspect = new UpstreamNativeInspectMenu();
+        inspect.show(tile.x, tile.y);
+        require(inspect.input((1 << 7) | 1, -1, true) == null && inspect.open() && unit.plans().isEmpty(),
+            "Pick recipe cannot replace a staged draft");
+        var recipe = inspect.input(1, -1, false);
+        require(recipe != null && recipe.block() == Blocks.sorter && recipe.config() == Items.lead && !inspect.open(),
+            "D-pad and A pick the visible sorter's stock filter");
+
+        Object lastConfig = Blocks.sorter.lastConfig;
+        recipe.select();
+        var preview = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.SINGLE,
+            recipe.block(), 0, new Endpoints(85, 23, 85, 23));
+        require(preview.size == 1 && preview.first().config == Items.lead && unit.plans().isEmpty(),
+            "The draft reads the picked configuration without queuing or changing the source building");
+        require(tile.build.config() == Items.lead, "Picking preserves the source configuration");
+        Blocks.sorter.lastConfig = lastConfig;
+
+        var queued = new BuildPlan(tile.x, tile.y, 0, Blocks.invertedSorter, Items.copper);
+        unit.addBuild(queued);
+        inspect.show(tile.x, tile.y);
+        recipe = inspect.input(0, touch(160, 192), false);
+        require(recipe != null && recipe.block() == Blocks.invertedSorter && recipe.config() == Items.copper
+            && unit.plans().contains(queued, true), "Touch Pick prioritises the queued stock plan");
+        unit.plans().clear();
+
+        var fogControl = Vars.fogControl;
+        Vars.fogControl = null;
+        Vars.state.rules.staticFog = Vars.state.rules.fog = true;
+        require(UpstreamNativeInspectMenu.recipeAt(tile) == null, "The picker cannot expose a hidden configuration");
+        Vars.fogControl = fogControl;
+        Vars.state.rules.staticFog = Vars.state.rules.fog = false;
+        System.out.println("UPSTREAM_NATIVE_PICK_RECIPE config=stock pending=stock draft=preserved fog=ok queued=false");
     }
 
     private static void verifyCameraMenu() {
