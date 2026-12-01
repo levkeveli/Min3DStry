@@ -1692,7 +1692,7 @@ static bool catalog_label(const char *text, float x, float y, float scale, float
     return false;
 }
 
-void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size) {
+void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size, int32_t show_camera) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1708,6 +1708,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     C2D_DrawRectSolid(cursor_left, cursor_top + cursor_span - 1, 0.5f, cursor_span, 1, accent);
     C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, 1, cursor_span, accent);
     C2D_DrawRectSolid(cursor_left + cursor_span - 1, cursor_top, 0.5f, 1, cursor_span, accent);
+    if (!show_camera) return;
     C2D_DrawRectSolid(0, 192, 0.5f, 80, 24, edge);
     C2D_DrawRectSolid(1, 193, 0.5f, 78, 22, follow ? accent : control);
     catalog_label("Follow", 40, 198, 0.43f, 75, follow ? C2D_Color32(22, 26, 30, 255) : text);
@@ -1814,6 +1815,13 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
             C2D_DrawRectSolid(x - size / 2, y - size / 2, 0.5f, size, size, quads[3] == 1 ? valid : invalid);
         }
     }
+}
+
+void m3ds_terrain_linked_link_footer(const char *notice, const char *action, int32_t available) {
+    if (!linked_pane()) return;
+    linked_cell(0, 192, 320, 24, notice, false, true);
+    linked_cell(0, 216, 160, 24, action, false, available);
+    linked_cell(160, 216, 160, 24, "Cancel", false, true);
 }
 
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,

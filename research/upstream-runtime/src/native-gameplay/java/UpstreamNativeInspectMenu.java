@@ -11,9 +11,10 @@ import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
-    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 2, rotateRightRow = 3, configureRow = 4;
+    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 2, rotateRightRow = 3, configureRow = 4, linkRow = 5;
     private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
     private final boolean multiplayer;
+    private Building linkSource;
     private boolean open, actions;
     private int tileX, tileY, focus;
 
@@ -31,6 +32,18 @@ final class UpstreamNativeInspectMenu {
 
     boolean open() {
         return open;
+    }
+
+    Building takeLinkSource() {
+        var source = linkSource;
+        linkSource = null;
+        return source;
+    }
+
+    void reset() {
+        configuration.close();
+        linkSource = null;
+        open = false;
     }
 
     void show(int x, int y) {
@@ -68,7 +81,7 @@ final class UpstreamNativeInspectMenu {
             focus = mineRow;
             return null;
         }
-        int first = actions ? rotateLeftRow : mineRow, last = actions ? configureRow : recipeRow;
+        int first = actions ? rotateLeftRow : mineRow, last = actions ? linkRow : recipeRow;
         int step = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
         focus = first + Math.floorMod(focus + step - first, last - first + 1);
         int row = (y - 54) / 26;
@@ -82,6 +95,8 @@ final class UpstreamNativeInspectMenu {
             var building = visibleBuilding(tile);
             if (focus == configureRow) {
                 configuration.show(building);
+            } else if (focus == linkRow) {
+                if (UpstreamNativeLinkTarget.sourceUnavailable(building) == null) linkSource = building;
             } else if (rotationUnavailable(building) == null) {
                 boolean clockwise = focus == rotateRightRow;
                 Call.rotateBlock(Vars.player, building, clockwise);
@@ -205,12 +220,15 @@ final class UpstreamNativeInspectMenu {
         String unavailable = rotationUnavailable(building);
         boolean enabled = unavailable == null;
         String configUnavailable = UpstreamNativeBuildingConfig.unavailable(building);
-        int enabledRows = enabled ? 15 : 3;
+        String linkUnavailable = UpstreamNativeLinkTarget.sourceUnavailable(building);
+        int enabledRows = enabled ? (1 << configureRow) - 1 : (1 << rotateLeftRow) - 1;
         if (configUnavailable == null) enabledRows |= 1 << configureRow;
+        if (linkUnavailable == null) enabledRows |= 1 << linkRow;
         target.linkedSession(List.of(
             building == null ? "Building rotation" : building.block.localizedName,
             enabled ? "Rotation: " + building.rotation * 90 + " degrees" : unavailable,
-            "Rotate left", "Rotate right", configUnavailable == null ? "Configure" : configUnavailable),
+            "Rotate left", "Rotate right", configUnavailable == null ? "Configure" : configUnavailable,
+            linkUnavailable == null ? "Link" : linkUnavailable),
             "Inspect  /  Actions", "", focus, true, false, "", false, enabledRows);
     }
 }

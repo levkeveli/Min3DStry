@@ -39,6 +39,10 @@ final class UpstreamNativeBuildingConfig {
         return target != null;
     }
 
+    void close() {
+        target = null;
+    }
+
     static String unavailable(Building building) {
         if (building == null || !building.isValid()) return "No visible building";
         if (Vars.player == null || Vars.player.dead()) return "No active unit";

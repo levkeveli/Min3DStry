@@ -1,6 +1,7 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.math.geom.Point2;
 import arc.mock.MockAudio;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
@@ -14,7 +15,11 @@ import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.net.Net;
+import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
+import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
 import mindustry.world.blocks.distribution.Sorter.SorterBuild;
+import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
+import mindustry.world.blocks.payloads.PayloadMassDriver.PayloadDriverBuild;
 import port.input.WorldDraftGesture.Endpoints;
 import port.input.LinkedWorldCamera.WorldPoint;
 import port.input.LinkedWorldCamera;
@@ -58,6 +63,7 @@ public final class UpstreamNativeDraftReference {
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        verifyLinkTarget();
     }
 
     private static void verifyQueue() {
@@ -382,6 +388,72 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyLinkTarget() {
+        var a = Vars.world.tile(30, 30);
+        var b = Vars.world.tile(33, 30);
+        var c = Vars.world.tile(33, 31);
+        a.setBlock(Blocks.itemBridge, Team.sharded);
+        b.setBlock(Blocks.itemBridge, Team.sharded);
+        c.setBlock(Blocks.itemBridge, Team.sharded);
+        var bridge = (ItemBridgeBuild)a.build;
+        var other = (ItemBridgeBuild)b.build;
+        var inspect = new UpstreamNativeInspectMenu(false);
+        inspect.show(a.x, a.y);
+        inspect.input(1 << 4, -1, false);
+        inspect.input(0, touch(160, 192), false);
+        require(inspect.takeLinkSource() == bridge, "Touch Link takes the inspected building as source");
+
+        var link = new UpstreamNativeLinkTarget();
+        link.begin(bridge);
+        require(link.unavailable(other) == null && bridge.link == -1, "Selecting a target does not link it");
+        require(!link.confirm(c.build) && bridge.link == -1 && link.active(), "Off-axis bridges are rejected");
+        link.close();
+        require(!link.active() && bridge.link == -1, "Cancel leaves the bridge unchanged");
+        link.begin(bridge);
+        require(link.confirm(other) && bridge.link == other.pos(), "Confirm uses the stock bridge callback");
+        link.begin(other);
+        require("Reverse link".equals(link.action(bridge)) && link.confirm(bridge)
+            && other.link == bridge.pos() && bridge.link == -1, "Reverse a confirmed stock bridge link");
+        link.begin(other);
+        require("Unlink".equals(link.action(bridge)) && link.confirm(bridge) && other.link == -1, "Unlink explicitly");
+
+        a.setBlock(Blocks.powerNode, Team.sharded);
+        b.setBlock(Blocks.powerNode, Team.sharded);
+        a.build.configure(new Point2[0]);
+        b.build.configure(new Point2[0]);
+        link.begin(a.build);
+        require(link.confirm(b.build) && a.build.power.links.contains(b.pos()) && b.build.power.links.contains(a.pos()),
+            "The stock power callback updates both ends");
+        link.begin(a.build);
+        require(link.confirm(b.build) && !a.build.power.links.contains(b.pos()), "Confirm unlinks stock power");
+
+        a.setBlock(Blocks.microProcessor, Team.sharded);
+        b.setBlock(Blocks.switchBlock, Team.sharded);
+        var processor = (LogicBuild)a.build;
+        link.begin(processor);
+        require(link.confirm(b.build) && processor.links.size == 1, "Confirm adds the stock processor link");
+        link.begin(processor);
+        require(link.confirm(b.build) && processor.links.isEmpty(), "Confirm removes the stock processor link");
+        b.setBlock(Blocks.switchBlock, Team.crux);
+        link.begin(processor);
+        require(!link.confirm(b.build), "Enemy target fails the processor's stock validation");
+        a.setBlock(Blocks.air);
+        require(!link.confirm(b.build), "A removed source cannot submit a link");
+
+        a.setBlock(Blocks.massDriver, Team.sharded);
+        var distant = Vars.world.tile(35, 30);
+        distant.setBlock(Blocks.massDriver, Team.sharded);
+        link.begin(a.build);
+        require(link.confirm(distant.build) && ((MassDriverBuild)a.build).link == distant.pos(),
+            "Confirm points a stock mass driver at its target");
+        a.setBlock(Blocks.payloadMassDriver, Team.sharded);
+        distant.setBlock(Blocks.payloadMassDriver, Team.sharded);
+        link.begin(a.build);
+        require(link.confirm(distant.build) && ((PayloadDriverBuild)a.build).link == distant.pos(),
+            "Confirm points a stock payload driver at its target");
+        System.out.println("UPSTREAM_NATIVE_LINK bridge=stock power=stock logic=stock drivers=stock cancel=ok invalid=blocked");
     }
 
     private static void verifyCameraMenu() {
