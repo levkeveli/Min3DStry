@@ -457,6 +457,11 @@ if (usesLiveNetwork) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
     }
+    tasks.register('runStockProcessorEditorJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamProcessorConfigurationReference'
+    }
     tasks.register('runStockHostPacketCodecJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath

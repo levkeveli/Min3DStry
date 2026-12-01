@@ -501,20 +501,23 @@
       "domain": "Logic & Processors",
       "name": "In-World Processors, Logic Displays & Editor UI",
       "weight": 3,
-      "status": "partial-arm11",
+      "status": "complete",
       "modes": ["offline", "multiplayer"],
       "issue": 405,
       "evidence": [
         "docs/gameplay/offline-singleplayer.md",
         "tools/verify_stock_offline_logic.py",
         "tools/verify_stock_processor_editor.py",
+        "tools/verify_stock_processor_actions.py",
+        "research/upstream-runtime/src/network-live/host/UpstreamProcessorConfigurationReference.java",
+        ".github/workflows/upstream-arm11-smoke.yml",
         "docs/gameplay/touch-build-palette.md",
         "tools/verify_stock_world_messages.py",
         "tools/verify_upstream_live_net.py",
         "research/upstream-runtime/src/network-render/java/port/logic/UpstreamClientLogic.java",
         "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerApp.java"
       ],
-      "notes": "Offline and live ARM11 clients execute stock processors and draw Canvas, normal, large and tiled Logic Displays plus display-backed markers with the original logic font. Both Azahar profiles passed the offline replay and the live client-local write check; the unmodified v160.8 server reopened the saves. The New 3DS processor editor replay at 28391b1 verified the rendered instruction list, exact edited stock source, two links and Canvas pixel 5 against the unmodified v160.8 live server and after reopening the offline save. The New 3DS replay at bbc35e5d opened the player variables and built-in variable documentation offline and against the unmodified Java server. The original source, two links and Canvas output survived inspection. The stock restart and clear actions preserve links. The original Java replay observed a restart with the same source, then an empty program only after confirmation and apply. The New 3DS world-processor replay verified a stock announcement, busy-toast retry, translated notification and mission offline and against the original Java server. The remaining desktop visual editor controls are open."
+      "notes": "Offline and live ARM11 clients execute stock processors and draw Canvas, normal, large and tiled Logic Displays plus display-backed markers with the original logic font. Both Azahar profiles passed the offline replay and the live client-local write check; the unmodified v160.8 server reopened the saves. The New 3DS processor editor replay at 28391b1 verified the rendered instruction list, exact edited stock source, two links and Canvas pixel 5 against the unmodified v160.8 live server and after reopening the offline save. The New 3DS replay at bbc35e5d opened the player variables and built-in variable documentation offline and against the unmodified Java server. The original source, two links and Canvas output survived inspection. The stock restart and clear actions preserve links. The original Java replay observed a restart with the same source, then an empty program only after confirmation and apply. The New 3DS world-processor replay verified a stock announcement, busy-toast retry, translated notification and mission offline and against the original Java server. The stock @edit actions are now complete. The New 3DS replay `tools/verify_stock_processor_actions.py` opens the action page from the original instruction list, restarts, cancels the stock clear confirmation, then confirms it, and the unmodified server reads the result back. The shared-JVM reference `runStockProcessorEditorJvm` runs the same port code against the pinned v160.8 classes on the stock Glacier map and asserts UPSTREAM_PROCESSOR_EDIT_REFERENCE, UPSTREAM_PROCESSOR_VARIABLES_REFERENCE, UPSTREAM_PROCESSOR_ACTIONS_REFERENCE and UPSTREAM_PROCESSOR_NAME_REFERENCE (restart, cancel, clear with links preserved, and the privileged world-processor tag). Import and export stand in for the desktop clipboard copy and load through the SD clipboard file, the platform clipboard on the handheld."
     },
     {
       "id": "campaign-backend-saves",
