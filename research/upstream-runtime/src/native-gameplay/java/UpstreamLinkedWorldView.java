@@ -39,6 +39,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
+    private final UpstreamNativeSchematics schematics;
     private final UpstreamNativeLinkTarget link = new UpstreamNativeLinkTarget();
     private UpstreamNativePayloadMenu.DropTarget dropTarget;
     private final PilotContact pilotContact = new PilotContact();
@@ -81,6 +82,7 @@ final class UpstreamLinkedWorldView {
         this.multiplayer = multiplayer;
         map = new UpstreamLinkedMap(editor);
         inspectMenu = new UpstreamNativeInspectMenu(editor);
+        schematics = new UpstreamNativeSchematics(editor);
     }
 
     static UpstreamLinkedWorldView activate(boolean multiplayer, BiFunction<String, Integer, String> editor) {
@@ -114,6 +116,7 @@ final class UpstreamLinkedWorldView {
         if (!touching) {
             if (draft.captured()) System.out.println("UPSTREAM_NATIVE_DRAFT release=staged");
             draft.release();
+            schematics.release();
             pilotContact.release();
         }
         if (draft.blocked()) touch = -1;
@@ -129,13 +132,14 @@ final class UpstreamLinkedWorldView {
         recipeOpenedWorld = false;
         setTab(next);
         var result = select.update(held, pressed, Arm11HidInput.released(),
-            !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured());
+            !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured() || schematics.captured());
         if (result.dragBlocksZoom()) {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
         }
         if (changed) {
             draft.interrupt(touching);
+            schematics.interrupt(touching);
             pilotContact.interrupt(touching);
         }
         previousPanel = panel;
@@ -156,6 +160,7 @@ final class UpstreamLinkedWorldView {
         }
         if (result.toggleMap() && Vars.player != null) {
             draft.interrupt(touching);
+            schematics.interrupt(touching);
             pilotContact.interrupt(touching);
             if (mapOpen) {
                 map.close();
@@ -176,6 +181,14 @@ final class UpstreamLinkedWorldView {
         int direction = result.zoomStep();
         if (targetActive()) {
             targetInput(result, touch, seconds);
+            return result;
+        }
+        if (schematics.panelOpen()) {
+            schematics.input(result.pressed(), touch);
+            if (schematics.takePlacementEntry()) {
+                setTab(GameplayTabs.WORLD);
+                recipeOpenedWorld = true;
+            }
             return result;
         }
         if (inspectMenu.open()) {
@@ -206,8 +219,16 @@ final class UpstreamLinkedWorldView {
         } else if (tab == GameplayTabs.STATUS) {
             status.input(result.pressed(), touch);
         } else if (tab == GameplayTabs.BUILD) {
+            int tx = touch & 0xffff;
+            if ((result.pressed() & (1 << 11)) != 0 || (touch >= 0 && touch >>> 16 >= 216 && tx >= 80 && tx < 188)) {
+                schematics.showLibrary();
+                return result;
+            }
             Block block = build.input(result, touch);
             if (block != null) selectRecipe(block);
+        } else if (schematics.worldActive() && drawn != null) {
+            schematicInput(result, touch, seconds, touching);
+            return result;
         } else if (drawn != null && (result.pressed() & (1 << 10)) != 0 && cursorX >= 0) {
             inspectMenu.show(cursorX, cursorY);
             return result;
@@ -270,6 +291,72 @@ final class UpstreamLinkedWorldView {
             pilot = pilotInput(result, pilotTool);
         }
         return result;
+    }
+
+    private void schematicInput(SelectGesture.Sample input, int touch, float seconds, boolean touching) {
+        int pressed = input.pressed();
+        if ((pressed & 2) != 0) {
+            schematics.interrupt(touching);
+            schematics.backWorld();
+            return;
+        }
+        if ((pressed & (1 << 10)) != 0 && cursorX >= 0) {
+            inspectMenu.show(cursorX, cursorY);
+            schematics.interrupt(touching);
+            return;
+        }
+        if ((pressed & (1 << 11)) != 0) {
+            if (schematics.copying()) tools = true;
+            else schematics.transformMenu();
+            schematics.interrupt(touching);
+            return;
+        }
+        panFromStick(seconds);
+        if (input.zoomStep() != 0) changeZoom(input.zoomStep());
+        if (schematics.captured()) {
+            var selected = pick(Arm11HidInput.touch());
+            if (selected != null) {
+                setCursor(selected.x(), selected.y());
+                schematics.extend(cursorX, cursorY);
+            }
+            return;
+        }
+        moveCursor(input, previousInputTime);
+        int x = touch & 0xffff, y = touch >>> 16;
+        if (touch >= 0 && y >= 216) {
+            if (schematics.copying()) {
+                if (x < 160) applySchematicAction();
+                else schematics.backWorld();
+            } else {
+                switch (x / 64) {
+                    case 0 -> schematics.rotate(1);
+                    case 1 -> schematics.rotate(-1);
+                    case 2 -> schematics.transformMenu();
+                    case 3 -> applySchematicAction();
+                    case 4 -> schematics.backWorld();
+                    default -> {}
+                }
+            }
+            return;
+        }
+        if (touch >= 0 && y < 192) {
+            var selected = pick(touch);
+            if (selected != null) {
+                setCursor(selected.x(), selected.y());
+                schematics.beginTouch(cursorX, cursorY);
+            }
+            return;
+        }
+        if ((pressed & SelectGesture.L) != 0) schematics.rotate(1);
+        if ((pressed & SelectGesture.R) != 0) schematics.rotate(-1);
+        if ((pressed & 1) != 0) applySchematicAction();
+    }
+
+    private void applySchematicAction() {
+        var unit = Vars.player == null ? null : Vars.player.unit();
+        if (cursorX < 0 || cursorY < 0) return;
+        var queued = schematics.worldAction(unit, cursorX, cursorY);
+        if (!queued.isEmpty()) planQueue.remember(unit, queued);
     }
 
     private boolean targetActive() {
@@ -428,10 +515,12 @@ final class UpstreamLinkedWorldView {
         }
         int dx = ((pressed & right) != 0 ? 1 : 0) - ((pressed & left) != 0 ? 1 : 0);
         int dy = ((pressed & down) != 0 ? 2 : 0) - ((pressed & up) != 0 ? 2 : 0);
-        toolFocus = secondToolPage ? Mathf.clamp(toolFocus + dx, 0, 1)
+        toolFocus = secondToolPage ? Mathf.clamp(toolFocus + dx + dy, 0, 3)
             : Mathf.clamp(toolFocus + dx + dy, 0, queueToolSlot);
         int selected = (pressed & 1) != 0 ? toolFocus : -1;
-        if (secondToolPage && touch >= 0 && y >= 52 && y < 92) selected = (touch & 0xffff) < 160 ? 0 : 1;
+        if (secondToolPage && touch >= 0 && y >= 52 && y < 132) {
+            selected = (y - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
+        }
         if (!secondToolPage && touch >= 0 && y >= 52 && y < 212) {
             selected = ((touch >>> 16) - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
         }
@@ -442,6 +531,14 @@ final class UpstreamLinkedWorldView {
             tools = false;
         } else if (secondToolPage && selected == 1) {
             cameraMenu.show();
+            tools = false;
+        } else if (secondToolPage && selected == 2) {
+            if (Vars.state.rules.schematicsAllowed) {
+                schematics.beginCopy();
+                tools = false;
+            }
+        } else if (secondToolPage && selected == 3) {
+            schematics.showLibrary();
             tools = false;
         } else if (!secondToolPage && selected == queueToolSlot) {
             tools = false;
@@ -467,6 +564,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private void selectTool(UpstreamNativeDraftPlanner.Tool next) {
+        schematics.leaveWorld();
         if (tool != next) {
             tool = next;
             draft.cancel();
@@ -555,7 +653,10 @@ final class UpstreamLinkedWorldView {
         if (dx != 0 || dy != 0) {
             setCursor(Mathf.clamp(cursorX + dx, 0, Vars.world.width() - 1),
                 Mathf.clamp(cursorY + dy, 0, Vars.world.height() - 1));
-            if (!targetActive()) draft.extend(cursorX, cursorY);
+            if (!targetActive()) {
+                if (schematics.worldActive()) schematics.extend(cursorX, cursorY);
+                else draft.extend(cursorX, cursorY);
+            }
         }
     }
 
@@ -578,6 +679,7 @@ final class UpstreamLinkedWorldView {
             link.close();
             dropTarget = null;
             inspectMenu.reset();
+            schematics.reset();
             camera.follow();
             cursorX = cursorY = -1;
             selectTool(UpstreamNativeDraftPlanner.Tool.INSPECT);
@@ -597,7 +699,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open();
+        return tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen();
     }
 
     boolean blocksGameplay() {
@@ -634,6 +736,11 @@ final class UpstreamLinkedWorldView {
             target.linkedTabs(-1);
             return;
         }
+        if (schematics.panelOpen()) {
+            schematics.draw(target);
+            target.linkedTabs(-1);
+            return;
+        }
         if (inspectMenu.open()) {
             inspectMenu.draw(target, draft.endpoints() != null, previousInputTime);
             target.linkedTabs(-1);
@@ -662,9 +769,14 @@ final class UpstreamLinkedWorldView {
             case STATUS -> status.draw(target, zoom());
             case BUILD -> build.draw(target, zoom());
             case WORLD -> {
-                int eligible = tools ? 0 : drawWorldControls(target);
-                target.linkedWorldFooter(tool.ordinal(), draft.endpoints() != null, eligible, tools,
-                    recipe != null, toolFocus, previousInputTime < zoomHintUntil, secondToolPage);
+                if (!tools && schematics.worldActive() && drawn != null) {
+                    schematics.drawWorld(target, drawn, Vars.player.unit(), cursorX, cursorY, camera.following(), zoom());
+                } else {
+                    int eligible = tools ? 0 : drawWorldControls(target);
+                    target.linkedWorldFooter(tool.ordinal(), draft.endpoints() != null, eligible, tools,
+                        recipe != null, toolFocus, previousInputTime < zoomHintUntil, secondToolPage,
+                        Vars.state.rules.schematicsAllowed);
+                }
             }
         }
         target.linkedTabs(tools ? -1 : tab.ordinal());

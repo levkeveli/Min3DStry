@@ -57,10 +57,12 @@ final class UpstreamNativeBuildTab {
         clamp(entries.size);
         int page = focus / cells;
         int start = page * cells;
+        int pages = Math.max(1, (entries.size + cells - 1) / cells);
         Arrays.fill(iconIds, -1);
         for (int i = 0; i < cells && start + i < entries.size; i++) iconIds[i] = entries.get(start + i).id;
         var block = entries.isEmpty() ? null : entries.get(focus);
-        String categoryName = Core.bundle.get("database-tag." + category.name(), category.name());
+        String categoryName = Core.bundle.get("database-tag." + category.name(), category.name())
+            + "  " + (page + 1) + "/" + pages;
         String name = block == null ? "No available recipes" : block.localizedName;
         var costs = new StringBuilder();
         String unavailable = unavailable(block);
@@ -79,7 +81,7 @@ final class UpstreamNativeBuildTab {
             }
         }
         target.linkedBuildTab(iconIds, block == null ? -1 : focus % cells, categoryName, name, costs.toString(),
-            page + 1, Math.max(1, (entries.size + cells - 1) / cells), zoom);
+            page + 1, pages, zoom);
     }
 
     private void refreshEntries() {

@@ -70,7 +70,10 @@ def main():
     buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
     buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
     taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=405 + delay,
+    buttons = {(when + 20 if when >= 153 else when): mask for when, mask in buttons.items()}
+    taps = {(when + 20 if when >= 153 else when): point for when, point in taps.items()}
+    buttons.update({153: sp.KEY_Y, 161: sp.KEY_B})
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=425 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -125,6 +128,8 @@ def main():
             capture(rpc, args.output / "resources.png", (49, 274), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 35)
             capture(rpc, args.output / "build.png", (49, 272), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=\d+", 35)
+            capture(rpc, args.output / "schematics-library.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=[a-z0-9-]+ staged=false", 40)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT release=staged", 35)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=true", 45)

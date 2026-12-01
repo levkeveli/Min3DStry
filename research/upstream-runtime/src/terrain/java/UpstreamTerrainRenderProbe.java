@@ -343,9 +343,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     void linkedWorldFooter(int tool, boolean staged, int count, boolean tools, boolean hasRecipe, int focus,
-                           boolean zoomHint, boolean secondToolPage) {
+                           boolean zoomHint, boolean secondToolPage, boolean copyAllowed) {
         NativeTerrain.linkedWorldFooter(tool, staged ? 1 : 0, count, tools ? 1 : 0, hasRecipe ? 1 : 0, focus,
-            zoomHint ? 1 : 0, secondToolPage ? 1 : 0);
+            zoomHint ? 1 : 0, secondToolPage ? 1 : 0, copyAllowed ? 1 : 0);
+    }
+
+    void linkedSchematicFooter(String title, int count) {
+        byte[] name = text(title);
+        NativeTerrain.linkedSchematicFooter(Address.ofData(name), count);
     }
 
     void linkedDraft(int[] quads, int count) {
@@ -552,7 +557,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_world_footer")
         static native void linkedWorldFooter(int tool, int staged, int count, int tools, int hasRecipe, int focus,
-                                             int zoomHint, int secondToolPage);
+                                             int zoomHint, int secondToolPage, int copyAllowed);
+
+        @Import(name = "m3ds_terrain_linked_schematic_footer")
+        static native void linkedSchematicFooter(Address title, int count);
 
         @Import(name = "m3ds_terrain_linked_draft")
         static native void linkedDraft(Address quads, int count);

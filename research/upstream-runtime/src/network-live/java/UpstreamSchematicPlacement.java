@@ -275,16 +275,20 @@ final class UpstreamSchematicPlacement {
         anchorX = x;
         anchorY = y;
         preview = stock().toPlans(Schematics.rotate(selected, turns), x, y);
+        checkPreview(unit, preview);
+        System.out.println("UPSTREAM_SCHEMATIC_PREVIEW x=" + x + " y=" + y + " turns=" + turns + " plans=" + preview.size);
+    }
+
+    void checkPreview(Unit unit, Seq<BuildPlan> plans) {
         var existing = new QuadTree<BuildPlan>(new Rect(-Vars.tilesize, -Vars.tilesize,
             (Vars.world.width() + 2) * Vars.tilesize, (Vars.world.height() + 2) * Vars.tilesize));
         for (BuildPlan placed : unit.plans()) {
             if (!placed.breaking) existing.insert(placed);
         }
-        for (BuildPlan plan : preview) {
+        for (BuildPlan plan : plans) {
             plan.cachedValid = canQueue(unit, plan, existing);
             if (plan.cachedValid) existing.insert(plan);
         }
-        System.out.println("UPSTREAM_SCHEMATIC_PREVIEW x=" + x + " y=" + y + " turns=" + turns + " plans=" + preview.size);
     }
 
     private boolean canQueue(Unit unit, BuildPlan plan, QuadTree<BuildPlan> existing) {
@@ -313,7 +317,7 @@ final class UpstreamSchematicPlacement {
         if (count > 0) cancel();
     }
 
-    private Schematics stock() {
+    Schematics stock() {
         if (stock == null) stock = new Schematics();
         return stock;
     }
@@ -377,7 +381,7 @@ final class UpstreamSchematicPlacement {
         return destination;
     }
 
-    private Fi writeCapture(Schematic schematic, String name, Predicate<String> confirmReplacement) throws IOException {
+    Fi writeCapture(Schematic schematic, String name, Predicate<String> confirmReplacement) throws IOException {
         directory.mkdirs();
         Fi destination = availableCaptureFile();
         Schematic previous = null;

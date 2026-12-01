@@ -1831,8 +1831,20 @@ void m3ds_terrain_linked_target_footer(const char *notice, const char *action, i
     linked_cell(160, 216, 160, 24, "Cancel", false, true);
 }
 
+void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count) {
+    if (!linked_pane()) return;
+    linked_cell(0, 192, 320, 24, title, false, true);
+    linked_cell(0, 216, 64, 24, "Rotate left", false, true);
+    linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    linked_cell(128, 216, 64, 24, "Tools", false, true);
+    char place[24];
+    snprintf(place, sizeof(place), "Place %ld", (long)count);
+    linked_cell(192, 216, 64, 24, count > 0 ? place : "Blocked", false, count > 0);
+    linked_cell(256, 216, 64, 24, "Back", false, true);
+}
+
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
-                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page) {
+                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page, int32_t copy_allowed) {
     if (!linked_pane()) return;
     static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
         "Place area", "Remove area", "Rebuild area", "Plan queue"};
@@ -1841,6 +1853,8 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
         if (second_page) {
             linked_cell(0, 52, 160, 40, "Pilot", focus == 0, true);
             linked_cell(160, 52, 160, 40, "Camera", focus == 1, true);
+            linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
+            linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
@@ -1959,9 +1973,7 @@ void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char
     }
     catalog_label(name, 160, 169, 0.47f, 302, C2D_Color32(233, 236, 238, 255));
     catalog_label(requirements, 160, 188, 0.43f, 302, C2D_Color32(170, 180, 188, 255));
-    char pagination[32];
-    snprintf(pagination, sizeof(pagination), "%ld/%ld", (long)page, (long)pages);
-    linked_page_footer(page, pages, pagination, zoom);
+    linked_page_footer(page, pages, "Schematics", zoom);
 }
 
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {
