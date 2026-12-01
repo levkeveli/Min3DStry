@@ -12,6 +12,8 @@ import mindustry.world.Tiles;
 import port.input.Arm11HidInput;
 import port.input.GameplayTabs;
 import port.input.LinkedWorldCamera;
+import port.input.PilotCommand;
+import port.input.PilotContact;
 import port.input.SelectGesture;
 import port.input.WorldDraftGesture;
 
@@ -21,6 +23,7 @@ final class UpstreamLinkedWorldView {
     private static final int right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private static final int dpad = left | right | up | down;
     private static final int stylus = 1 << 20;
+    private static final int queueToolSlot = 7;
     private final SelectGesture select = new SelectGesture();
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
     private final UpstreamLinkedMap map = new UpstreamLinkedMap();
@@ -29,6 +32,8 @@ final class UpstreamLinkedWorldView {
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
     private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
+    private final PilotContact pilotContact = new PilotContact();
+    private PilotCommand pilot = PilotCommand.IDLE;
     private final boolean multiplayer;
     private boolean canHost, hosting;
     private final IntSeq preview = new IntSeq();
@@ -44,6 +49,7 @@ final class UpstreamLinkedWorldView {
     private boolean tools;
     private boolean resumeFollow;
     private int toolFocus;
+    private boolean secondToolPage;
     private boolean previousTools;
     private boolean recipeOpenedWorld;
     private boolean restored;
@@ -89,6 +95,7 @@ final class UpstreamLinkedWorldView {
     }
 
     SelectGesture.Sample input(boolean panel, int touch, long now) {
+        pilot = PilotCommand.IDLE;
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
         int held = Arm11HidInput.held();
@@ -96,6 +103,7 @@ final class UpstreamLinkedWorldView {
         if (!touching) {
             if (draft.captured()) System.out.println("UPSTREAM_NATIVE_DRAFT release=staged");
             draft.release();
+            pilotContact.release();
         }
         if (draft.blocked()) touch = -1;
         boolean startPressed = (pressed & (1 << 3)) != 0;
@@ -110,12 +118,15 @@ final class UpstreamLinkedWorldView {
         recipeOpenedWorld = false;
         setTab(next);
         var result = select.update(held, pressed, Arm11HidInput.released(),
-            !panel && !localPanel, changed, draft.captured());
+            !panel && !localPanel, changed, draft.captured() || pilotContact.captured());
         if (result.dragBlocksZoom()) {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
         }
-        if (changed) draft.interrupt(touching);
+        if (changed) {
+            draft.interrupt(touching);
+            pilotContact.interrupt(touching);
+        }
         previousPanel = panel;
         previousMap = mapOpen;
         previousTools = localPanel;
@@ -134,6 +145,7 @@ final class UpstreamLinkedWorldView {
         }
         if (result.toggleMap() && Vars.player != null) {
             draft.interrupt(touching);
+            pilotContact.interrupt(touching);
             if (mapOpen) {
                 map.close();
                 reportMapReturn();
@@ -170,13 +182,13 @@ final class UpstreamLinkedWorldView {
                 recipeOpenedWorld = true;
                 System.out.println("UPSTREAM_NATIVE_RECIPE name=" + recipe.name + " staged=false");
             }
-        } else if (draft.captured() && drawn != null) {
+        } else if (!pilotContact.captured() && draft.captured() && drawn != null) {
             var picked = pick(Arm11HidInput.touch());
             if (picked != null) {
                 setCursor(picked.x(), picked.y());
                 draft.extend(cursorX, cursorY);
             }
-        } else if (touch >= 0 && drawn != null) {
+        } else if (!pilotContact.captured() && touch >= 0 && drawn != null) {
             int x = touch & 0xffff;
             int y = touch >>> 16;
             if (y >= 216) {
@@ -192,7 +204,8 @@ final class UpstreamLinkedWorldView {
                 var picked = pick(touch);
                 if (picked != null) {
                     setCursor(picked.x(), picked.y());
-                    if (tool != UpstreamNativeDraftPlanner.Tool.INSPECT) {
+                    if (tool == UpstreamNativeDraftPlanner.Tool.PILOT) pilotContact.press(true);
+                    else if (usesDraft()) {
                         draft.beginTouch(cursorX, cursorY);
                         resumeFollow = false;
                         System.out.println("UPSTREAM_NATIVE_DRAFT capture=" + tool);
@@ -212,23 +225,59 @@ final class UpstreamLinkedWorldView {
                 + " span=" + view.width() / Vars.tilesize + "x" + view.height() / Vars.tilesize);
         }
         if (tab == GameplayTabs.WORLD && !tools && !recipeOpenedWorld && drawn != null) {
-            panFromStick(seconds);
+            if (tool != UpstreamNativeDraftPlanner.Tool.PILOT) panFromStick(seconds);
             if (!draft.captured()) moveCursor(result, now);
             if ((result.pressed() & (1 << 11)) != 0) {
                 draft.interrupt(touching);
+                pilotContact.interrupt(touching);
                 tools = true;
             }
             if ((result.pressed() & (1 << 1)) != 0) {
                 draft.interrupt(touching);
+                pilotContact.interrupt(touching);
                 cancelPlacement();
             }
-            if (tool != UpstreamNativeDraftPlanner.Tool.INSPECT && !tools && !draft.captured()) {
+            if (usesDraft() && !tools && !draft.captured()) {
                 if ((result.pressed() & SelectGesture.L) != 0) rotate(-1);
                 if ((result.pressed() & SelectGesture.R) != 0) rotate(1);
                 if ((result.pressed() & 1) != 0) primaryAction();
             }
         }
+        boolean pilotTool = tab == GameplayTabs.WORLD && tool == UpstreamNativeDraftPlanner.Tool.PILOT;
+        if (!tools && (tab == GameplayTabs.STATUS || pilotTool)) {
+            pilot = pilotInput(result, pilotTool);
+        }
         return result;
+    }
+
+    PilotCommand pilotCommand() {
+        return pilot;
+    }
+
+    private PilotCommand pilotInput(SelectGesture.Sample buttons, boolean stylusAim) {
+        var aim = stylusAim && pilotContact.captured() && drawn != null
+            ? aimPoint(Arm11HidInput.touch()) : null;
+        int axes = Arm11HidInput.axes() >>> 16;
+        int x = (byte)axes, y = (byte)(axes >> 8);
+        if (x * x + y * y <= 20 * 20) {
+            requireNeutralStick = false;
+            x = y = 0;
+        } else if (requireNeutralStick) {
+            x = y = 0;
+        }
+        boolean fire = aim != null || (buttons.held() & SelectGesture.R) != 0;
+        boolean boost = (buttons.held() & SelectGesture.L) != 0;
+        if (aim == null && x == 0 && y == 0 && !fire && !boost) return PilotCommand.IDLE;
+        return new PilotCommand(x / 127f, y / 127f, aim, fire, boost);
+    }
+
+    private LinkedWorldCamera.WorldPoint aimPoint(int packedTouch) {
+        if (pick(packedTouch) == null) return null;
+        return drawn.touchWorld(packedTouch & 0xffff, packedTouch >>> 16);
+    }
+
+    private boolean usesDraft() {
+        return tool != UpstreamNativeDraftPlanner.Tool.INSPECT && tool != UpstreamNativeDraftPlanner.Tool.PILOT;
     }
 
     private LinkedWorldCamera.TileTarget pick(int packedTouch) {
@@ -249,6 +298,11 @@ final class UpstreamLinkedWorldView {
             if (x >= 128 && x < 192) tools = true;
             return;
         }
+        if (tool == UpstreamNativeDraftPlanner.Tool.PILOT) {
+            if (x >= 128 && x < 192) tools = true;
+            if (x >= 256) selectTool(UpstreamNativeDraftPlanner.Tool.INSPECT);
+            return;
+        }
         switch (x / 64) {
             case 0 -> rotate(-1);
             case 1 -> rotate(1);
@@ -263,16 +317,26 @@ final class UpstreamLinkedWorldView {
     }
 
     private void worldToolsInput(int pressed, int touch) {
+        int y = touch >>> 16;
+        if ((pressed & (SelectGesture.L | SelectGesture.R)) != 0 || (touch >= 0 && y >= 216)) {
+            secondToolPage = !secondToolPage;
+            toolFocus = 0;
+            return;
+        }
         int dx = ((pressed & right) != 0 ? 1 : 0) - ((pressed & left) != 0 ? 1 : 0);
         int dy = ((pressed & down) != 0 ? 2 : 0) - ((pressed & up) != 0 ? 2 : 0);
-        toolFocus = Mathf.clamp(toolFocus + dx + dy, 0, UpstreamNativeDraftPlanner.Tool.values().length);
+        toolFocus = secondToolPage ? 0 : Mathf.clamp(toolFocus + dx + dy, 0, queueToolSlot);
         int selected = (pressed & 1) != 0 ? toolFocus : -1;
-        if (touch >= 0 && (touch >>> 16) >= 52 && (touch >>> 16) < 212) {
+        if (secondToolPage && touch >= 0 && y >= 52 && y < 92 && (touch & 0xffff) < 160) selected = 0;
+        if (!secondToolPage && touch >= 0 && y >= 52 && y < 212) {
             selected = ((touch >>> 16) - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
         }
         if ((pressed & ((1 << 1) | (1 << 11))) != 0) {
             tools = false;
-        } else if (selected == UpstreamNativeDraftPlanner.Tool.values().length) {
+        } else if (secondToolPage && selected == 0) {
+            selectTool(UpstreamNativeDraftPlanner.Tool.PILOT);
+            tools = false;
+        } else if (!secondToolPage && selected == queueToolSlot) {
             tools = false;
             planQueue.show();
         } else if (selected >= 0) {
@@ -289,6 +353,8 @@ final class UpstreamLinkedWorldView {
         if (tool != next) {
             tool = next;
             draft.cancel();
+            pilotContact.interrupt((Arm11HidInput.held() & stylus) != 0);
+            System.out.println("UPSTREAM_NATIVE_TOOL name=" + tool);
         }
     }
 
@@ -422,10 +488,6 @@ final class UpstreamLinkedWorldView {
         return tab == GameplayTabs.WORLD && !blocksGameplay();
     }
 
-    boolean statusActive() {
-        return tab == GameplayTabs.STATUS && !map.open();
-    }
-
     void drawControls(UpstreamTerrainRenderProbe target) {
         if (sessionMenu.open()) {
             sessionMenu.draw(target, !multiplayer && !hosting && Vars.state.isPaused());
@@ -447,7 +509,7 @@ final class UpstreamLinkedWorldView {
             case WORLD -> {
                 int eligible = tools ? 0 : drawWorldControls(target);
                 target.linkedWorldFooter(tool.ordinal(), draft.endpoints() != null, eligible, tools,
-                    recipe != null, toolFocus, previousInputTime < zoomHintUntil);
+                    recipe != null, toolFocus, previousInputTime < zoomHintUntil, secondToolPage);
             }
         }
         target.linkedTabs(tools ? -1 : tab.ordinal());
@@ -474,7 +536,7 @@ final class UpstreamLinkedWorldView {
             preview.add(plan.breaking ? 2 : allowed ? 1 : 0);
         }
         if (preview.size > 0) target.linkedDraft(preview.items, preview.size / 4);
-        boolean placing = tool != UpstreamNativeDraftPlanner.Tool.INSPECT
+        boolean placing = usesDraft()
             && tool != UpstreamNativeDraftPlanner.Tool.REMOVE && tool != UpstreamNativeDraftPlanner.Tool.REBUILD;
         float offset = placing && recipe != null ? recipe.offset : 0f;
         int size = placing && recipe != null ? recipe.size : 1;
