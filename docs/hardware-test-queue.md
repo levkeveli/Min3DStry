@@ -51,8 +51,8 @@ merge:
 - `ndsp-mixer-ogg-streamer`: audible DSP output from the live mixer.
 - `live-ingame-sfx-music`: audible in-game DSP output.
 - `production-power-liquids`: physical New 3DS production/power/liquid run and
-  the Old 3DS XL AppMem footprint measurement (software evidence: host JVM,
-  TeaVM C `-O0`/`-O2`, Azahar New/Old).
+  application-memory footprint (software evidence: host JVM, TeaVM C
+  `-O0`/`-O2`, and New 3DS Azahar).
 - `world-sprite-renderer`: physical New 3DS frame-time sample and visual check
   of the textured world/unit pass (software evidence: host atlas/region tests,
   Azahar `ATLAS loaded`, textured screenshots, parity).
@@ -346,6 +346,79 @@ notes.
 budget, and sustains `>= 24 FPS` on a representative playable workload.
 **Evidence:** strict `hw_evidence.py` JSON/Markdown, benchmark log lines, and
 thermal/SD notes. Only this card verifies sustained playable performance on the hardware gauge.
+
+For the unified playable offline build, place an empty
+`sd:/3ds/min3dstry/benchmark.txt` on the SD card before launch. Capture
+`UPSTREAM_PLAYABLE_BENCH` and `UPSTREAM_PLAYABLE_LOAD` from the same log.
+Each window covers five seconds or 330 frame intervals and reports frame
+count, elapsed time, FPS, p95 frame time in nanoseconds, managed heap size,
+and the raw TeaVM free-memory counter. The counter can be negative between
+collections. Use committed heap size and separate application-memory evidence
+for budget checks. Derive used heap only when free is within bounds.
+Match the window IDs to see the wave, live enemies, shooting turrets,
+turret projectiles, belt cargo, and camera tile at the end of the window.
+The same record counts each kind of workload inside the current viewport.
+Use the `UPSTREAM_SP_LOADED` line for map provenance and record the exact ROM
+and save checksums. Confirm cargo is moving during the run and capture the
+active workload. Managed heap data alone does not prove application-memory fit.
+On physical hardware, exit through START and copy
+the SD card file `/3ds/min3dstry/benchmark.log`. Each workload sample can
+include `UPSTREAM_PLAYABLE_APP_MEM` with the kernel's total application-region
+usage in bytes. Each capture appends a start record with the source
+commit, dirty flag, New 3DS model bit, application-memory size and firmware.
+The end record is written when the app exits cleanly. Use a clean build,
+preserve the exact ROM and a copy of the input save before running, and
+remove the flag after the run. Set the workload and duration thresholds
+before testing and record them in the evidence.
+
+```sh
+python3 tools/report_playable_hardware.py \
+  --input build/device-logs/benchmark.log --rom build/upstream-probe.3dsx \
+  --save build/playable-benchmark/singleplayer-save.msav --commit "$ROM_COMMIT" \
+  --model "New 3DS XL" --min-seconds "$LOAD_SECONDS" --min-enemies "$MIN_ENEMIES" \
+  --min-turrets "$MIN_TURRETS" --min-items "$MIN_BELT_ITEMS" \
+  --output build/device-logs/playable-report.json
+```
+
+The report requires the clean build SHA, paired application-memory records,
+and at least 24 FPS in every window of the uninterrupted high-load span.
+Each qualifying window needs the specified minimum counts of enemies,
+firing turrets, and items on belts inside the viewport, plus at least one
+visible turret projectile.
+Include the physical console model, screenshot at the recorded camera
+position, and operator notes with the JSON and raw SD log.
+
+To stage the repeatable high-load fixture, use the unmodified v160.8 server:
+
+```sh
+python3 tools/prepare_playable_benchmark.py --server /path/to/server-release.jar --output build/playable-benchmark
+```
+
+The original Ground Zero terrain hosts 14 copper-fed Duos, four cargo lines,
+and a repeating 80-Dagger wave configuration. The turret line and spawn
+are placed near the starting camera so the recorded workload exercises the
+world renderer. The fixture raises the stock
+building health multiplier so a dense wave can keep the factory under load
+without ending the run immediately. The generator reopens the save
+with the stock server and prints its SHA-256. Stage the generated files in a
+test SD directory and select the save from the title. Pan or zoom to keep
+the turrets, enemies and conveyor lines in view. Capture the screen at the
+measured camera position and confirm the cargo is moving.
+
+The New 3DS Azahar replay on `221b190a` recorded 67 live enemies in wave two.
+In window 8, the viewport contained 28 enemies, 14 firing Duos, nine turret
+projectiles and 48 items on belts at camera tile (121, 49). Window 9 also
+contained all four kinds of activity. The captured frame shows the turret
+line and loaded conveyors. The fixture SHA-256 is
+`f732a6d9376af306372f2480e37d1627a3e2a42f6cdc31f7fb43a5a77579fce6`.
+[Save, trace and screenshot](https://github.com/levkeveli/Min3DStry/actions/runs/46326183125/artifacts/15337481237)
+
+The New 3DS Azahar Ground Zero script checks the trace format and timing
+arithmetic. The stock workload replay additionally requires at least 20 live
+enemies, firing turrets, turret projectiles, and conveyor cargo at the same
+sample, with each activity also present in view. The workload smoke artifact
+includes the exact save, log, and screenshot.
+A physical high-load run is required to advance the hardware gauge.
 
 > New 3DS `a328c70` satisfies the harness FPS and soak half: strict 12/12 over
 > ~10 minutes, 132 `BENCH` windows, `fps_min=29.92`, `fps_max=59.84`,

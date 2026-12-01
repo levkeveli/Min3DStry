@@ -55,6 +55,8 @@ import mindustry.world.Block;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 import mindustry.world.blocks.defense.Wall;
 import mindustry.world.blocks.defense.turrets.BaseTurret;
+import mindustry.world.blocks.defense.turrets.Turret.TurretBuild;
+import mindustry.world.blocks.distribution.Conveyor.ConveyorBuild;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild;
 import mindustry.world.blocks.payloads.UnitPayload;
@@ -95,6 +97,8 @@ public final class UpstreamSinglePlayerApp {
     private boolean returnToTitleRequested;
     private int draws;
     private long previousVisualFrame;
+    private UpstreamFrameTimeWindow frameBenchmark;
+    private int benchmarkSequence;
     private float frameSeconds = 1f / 60f;
     private int lastLeft = -1, lastBottom = -1;
     private int lastCopper = -1;
@@ -200,6 +204,8 @@ public final class UpstreamSinglePlayerApp {
             ? new Fi(args[1]) : new Fi("/3ds/min3dstry/singleplayer-save.msav");
         Fi atlas = firstExisting("/romfs/sprites.aatls", "/3ds/min3dstry/sprites.aatls");
         Fi mapDir = saveFile.parent() != null ? saveFile.parent() : new Fi("/3ds/min3dstry");
+        var benchmarkFlag = mapDir.child("benchmark.txt");
+        if (benchmarkFlag.exists() && !benchmarkFlag.isDirectory()) frameBenchmark = new UpstreamFrameTimeWindow();
         var settings = UpstreamSinglePlayerSession.loadSettings(mapDir);
         // Upstream title services such as ServerGroup read these preferences before a world opens.
         Core.settings = settings;
@@ -1390,6 +1396,7 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private boolean openResearch(TechNode root, Fi saveFile) throws IOException {
+        if (frameBenchmark != null) frameBenchmark.reset();
         TechNode preferred = root;
         boolean multipleTrees = TechTree.roots.count(candidate ->
             !candidate.requiresUnlock || candidate.content.unlockedHost()) > 1;
@@ -1593,6 +1600,7 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private boolean runMainLoop(Fi saveFile) throws IOException {
+        if (frameBenchmark != null) frameBenchmark.reset();
         var unit = session.ensurePlayerSpawn();
         UpstreamHudFixture.apply();
         lastCopper = session.coreCopper();
@@ -1706,6 +1714,7 @@ public final class UpstreamSinglePlayerApp {
                             }
                             closePauseMenu();
                             var loadSector = Vars.state.rules.sector;
+                            if (frameBenchmark != null) frameBenchmark.reset();
                             // Drop UI and player references before decoding the replacement world.
                             unit = null;
                             resetWorldInput();
@@ -1856,8 +1865,56 @@ public final class UpstreamSinglePlayerApp {
             sessionHooks.tick();
             updateTelemetry(unit, input);
             render(unit);
+            if (frameBenchmark != null) samplePlayableFrames();
             Thread.yield();
         }
+    }
+
+    private void samplePlayableFrames() {
+        if (Vars.state.isPaused()) {
+            frameBenchmark.reset();
+            return;
+        }
+        long endNanos = System.nanoTime();
+        var sample = frameBenchmark.frameCompleted(endNanos);
+        if (sample == null) return;
+
+        int shootingTurrets = 0, beltItems = 0, viewTurrets = 0, viewBeltItems = 0;
+        for (var build : Groups.build) {
+            if (build instanceof TurretBuild turret && turret.isShooting()) {
+                shootingTurrets++;
+                if (viewport.contains(build)) viewTurrets++;
+            }
+            if (build instanceof ConveyorBuild conveyor) {
+                beltItems += conveyor.len;
+                if (viewport.contains(build)) viewBeltItems += conveyor.len;
+            }
+        }
+        int enemies = 0, viewEnemies = 0;
+        for (var unit : Groups.unit) {
+            if (unit.team != Vars.state.rules.waveTeam || unit.dead) continue;
+            enemies++;
+            if (viewport.contains(unit.tileX(), unit.tileY())) viewEnemies++;
+        }
+        int turretProjectiles = 0, viewProjectiles = 0;
+        for (var bullet : Groups.bullet) {
+            if (!(bullet.owner instanceof TurretBuild)) continue;
+            turretProjectiles++;
+            if (viewport.contains(World.toTile(bullet.x), World.toTile(bullet.y))) viewProjectiles++;
+        }
+        var memory = Runtime.getRuntime();
+        long committed = memory.totalMemory();
+        int id = ++benchmarkSequence;
+        System.out.println("UPSTREAM_PLAYABLE_BENCH window=" + id + " frames=" + sample.frames()
+            + " elapsed_ns=" + sample.durationNanos() + " fps=" + sample.fps()
+            + " p95_ns=" + sample.p95Nanos() + " heap_free=" + memory.freeMemory()
+            + " heap_committed=" + committed + " end_ns=" + endNanos);
+        System.out.println("UPSTREAM_PLAYABLE_LOAD window=" + id + " wave=" + Vars.state.wave
+            + " enemies=" + enemies + " shooting_turrets=" + shootingTurrets
+            + " turret_projectiles=" + turretProjectiles + " belt_items=" + beltItems
+            + " camera_tile=" + viewport.left + "," + viewport.bottom
+            + " view_enemies=" + viewEnemies + " view_turrets=" + viewTurrets
+            + " view_projectiles=" + viewProjectiles + " view_belt_items=" + viewBeltItems);
     }
 
     private void updateTelemetry(Unit unit, int input) {
