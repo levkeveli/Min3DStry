@@ -1,6 +1,7 @@
 import java.util.List;
 import java.util.function.BiFunction;
 
+import arc.files.Fi;
 import arc.math.geom.Rect;
 import mindustry.Vars;
 import mindustry.gen.Building;
@@ -9,6 +10,7 @@ import mindustry.gen.Unit;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
+import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
@@ -20,6 +22,7 @@ final class UpstreamNativeInspectMenu {
     private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
     private final BiFunction<String, Integer, String> editor;
+    private final UpstreamNativeLogicEditor logic;
     private Building linkSource;
     private boolean open, actions;
     private int tileX, tileY, focus;
@@ -34,6 +37,7 @@ final class UpstreamNativeInspectMenu {
 
     UpstreamNativeInspectMenu(BiFunction<String, Integer, String> editor) {
         this.editor = editor;
+        logic = new UpstreamNativeLogicEditor(new Fi("/3ds/min3dstry/logic-clipboard.mlog"), editor);
     }
 
     boolean open() {
@@ -51,6 +55,7 @@ final class UpstreamNativeInspectMenu {
     }
 
     void reset() {
+        logic.close();
         details.close();
         configuration.close();
         inventory.close();
@@ -70,6 +75,12 @@ final class UpstreamNativeInspectMenu {
     }
 
     Recipe input(int pressed, int touch, boolean staged, long now) {
+        if (logic.open()) {
+            var visible = visibleBuilding(Vars.world.tile(tileX, tileY));
+            logic.input(pressed, touch, visible instanceof LogicBuild processor ? processor : null);
+            linkSource = logic.takeLinkSource();
+            return null;
+        }
         if (details.open()) {
             details.input(pressed, touch);
             return null;
@@ -130,7 +141,8 @@ final class UpstreamNativeInspectMenu {
         if (actions) {
             var building = visibleBuilding(tile);
             if (focus == configureRow) {
-                configuration.show(building);
+                if (building instanceof LogicBuild processor) logic.show(processor);
+                else configuration.show(building);
             } else if (focus == linkRow) {
                 if (UpstreamNativeLinkTarget.sourceUnavailable(building) == null) linkSource = building;
             } else if (focus == inventoryRow) {
@@ -221,6 +233,11 @@ final class UpstreamNativeInspectMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean staged, long now) {
+        if (logic.open()) {
+            var visible = visibleBuilding(Vars.world.tile(tileX, tileY));
+            logic.draw(target, visible instanceof LogicBuild processor ? processor : null);
+            return;
+        }
         if (details.open()) {
             details.draw(target);
             return;
@@ -274,7 +291,9 @@ final class UpstreamNativeInspectMenu {
     private void drawActions(UpstreamTerrainRenderProbe target, Building building) {
         String unavailable = rotationUnavailable(building);
         boolean enabled = unavailable == null;
-        String configUnavailable = UpstreamNativeBuildingConfig.unavailable(building);
+        String configUnavailable = building instanceof LogicBuild processor
+            ? (UpstreamNativeLogicEditor.available(processor) ? null : "Processor configuration unavailable")
+            : UpstreamNativeBuildingConfig.unavailable(building);
         String linkUnavailable = UpstreamNativeLinkTarget.sourceUnavailable(building);
         int enabledRows = enabled ? (1 << configureRow) - 1 : (1 << rotateLeftRow) - 1;
         if (configUnavailable == null) enabledRows |= 1 << configureRow;

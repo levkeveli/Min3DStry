@@ -1,6 +1,7 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.mock.MockAudio;
 import mindustry.Vars;
@@ -23,6 +24,7 @@ import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.net.Net;
+import mindustry.logic.LStatements.JumpStatement;
 import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
@@ -80,6 +82,7 @@ public final class UpstreamNativeDraftReference {
         verifyPossessionAndRespawn();
         verifyPings();
         verifyInspectDetails();
+        verifyNativeLogic();
     }
 
     private static void verifyQueue() {
@@ -741,6 +744,116 @@ public final class UpstreamNativeDraftReference {
         menu.input(2, -1);
         require(!menu.open(), "Back closes the object selector");
         System.out.println("UPSTREAM_NATIVE_DETAILS unit=stock effects=stock building=stock inventory=private terrain=stock fog=ok");
+    }
+
+    private static void verifyNativeLogic() throws Exception {
+        Core.files = new arc.mock.MockFiles();
+        Vars.logicVars = new mindustry.logic.GlobalVars();
+        Vars.logicVars.init();
+        var tile = Vars.world.tile(119, 66);
+        tile.setBlock(Blocks.microProcessor, Team.sharded);
+        var processor = (LogicBuild)tile.build;
+        var builder = UnitTypes.gamma.create(Team.sharded);
+        builder.set(tile.worldx(), tile.worldy());
+        builder.add();
+        Vars.player.unit(builder);
+        var switchTile = Vars.world.tile(120, 66);
+        switchTile.setBlock(Blocks.switchBlock, Team.sharded);
+        require(UpstreamProcessorConfiguration.toggleLink(processor, switchTile.build), "Fixture has a real linked switch");
+        String original = "set x 0\njump 0 always 0 0\nprint \"Hello there\"";
+        processor.configure(UpstreamProcessorConfiguration.encode(processor, original));
+        require(processor.code.equals(original), "Fixture loaded its stock source");
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-logic-");
+        var clip = new Fi(temp.resolve("logic-clipboard.mlog").toFile());
+        var editor = new UpstreamNativeLogicEditor(clip, (text, limit) -> "0".equals(text) ? "7" : null);
+        try {
+            editor.show(processor);
+            require(editor.open() && Vars.state.isPaused(), "Offline editing owns the stock pause");
+            editor.input(0, touch(160, 86), processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(1, -1, processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(1, -1, processor);
+            require(processor.code.equals(original), "Operand edits stay in the draft");
+
+            editor.input(2, -1, processor);
+            editor.input(2, -1, processor);
+            editor.input(2, -1, processor);
+            editor.input(0, touch(160, 112), processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(0, touch(160, 112), processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(0, touch(160, 190), processor);
+            editor.input(2, -1, processor);
+
+            clip.writeString("unknown-op", false, "UTF-8");
+            editor.input(0, touch(160, 138), processor);
+            editor.input(0, touch(160, 164), processor);
+            editor.input(1, -1, processor);
+            require("unknown-op".equals(clip.readString("UTF-8")), "Default export confirmation keeps the prior file");
+            editor.input(0, touch(160, 164), processor);
+            editor.input(0, touch(240, 126), processor);
+            var draft = UpstreamLogicStatements.checked(clip.readString("UTF-8"), false, true);
+            require(draft.size() == 3 && draft.tokens(0).get(2).equals("7")
+                && draft.get(1) instanceof JumpStatement jump && jump.destIndex == 2
+                && draft.tokens(2).get(1).equals("\"Hello there\""),
+                "Malformed import preserves operand edits, reordered jump destination and quoted text");
+            require(processor.code.equals(original), "Export never applies the pending source");
+
+            editor.input(0, touch(160, 60), processor);
+            require(!editor.open() && !Vars.state.isPaused() && processor.code.equals(clip.readString("UTF-8"))
+                && processor.links.size == 1, "Apply commits the stock config while preserving links");
+
+            editor.show(processor);
+            clip.writeString("noop\nprint \"a b\"", false, "UTF-8");
+            editor.input(0, touch(160, 138), processor);
+            editor.input(2, -1, processor);
+            editor.input(1, -1, processor);
+            require(editor.open(), "Default discard confirmation keeps the imported draft");
+            editor.input(2, -1, processor);
+            editor.input(0, touch(235, 126), processor);
+            require(!editor.open() && !processor.code.equals(clip.readString("UTF-8")),
+                "Cancel leaves the committed processor source intact");
+
+            editor.show(processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(0, touch(160, 60), processor);
+            require(processor.code.equals(clip.readString("UTF-8")), "A valid stock noop and quoted literal import successfully");
+            editor.show(processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(1, -1, processor);
+            editor.input(1, -1, processor);
+            editor.input(2, -1, processor);
+            editor.input(0, touch(160, 60), processor);
+            require(UpstreamLogicStatements.checked(processor.code, false, true).size() == 3,
+                "Native Add takes a real instruction from the stock palette");
+
+            String longSource = "print " + (char)34 + "a".repeat(1050) + (char)34;
+            processor.configure(UpstreamProcessorConfiguration.encode(processor, longSource));
+            editor = new UpstreamNativeLogicEditor(clip, (text, limit) -> {
+                require(text.length() == 30 && text.charAt(0) == 34, "The long operand is available in an editable chunk");
+                return text.substring(0, 1) + "b" + text.substring(2);
+            });
+            editor.show(processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(1, -1, processor);
+            editor.input(1, -1, processor);
+            editor.input(1, -1, processor);
+            require(processor.code.equals(longSource), "Long operand edits remain staged");
+            for (int i = 0; i < 4; i++) editor.input(2, -1, processor);
+            editor.input(0, touch(160, 60), processor);
+            require(UpstreamLogicStatements.checked(processor.code, false, true).tokens(0).get(1)
+                .equals((char)34 + "b" + "a".repeat(1049) + (char)34), "Only the edited part of the long operand changed");
+            System.out.println("UPSTREAM_NATIVE_LOGIC operands=stock long=ok palette=stock jump=stock files=stock cancel=ok apply=stock links=preserved");
+        } finally {
+            editor.close();
+            java.nio.file.Files.deleteIfExists(temp.resolve("logic-clipboard.mlog"));
+            java.nio.file.Files.deleteIfExists(temp);
+        }
     }
 
     private static void verifyCameraMenu() {

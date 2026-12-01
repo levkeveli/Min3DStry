@@ -1,3 +1,5 @@
+import java.util.List;
+
 import arc.struct.ObjectMap;
 import arc.struct.Seq;
 import mindustry.gen.LogicIO;
@@ -5,6 +7,7 @@ import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
 import mindustry.logic.LExecutor;
 import mindustry.logic.LStatement;
+import mindustry.logic.UpstreamHandheldLogicParser;
 import mindustry.logic.LStatements.InvalidStatement;
 import mindustry.logic.LStatements.JumpStatement;
 
@@ -16,14 +19,41 @@ final class UpstreamLogicStatements {
     private final Seq<LStatement> palette = new Seq<>();
 
     UpstreamLogicStatements(String code, boolean privileged, boolean logicUnitControl) {
+        this(LAssembler.read(code, privileged), privileged, logicUnitControl);
+    }
+
+    private UpstreamLogicStatements(Seq<LStatement> statements, boolean privileged, boolean logicUnitControl) {
         this.privileged = privileged;
         this.logicUnitControl = logicUnitControl;
-        statements = LAssembler.read(code, privileged);
+        this.statements = statements;
         statements.truncate(LExecutor.maxInstructions);
         for (var factory : LogicIO.allStatements) {
             var statement = factory.get();
             if (available(statement)) palette.add(statement);
         }
+    }
+
+    static UpstreamLogicStatements checked(String code, boolean privileged, boolean logicUnitControl) {
+        return new UpstreamLogicStatements(UpstreamHandheldLogicParser.readStrict(code, privileged), privileged, logicUnitControl);
+    }
+
+    List<String> tokens(int row) {
+        var output = new StringBuilder();
+        get(row).write(output);
+        return UpstreamHandheldLogicParser.tokens(output.toString());
+    }
+
+    boolean replaceOperand(int row, int operand, String input) {
+        var tokens = tokens(row);
+        if (operand < 1 || operand >= tokens.size()) return false;
+        tokens.set(operand, LStatement.sanitize(input));
+        return replace(row, String.join(" ", tokens));
+    }
+
+    boolean jumpTo(int row, int destination) {
+        if (destination < -1 || destination >= size() || !(get(row) instanceof JumpStatement jump)) return false;
+        jump.destIndex = destination;
+        return true;
     }
 
     private boolean available(LStatement statement) {
