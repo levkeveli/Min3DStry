@@ -10,14 +10,17 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+# The software ladder decides the software score. Physical verification is a separate,
+# per-capability record so a hardware run never has to overwrite a software stage.
 REQUIRED_STAGES = (
     "planned",
     "experimental",
     "host-tested",
     "emulator-tested",
-    "hardware-verified",
     "complete",
 )
+
+HARDWARE_STATES = ("verified", "pending")
 
 
 def load_and_validate_capabilities(ledger_path: Path, repo_root: Path) -> dict[str, Any]:
@@ -70,6 +73,20 @@ def load_and_validate_capabilities(ledger_path: Path, repo_root: Path) -> dict[s
                 if not p.is_file() or p.stat().st_size == 0:
                     raise ValueError(f"Capability '{cid}' missing or empty evidence file: {rel_path}")
 
+        hardware = str(item.get("hardware") or "").strip()
+        if hardware not in HARDWARE_STATES:
+            raise ValueError(f"Capability '{cid}' hardware must be one of {HARDWARE_STATES}, got {hardware!r}")
+        hardware_evidence = item.get("hardware_evidence")
+        if not isinstance(hardware_evidence, list):
+            raise ValueError(f"Capability '{cid}' hardware_evidence must be a list.")
+        if hardware == "verified":
+            if not hardware_evidence:
+                raise ValueError(f"Capability '{cid}' is hardware verified but records no hardware evidence.")
+            for rel_path in hardware_evidence:
+                p = (repo_root / str(rel_path)).resolve()
+                if not p.is_relative_to(repo_root.resolve()) or not p.is_file() or p.stat().st_size == 0:
+                    raise ValueError(f"Capability '{cid}' missing or invalid hardware evidence: {rel_path}")
+
         total_weight += weight
 
     expected_weight = raw.get("scored_weight", 100)
@@ -121,17 +138,20 @@ def compute_progress(ledger: dict[str, Any]) -> dict[str, Any]:
         earned_total += earned
         stage_counts[stage] += 1
 
+        hardware = str(item["hardware"])
         capabilities_summary.append(
             {
                 "id": str(item["id"]),
                 "name": str(item["name"]),
                 "category": cat_name,
                 "stage": stage,
+                "hardware": hardware,
                 "weight": weight,
                 "earned": round(earned, 2),
                 "missing": round(missing, 2),
                 "issue": item.get("issue"),
                 "evidence_count": len(evidence_list),
+                "hardware_evidence_count": len(item.get("hardware_evidence", [])),
                 "primary_doc": primary_doc,
             }
         )
@@ -158,6 +178,7 @@ def compute_progress(ledger: dict[str, Any]) -> dict[str, Any]:
         )
 
     percent = round((earned_total / total_weight) * 100.0, 1) if total_weight else 0.0
+    hardware_verified = [c for c in capabilities_summary if c["hardware"] == "verified"]
     return {
         "earned_points": round(earned_total, 2),
         "missing_points": round(total_weight - earned_total, 2),
@@ -166,6 +187,9 @@ def compute_progress(ledger: dict[str, Any]) -> dict[str, Any]:
         "capability_count": len(caps),
         "stage_weights": stage_weights,
         "stage_counts": stage_counts,
+        "hardware_verified_capabilities": len(hardware_verified),
+        "hardware_pending_capabilities": len(capabilities_summary) - len(hardware_verified),
+        "hardware_verified_weight": sum(c["weight"] for c in hardware_verified),
         "categories": categories,
         "capabilities": capabilities_summary,
     }
@@ -174,7 +198,7 @@ def compute_progress(ledger: dict[str, Any]) -> dict[str, Any]:
 def render_progress_svg(summary: dict[str, Any]) -> str:
     """Render a deterministic, timestamp-free SVG port completion gauge."""
     width = 760
-    height = 308
+    height = 324
     pct = float(summary["percent"])
     earned = float(summary["earned_points"])
     total = int(summary["total_points"])
@@ -185,11 +209,16 @@ def render_progress_svg(summary: dict[str, Any]) -> str:
 
     sc = summary["stage_counts"]
     pills_text = (
-        f"Complete: {sc['complete']}  ·  Hardware: {sc['hardware-verified']}  ·  "
-        f"Emulator: {sc['emulator-tested']}  ·  Host: {sc['host-tested']}  ·  "
-        f"Exp: {sc['experimental']}  ·  Planned: {sc['planned']}"
+        f"Complete: {sc['complete']}  ·  Emulator: {sc['emulator-tested']}  ·  "
+        f"Host: {sc['host-tested']}  ·  Exp: {sc['experimental']}  ·  Planned: {sc['planned']}"
     )
     gap_text = f"Remaining software work: {missing:.2f} pts"
+    verified_caps = summary.get("hardware_verified_capabilities", 0)
+    total_caps = summary.get("capability_count", 0)
+    hardware_text = (
+        f"Physical verification (tracked separately): {verified_caps} of {total_caps} capabilities "
+        f"· see docs/hardware-gauge.svg"
+    )
 
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
@@ -216,13 +245,15 @@ def render_progress_svg(summary: dict[str, Any]) -> str:
         f'font-size="11">{escape(pills_text)}</text>',
         '  <text x="24" y="114" fill="#8b949e" font-family="Consolas, Liberation Mono, monospace" '
         f'font-size="11">{escape(gap_text)}</text>',
-        '  <line x1="24" y1="126" x2="736" y2="126" stroke="#21262d" stroke-width="1"/>',
+        '  <text x="24" y="130" fill="#8b949e" font-family="Consolas, Liberation Mono, monospace" '
+        f'font-size="11">{escape(hardware_text)}</text>',
+        '  <line x1="24" y1="142" x2="736" y2="142" stroke="#21262d" stroke-width="1"/>',
     ])
 
     categories = summary["categories"]
     col_w = 344
     gap_x = 24
-    start_y = 146
+    start_y = 162
     row_h = 38
     mini_w = 344
 
@@ -260,17 +291,31 @@ def render_progress_svg(summary: dict[str, Any]) -> str:
 def compute_hardware_progress(ledger: dict[str, Any]) -> dict[str, Any]:
     checks = ledger.get("hardware_checks", [])
     verified = sum(bool(check["evidence"]) for check in checks)
+    caps = ledger.get("capabilities", [])
+    verified_caps = [c for c in caps if str(c.get("hardware")) == "verified"]
     return {
         "verified": verified,
         "total": len(checks),
         "percent": round(100 * verified / len(checks), 1) if checks else 0.0,
         "checks": checks,
+        "capability_verified": len(verified_caps),
+        "capability_total": len(caps),
+        "capability_verified_weight": sum(int(c["weight"]) for c in verified_caps),
+        "capabilities": [
+            {
+                "id": str(c["id"]),
+                "name": str(c["name"]),
+                "weight": int(c["weight"]),
+                "hardware": str(c.get("hardware")),
+            }
+            for c in caps
+        ],
     }
 
 
 def render_hardware_svg(summary: dict[str, Any]) -> str:
     percent = summary["percent"]
-    height = 93 + 22 * summary["total"]
+    height = 93 + 22 * summary["total"] + 40 + 18 * summary.get("capability_total", 0)
     lines = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="760" height="{height}" role="img" '
         f'aria-label="New 3DS physical hardware verification {percent:.1f}%">',
@@ -285,6 +330,19 @@ def render_hardware_svg(summary: dict[str, Any]) -> str:
         status = "Verified" if check["evidence"] else "Pending"
         label = escape(f'{check["id"]}  {check["name"]} · {status}')
         lines.append(f'<text x="24" y="{101 + 22 * index}" font-size="13">{label}</text>')
+
+    offset = 101 + 22 * summary["total"] + 30
+    verified_caps = summary.get("capability_verified", 0)
+    total_caps = summary.get("capability_total", 0)
+    lines.append(
+        f'<text x="24" y="{offset}" font-size="14" font-weight="700">'
+        f'Capabilities with physical verification: {verified_caps} / {total_caps}</text>'
+    )
+    for index, cap in enumerate(summary.get("capabilities", [])):
+        state = "Verified" if cap["hardware"] == "verified" else "Pending"
+        label = escape(f'{cap["id"]}  {cap["name"]} · {state}')
+        lines.append(f'<text x="24" y="{offset + 18 + 18 * index}" font-size="12">{label}</text>')
+
     return "\n".join([*lines, "</g></svg>"]) + "\n"
 
 
