@@ -84,6 +84,7 @@ public final class UpstreamNativeDraftReference {
         verifyPings();
         verifyInspectDetails();
         verifyNativeLogic();
+        verifyNativeSchematics();
     }
 
     private static void verifyQueue() {
@@ -968,6 +969,78 @@ public final class UpstreamNativeDraftReference {
             if (data.get(i) == item) return data.get(i + 1);
         }
         return Integer.MIN_VALUE;
+    }
+
+    private static void verifyNativeSchematics() throws Exception {
+        var originalDirectory = Vars.schematicDirectory;
+        boolean allowed = Vars.state.rules.schematicsAllowed;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-schematic-");
+        Vars.schematicDirectory = new Fi(temp.toFile());
+        Vars.state.rules.schematicsAllowed = true;
+        try {
+            var source = Vars.world.tile(119, 52);
+            var receiver = Vars.world.tile(122, 52);
+            source.setBlock(Blocks.itemBridge, Team.sharded);
+            receiver.setBlock(Blocks.itemBridge, Team.sharded);
+            source.build.wasVisible = receiver.build.wasVisible = true;
+            source.build.configure(receiver.pos());
+            var unit = Vars.player.unit();
+            unit.plans().clear();
+            var schematics = new UpstreamNativeSchematics((text, limit) -> "Glacier bridges");
+            schematics.beginCopy();
+            schematics.worldAction(unit, source.x, source.y);
+            schematics.extend(receiver.x, receiver.y);
+            require(unit.plans().isEmpty() && !schematics.panelOpen(), "First corner and cursor movement stage the copy");
+            schematics.worldAction(unit, receiver.x, receiver.y);
+            require(schematics.panelOpen() && unit.plans().isEmpty(), "Review opens a stock copy without planning construction");
+            schematics.input(0, touch(160, 86));
+            require(schematics.panelOpen(), "Requirements can be read before saving the copy");
+            schematics.input(2, -1);
+            schematics.input(0, touch(160, 112));
+            var files = new UpstreamSchematicPlacement(Vars.schematicDirectory).libraryFiles();
+            require(files.length == 1, "The copy is saved as one stock schematic file");
+            var stored = UpstreamSchematicPlacement.readSchematic(files[0]);
+            require(stored.name().equals("Glacier bridges") && stored.tiles.size == 2 && stored.width == 4
+                && stored.tiles.first().config instanceof Point2 link && link.x == 3 && link.y == 0,
+                "Stock schematics read the name, geometry and relative bridge configuration");
+
+            schematics.input(0, touch(160, 112));
+            require(Vars.schematicDirectory.child("clipboard.txt").exists(), "Export writes stock schematic text");
+            schematics.showLibrary();
+            schematics.input(0, touch(160, 86));
+            require(new UpstreamSchematicPlacement(Vars.schematicDirectory).libraryFiles().length == 2,
+                "The original Base64 reader imports the exported stock format");
+            schematics.input(0, touch(160, 112));
+            schematics.input(1, -1);
+            require(schematics.takePlacementEntry() && unit.plans().isEmpty(), "Selecting Place opens an uncommitted preview");
+            schematics.rotate(1);
+            schematics.transformMenu();
+            schematics.input(0, touch(160, 138));
+            schematics.input(2, -1);
+            for (int y = 69; y <= 72; y++) {
+                var tile = Vars.world.tile(100, y);
+                tile.setBlock(Blocks.air);
+                tile.setFloor((mindustry.world.blocks.environment.Floor)Blocks.stone);
+                tile.setOverlay(Blocks.air);
+            }
+            Vars.state.rules.schematicsAllowed = false;
+            require(schematics.worldAction(unit, 100, 70).isEmpty() && unit.plans().isEmpty(),
+                "Disabled schematics cannot queue the preview");
+            Vars.state.rules.schematicsAllowed = true;
+            var queued = schematics.worldAction(unit, 100, 70);
+            var sender = queued.find(plan -> plan.config instanceof Point2 link && link.y == -3);
+            require(queued.size == 2 && sender != null && sender.x == 100 && sender.y == 72
+                && unit.plans().contains(sender, true), "Rotate and mirror preserve stock linked placement in the real queue");
+            unit.plans().clear();
+            System.out.println("UPSTREAM_NATIVE_SCHEMATICS copy=stock format=stock clipboard=stock mirror=stock queue=explicit");
+        } finally {
+            Vars.state.rules.schematicsAllowed = allowed;
+            Vars.schematicDirectory = originalDirectory;
+            try (var files = java.nio.file.Files.list(temp)) {
+                for (var file : files.toList()) java.nio.file.Files.deleteIfExists(file);
+            }
+            java.nio.file.Files.deleteIfExists(temp);
+        }
     }
 
     private static void verifyCameraMenu() {
