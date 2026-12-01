@@ -565,7 +565,7 @@
   <div class="meta-strip">
     <span>Published commit: <a href="https://github.com/levkeveli/Min3DStry/commit/@SHA@" target="_blank" rel="noopener"><code>@SHA@</code></a></span>
     <span id="dataSourceText">Source: loading...</span>
-    <span>Scale: <code>Planned</code> → <code>Experimental</code> → <code>Host-tested</code> → <code>Emulator-tested</code> → <code>Hardware-verified</code> → <code>Complete / Released</code></span>
+    <span>Software scale: <code>Planned</code> → <code>Experimental</code> → <code>Host-tested</code> → <code>Emulator-tested</code> → <code>Complete</code>; physical verification is tracked separately per capability and in <code>hardware-gauge.svg</code></span>
   </div>
 
   <details class="overview-box" id="runner-status" open>
@@ -1033,16 +1033,19 @@
     const sc = prog.stage_counts || {};
     const stageLabels = [
       ["complete", "Complete", "var(--green)"],
-      ["hardware-verified", "Hardware", "var(--blue)"],
       ["emulator-tested", "Emulator", "var(--amber)"],
       ["host-tested", "Host", "var(--copper)"],
       ["experimental", "Exp", "var(--purple)"],
       ["planned", "Planned", "var(--gray)"]
     ];
-    stagesEl.innerHTML = stageLabels
+    const stagePills = stageLabels
       .filter(([key]) => Number(sc[key] || 0) > 0)
-      .map(([key, label, color]) => `<span class="pill"><span class="dot" style="background:${color};margin-right:5px;"></span>${esc(label)}: ${sc[key]}</span>`)
-      .join("");
+      .map(([key, label, color]) => `<span class="pill"><span class="dot" style="background:${color};margin-right:5px;"></span>${esc(label)}: ${sc[key]}</span>`);
+    const hwVerified = Number(prog.hardware_verified_capabilities || 0);
+    if (hwVerified > 0) {
+      stagePills.push(`<span class="pill"><span class="dot" style="background:var(--blue);margin-right:5px;"></span>Physically verified: ${hwVerified}</span>`);
+    }
+    stagesEl.innerHTML = stagePills.join("");
 
     gridEl.innerHTML = (prog.categories || []).map((cat) => {
       const catEarned = Number(cat.earned);
@@ -1209,7 +1212,6 @@
     }
     const stageBadges = {
       "complete": ["badge-ok", "Complete"],
-      "hardware-verified": ["badge-ok", "Hardware-verified"],
       "emulator-tested": ["badge-warn", "Emulator-tested"],
       "host-tested": ["badge-warn", "Host-tested"],
       "experimental": ["badge-unverified", "Experimental"],
@@ -1217,6 +1219,7 @@
     };
     body.innerHTML = caps.map((cap) => {
       const [badgeCls, badgeLabel] = stageBadges[cap.stage] || ["badge-unverified", cap.stage];
+      const hardwareLabel = cap.hardware === "verified" ? " \u00b7 physically verified" : "";
       const issueHtml = cap.issue
         ? `<a href="https://github.com/${REPO}/issues/${Number(cap.issue)}" target="_blank" rel="noopener">#${Number(cap.issue)}</a>`
         : "—";
@@ -1227,7 +1230,7 @@
       return `
         <tr>
           <td><div><strong>${esc(cap.name)}</strong></div><div class="sub">${esc(cap.category)}</div></td>
-          <td><span class="badge ${badgeCls}">${esc(badgeLabel)}</span></td>
+          <td><span class="badge ${badgeCls}">${esc(badgeLabel)}</span>${esc(hardwareLabel)}</td>
           <td class="sub">${Number(cap.earned).toFixed(2)}/${cap.weight}</td>
           <td>${issueHtml} · ${docHtml} <span class="sub">(${evCount})</span></td>
         </tr>

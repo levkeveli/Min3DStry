@@ -1,12 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "scored_weight": 95,
   "stage_weights": {
     "planned": 0.0,
     "experimental": 0.15,
     "host-tested": 0.3,
     "emulator-tested": 0.85,
-    "hardware-verified": 0.85,
     "complete": 1.0
   },
   "capabilities": [
@@ -16,6 +15,8 @@
       "name": "CI, AI PR Review & Dev Entrypoint",
       "weight": 3,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 9,
       "evidence": [
         ".github/workflows/ci.yml",
@@ -34,6 +35,8 @@
       "name": "ARM11 .3dsx Build & Azahar Harness",
       "weight": 3,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 3,
       "evidence": [
         "Makefile",
@@ -51,6 +54,8 @@
       "name": "SDK-Free Host Test Backend",
       "weight": 2,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 5,
       "evidence": [
         "dev.sh",
@@ -63,6 +68,8 @@
       "name": "3dslink / SD Deploy & Log Capture",
       "weight": 2,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 6,
       "evidence": [
         "tools/device_deploy.py",
@@ -78,6 +85,8 @@
       "name": "New 3DS Hardware Probe",
       "weight": 4,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 2,
       "evidence": [
         "src/platform/3ds/hardware_probe_3ds.c",
@@ -93,6 +102,8 @@
       "name": "64 MiB Old 3DS Memory Allocator",
       "weight": 3,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 36,
       "evidence": [
         "include/platform/memory_budget.h",
@@ -111,6 +122,8 @@
       "name": "Dual-Core / N3DS AppCore Scheduling",
       "weight": 3,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 37,
       "evidence": [
         "include/platform/worker_pool.h",
@@ -130,6 +143,8 @@
       "name": "Bounded Citro2D Scene Renderer",
       "weight": 4,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 3,
       "evidence": [
         "src/render/scene_2d.c",
@@ -144,6 +159,8 @@
       "name": "Deterministic RGBA8 Sprite Atlas Tooling",
       "weight": 3,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 4,
       "evidence": [
         "tools/build_sprite_atlas.py",
@@ -162,6 +179,8 @@
       "name": "Textured World & Unit Citro2D Renderer",
       "weight": 6,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 25,
       "evidence": [
         "src/platform/3ds/citro2d_backend.c",
@@ -183,6 +202,8 @@
       "name": "Zoom Camera, Lighting & Effects",
       "weight": 5,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 38,
       "evidence": [
         "include/render/scene_2d.h",
@@ -208,6 +229,8 @@
       "name": "Deterministic Parity Trace Harness",
       "weight": 4,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 7,
       "evidence": [
         "src/sim/parity_scenario.c",
@@ -221,6 +244,8 @@
       "name": "Drills, Conveyors, Routers & Core Storage",
       "weight": 6,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 26,
       "evidence": [
         "src/render/factory_demo.c",
@@ -239,6 +264,8 @@
       "name": "Crafters, Power Grid & Liquid Graph",
       "weight": 6,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 39,
       "evidence": [
         "research/upstream-runtime/host/UpstreamProductionBaseline.java",
@@ -253,6 +280,8 @@
       "name": "Turrets, Waves, Units & Flow Pathfinding",
       "weight": 8,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 30,
       "evidence": [
         "research/upstream-runtime/host/UpstreamCombatBaseline.java",
@@ -279,6 +308,8 @@
       "name": "Bottom-Screen Touch Build & Rotation UI",
       "weight": 6,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 27,
       "evidence": [
         "research/upstream-runtime/README.md",
@@ -299,7 +330,11 @@
       "category": "Controls & Dual-Screen UI",
       "name": "Top/Bottom HUD, Menus & Minimap",
       "weight": 6,
-      "stage": "hardware-verified",
+      "stage": "emulator-tested",
+      "hardware": "verified",
+      "hardware_evidence": [
+        "docs/hardware/evidence/new3ds-xl-a328c70.md"
+      ],
       "issue": 40,
       "evidence": [
         "docs/ui/main-menu.md",
@@ -334,6 +369,8 @@
       "name": "Upstream .msav Map & Save Reader/Writer",
       "weight": 6,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 28,
       "evidence": [
         "research/upstream-runtime/README.md",
@@ -378,6 +415,8 @@
       "name": "Tech Tree & Sector Progression",
       "weight": 4,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 41,
       "evidence": [
         "include/platform/sd_paths.h",
@@ -435,6 +474,8 @@
       "name": "NDSP Sound Effects & Music Mixer",
       "weight": 6,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 29,
       "evidence": [
         "include/audio/audio_mixer.h",
@@ -476,6 +517,8 @@
       "name": "Cross-Platform Multiplayer Protocol",
       "weight": 5,
       "stage": "complete",
+      "hardware": "pending",
+      "hardware_evidence": [],
       "issue": 31,
       "evidence": [
         "include/net/mindustry_net.h",
@@ -495,11 +538,37 @@
     }
   ],
   "hardware_checks": [
-    {"id": "HWT-01", "name": "Rendering and input harness", "evidence": ["docs/hardware/evidence/new3ds-xl-a328c70.md"]},
-    {"id": "HWT-02", "name": "Live gameplay and build UI", "evidence": []},
-    {"id": "HWT-03", "name": "Campaign and saves", "evidence": []},
-    {"id": "HWT-04", "name": "Audible stock sound and music", "evidence": []},
-    {"id": "HWT-05", "name": "Stock server cross-play", "evidence": []},
-    {"id": "HWT-06", "name": "Sustained playable performance", "evidence": []}
+    {
+      "id": "HWT-01",
+      "name": "Rendering and input harness",
+      "evidence": [
+        "docs/hardware/evidence/new3ds-xl-a328c70.md"
+      ]
+    },
+    {
+      "id": "HWT-02",
+      "name": "Live gameplay and build UI",
+      "evidence": []
+    },
+    {
+      "id": "HWT-03",
+      "name": "Campaign and saves",
+      "evidence": []
+    },
+    {
+      "id": "HWT-04",
+      "name": "Audible stock sound and music",
+      "evidence": []
+    },
+    {
+      "id": "HWT-05",
+      "name": "Stock server cross-play",
+      "evidence": []
+    },
+    {
+      "id": "HWT-06",
+      "name": "Sustained playable performance",
+      "evidence": []
+    }
   ]
 }
