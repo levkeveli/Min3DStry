@@ -12,7 +12,7 @@ from verify_stock_inventory_transfer import stock_session
 from verify_upstream_live_net import stop, wait_for
 
 
-def capture(rpc, destination, panel_pixel=(277, 436)):
+def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16):
     world_samples = tuple((x, y) for y in range(16, 240, 24) for x in range(16, 400, 24))
     deadline = time.monotonic() + 5
     while True:
@@ -24,8 +24,8 @@ def capture(rpc, destination, panel_pixel=(277, 436)):
         time.sleep(0.15)
     if (colors["width"], colors["height"]) != (400, 480):
         raise AssertionError(f"Expected native stacked screens: {colors}")
-    if min(colors["top_distinct_colors"], colors["bottom_distinct_colors"]) < 16:
-        raise AssertionError(f"Expected world art on both displays: {colors}")
+    if colors["top_distinct_colors"] < 16 or colors["bottom_distinct_colors"] < bottom_color_count:
+        raise AssertionError(f"Expected rendered content on both displays: {colors}")
     if colors["samples"][panel_pixel] != (38, 45, 52):
         raise AssertionError(f"Missing bottom panel at {panel_pixel}: {colors['samples'][panel_pixel]}")
     return tuple(colors["samples"][point] for point in world_samples)
@@ -49,12 +49,14 @@ def main():
     replay = args.output / "linked-camera.ctm"
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
-               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 114: sp.KEY_START}
-    durations = {75: 0.22, 114: 4}
+               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 141: sp.KEY_START}
+    durations = {75: 0.22, 141: 4}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=122 + delay,
-                taps={71 + delay: (160, 103), 80 + delay: (308, 204)},
+    taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
+            126: (265, 12), 133: (45, 72)}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=149 + delay,
+                taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
                 button_durations={when + delay: length for when, length in durations.items()})
@@ -94,8 +96,17 @@ def main():
             capture(rpc, args.output / "bottom-map.png", (44, 461))
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_RETURN worldFactor=0\.5\b", 40)
             capture(rpc, args.output / "world-0.5x-after-map.png")
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=STATUS", 40)
+            capture(rpc, args.output / "status.png", (49, 274), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_STATUS resources=true", 30)
+            capture(rpc, args.output / "resources.png", (49, 274), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 35)
+            capture(rpc, args.output / "build.png", (49, 272), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=[a-z0-9-]+ staged=false", 40)
             exit_marker = "UPSTREAM_LIVE_CONTROLS_LEFT" if args.server else "UPSTREAM_SP_EXIT"
-            sp._wait_for_log(log, proc, rf"{exit_marker}\b", 55)
+            output = sp._wait_for_log(log, proc, rf"{exit_marker}\b", 55)
+            if "UPSTREAM_TOUCH_PLAN " in output:
+                raise AssertionError("Selecting a recipe committed a build plan")
         finally:
             rpc.close()
             sp._stop_proc(proc, azahar)
@@ -110,7 +121,7 @@ def main():
             else:
                 path.write_bytes(data)
     print(f"UPSTREAM_LINKED_CAMERA_EMULATOR model=new3ds live={bool(args.server)} "
-          "screens=2 hardware_chords=2 touch=ok cursor=ok map=independent", flush=True)
+          "screens=2 hardware_chords=2 touch=ok cursor=ok map=independent tabs=ok selection=uncommitted", flush=True)
 
 
 if __name__ == "__main__":

@@ -1636,19 +1636,21 @@ public final class UpstreamSinglePlayerApp {
             if (campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
                     && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) return true;
             int touch = UpstreamSinglePlayerInput.touch();
-            boolean linkedMapOwnsFrame = false;
+            boolean linkedOverlayOwnsFrame = false;
             if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
-                linkedMapOwnsFrame = linkedView.mapOpen();
+                linkedOverlayOwnsFrame = linkedView.blocksGameplay();
                 SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
-                linkedMapOwnsFrame |= linkedView.mapOpen();
+                linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
                 input &= ~(UpstreamSinglePlayerInput.SAVE_PRESSED | (3 << 26));
                 if ((cameraInput.held() & SelectGesture.L) == 0) input &= ~UpstreamSinglePlayerInput.L_HELD;
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
-                if (!panel && !linkedMapOwnsFrame) {
+                if (!panel && !linkedOverlayOwnsFrame) {
                     // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
-                    input = (input & ~0x1ffff) | (Arm11HidInput.axes() & 0xffff);
+                    input = (input & ~0xfffff) | (Arm11HidInput.axes() & 0xffff);
+                    input &= ~UpstreamSinglePlayerInput.WAVE_PRESSED;
+                    if (!linkedView.statusActive()) input &= ~UpstreamSinglePlayerInput.L_HELD;
                     touch = -1;
                 }
             }
@@ -1666,7 +1668,7 @@ public final class UpstreamSinglePlayerApp {
             int axis = (byte)(input >> 8);
             int direction = axis > 60 && pauseAxis <= 20 ? -1 : axis < -60 && pauseAxis >= -20 ? 1 : 0;
             pauseAxis = axis;
-            if (linkedMapOwnsFrame) {
+            if (linkedOverlayOwnsFrame) {
                 moveInput.setZero();
                 if (unit != null) weaponInput.update(unit, moveInput, false, false);
             } else if (pauseOpen) {
@@ -1983,7 +1985,7 @@ public final class UpstreamSinglePlayerApp {
             Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, !linkedView.mapOpen(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }

@@ -206,15 +206,17 @@ public final class UpstreamRenderedNetworkProbe {
     }
 
     private UpstreamLiveNetworkProbe.FrameInput routeLinkedInput(int input, int touch, long now) {
-        boolean panel = chatInput.open() || UpstreamChatInput.requested(input) || buildingControls.blocksWeaponInput();
-        boolean mapOwned = linkedView.mapOpen();
+        boolean panel = chatInput.open() || buildingControls.blocksWeaponInput();
+        boolean overlayOwned = linkedView.blocksGameplay();
         var routed = linkedView.input(panel, touch, now);
-        if (mapOwned || linkedView.mapOpen()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
+        if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);
         if ((routed.held() & SelectGesture.L) == 0) input &= ~(1 << 21);
         if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
         if (!panel) {
-            input = (input & ~0x1ffff) | (Arm11HidInput.axes() & 0xffff);
+            input = (input & ~0xfffff) | (Arm11HidInput.axes() & 0xffff);
+            input &= ~(1 << 22);
+            if (!linkedView.statusActive()) input &= ~(1 << 21);
             touch = -1;
         }
         return new UpstreamLiveNetworkProbe.FrameInput(input, touch);
@@ -331,7 +333,7 @@ public final class UpstreamRenderedNetworkProbe {
             Arm11Audio.updateCamera(centerX, centerY, view.width(), view.height());
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, !linkedView.mapOpen(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }

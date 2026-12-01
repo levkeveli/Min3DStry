@@ -4,7 +4,7 @@ import port.input.Arm11HidInput;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 
-/** Independent map camera. Selecting View only changes the linked world camera. */
+/** Independent map camera with a View action for the linked world camera. */
 final class UpstreamLinkedMap {
     private final UpstreamMinimapView map = new UpstreamMinimapView();
     private int x, y;

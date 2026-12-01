@@ -424,6 +424,9 @@ if (usesWorldSources) {
 if (usesTerrainRenderer) {
     sourceSets.main.java.srcDir('src/terrain/java')
 }
+if (usesRenderedClient) {
+    sourceSets.main.java.srcDir('src/native-gameplay/java')
+}
 if (usesSimulation) {
     sourceSets.main.java.srcDir('src/gameplay/java')
     tasks.register('runLogisticsJvm', JavaExec) {

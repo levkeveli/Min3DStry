@@ -321,13 +321,37 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         }
     }
 
-    void linkedWorldControls(UpstreamLinkedWorldView view) {
-        NativeTerrain.linkedWorldControls(view.zoom(), view.following() ? 1 : 0,
-            view.cursorX() * Vars.tilesize, view.cursorY() * Vars.tilesize, Vars.tilesize);
+    void linkedWorldControls(float zoom, boolean following, float cursorX, float cursorY, int size) {
+        NativeTerrain.linkedWorldControls(zoom, following ? 1 : 0, cursorX, cursorY, size);
     }
 
     void linkedMapControls(float x, float y) {
         NativeTerrain.linkedMapControls(x, y);
+    }
+
+    void linkedTabs(int selected) {
+        NativeTerrain.linkedTabs(selected);
+    }
+
+    void linkedWorldFooter(boolean place, boolean staged, boolean valid, boolean tools, boolean hasRecipe, int focus) {
+        NativeTerrain.linkedWorldFooter(place ? 1 : 0, staged ? 1 : 0, valid ? 1 : 0,
+            tools ? 1 : 0, hasRecipe ? 1 : 0, focus);
+    }
+
+    void linkedStatusTab(java.util.List<String> rows, boolean resources, int page, int pages, float zoom) {
+        byte[] labels = text(String.join("\0", rows));
+        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), resources ? 1 : 0, page, pages, zoom);
+    }
+
+    void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
+                        int page, int pages, float zoom) {
+        byte[] categoryLabel = text(category), nameLabel = text(name), costLabel = text(requirements);
+        NativeTerrain.linkedBuildTab(Address.ofData(ids), focus, Address.ofData(categoryLabel), Address.ofData(nameLabel),
+            Address.ofData(costLabel), page, pages, zoom);
+    }
+
+    private static byte[] text(String value) {
+        return (value + "\0").getBytes(StandardCharsets.UTF_8);
     }
 
     @Override
@@ -482,6 +506,19 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_map_controls")
         static native void linkedMapControls(float x, float y);
+
+        @Import(name = "m3ds_terrain_linked_tabs")
+        static native void linkedTabs(int selected);
+
+        @Import(name = "m3ds_terrain_linked_world_footer")
+        static native void linkedWorldFooter(int place, int staged, int valid, int tools, int hasRecipe, int focus);
+
+        @Import(name = "m3ds_terrain_linked_status_tab")
+        static native void linkedStatusTab(Address rows, int count, int resources, int page, int pages, float zoom);
+
+        @Import(name = "m3ds_terrain_linked_build_tab")
+        static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,
+                                          int page, int pages, float zoom);
 
         @Import(name = "m3ds_terrain_draw_unit_build")
         static native int drawUnitBuild(int page, int left, int top, int width, int height,
