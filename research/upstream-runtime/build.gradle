@@ -127,6 +127,9 @@ def usesLiveNetwork = probe in ['network-live', 'network-render', 'unified']
 def usesLiveAudio = probe in ['network-render', 'unified']
 def usesRenderedClient = usesSinglePlayerApp || probe == 'network-render'
 def usesBuildControls = usesSinglePlayerApp || usesLiveNetwork
+if (usesBuildControls) {
+    sourceSets.main.java.srcDir('src/native-input/java')
+}
 def usesTerrainRenderer = usesRenderedClient || probe == 'terrain-render'
 def patchesPlanetGrid = usesRenderedClient
 def conduitSmoothing = 'smoothLiquid = Mathf.lerpDelta(smoothLiquid, liquids.currentAmount() / liquidCapacity, 0.05f);'
