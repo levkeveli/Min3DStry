@@ -65,6 +65,13 @@ The live panel also exposes the stock chat composer, a paged player list and
 confirmed disconnect. Session submenus are being migrated to the bottom
 layout separately.
 
+STATUS and World/Pilot use the stock weapon and boost controls. The C-stick
+aims independently of Circle Pad movement, L boosts supported units, and R
+fires. Pilot also captures a valid world contact and aims through the drawn
+bottom projection until release. UI touches and changes of context keep that
+contact from firing. Stock multiplayer snapshots carry pointer, fire and
+boost state.
+
 - [Upstream source runtime & resource probes](../research/upstream-runtime/README.md): Pinned Mindustry v160.8 + Arc `7445105cd2` compiled with TeaVM C (`-Os` default with dead-string pruning in `arm11/prepare.py`, callsite compaction in `arm11/compact_callsites.py`, and `arm11/build.sh`) against `libctru` adapters and verified across JVM, host C, and Azahar `2126.2` Old/New 3DS modes.
 - [Offline single-player Ground Zero](gameplay/offline-singleplayer.md): Standalone ARM11 vertical slice (`singleplayer` / `singleplayer-sim`) combining `UpstreamSinglePlayerSession`, `UpstreamSinglePlayerApp`, `m3ds_input` HID/touch input, `groundZero.msav` loading, copper mining, block construction/deconstruction, wave spawning, and `.msav` Virtual SD save/reload (`44.44` MiB Old 3DS static subtotal; physical hardware and `>= 24 FPS` optimization pending `#43`).
 - Live PC `v160.8` multiplayer, touch UI & stock HUD: `network-render` connects over Wi-Fi/sockets to unmodified Java PC `v160.8` servers with full world-atlas rendering, touch catalog/config/mining ([touch-build-palette.md](gameplay/touch-build-palette.md)), combat/waves ([live-combat.md](gameplay/live-combat.md)), and stock font status/objective HUD ([live-hud.md](rendering/live-hud.md)).

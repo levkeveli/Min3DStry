@@ -78,6 +78,7 @@ public final class LinkedWorldCamera {
     }
 
     public record TileTarget(int x, int y) {}
+    public record WorldPoint(float x, float y) {}
 
     public record View(float left, float bottom, float width, float height, int tileSize) {
         public float topX(float worldX) {
@@ -97,14 +98,20 @@ public final class LinkedWorldCamera {
         }
 
         public TileTarget touchTile(int x, int y, int mapWidth, int mapHeight) {
+            var point = touchWorld(x, y);
+            if (point == null) return null;
+            int tileX = (int)Math.floor(point.x() / tileSize + 0.5f);
+            int tileY = (int)Math.floor(point.y() / tileSize + 0.5f);
+            if (tileX < 0 || tileY < 0 || tileX >= mapWidth || tileY >= mapHeight) return null;
+            return new TileTarget(tileX, tileY);
+        }
+
+        public WorldPoint touchWorld(int x, int y) {
             if (x < 0 || x >= BOTTOM_WIDTH || y < BOTTOM_TOP || y >= BOTTOM_TOP + BOTTOM_HEIGHT) return null;
             // Screen sample coordinates identify pixel centres. Stock tiles are centred on integer indices.
             float worldX = left + (x + 0.5f) * width / BOTTOM_WIDTH;
             float worldY = bottom + height - (y - BOTTOM_TOP + 0.5f) * height / BOTTOM_HEIGHT;
-            int tileX = (int)Math.floor(worldX / tileSize + 0.5f);
-            int tileY = (int)Math.floor(worldY / tileSize + 0.5f);
-            if (tileX < 0 || tileY < 0 || tileX >= mapWidth || tileY >= mapHeight) return null;
-            return new TileTarget(tileX, tileY);
+            return new WorldPoint(worldX, worldY);
         }
     }
 }
