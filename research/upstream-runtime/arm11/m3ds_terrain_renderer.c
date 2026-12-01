@@ -168,24 +168,30 @@ void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t h
     C3D_TexUpload(&map->texture, minimap_pixels);
 }
 
-void m3ds_terrain_minimap_draw(float x, float y, float size, int32_t fullscreen) {
+void m3ds_terrain_minimap_draw(float x, float y, float width, float height, int32_t fullscreen) {
     MinimapTexture *map = &minimap_textures[fullscreen != 0];
-    if (!map->ready || !target || size <= 0.0f) return;
+    if (!map->ready || !target || width <= 0.0f || height <= 0.0f) return;
     // The build palette rebinds the bottom screen inside drawEntities().
     // Rebind the world target before drawing the HUD minimap.
     C2D_SceneBegin(target);
+    if (fullscreen) C2D_Flush();
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C2D_SetTintMode(C2D_TintMult);
-    C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.25f, size + 4.0f, size + 4.0f,
-        C2D_Color32(24, 27, 32, 235));
-    C2D_DrawRectSolid(x - 1.0f, y - 1.0f, 0.27f, size + 2.0f, size + 2.0f,
-        C2D_Color32(95, 105, 122, 255));
+    if (fullscreen) {
+        // Match MinimapFragment's black backdrop outside the world rectangle.
+        C2D_DrawRectSolid(0, 0, 0.25f, 400, 240, C2D_Color32(0, 0, 0, 255));
+    } else {
+        C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.25f, width + 4.0f, height + 4.0f,
+            C2D_Color32(24, 27, 32, 235));
+        C2D_DrawRectSolid(x - 1.0f, y - 1.0f, 0.27f, width + 2.0f, height + 2.0f,
+            C2D_Color32(95, 105, 122, 255));
+    }
     C2D_ImageTint tint;
     C2D_PlainImageTint(&tint, C2D_Color32(255, 255, 255, 255), 1.0f);
     C2D_Image image = {&map->texture, &map->subtexture};
     C2D_DrawImageAt(image, x, y, 0.3f, &tint,
-        size / map->subtexture.width, size / map->subtexture.height);
+        width / map->subtexture.width, height / map->subtexture.height);
 }
 
 int32_t m3ds_terrain_mount_assets(void) {
