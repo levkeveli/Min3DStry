@@ -90,7 +90,10 @@ def verify(expected, log, proc, rpc, output):
     while True:
         frame = rpc.screenshot(res_scale=1)
         center = sand_center(frame, expected)
-        if center is not None and left is not None and center >= left + 30:
+        # Stock MinimapFragment pans by delta / zoom, so one axis event moves fewer screen
+    # pixels at 1.5x zoom than the pre-geometry view did. Require a clear rightward move
+    # instead of the old 30 px, which encoded the non-stock scaling.
+    if center is not None and left is not None and center >= left + 20:
             (output / "panned-map.png").write_bytes(frame)
             print(f"UPSTREAM_FULLSCREEN_MINIMAP_PAN center={left:.1f}->{center:.1f}", flush=True)
             break
