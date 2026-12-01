@@ -5,6 +5,7 @@ import port.audio.Arm11Audio;
 import port.render.UpstreamLabelText;
 import port.logic.UpstreamClientLogic;
 import port.input.SelectGesture;
+import port.input.PilotCommand;
 import arc.Core;
 import arc.Events;
 import arc.Settings;
@@ -226,10 +227,9 @@ public final class UpstreamRenderedNetworkProbe {
         if (!panel) {
             input = (input & ~0xfffff) | linkedView.movementAxes();
             input &= ~(1 << 22);
-            if (!linkedView.statusActive()) input &= ~(1 << 21);
             touch = -1;
         }
-        return new UpstreamLiveNetworkProbe.FrameInput(input, touch);
+        return new UpstreamLiveNetworkProbe.FrameInput(input, touch, panel ? PilotCommand.IDLE : linkedView.pilotCommand());
     }
 
     private float drawKickLabel(String label, float y) {

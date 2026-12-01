@@ -9,6 +9,8 @@ import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
 import port.input.WorldDraftGesture.Endpoints;
+import port.input.LinkedWorldCamera.WorldPoint;
+import port.input.PilotCommand;
 
 public final class UpstreamNativeDraftReference {
     public static void main(String[] args) throws Exception {
@@ -41,6 +43,7 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
         verifySessionMenu();
+        verifyPilot();
     }
 
     private static void verifyQueue() {
@@ -128,5 +131,26 @@ public final class UpstreamNativeDraftReference {
         menu.input(0, touch(120, 90));
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
         System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
+    }
+
+    private static void verifyPilot() {
+        var unit = UnitTypes.nova.create(Team.sharded);
+        unit.set(648f, 208f);
+        Vars.player.unit(unit);
+        var weapons = new UpstreamWeaponControl();
+        weapons.updatePilot(unit, new PilotCommand(0, 0, new WorldPoint(768f, 276f), true, true));
+        require(Vars.player.shooting && Vars.player.boosting && unit.aimX() == 768f && unit.aimY() == 276f,
+            "Stock weapons aim at the drawn world point and publish boost");
+        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 8, false);
+        require(snapshot.boosting && snapshot.shooting && snapshot.pointerX == unit.aimX(),
+            "The stock multiplayer snapshot sends fire, aim and boost");
+        weapons.updatePilot(unit, PilotCommand.IDLE);
+        require(!Vars.player.shooting && !Vars.player.boosting, "Releasing stops fire and boost");
+        weapons.updatePilot(unit, new PilotCommand(0, 1, null, false, false));
+        require(unit.aimX() == unit.x() && unit.aimY() > unit.y(), "C-stick direction sets an independent aim");
+        var dagger = UnitTypes.dagger.create(Team.sharded);
+        weapons.updatePilot(dagger, new PilotCommand(0, 0, null, false, true));
+        require(!Vars.player.boosting, "A unit without stock boost cannot boost");
+        System.out.println("UPSTREAM_NATIVE_PILOT aim=stock stick=independent release=ok boost=stock snapshot=ok");
     }
 }

@@ -1781,18 +1781,28 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
 }
 
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
-                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint) {
+                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page) {
     if (!linked_pane()) return;
     static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
         "Place area", "Remove area", "Rebuild area", "Plan queue"};
     if (tools) {
         catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
-        for (int i = 0; i < 8; i++) {
-            bool available = i == 0 || i >= 5 || has_recipe;
-            linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
+        if (second_page) {
+            linked_cell(0, 52, 160, 40, "Pilot", true, true);
+        } else {
+            for (int i = 0; i < 8; i++) {
+                bool available = i == 0 || i >= 5 || has_recipe;
+                linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
+            }
         }
-        if (!has_recipe) catalog_label("Choose a recipe in Build for placement tools", 160, 219, 0.43f, 306,
-            C2D_Color32(170, 180, 188, 255));
+        linked_cell(0, 216, 320, 24, second_page ? "Previous tools" : "More tools", false, true);
+        return;
+    }
+    if (tool == 7) {
+        if (zoom_hint) linked_cell(80, 168, 160, 24, "Lift stylus to zoom", false, true);
+        linked_cell(0, 216, 128, 24, "Pilot  L Boost  R Fire", false, true);
+        linked_cell(128, 216, 64, 24, "Tools", false, true);
+        linked_cell(256, 216, 64, 24, "Inspect", false, true);
         return;
     }
     if (tool == 0) {

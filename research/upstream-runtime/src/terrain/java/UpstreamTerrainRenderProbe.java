@@ -334,9 +334,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     void linkedWorldFooter(int tool, boolean staged, int count, boolean tools, boolean hasRecipe, int focus,
-                           boolean zoomHint) {
+                           boolean zoomHint, boolean secondToolPage) {
         NativeTerrain.linkedWorldFooter(tool, staged ? 1 : 0, count, tools ? 1 : 0, hasRecipe ? 1 : 0, focus,
-            zoomHint ? 1 : 0);
+            zoomHint ? 1 : 0, secondToolPage ? 1 : 0);
     }
 
     void linkedDraft(int[] quads, int count) {
@@ -534,7 +534,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_world_footer")
         static native void linkedWorldFooter(int tool, int staged, int count, int tools, int hasRecipe, int focus,
-                                             int zoomHint);
+                                             int zoomHint, int secondToolPage);
 
         @Import(name = "m3ds_terrain_linked_draft")
         static native void linkedDraft(Address quads, int count);

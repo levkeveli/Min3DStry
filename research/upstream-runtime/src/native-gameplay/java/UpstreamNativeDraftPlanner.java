@@ -12,7 +12,7 @@ import port.input.WorldDraftGesture.Endpoints;
 
 /** Uses the same path builders as the v160.8 InputHandler. */
 final class UpstreamNativeDraftPlanner {
-    enum Tool { INSPECT, SINGLE, LINE, DIAGONAL, AREA, REMOVE, REBUILD }
+    enum Tool { INSPECT, SINGLE, LINE, DIAGONAL, AREA, REMOVE, REBUILD, PILOT }
 
     private static final int maxLength = 100; // Pinned InputHandler removal limit.
 
@@ -46,7 +46,7 @@ final class UpstreamNativeDraftPlanner {
             }
             return plans;
         }
-        if (block == null || tool == Tool.INSPECT) return plans;
+        if (block == null || tool == Tool.INSPECT || tool == Tool.PILOT) return plans;
         if (tool == Tool.SINGLE) {
             plans.add(new BuildPlan(x2, y2, rotation, block, block.nextConfig()));
             return plans;

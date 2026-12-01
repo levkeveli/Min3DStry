@@ -1,6 +1,7 @@
 import arc.math.geom.Vec2;
 import mindustry.Vars;
 import mindustry.gen.Unit;
+import port.input.PilotCommand;
 
 /** Adapts the 3DS aim modifier and trigger to the original unit weapon controls. */
 final class UpstreamOfflineWeaponInput {
@@ -32,6 +33,16 @@ final class UpstreamOfflineWeaponInput {
     void update(Unit unit, Vec2 direction, boolean aiming, boolean trigger) {
         boolean previous = Vars.player.shooting;
         weapons.update(unit, direction, aiming, trigger);
+        report(unit, previous);
+    }
+
+    void updatePilot(Unit unit, PilotCommand command) {
+        boolean previous = Vars.player.shooting;
+        weapons.updatePilot(unit, command);
+        report(unit, previous);
+    }
+
+    private void report(Unit unit, boolean previous) {
         boolean shooting = Vars.player.shooting;
         if (shooting != previous) {
             System.out.println("UPSTREAM_SP_FIRE shooting=" + shooting

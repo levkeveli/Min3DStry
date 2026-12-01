@@ -50,15 +50,16 @@ def main():
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
                87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 176: sp.KEY_B,
-               183: sp.KEY_START, 191: sp.KEY_B, 198: sp.KEY_START, 205: sp.KEY_UP, 211: sp.KEY_A,
-               217: sp.KEY_RIGHT, 223: sp.KEY_A}
+               183: sp.KEY_Y, 217: sp.KEY_START, 225: sp.KEY_B, 232: sp.KEY_START,
+               239: sp.KEY_UP, 245: sp.KEY_A, 251: sp.KEY_RIGHT, 257: sp.KEY_A}
     durations = {75: 0.22}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
-            155: (240, 192), 162: (33, 227), 170: (33, 227)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=231 + delay,
+            155: (240, 192), 162: (33, 227), 170: (33, 227),
+            190: (200, 224), 197: (60, 76), 207: (203, 124)}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=265 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -110,6 +111,10 @@ def main():
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=true", 45)
             capture(rpc, args.output / "plan-queue-paused.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=false", 30)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TOOL name=PILOT", 45)
+            capture(rpc, args.output / "world-pilot.png")
+            fire = "UPSTREAM_NATIVE_PILOT_FIRE live=true" if args.server else "UPSTREAM_SP_FIRE"
+            sp._wait_for_log(log, proc, rf"(?s){fire} shooting=true.*?{fire} shooting=false", 35)
             live = "true" if args.server else "false"
             paused = "false" if args.server else "true"
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=true live={live} paused={paused}", 30)

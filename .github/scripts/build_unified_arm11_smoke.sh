@@ -111,14 +111,17 @@ javac -d "$select_gesture_check" \
   "$runtime/src/native-input/java/port/input/LinkedWorldCamera.java" \
   "$runtime/src/native-input/java/port/input/GameplayTabs.java" \
   "$runtime/src/native-input/java/port/input/WorldDraftGesture.java" \
+  "$runtime/src/native-input/java/port/input/PilotContact.java" \
   "$runtime/src/native-input/host/SelectGestureReference.java" \
   "$runtime/src/native-input/host/LinkedWorldCameraReference.java" \
   "$runtime/src/native-input/host/GameplayTabsReference.java" \
-  "$runtime/src/native-input/host/WorldDraftGestureReference.java"
+  "$runtime/src/native-input/host/WorldDraftGestureReference.java" \
+  "$runtime/src/native-input/host/PilotContactReference.java"
 java -cp "$select_gesture_check" SelectGestureReference
 java -cp "$select_gesture_check" LinkedWorldCameraReference
 java -cp "$select_gesture_check" GameplayTabsReference
 java -cp "$select_gesture_check" WorldDraftGestureReference
+java -cp "$select_gesture_check" PilotContactReference
 
 bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
   "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
