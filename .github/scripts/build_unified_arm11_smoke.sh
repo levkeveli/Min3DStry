@@ -104,6 +104,13 @@ javac -cp "$RUNNER_TEMP/desktop.jar" -d "$research_tree_check" \
   "$runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java"
 java -cp "$research_tree_check:$RUNNER_TEMP/desktop.jar" UpstreamCampaignResearchTreeReference
 
+select_gesture_check="$RUNNER_TEMP/select-gesture-check"
+mkdir -p "$select_gesture_check"
+javac -d "$select_gesture_check" \
+  "$runtime/src/native-input/java/port/input/SelectGesture.java" \
+  "$runtime/src/native-input/host/SelectGestureReference.java"
+java -cp "$select_gesture_check" SelectGestureReference
+
 bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
   "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
   "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \

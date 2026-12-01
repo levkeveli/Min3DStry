@@ -1,5 +1,9 @@
 # Live ARM11 status HUD
 
+The [native controls and dual-screen UI specification](../ui/native-controls-and-ui.md)
+defines the bottom-screen STATUS dashboard. This page records the existing
+HUD and its verification during the transition.
+
 Status: **Emulator-tested** on Azahar `2126.2` New and Original 3DS profiles.
 
 ## Scope
