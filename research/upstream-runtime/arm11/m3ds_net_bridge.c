@@ -1,4 +1,5 @@
 #include "m3ds_net_bridge.h"
+#include "m3ds_hid.h"
 #include "net_3ds.h"
 
 #include <3ds.h>
@@ -163,28 +164,16 @@ int32_t m3ds_live_net_keep_alive(int32_t reliable) {
     return sent;
 }
 
-static uint8_t pack_axis(int value) {
-    if (value > 127) value = 127;
-    if (value < -127) value = -127;
-    return (uint8_t)value;
-}
-
 int32_t m3ds_live_net_input(void) {
-    if (!aptMainLoop()) return -1;
-    hidScanInput();
-    const u32 keys = hidKeysHeld();
-    const u32 pressed = hidKeysDown();
+    const M3dsHidFrame *frame = m3ds_hid_sample();
+    if (frame == NULL) return -1;
+    const u32 keys = frame->held;
+    const u32 pressed = frame->pressed;
     if (pressed & KEY_START) return -1;
 
-    circlePosition pad = {0};
-    hidCircleRead(&pad);
-    // Generic direction masks also include digital Circle Pad directions.
+    const circlePosition pad = m3ds_hid_legacy_movement(frame);
     const bool dpad = (keys & (KEY_DLEFT | KEY_DRIGHT | KEY_DUP | KEY_DDOWN)) != 0;
-    if (dpad) {
-        pad.dx = 127 * ((int)((keys & KEY_DRIGHT) != 0) - (int)((keys & KEY_DLEFT) != 0));
-        pad.dy = 127 * ((int)((keys & KEY_DUP) != 0) - (int)((keys & KEY_DDOWN) != 0));
-    }
-    return (int32_t)pack_axis(pad.dx) | ((int32_t)pack_axis(pad.dy) << 8) |
+    return (int32_t)m3ds_hid_pack_axis(pad.dx) | ((int32_t)m3ds_hid_pack_axis(pad.dy) << 8) |
            ((int32_t)dpad << 16) | ((int32_t)((pressed & KEY_A) != 0) << 17) |
            ((int32_t)((pressed & KEY_R) != 0) << 18) | ((int32_t)((pressed & KEY_B) != 0) << 19) |
            ((int32_t)((keys & KEY_X) != 0) << 20) | ((int32_t)((keys & KEY_L) != 0) << 21) |
@@ -194,8 +183,5 @@ int32_t m3ds_live_net_input(void) {
 }
 
 int32_t m3ds_live_net_touch(void) {
-    if (!(hidKeysDown() & KEY_TOUCH)) return -1;
-    touchPosition touch;
-    hidTouchRead(&touch);
-    return (int32_t)touch.px | ((int32_t)touch.py << 16);
+    return (m3ds_hid_pressed() & KEY_TOUCH) != 0 ? m3ds_hid_touch() : -1;
 }
