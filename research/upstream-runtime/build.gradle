@@ -10,6 +10,7 @@ repositories { mavenCentral() }
 def revision = '19a0f40d44514f4802a8b79770456e7e32e34da0'
 def upstreamFile = 'core/src/mindustry/logic/LogicOp.java'
 def blockSource = 'core/src/mindustry/world/Block.java'
+def barSource = 'core/src/mindustry/ui/Bar.java'
 def tileSource = 'core/src/mindustry/world/Tile.java'
 def tilesSource = 'core/src/mindustry/world/Tiles.java'
 def liquidModuleSource = 'core/src/mindustry/world/modules/LiquidModule.java'
@@ -23,9 +24,14 @@ def fileSource = 'arc-core/src/arc/files/Fi.java'
 def soundSource = 'arc-core/src/arc/audio/Sound.java'
 def osSource = 'arc-core/src/arc/util/OS.java'
 def networkIoSource = 'core/src/mindustry/net/NetworkIO.java'
+def dataPatcherSource = 'core/src/mindustry/mod/DataPatcher.java'
+def liveLogicSource = 'core/src/mindustry/core/Logic.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
+def streamableSource = 'core/src/mindustry/net/Streamable.java'
+def netServerSource = 'core/src/mindustry/core/NetServer.java'
 def placementSource = 'core/src/mindustry/ui/fragments/PlacementFragment.java'
+def minimapSource = 'core/src/mindustry/graphics/MinimapRenderer.java'
 def itemSelectionSource = 'core/src/mindustry/world/blocks/ItemSelection.java'
 def logicExecutorSource = 'mindustry/logic/LExecutor.java'
 def planetGridSource = 'core/src/mindustry/graphics/g3d/PlanetGrid.java'
@@ -40,9 +46,11 @@ def arc = providers.gradleProperty('arcCheckout')
 def probe = providers.gradleProperty('probe').getOrElse('logic')
 def entryPoints = [
     logic: 'mindustry.logic.UpstreamLogicProbe',
+    'logic-instructions': 'mindustry.logic.UpstreamLogicInstructionsProbe',
     map: 'mindustry.maps.UpstreamMapProbe',
     'map-sd': 'mindustry.maps.UpstreamSdMapProbe',
     content: 'UpstreamContentBaseline',
+    'stock-settings': 'UpstreamStockSettingsReference',
     resource: 'port.UpstreamResourceProbe',
     executor: 'port.concurrent.UpstreamExecutorProbe',
     'content-init': 'UpstreamContentInitializationProbe',
@@ -56,6 +64,7 @@ def entryPoints = [
     'production-ticks': 'UpstreamProductionTickProbe',
     'wave-routing': 'UpstreamWaveRoutingProbe',
     'audio-ticks': 'UpstreamAudioTickProbe',
+    'erekir-ducts': 'UpstreamErekirDuctProbe',
     'world-stream': 'UpstreamWorldStreamProbe',
     'network-live': 'UpstreamLiveNetworkProbe',
     'network-render': 'UpstreamRenderedNetworkProbe',
@@ -66,6 +75,8 @@ def entryPoints = [
     'terrain-draw': 'UpstreamTerrainDrawProbe',
     'terrain-render': 'UpstreamTerrainRenderProbe',
     'file-metadata': 'port.UpstreamFileMetadataProbe',
+    'mod-discovery': 'UpstreamLocalModsProbe',
+    'mod-content': 'UpstreamLocalModContentProbe',
     'campaign-settings': 'UpstreamCampaignSettingsProbe',
     'campaign-sector': 'UpstreamCampaignSectorProbe',
     'campaign-content': 'UpstreamCampaignContentStateProbe',
@@ -88,6 +99,13 @@ def entryPoint = entryPoints[probe]
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
+def databaseStatSources = ['mindustry/world/meta/StatValue.java', 'mindustry/world/meta/StatValues.java']
+def databaseAbilitySources = [
+    'Ability', 'ArmorPlateAbility', 'EnergyFieldAbility', 'ForceFieldAbility',
+    'LiquidExplodeAbility', 'LiquidRegenAbility', 'MoveLightningAbility', 'RegenAbility',
+    'RepairFieldAbility', 'ShieldArcAbility', 'ShieldRegenFieldAbility', 'SpawnDeathAbility',
+    'StatusFieldAbility', 'SuppressionFieldAbility', 'UnitSpawnAbility'
+].collect { 'mindustry/entities/abilities/' + it + '.java' }
 def sparseTileSources = [
     'mindustry/world/Tile.java',
     'mindustry/world/Build.java',
@@ -129,8 +147,10 @@ def fluidSources = [
         'renderer.fluidFrames': 'UpstreamFluidAtlas.frames()'
     ]
 ]
-def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks']
+def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks', 'erekir-ducts']
 def usesCampaignSettings = probe == 'campaign-settings'
+def usesModRuntime = probe in ['mod-discovery', 'mod-content']
+def usesModContent = probe == 'mod-content'
 def usesCampaignSector = probe == 'campaign-sector'
 def usesCampaignContent = probe == 'campaign-content'
 def usesCampaignResearch = probe == 'campaign-research'
@@ -144,24 +164,28 @@ def usesStatusHud = probe == 'status-hud'
 def usesCampaignSaves = probe == 'campaign-saves'
 def usesCampaignSavesLoad = probe == 'campaign-saves-load'
 def usesCampaignSlotDiscovery = probe == 'campaign-slot-discovery'
-def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery || usesSinglePlayerApp
+def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery || usesSinglePlayerApp || usesModRuntime
 def usesWorldSources = probe in ['world', 'world-save', 'world-roundtrip', 'world-stream',
                                  'terrain-draw', 'save-decode', 'save-rows'] || usesCampaignSector || usesCampaignSlotMeta || usesCampaignLaunch || usesCampaignCapture || usesCampaignSavesLoad || usesCampaignSlotDiscovery || usesLiveNetwork || usesTerrainRenderer || usesSimulation || usesSinglePlayer
-def initializesContent = probe == 'content-init' || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
-def usesContentSources = probe == 'content' || initializesContent || usesStatusHud
-def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings
-def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings
+def initializesContent = probe == 'content-init' || usesModContent || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
+def usesContentSources = probe in ['content', 'stock-settings'] || initializesContent || usesStatusHud
+def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings || usesModRuntime
+def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings || usesModRuntime
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
 def pluginsToLoad = []
 if (usesArcSources) pluginsToLoad.add('port.ResourceVirtualMethods')
 if (usesExecutor) pluginsToLoad.add('port.concurrent.ArcPoolSupport')
-if (usesWorldSources || usesCampaignSectorInfo) {
+if (usesWorldSources || usesModRuntime) pluginsToLoad.add('port.ModClassLoaderSupport')
+if (usesWorldSources || usesCampaignSectorInfo || usesModContent) {
     pluginsToLoad.add('port.AnonymousClassSupport')
 }
 if (usesWorldSources) {
     pluginsToLoad.add('port.WorldProbeSupport')
 }
 def referenceJar = file(providers.gradleProperty('referenceJar').getOrElse('server-release.jar'))
+def glacierPath = providers.gradleProperty('glacier').getOrElse('')
+def atlasPath = providers.gradleProperty('atlas').getOrElse('')
+def colorsPath = providers.gradleProperty('colors').getOrElse('')
 def sourceDir = layout.buildDirectory.dir("upstream-src/${probe}")
 def sourceFile = sourceDir.map { it.file('mindustry/logic/LogicOp.java') }
 def mapFile = sourceDir.map { it.file('mindustry/maps/GlacierFixture.java') }
@@ -176,10 +200,15 @@ def arcOsFile = sourceDir.map { it.file('arc/util/OS.java') }
 def arcPixmapFile = sourceDir.map { it.file('arc/graphics/Pixmap.java') }
 def arcJsonFile = sourceDir.map { it.file('arc/util/serialization/Json.java') }
 def networkIoFile = sourceDir.map { it.file('mindustry/net/NetworkIO.java') }
+def dataPatcherFile = sourceDir.map { it.file('mindustry/mod/DataPatcher.java') }
+def liveLogicFile = sourceDir.map { it.file('mindustry/core/Logic.java') }
 def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
+def streamableFile = sourceDir.map { it.file('mindustry/net/Streamable.java') }
+def netServerFile = sourceDir.map { it.file('mindustry/core/NetServer.java') }
 def schematicsFile = sourceDir.map { it.file('mindustry/game/Schematics.java') }
 def placementFile = sourceDir.map { it.file('UpstreamPlacementCatalog.java') }
+def minimapColorsFile = sourceDir.map { it.file('UpstreamMinimapColors.java') }
 def itemChoicesFile = sourceDir.map { it.file('UpstreamItemChoices.java') }
 def planetGridFile = sourceDir.map { it.file('mindustry/graphics/g3d/PlanetGrid.java') }
 def contentColorsFile = sourceDir.map { it.file('mindustry/core/ContentLoader.java') }
@@ -194,7 +223,8 @@ def logicDisplaySources = [
 ]
 def shieldModeSources = [
     'mindustry/graphics/Drawf.java': 'renderer',
-    'mindustry/entities/abilities/ForceFieldAbility.java': 'Vars.renderer'
+    'mindustry/entities/abilities/ForceFieldAbility.java': 'Vars.renderer',
+    'mindustry/entities/abilities/ShieldArcAbility.java': 'Vars.renderer'
 ]
 def compilerResources = layout.buildDirectory.dir("compiler-resources/${probe}")
 def pluginFile = compilerResources.map { it.file('META-INF/services/org.teavm.vm.spi.TeaVMPlugin') }
@@ -230,7 +260,7 @@ if (usesRenderedClient) {
 if (usesArcSources || usesExecutor) {
     def stagedClasses = []
     if (usesSinglePlayerApp) {
-        sparseTileSources.each { path ->
+        (sparseTileSources + databaseStatSources + databaseAbilitySources).each { path ->
             def type = path.substring(0, path.length() - '.java'.length())
             stagedClasses.addAll([type + '.class', type + '$*.class'])
         }
@@ -270,12 +300,20 @@ if (usesArcSources || usesExecutor) {
     if (usesWorldStream) {
         stagedClasses.add('mindustry/net/NetworkIO.class')
     }
+    if (usesSinglePlayer || usesLiveNetwork) {
+        stagedClasses.addAll(['mindustry/mod/DataPatcher.class', 'mindustry/mod/DataPatcher$*.class'])
+    }
     if (usesBuildControls) {
         stagedClasses.addAll(['mindustry/game/Schematics.class', 'mindustry/game/Schematics$*.class'])
     }
     if (usesLiveNetwork) {
-        stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
+        stagedClasses.addAll(['mindustry/net/Streamable.class', 'mindustry/net/Streamable$*.class'])
+    stagedClasses.addAll(['mindustry/core/NetClient.class', 'mindustry/core/NetClient$*.class',
+                              'mindustry/core/Logic.class', 'mindustry/core/Logic$*.class',
                               'mindustry/ai/Pathfinder.class', 'mindustry/ai/Pathfinder$*.class'])
+    }
+    if (probe == 'unified') {
+        stagedClasses.addAll(['mindustry/core/NetServer.class', 'mindustry/core/NetServer$*.class'])
     }
     if (usesSinglePlayer || usesLiveAudio) {
         stagedClasses.addAll(['mindustry/logic/GlobalVars.class', 'mindustry/logic/GlobalVars$*.class'])
@@ -285,6 +323,12 @@ if (usesArcSources || usesExecutor) {
                               'mindustry/entities/bullet/BulletType.class', 'mindustry/entities/bullet/BulletType$*.class'])
         stagedClasses.addAll(['mindustry/type/Weather.class', 'mindustry/type/Weather$*.class',
                               'mindustry/type/weather/ParticleWeather.class'])
+        stagedClasses.add('mindustry/ui/Bar.class')
+    }
+    if (probe in ['network-render', 'unified']) {
+        // The port renders without the desktop Renderer, so the stock effect gate
+        // consults UpstreamEffectGate instead of Vars.renderer.enableEffects.
+        stagedClasses.addAll(['mindustry/entities/Effect.class', 'mindustry/entities/Effect$*.class'])
     }
     if (usesLiveAudio) {
         stagedClasses.addAll(['arc/audio/Sound.class', 'arc/audio/Sound$*.class',
@@ -323,6 +367,9 @@ if (usesArcSources || usesExecutor) {
     if (usesCampaignJsonCompat) {
         stagedClasses.addAll(['arc/util/serialization/Json.class', 'arc/util/serialization/Json$*.class'])
     }
+    if (usesModRuntime) {
+        stagedClasses.addAll(['mindustry/core/Platform.class', 'mindustry/core/Platform$*.class'])
+    }
     // TeaVM resolves dependency classes before compiled project classes.
     def contentDependencies = tasks.register('prepareContentDependencies', Zip) {
         dependsOn 'prepareUpstreamProbe'
@@ -356,7 +403,7 @@ if (usesArcSources) {
 if (!pluginsToLoad.isEmpty() || usesCampaignJsonCompat) {
     dependencies {
         compileOnly 'org.teavm:teavm-core:0.16.0'
-        if (usesCampaignSectorInfo) {
+        if (usesCampaignSectorInfo || usesModRuntime) {
             compileOnly 'org.teavm:teavm-extension-apis:0.16.0'
             compileOnly 'org.teavm:teavm-extension-spi:0.16.0'
         }
@@ -378,6 +425,24 @@ if (usesTerrainRenderer) {
 }
 if (usesSimulation) {
     sourceSets.main.java.srcDir('src/gameplay/java')
+    tasks.register('runLogisticsJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamLogisticsProbe'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
+    tasks.register('runCrafterRecipesJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamCrafterRecipesProbe'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
+    tasks.register('runErekirDuctsJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamErekirDuctProbe'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
 }
 if (probe == 'world-stream') {
     sourceSets.main.java.srcDir('src/world-stream/java')
@@ -388,6 +453,16 @@ if (usesLiveNetwork) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
+    }
+    tasks.register('runStockHostPacketCodecJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamHostPacketCodecReference'
+    }
+    tasks.register('runStockLocalesJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockLocaleReference'
     }
 }
 if (probe in ['network-render', 'unified']) {
@@ -401,6 +476,36 @@ if (probe in ['network-render', 'unified']) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamObjectiveMarkersReference'
+    }
+    tasks.register('runLightLineJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamLightLineReference'
+        if (!glacierPath.isEmpty() && !atlasPath.isEmpty() && !colorsPath.isEmpty()) {
+            args glacierPath, atlasPath, colorsPath
+        }
+    }
+    tasks.register('runCameraZoomJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamCameraZoomReference'
+        if (!glacierPath.isEmpty()) args glacierPath
+    }
+    tasks.register('runTurretRecoilJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamTurretRecoilReference'
+        if (!glacierPath.isEmpty() && !atlasPath.isEmpty() && !colorsPath.isEmpty()) {
+            args glacierPath, atlasPath, colorsPath
+        }
+    }
+    tasks.register('runUnitShieldJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamUnitShieldReference'
+        if (!glacierPath.isEmpty() && !atlasPath.isEmpty() && !colorsPath.isEmpty()) {
+            args glacierPath, atlasPath, colorsPath
+        }
     }
 }
 if (usesSinglePlayer) {
@@ -420,10 +525,18 @@ if (usesSinglePlayer) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamCustomGameReference'
         }
+        tasks.register('runStockMinimapJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockMinimapReference'
+        }
         tasks.register('runOfflineMaterialsJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamOfflineMaterialsReference'
             workingDir = temporaryDir
+        }
+        tasks.register('runStockEmbeddedAssetJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockEmbeddedAssetReference'
         }
         tasks.register('runStockAssemblerJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
@@ -489,7 +602,8 @@ if (usesSinglePlayer) {
     }
     if (!usesSinglePlayerApp) {
         sourceSets.main.java.exclude('UpstreamSinglePlayerApp.java', 'UpstreamSinglePlayerInput.java',
-            'UpstreamOfflineWeaponInput.java', 'UpstreamMapEditorApp.java')
+            'UpstreamOfflineWeaponInput.java', 'UpstreamMapEditorApp.java',
+            'UpstreamCoreDatabaseMenu.java', 'UpstreamCoreDatabaseStats.java')
     } else if (!usesLiveNetwork) {
         sourceSets.main.java.srcDir('src/network-live/java')
         sourceSets.main.java.srcDir('src/network-render/java')
@@ -517,6 +631,12 @@ if (probe == 'unified') {
 }
 if (probe == 'file-metadata') {
     sourceSets.main.java.srcDir('src/file/java')
+}
+if (usesModRuntime) {
+    sourceSets.main.java.srcDir('src/mod-discovery/java')
+}
+if (usesModContent) {
+    sourceSets.main.java.srcDir('src/mod-content/java')
 }
 if (usesCampaignSettings) {
     sourceSets.main.java.srcDir('src/campaign-settings/java')
@@ -586,7 +706,7 @@ tasks.register('prepareUpstreamProbe') {
         outputs.file(mapFile)
     }
     if (usesContentSources) {
-        outputs.files(blockFile, annotationsFile)
+        outputs.files(blockFile, annotationsFile, minimapColorsFile)
     }
     if (usesWorldSources) {
         outputs.files(tileFile, tilesFile, liquidModuleFile)
@@ -612,16 +732,25 @@ tasks.register('prepareUpstreamProbe') {
     }
     if (usesSinglePlayerApp) {
         inputs.file(sparseTilePatch)
-        outputs.files(sourceDir.map { dir -> sparseTileSources.collect { dir.file(it) } })
+        outputs.files(sourceDir.map { dir -> (sparseTileSources + databaseStatSources + databaseAbilitySources).collect { dir.file(it) } })
     }
     if (usesWorldStream) {
         outputs.file(networkIoFile)
+    }
+    if (usesSinglePlayer || usesLiveNetwork) {
+        outputs.file(dataPatcherFile)
     }
     if (usesBuildControls) {
         outputs.files(placementFile, itemChoicesFile, schematicsFile)
     }
     if (usesLiveNetwork) {
-        outputs.files(netClientFile, pathfinderFile)
+        outputs.files(netClientFile, pathfinderFile, liveLogicFile)
+    }
+    if (probe == 'unified') {
+        outputs.file(netServerFile)
+    }
+    if (probe in ['network-render', 'unified']) {
+        outputs.file(sourceDir.map { it.file('mindustry/entities/Effect.java') })
     }
     if (usesLiveAudio) {
         outputs.files(sourceDir.map { dir ->
@@ -648,6 +777,7 @@ tasks.register('prepareUpstreamProbe') {
     }
     if (usesRenderedClient) {
         outputs.files(contentColorsFile, unitTypeFile, bulletTypeFile)
+        outputs.file(sourceDir.map { it.file('mindustry/ui/Bar.java') })
         outputs.file(sourceDir.map { it.file(logicExecutorSource) })
         logicDisplaySources.each { outputs.file(sourceDir.map { dir -> dir.file(it) }) }
         outputs.file(sourceDir.map { it.file('mindustry/type/Weather.java') })
@@ -657,14 +787,471 @@ tasks.register('prepareUpstreamProbe') {
     if (usesCampaignJsonCompat) {
         outputs.file(arcJsonFile)
     }
-    if (usesCampaignSectorInfo) {
+    if (usesModRuntime) {
+        outputs.file(sourceDir.map { it.file('mindustry/core/Platform.java') })
+    }
+    if (usesCampaignSectorInfo || usesModRuntime) {
         outputs.file(reflectionPolicyFile)
     }
     if (usesSinglePlayer || (usesRenderedClient && usesLiveNetwork)) {
         outputs.file(globalVarsFile)
     }
     doLast {
+        if (probe in ['network-render', 'unified']) {
+            def effectPath = 'mindustry/entities/Effect.java'
+            def effectSource = new String(readUpstream("core/src/${effectPath}"), 'UTF-8')
+            def shouldCreate = 'return !headless && this != Fx.none && Vars.renderer.enableEffects;'
+            if (effectSource.count(shouldCreate) != 1) {
+                throw new GradleException('Pinned Effect.shouldCreate gate changed')
+            }
+            effectSource = effectSource.replace(shouldCreate,
+                'return this != Fx.none && (UpstreamEffectGate.enabled() || (!headless && Vars.renderer != null && Vars.renderer.enableEffects));')
+            def effectImports = effectSource.indexOf('import ')
+            effectSource = effectSource.substring(0, effectImports) +
+                'import port.render.UpstreamEffectGate;\n' + effectSource.substring(effectImports)
+            def effectTarget = sourceDir.get().file(effectPath).asFile
+            effectTarget.parentFile.mkdirs()
+            effectTarget.setText(effectSource, 'UTF-8')
+        }
         if (usesSinglePlayerApp) {
+            databaseAbilitySources.each { path ->
+                def staged = sourceDir.get().file(path).asFile
+                staged.parentFile.mkdirs()
+                def stock = new String(readUpstream('core/src/' + path), 'UTF-8')
+                def signature = '    public void addStats(Table t){'
+                if (stock.count(signature) != 1) throw new GradleException('Pinned ability stats changed: ' + path)
+                def start = stock.indexOf(signature)
+                def end = stock.indexOf('\n    }', start) + '\n    }'.length()
+                def method = stock.substring(start, end)
+                    .replace(signature, '    public void appendHandheldStats(StringBuilder out){')
+                    .replace('super.addStats(t);', 'super.appendHandheldStats(out);')
+                    .replace('t.add(', 'appendHandheldStat(out, ')
+                    .replace('.wrap().width(descriptionWidth)', '')
+                    .replace('.with(l -> StatValues.withTooltip(l, status))', '')
+                    .replaceAll(/(?m)^ +t\.row\(\);\n/, '')
+                if (method =~ /\bt\./) throw new GradleException('Unconverted ability stats: ' + path)
+                if (path.endsWith('/Ability.java')) {
+                    method += '''
+
+    protected static void appendHandheldStat(StringBuilder out, String line){
+        if(out.length() != 0) out.append('\\n');
+        out.append(line);
+    }'''
+                }
+                staged.setText(stock.substring(0, end) + '\n\n' + method + stock.substring(end), 'UTF-8')
+            }
+            def interfaceFile = sourceDir.get().file(databaseStatSources[0]).asFile
+            interfaceFile.parentFile.mkdirs()
+            def value = new String(readUpstream('core/src/' + databaseStatSources[0]), 'UTF-8')
+            def display = '    void display(Table table);'
+            if (value.count(display) != 1) throw new GradleException('Pinned StatValue changed')
+            interfaceFile.setText(value.replace(display, display + '''
+
+    default String handheldText(){
+        return null;
+    }'''), 'UTF-8')
+
+            def valuesFile = sourceDir.get().file(databaseStatSources[1]).asFile
+            def values = new String(readUpstream('core/src/' + databaseStatSources[1]), 'UTF-8')
+            def hooks = [
+                'public class StatValues{': '''public class StatValues{
+
+    private static StatValue withText(Prov<String> text, StatValue display){
+        return new StatValue(){
+            @Override
+            public void display(Table table){
+                display.display(table);
+            }
+
+            @Override
+            public String handheldText(){
+                return text.get();
+            }
+        };
+    }
+''',
+                'return table -> table.add(result);': 'return withText(() -> result, table -> table.add(result));',
+                'return table ->  table.add(!value ? "@no" : "@yes");':
+                    'return withText(() -> Core.bundle.get(value ? "yes" : "no"), table -> table.add(!value ? "@no" : "@yes"));',
+                '''    public static StatValue number(float value, StatUnit unit, boolean merge){
+        return table -> {''': '''    public static StatValue number(float value, StatUnit unit, boolean merge){
+        return withText(() -> fixValue(value) + (unit.space ? " " : "") + unit.localized(), table -> {''',
+                '''        };
+    }
+
+    public static StatValue number(float value, StatUnit unit){''': '''        });
+    }
+
+    public static StatValue number(float value, StatUnit unit){'''
+            ]
+            def itemAmounts = '''    public static StatValue items(boolean displayName, ItemStack... stacks){
+        return table -> {
+            for(ItemStack stack : stacks){
+                table.add(displayItem(stack.item, stack.amount, displayName)).padRight(5);
+            }
+        };
+    }'''
+            def itemRates = '''    public static StatValue items(float timePeriod, ItemStack... stacks){
+        return table -> {
+            for(ItemStack stack : stacks){
+                table.add(displayItem(stack.item, stack.amount, timePeriod, true)).padRight(5);
+            }
+        };
+    }'''
+            def liquidStackRates = '''    public static StatValue liquids(float timePeriod, boolean perSecond, LiquidStack... stacks){
+        return table -> {
+            for(var stack : stacks){
+                table.add(displayLiquid(stack.liquid, stack.amount * (60f / timePeriod), perSecond)).padRight(5);
+            }
+        };
+    }'''
+            def stockSingleLiquid = 'return table -> table.add(displayLiquid(liquid, amount, perSecond)).left();'
+            hooks[itemAmounts] = itemAmounts
+                .replace('return table -> {', 'return withText(() -> itemStatText(stacks, 0f, false), table -> {')
+                .replace('        };', '        });')
+            hooks[itemRates] = itemRates
+                .replace('return table -> {', 'return withText(() -> itemStatText(stacks, timePeriod, true), table -> {')
+                .replace('        };', '        });')
+            hooks[liquidStackRates] = liquidStackRates
+                .replace('return table -> {', 'return withText(() -> liquidStatText(timePeriod, perSecond, stacks), table -> {')
+                .replace('        };', '        });')
+            hooks[stockSingleLiquid] = 'return withText(() -> liquidStatText(liquid, amount, perSecond), table -> table.add(displayLiquid(liquid, amount, perSecond)).left());'
+            def stockStatValues = values
+            def withLabel = { signature, label ->
+                def start = stockStatValues.indexOf('    public static StatValue ' + signature + '{')
+                if (start < 0) throw new GradleException('Pinned StatValues declaration changed: ' + signature)
+                def end = stockStatValues.indexOf('\n    }', start)
+                def method = stockStatValues.substring(start, end + '\n    }'.length())
+                if (method.count('return table -> {') != 1 || !method.endsWith('        };\n    }')) {
+                    throw new GradleException('Pinned StatValues implementation changed: ' + signature)
+                }
+                hooks[method] = method.replace('return table -> {', 'return withText(() -> ' + label + ', table -> {')
+                    .replace('        };\n    }', '        });\n    }')
+            }
+            withLabel('squared(float value, StatUnit unit)', 'fixValue(value) + "x" + fixValue(value) + (unit.space ? " " : "") + unit.localized()')
+            withLabel('multiplierModifier(float value, StatUnit unit, boolean merge)', 'multStat(value) + (unit.space ? " " : "") + unit.localized()')
+            withLabel('percentModifier(float value, StatUnit unit, boolean merge)', 'ammoStat((value - 1) * 100) + (unit.space ? " " : "") + unit.localized()')
+            withLabel('liquids(Boolf<Liquid> filter, float amount, boolean perSecond)', 'filteredLiquidStatText(filter, amount, perSecond)')
+            withLabel('items(float timePeriod, Boolf<Item> filter)', 'filteredItemStatText(filter, timePeriod)')
+            withLabel('content(UnlockableContent content)', 'content.localizedName')
+            withLabel('abilities(Seq<Ability> abilities)', 'abilityStatText(abilities)')
+            withLabel('weapons(UnitType unit, Seq<Weapon> weapons)', 'weaponStatText(unit, weapons)')
+            withLabel('itemEffMultiplier(Floatf<Item> efficiency, float timePeriod, Boolf<Item> filter, @Nullable ObjectFloatMap<Item> itemDurationMultipliers)',
+                'itemEfficiencyText(efficiency, timePeriod, filter, itemDurationMultipliers)')
+            withLabel('liquidEffMultiplier(Floatf<Liquid> efficiency, float amount, Boolf<Liquid> filter)',
+                'liquidEfficiencyText(efficiency, amount, filter)')
+            withLabel('boosters(float reload, float maxUsed, float multiplier, boolean baseReload, Boolf<Liquid> filter)',
+                'reloadBoosterText(reload, maxUsed, multiplier, baseReload, filter)')
+            withLabel('speedBoosters(String unit, float amount, float speed, boolean strength, Boolf<Liquid> filter)',
+                'speedBoosterText(unit, amount, speed, strength, filter)')
+            withLabel('itemBoosters(String unit, float timePeriod, float speedBoost, float rangeBoost, ItemStack[] items)',
+                'itemBoosterText(unit, timePeriod, speedBoost, rangeBoost, items)')
+            withLabel('blocks(Attribute attr, boolean floating, float scaleEff, float scaleAmount, @Nullable Seq<ItemStack> outputs, float timePeriod, boolean startZero, boolean checkFloors)',
+                'terrainOutputText(attr, floating, scaleEff, scaleAmount, outputs, timePeriod, checkFloors)')
+            def terrainStart = '''    public static StatValue blocks(Attribute attr, boolean floating, float scale, boolean startZero, boolean checkFloors){
+        return table -> table.table(c -> {'''
+            hooks[terrainStart] = terrainStart.replace('return table ->',
+                'return withText(() -> terrainEfficiencyText(attr, floating, scale, startZero, checkFloors), table ->')
+            def terrainEnd = '''                    lastMap[0] = current;
+                }
+            });
+        });
+    }
+
+    public static StatValue blocks(Attribute attr, boolean floating, float scaleEff'''
+            hooks[terrainEnd] = terrainEnd.replace('\n        });\n    }', '\n        }));\n    }')
+            def ammoSignature = '    public static <T extends UnlockableContent> StatValue ammo(ObjectMap<T, BulletType> map, boolean nested, boolean showUnit, @Nullable String blockName){'
+            def originalAmmoStart = ammoSignature + '\n        return table -> {'
+            hooks[originalAmmoStart] = originalAmmoStart.replace('return table -> {',
+                'return withText(() -> ammoStatText(map, nested, showUnit, blockName), table -> {')
+            def originalAmmoEnd = '''                }).padLeft(5).padTop(5).padBottom(compact ? 0 : 5).growX().margin(compact ? 0 : 10);
+                table.row();
+            }
+        };
+    }'''
+            hooks[originalAmmoEnd] = originalAmmoEnd.replace('        };', '        });')
+            def ammoStart = '                    if(type.damage > 0 && (type.collides || type.splashDamage <= 0)){'
+            def ammoEnd = '                    if(type.intervalBullet != null){'
+            if (values.count(ammoStart) != 1 || values.count(ammoEnd) != 1) {
+                throw new GradleException('Pinned projectile stat rules changed')
+            }
+            def ammoRules = values.substring(values.indexOf(ammoStart), values.indexOf(ammoEnd))
+                .replace('bt.add(', 'appendAmmoLine(label, ')
+                .replace('sep(bt, ', 'appendAmmoLine(label, ')
+                .replace('note(bt, ', 'appendAmmoLine(label, ')
+                .replace(')).left();', '));')
+                .replace('\n                        .with(c -> withTooltip(c, type.status));', ';')
+            if (ammoRules.contains('bt,') || ammoRules.contains('bt.')) throw new GradleException('Unconverted projectile stat cell')
+            withLabel('drillables(float drillTime, float drillMultiplier, float size, ObjectFloatMap<Item> multipliers, Boolf<Block> filter)',
+                'drillableStatText(drillTime, drillMultiplier, size, multipliers, filter)')
+            def contentListStart = '''    public static <T extends UnlockableContent> StatValue content(Seq<T> list, Boolf<T> check, String noneText){
+        return table -> table.table(l -> {'''
+            hooks[contentListStart] = contentListStart.replace('return table ->', 'return withText(() -> contentListStatText(list, check, noneText), table ->')
+            def stockContentListEnd = '''                l.add(noneText);
+            }
+        });
+    }
+
+    public static StatValue blocks(Boolf<Block> pred){'''
+            hooks[stockContentListEnd] = stockContentListEnd.replace('        });', '        }));')
+            hooks['    public static String fixValue(float value){'] = '''    private static String itemStatText(ItemStack[] stacks, float period, boolean rate){
+        StringBuilder label = new StringBuilder();
+        for(var stack : stacks){
+            if(label.length() != 0) label.append(" / ");
+            label.append(stack.item.localizedName);
+            if(stack.amount != 0) label.append(" ").append(stack.amount);
+            if(rate) label.append(" (").append(fixValue(stack.amount / (period / 60f))).append(StatUnit.perSecond.localized()).append(")");
+        }
+        return label.toString();
+    }
+
+    private static String liquidStatText(Liquid liquid, float amount, boolean perSecond){
+        return liquid.localizedName + (amount == 0 ? "" : " " + fixValue(amount) + (perSecond ? StatUnit.perSecond.localized() : ""));
+    }
+
+    private static String liquidStatText(float period, boolean perSecond, LiquidStack[] stacks){
+        StringBuilder label = new StringBuilder();
+        for(var stack : stacks){
+            if(label.length() != 0) label.append(" / ");
+            label.append(liquidStatText(stack.liquid, stack.amount * (60f / period), perSecond));
+        }
+        return label.toString();
+    }
+
+    private static String filteredLiquidStatText(Boolf<Liquid> filter, float amount, boolean perSecond){
+        StringBuilder label = new StringBuilder();
+        for(var liquid : content.liquids()){
+            if(!filter.get(liquid) || !liquid.unlockedNow() || liquid.isHidden()) continue;
+            if(label.length() != 0) label.append(" / ");
+            label.append(liquidStatText(liquid, amount, perSecond));
+        }
+        return label.toString();
+    }
+
+    private static String filteredItemStatText(Boolf<Item> filter, float period){
+        StringBuilder label = new StringBuilder();
+        for(var item : content.items()){
+            if(!filter.get(item) || !item.unlockedNow() || item.isHidden()) continue;
+            if(label.length() != 0) label.append(" / ");
+            label.append(item.localizedName);
+            if(period > 0) label.append(" 1 (").append(fixValue(60f / period)).append(StatUnit.perSecond.localized()).append(")");
+        }
+        return label.toString();
+    }
+
+    private static <T extends UnlockableContent> String contentListStatText(Seq<T> list, Boolf<T> check, String noneText){
+        StringBuilder label = new StringBuilder();
+        for(var entry : list){
+            if(!check.get(entry)) continue;
+            if(label.length() != 0) label.append(" / ");
+            label.append(entry.localizedName);
+        }
+        if(label.length() != 0) return label.toString();
+        return noneText.startsWith("@") ? Core.bundle.get(noneText.substring(1)) : noneText;
+    }
+
+    private static String drillableStatText(float drillTime, float drillMultiplier, float size, ObjectFloatMap<Item> multipliers, Boolf<Block> filter){
+        StringBuilder label = new StringBuilder();
+        for(var block : content.blocks()){
+            if(!filter.get(block)) continue;
+            if(label.length() != 0) label.append('\\n');
+            label.append(block.localizedName).append(" / ").append(block.itemDrop.localizedName);
+            if(multipliers != null) label.append(" ").append(drillableRate(block, drillTime, drillMultiplier, size, multipliers));
+        }
+        return label.toString();
+    }
+
+    private static String drillableRate(Block block, float drillTime, float drillMultiplier, float size, ObjectFloatMap<Item> multipliers){
+        return Strings.autoFixed(60f / (Math.max(drillTime + drillMultiplier * block.itemDrop.hardness, drillTime) / multipliers.get(block.itemDrop, 1f)) * size, 2) + StatUnit.perSecond.localized();
+    }
+
+    private static String abilityStatText(Seq<Ability> abilities){
+        StringBuilder label = new StringBuilder();
+        for(var ability : abilities){
+            if(!ability.display) continue;
+            if(label.length() != 0) label.append('\\n');
+            label.append(ability.localized());
+            ability.appendHandheldStats(label);
+        }
+        return label.toString();
+    }
+
+    private static String itemEfficiencyText(Floatf<Item> efficiency, float period, Boolf<Item> filter, ObjectFloatMap<Item> durations){
+        StringBuilder label = new StringBuilder();
+        for(var item : content.items()){
+            if(!filter.get(item) || !item.unlockedNow() || item.isHidden()) continue;
+            label.append('\\n').append(item.localizedName);
+            if(period > 0){
+                float multiplier = durations == null ? 1f : durations.get(item, 1f);
+                float rate = 1f / (period * multiplier / 60f);
+                label.append(" ").append(Strings.autoFixed(rate, rate < 0.01f ? 4 : 2)).append(StatUnit.perSecond.localized());
+            }
+            label.append(" ").append(Core.bundle.format("stat.efficiency", fixValue(efficiency.get(item) * 100f)));
+        }
+        return label.toString();
+    }
+
+    private static String liquidEfficiencyText(Floatf<Liquid> efficiency, float amount, Boolf<Liquid> filter){
+        StringBuilder label = new StringBuilder();
+        for(var liquid : content.liquids()){
+            if(!filter.get(liquid) || !liquid.unlockedNow() || liquid.isHidden()) continue;
+            label.append('\\n').append(liquidStatText(liquid, amount, true));
+            label.append(" ").append(Core.bundle.format("stat.efficiency", fixValue(efficiency.get(liquid) * 100f)));
+        }
+        return label.toString();
+    }
+
+    private static String reloadBoosterText(float reload, float maxUsed, float multiplier, boolean baseReload, Boolf<Liquid> filter){
+        StringBuilder label = new StringBuilder();
+        for(var liquid : content.liquids()){
+            if(!filter.get(liquid)) continue;
+            float rate = (baseReload ? 1f : 0f) + maxUsed * multiplier * liquid.heatCapacity;
+            float standard = baseReload ? reload : reload / (maxUsed * multiplier * 0.4f);
+            label.append('\\n').append(liquid.localizedName).append(" ")
+                .append(Strings.autoFixed(maxUsed * 60f, 2)).append(StatUnit.perSecond.localized()).append(" ")
+                .append(Core.bundle.format("bullet.reload", Strings.autoFixed(standard / (reload / rate) * 100f, 2)));
+        }
+        return label.toString();
+    }
+
+    private static String speedBoosterText(String unit, float amount, float speed, boolean strength, Boolf<Liquid> filter){
+        StringBuilder label = new StringBuilder();
+        for(var liquid : content.liquids()){
+            if(!filter.get(liquid)) continue;
+            label.append('\\n').append(liquid.localizedName).append(" ")
+                .append(Strings.autoFixed(amount * 60f, 2)).append(StatUnit.perSecond.localized());
+            if(speed != Float.MAX_VALUE){
+                float result = speed * (strength ? liquid.heatCapacity : 1f) + (strength ? 1f : 0f);
+                label.append(" ").append(unit.replace("{0}", Strings.autoFixed(result, 2)));
+            }
+        }
+        return label.toString();
+    }
+
+    private static String itemBoosterText(String unit, float period, float speed, float range, ItemStack[] items){
+        StringBuilder label = new StringBuilder(itemStatText(items, period, period >= 0));
+        if(range != 0) label.append(" +").append(Strings.autoFixed(range / tilesize, 2)).append(" ").append(StatUnit.blocks.localized());
+        if(speed != 0) label.append(" ").append(unit.replace("{0}", Strings.autoFixed(speed, 2)));
+        return label.toString();
+    }
+
+    private static Seq<Block> terrainStatBlocks(Attribute attr, boolean floating, boolean checkFloors){
+        return Vars.content.blocks()
+            .select(block -> (!checkFloors || block instanceof Floor) && indexer.isBlockPresent(block)
+                && block.attributes.get(attr) != 0 && !((block instanceof Floor floor && floor.isDeep()) && !floating))
+            .with(blocks -> blocks.sort(block -> block.attributes.get(attr)));
+    }
+
+    private static String terrainEfficiencyText(Attribute attr, boolean floating, float scale, boolean startZero, boolean checkFloors){
+        if(!state.isGame()) return Core.bundle.get("stat.showinmap");
+        StringBuilder label = new StringBuilder();
+        for(var block : terrainStatBlocks(attr, floating, checkFloors)){
+            float multiplier = block.attributes.get(attr) * scale;
+            label.append('\\n').append(block.localizedName).append(" ");
+            if(multiplier >= 0 && !startZero) label.append("+");
+            label.append((int)(multiplier * 100)).append("%");
+        }
+        return label.length() == 0 ? Core.bundle.get("none.inmap") : label.toString();
+    }
+
+    private static String terrainOutputText(Attribute attr, boolean floating, float scaleEff, float scaleAmount,
+        Seq<ItemStack> outputs, float period, boolean checkFloors){
+        if(!state.isGame()) return Core.bundle.get("stat.showinmap");
+        StringBuilder label = new StringBuilder();
+        for(var block : terrainStatBlocks(attr, floating, checkFloors)){
+            float attribute = block.attributes.get(attr);
+            float efficiency = 1f + attribute * scaleEff;
+            label.append('\\n').append(block.localizedName).append(" ");
+            if(outputs == null || outputs.isEmpty()){
+                label.append(Core.bundle.get("none")).append(" ");
+            }else{
+                for(var output : outputs){
+                    float amount = output.amount * (1f + attribute * scaleAmount);
+                    float rate = amount / ((period / efficiency) / 60f);
+                    label.append(output.item.localizedName).append(" ")
+                        .append(Strings.autoFixed(rate, 3)).append(StatUnit.perSecond.localized()).append(" ");
+                }
+            }
+            label.append(Core.bundle.format("stat.efficiency", fixValue(efficiency * 100f)));
+        }
+        return label.length() == 0 ? Core.bundle.get("none.inmap") : label.toString();
+    }
+
+    private static String weaponStatText(UnitType unit, Seq<Weapon> weapons){
+        StringBuilder label = new StringBuilder();
+        for(int index = 0; index < weapons.size; index++){
+            Weapon weapon = weapons.get(index);
+            if(weapon.flipSprite || !weapon.hasStats(unit)) continue;
+            String info = "unit." + unit.name + ".weapon." + index + ".info";
+            if(Core.bundle.has(info)) label.append('\\n').append(Core.bundle.get(info));
+            if(weapon.inaccuracy > 0){
+                label.append('\\n').append(Stat.inaccuracy.localized()).append(": ")
+                    .append((int)weapon.inaccuracy).append(" ").append(StatUnit.degrees.localized());
+            }
+            if(!weapon.alwaysContinuous && weapon.reload > 0 && !weapon.bullet.killShooter){
+                label.append('\\n').append(Stat.reload.localized()).append(": ").append(weapon.mirror ? "2x " : "")
+                    .append(Strings.autoFixed(60f / weapon.reload * weapon.shoot.shots, 2))
+                    .append(" ").append(StatUnit.perSecond.localized());
+            }
+            label.append(ammoStatText(ObjectMap.of(unit, weapon.bullet), false, false, null));
+        }
+        return label.toString();
+    }
+
+    private static void appendAmmoLine(StringBuilder label, String line){
+        label.append('\\n').append(line.startsWith("@") ? Core.bundle.get(line.substring(1)) : line);
+    }
+
+    private static <T extends UnlockableContent> String ammoStatText(ObjectMap<T, BulletType> map, boolean nested, boolean showUnit, String blockName){
+        StringBuilder label = new StringBuilder();
+        var keys = map.keys().toSeq();
+        keys.sort();
+        for(T t : keys){
+            boolean compact = t instanceof UnitType && !showUnit || nested;
+            BulletType type = map.get(t);
+            if(type.spawnUnit != null && type.spawnUnit.weapons.size > 0){
+                label.append(ammoStatText(ObjectMap.of(t, type.spawnUnit.weapons.first().bullet), nested, false, blockName));
+                continue;
+            }
+            if(!compact && !(t instanceof Turret)){
+                appendAmmoLine(label, t.localizedName);
+                if(type.displayAmmoMultiplier && type.statLiquidConsumed > 0f){
+                    appendAmmoLine(label, fixValue(type.statLiquidConsumed / type.ammoMultiplier * 60f) + " " + StatUnit.perSecond.localized());
+                }
+            }
+            if(blockName != null && t != null){
+                String info = "block." + blockName + "." + t.name + ".info";
+                if(Core.bundle.has(info)) appendAmmoLine(label, Core.bundle.get(info));
+            }
+''' + ammoRules + '''            if(type.intervalBullet != null){
+                appendAmmoLine(label, Core.bundle.format("bullet.interval", Strings.autoFixed(type.intervalBullets / type.bulletInterval * 60, 2)));
+                label.append(ammoStatText(ObjectMap.of(t, type.intervalBullet), true, false, null));
+            }
+            if(type.fragBullet != null){
+                appendAmmoLine(label, Core.bundle.format("bullet.frags", type.fragBullets));
+                label.append(ammoStatText(ObjectMap.of(t, type.fragBullet), true, false, null));
+            }
+            if(type.spawnBullets != null && type.spawnBullets.size > 0){
+                appendAmmoLine(label, Core.bundle.format("bullet.spawnBullets", type.spawnBullets.size));
+                for(BulletType spawn : type.spawnBullets){
+                    if(spawn.showStats) label.append(ammoStatText(ObjectMap.of(t, spawn), true, false, null));
+                }
+            }
+        }
+        return label.toString();
+    }
+
+    public static String fixValue(float value){'''
+            hooks.each { before, after ->
+                if (values.count(before) != 1) throw new GradleException('Pinned StatValues hook changed: ' + before)
+                values = values.replace(before, after)
+            }
+            def stockDrillRate = 'Strings.autoFixed(60f / (Math.max(drillTime + drillMultiplier * block.itemDrop.hardness, drillTime) / multipliers.get(block.itemDrop, 1f)) * size, 2) + StatUnit.perSecond.localized()'
+            def stockDrillCell = 'b.add(' + stockDrillRate + ')'
+            if (values.count(stockDrillCell) != 1) throw new GradleException('Pinned drill rate display changed')
+            values = values.replace(stockDrillCell, 'b.add(drillableRate(block, drillTime, drillMultiplier, size, multipliers))')
+            valuesFile.setText(values, 'UTF-8')
+
             sparseTileSources.each { path ->
                 def staged = sourceDir.get().file(path).asFile
                 staged.parentFile.mkdirs()
@@ -913,25 +1500,125 @@ import port.audio.Arm11Audio;''')
 
     public void loadColors(Fi source){
         Pixmap pixmap = new Pixmap(source);'''), 'UTF-8')
+            def bar = new String(readUpstream(barSource), 'UTF-8')
+            def nameField = 'private CharSequence name = "";'
+            def nameProviderInit = 'this.name = name.get();'
+            if (bar.count(nameField) != 1 || bar.count(nameProviderInit) != 1) {
+                throw new GradleException('Pinned Bar name provider boundary changed')
+            }
+            bar = bar.replace(nameField,
+                    'private CharSequence name = "";\n    private Prov<CharSequence> nameProvider;')
+                    .replace(nameProviderInit,
+                    'this.nameProvider = name;\n        this.name = name.get();')
+            def drawEntry = '''    @Override
+    public void draw(){
+        if(fraction == null) return;
+
+        float computed = Mathf.clamp(fraction.get());'''
+            def drawBody = '        Drawable bar = Tex.bar;'
+            if (bar.count(drawEntry) != 1 || bar.count(drawBody) != 1) {
+                throw new GradleException('Pinned Bar animation and draw boundary changed')
+            }
+            bar = bar.replace(drawEntry, '''    public void advanceValue(){
+        if(fraction == null) return;
+
+        float computed = Mathf.clamp(fraction.get());''')
+                .replace(drawBody, '''    }
+
+    public boolean hasValue(){
+        return fraction != null;
+    }
+
+    public CharSequence displayName(){
+        return nameProvider != null ? nameProvider.get() : name;
+    }
+
+    public float displayValue(){
+        return value;
+    }
+
+    public Color displayColor(Color output){
+        return output.set(color).lerp(blinkColor, blink);
+    }
+
+    @Override
+    public void draw(){
+        if(!hasValue()) return;
+        advanceValue();
+        Drawable bar = Tex.bar;''')
+            def stagedBar = sourceDir.get().file('mindustry/ui/Bar.java').asFile
+            stagedBar.parentFile.mkdirs()
+            stagedBar.setText(bar, 'UTF-8')
             def unitType = new String(readUpstream(unitTypeSource), 'UTF-8')
             def localItems = 'if(unit.isLocal() && !renderer.pixelate){'
             if (unitType.count(localItems) != 1) {
                 throw new GradleException('Pinned UnitType item label check changed')
             }
+            def drawBuilding = '            unit.drawBuilding();'
+            if (unitType.count(drawBuilding) != 1) {
+                throw new GradleException('Pinned UnitType builder preview changed')
+            }
+            unitType = unitType.replace('import arc.*;', 'import arc.*;\nimport port.render.UpstreamRemoteBuildPlans;')
+                .replace(drawBuilding, '            UpstreamRemoteBuildPlans.draw(unit);')
             def adaptedUnitType = unitTypeFile.get().asFile
             adaptedUnitType.parentFile.mkdirs()
             adaptedUnitType.setText(unitType.replace(localItems, 'if(renderer != null && Fonts.outline != null && unit.isLocal() && !renderer.pixelate){'), 'UTF-8')
             shieldModeSources.each { path, renderer ->
                 def source = new String(readUpstream("core/src/${path}"), 'UTF-8')
                 def animated = "if(${renderer}.animateShields){"
-                if (source.count(animated) != 1) {
+                def negated = "if(!${renderer}.animateShields){"
+                if (source.count(animated) == 1) {
+                    // Use the existing unshaded geometry when the desktop renderer is absent.
+                    source = source.replace(animated, "if(${renderer} != null && ${renderer}.animateShields){")
+                } else if (source.count(negated) == 1) {
+                    source = source.replace(negated, "if(${renderer} == null || !${renderer}.animateShields){")
+                } else {
                     throw new GradleException("Pinned shield rendering mode check changed in ${path}")
                 }
                 def output = sourceDir.get().file(path).asFile
                 output.parentFile.mkdirs()
-                // Use the existing unshaded geometry when the desktop renderer is absent.
-                source = source.replace(animated, "if(${renderer} != null && ${renderer}.animateShields){")
                 if (path == 'mindustry/graphics/Drawf.java') {
+                    def radialLight = '''        if(renderer == null) return;
+        renderer.lights.add(x, y, radius, color, opacity);'''
+                    def positionLight = '''        if(renderer == null) return;
+       light(pos.getX(), pos.getY(), radius, color, opacity);'''
+                    if (source.count(radialLight) != 1 || source.count(positionLight) != 1) {
+                        throw new GradleException('Pinned radial light entry points changed')
+                    }
+                    source = source.replace('import arc.*;', 'import arc.*;\nimport port.render.UpstreamBuildingLights;')
+                    source = source.replace(radialLight, '''        if(renderer == null){
+            UpstreamBuildingLights.radial(x, y, radius, color, opacity);
+            return;
+        }
+        renderer.lights.add(x, y, radius, color, opacity);''')
+                    source = source.replace(positionLight, '        light(pos.getX(), pos.getY(), radius, color, opacity);')
+                    def lineLightDefault = '''        if(renderer == null) return;
+        renderer.lights.line(x, y, x2, y2, 30, Color.orange, 0.3f);'''
+                    def lineLightCustom = '''        if(renderer == null) return;
+        renderer.lights.line(x, y, x2, y2, stroke, tint, alpha);'''
+                    if (source.count(lineLightDefault) != 1 || source.count(lineLightCustom) != 1) {
+                        throw new GradleException('Pinned line light entry points changed')
+                    }
+                    source = source.replace(lineLightDefault, '''        if(renderer == null){
+            UpstreamBuildingLights.line(x, y, x2, y2, 30, Color.orange, 0.3f);
+            return;
+        }
+        renderer.lights.line(x, y, x2, y2, 30, Color.orange, 0.3f);''')
+                    source = source.replace(lineLightCustom, '''        if(renderer == null){
+            UpstreamBuildingLights.line(x, y, x2, y2, stroke, tint, alpha);
+            return;
+        }
+        renderer.lights.line(x, y, x2, y2, stroke, tint, alpha);''')
+                    def texturedLight = '''        if(renderer == null) return;
+        renderer.lights.add(x, y, region, rotation, color, opacity);'''
+                    if (source.count(texturedLight) != 1) {
+                        throw new GradleException('Pinned textured light entry point changed')
+                    }
+                    source = source.replace(texturedLight, '''        if(renderer == null){
+            UpstreamBuildingLights.textured(x, y, region, rotation, color, opacity);
+            return;
+        }
+        renderer.lights.add(x, y, region, rotation, color, opacity);''')
                     def stockUniforms = '''        Shaders.build.region = region;
         Shaders.build.progress = progress;
         Shaders.build.color.set(color);
@@ -986,10 +1673,13 @@ import port.audio.Arm11Audio;''')
             service.parentFile.mkdirs()
             service.setText(pluginsToLoad.join('\n') + '\n', 'UTF-8')
         }
-        if (usesCampaignSectorInfo) {
+        if (usesCampaignSectorInfo || usesModRuntime) {
             def policy = reflectionPolicyFile.get().asFile
             policy.parentFile.mkdirs()
-            policy.setText('port.SectorInfoReflectionPolicy\n', 'UTF-8')
+            def policyClass = usesModRuntime ? 'port.ModMetaReflectionPolicy' : 'port.SectorInfoReflectionPolicy'
+            def policies = [policyClass]
+            if (usesModContent) policies.add('port.ModContentReflectionPolicy')
+            policy.setText(policies.join('\n') + '\n', 'UTF-8')
         }
         def sha256 = MessageDigest.getInstance('SHA-256').digest(referenceJar.bytes).encodeHex().toString()
         if (sha256 != 'faeaf247a8b622de940181a96cb21cb20692d3c3da4e8ac3f79cb4af5059aa6c') {
@@ -1109,6 +1799,28 @@ final class GlacierFixture {
             stagedItem.setText(source, 'UTF-8')
         }
         if (usesContentSources) {
+            def minimap = new String(readUpstream(minimapSource), 'UTF-8')
+            def realBlock = minimap =~ /(?m)^    private Block realBlock\(Tile tile\)\{[\s\S]*?^    \}/
+            def colorFor = minimap =~ /(?m)^    private int colorFor\(Tile tile\)\{[\s\S]*?^    \}/
+            if (realBlock.count != 1 || colorFor.count != 1) {
+                throw new GradleException('Pinned MinimapRenderer tile-color methods changed')
+            }
+            minimapColorsFile.get().asFile.setText("""// Tile color methods from pinned Mindustry MinimapRenderer.java (GPL-3.0).
+import arc.graphics.Color;
+import arc.math.Mathf;
+import arc.util.Tmp;
+import mindustry.content.Blocks;
+import mindustry.io.MapIO;
+import mindustry.world.Block;
+import mindustry.world.Tile;
+import static mindustry.Vars.*;
+
+final class UpstreamMinimapColors {
+${realBlock[0].replace('private Block', 'private static Block')}
+
+${colorFor[0].replace('private int', 'static int')}
+}
+""", 'UTF-8')
             def block = new String(readUpstream(blockSource), 'UTF-8')
             def label = '''buffered ? Core.bundle.format("bar.poweramount", Float.isNaN(entity.power.status * capacity) ? "<ERROR>" : UI.formatAmount((int)(entity.power.status * capacity))) :
                 Core.bundle.get("bar.power")'''
@@ -1136,9 +1848,9 @@ ${barMethod}""")
             if (block.count(liquidBarMethod) != 1) {
                 throw new GradleException('Pinned dynamic liquid bar method changed')
             }
-            block = block.replace(liquidBarMethod, """    public Func<Building, Liquid> liquidBarCurrent;
-    public boolean hasDynamicLiquidBar;
-    public Seq<Liquid> liquidBarLiquids = new Seq<>();
+            block = block.replace(liquidBarMethod, """    public transient Func<Building, Liquid> liquidBarCurrent;
+    public transient boolean hasDynamicLiquidBar;
+    public transient Seq<Liquid> liquidBarLiquids = new Seq<>();
 
     public String liquidBarLabel(Building entity){
         Liquid liquid = liquidBarCurrent == null ? null : liquidBarCurrent.get(entity);
@@ -1204,6 +1916,11 @@ ${barMethod}""")
         Seq<String> names = new Seq<>();
         for(String name : barMap.keys()) names.add(name);
         return names;
+    }
+
+    public Bar buildBar(String name, Building building){
+        var factory = barMap.get(name);
+        return factory == null ? null : factory.get(building);
     }
 
 ${barOracle}""")
@@ -1346,6 +2063,27 @@ ${barOracle}""")
 
                 def indexerPath = 'mindustry/ai/BlockIndexer.java'
                 def indexer = new String(readUpstream('core/src/' + indexerPath), 'UTF-8')
+                def worldLoaded = '        Events.on(WorldLoadEvent.class, event -> {'
+                if (indexer.count(worldLoaded) != 1) throw new GradleException('Pinned BlockIndexer world load changed')
+                indexer = indexer.replace(worldLoaded, '''        Events.on(ResetEvent.class, event -> {
+            // WorldLoadEvent rebuilds these indexes after decode. Drop their old world references before it.
+            for(var flags : flagMap){
+                for(var buildings : flags){
+                    if(buildings != null) buildings.clear();
+                }
+            }
+            for(var buildings : damagedTiles){
+                if(buildings != null) buildings.clear();
+            }
+            if(floorMap != null){
+                for(var floors : floorMap){
+                    if(floors != null) floors.clear();
+                }
+            }
+            breturnArray.clear();
+        });
+
+''' + worldLoaded)
                 def oreStorage = 'private IntSeq[][][] ores, wallOres;'
                 def oreRead = 'world.tile(arr.first())'
                 def oreLookup = '''                for(int qy = 0; qy < quadHeight; qy++){
@@ -1629,6 +2367,24 @@ ${barOracle}""")
             // TeaVM C runs its managed threads on one execution lane.
             adapted.setText(source.replace(processorCount, '1'), 'UTF-8')
         }
+        if (usesModRuntime) {
+            def path = 'mindustry/core/Platform.java'
+            def source = new String(readUpstream('core/src/' + path), 'UTF-8')
+            def signature = '    default ClassLoader loadJar(Fi jar, ClassLoader parent) throws Exception{'
+            def next = '    /** Steam: Update lobby visibility.*/'
+            def start = source.indexOf(signature)
+            def end = source.indexOf(next, start)
+            if (start < 0 || end < 0 || !source.substring(start, end).contains('new URLClassLoader(')) {
+                throw new GradleException('Pinned Platform.loadJar implementation changed')
+            }
+            def adapted = sourceDir.get().file(path).asFile
+            adapted.parentFile.mkdirs()
+            adapted.setText(source.substring(0, start) + signature + '''
+        throw new UnsupportedOperationException("Java class loading is outside the mod discovery probe");
+    }
+
+''' + source.substring(end), 'UTF-8')
+        }
         if (initializesContent) {
             def bytes = providers.exec {
                 commandLine 'git', '-C', arc.get(), 'show', "${arcRevision}:${pixmapSource}"
@@ -1651,13 +2407,26 @@ ${barOracle}""")
             }
             // TeaVM instantiates retained classes directly.
             source = source.replace(reflective, 'return type.newInstance();')
-            if (!usesSinglePlayerApp) {
+            if (!usesSinglePlayerApp && !usesModContent) {
                 // Preserve the existing field accessibility workaround in the standalone probes.
                 source = source.replace(accessibility, 'if(false){')
             }
             def adapted = arcJsonFile.get().asFile
             adapted.parentFile.mkdirs()
             adapted.setText(source, 'UTF-8')
+        }
+        if (usesSinglePlayer || usesLiveNetwork) {
+            def source = new String(readUpstream(dataPatcherSource), 'UTF-8')
+            def filter = '''if(Vars.headless){
+                        String[] planets ='''
+            if (source.count(filter) != 1) {
+                throw new GradleException('Pinned DataPatcher requiredPlanets filter changed')
+            }
+            def staged = dataPatcherFile.get().asFile
+            staged.parentFile.mkdirs()
+            // The handheld frontend sets headless to bypass desktop graphics and still uses client patch rules.
+            staged.setText(source.replace(filter, filter.replace('Vars.headless', 'Vars.headless && Vars.net.server()')),
+                'UTF-8')
         }
         if (usesWorldStream) {
             def source = new String(readUpstream(networkIoSource), 'UTF-8')
@@ -1687,6 +2456,46 @@ ${barOracle}""")
             // Its cache and subdivision stay atomic without the failing Java monitor.
             adaptedGrid.setText(grid.replace(create, 'public static PlanetGrid create(int size){'), 'UTF-8')
         }
+        if (probe == 'unified') {
+            def source = new String(readUpstream(netServerSource), 'UTF-8')
+            def formattedSize = 'Strings.formatByteCount(stream.size())'
+            if (source.count(formattedSize) != 2) {
+                throw new GradleException('Pinned NetServer stream logs changed')
+            }
+            def outputServer = netServerFile.get().asFile
+            outputServer.parentFile.mkdirs()
+            def worldWrite = '        NetworkIO.writeWorld(player, new FastDeflaterOutputStream(stream));'
+            def worldQueue = '        player.con.sendStream(new WorldStream(), stream);'
+            if (source.count(worldWrite) != 1 || source.count(worldQueue) != 1) {
+                throw new GradleException('Pinned NetServer world stream stages changed')
+            }
+            def syncStart = source.indexOf('    void sync(){')
+            def syncEnd = source.indexOf('    static void clientPlanSnapshotSend(', syncStart)
+            if (syncStart < 0 || syncEnd < 0) throw new GradleException('Pinned NetServer sync boundaries changed')
+            def sync = source.substring(syncStart, syncEnd)
+            def stages = [
+                '    void sync(){': '    void sync(){\n        String syncPhase = "connection-check";',
+                '                writeStateSnapshot();': '                syncPhase = "state-snapshot";\n                writeStateSnapshot();',
+                '                if(Vars.state.rules.fog){': '                syncPhase = "entity-snapshot";\n                if(Vars.state.rules.fog){',
+                '                //write custom player-specific entities': '                syncPhase = "custom-entities";\n                //write custom player-specific entities',
+                '            if(Groups.player.size() > 0 && Core.settings.getBool("blocksync")': '            syncPhase = "block-snapshot";\n            if(Groups.player.size() > 0 && Core.settings.getBool("blocksync")',
+                '            if(Groups.player.size() > 0 && buildHealthChanged.size > 0': '            syncPhase = "building-health";\n            if(Groups.player.size() > 0 && buildHealthChanged.size > 0',
+                '            //TODO: this system is a big bandwidth waster': '            syncPhase = "plan-preview";\n            //TODO: this system is a big bandwidth waster',
+                '        }catch(IOException e){': '''        }catch(RuntimeException failure){
+            System.out.println("UPSTREAM_HOST_SYNC_ERROR phase=" + syncPhase);
+            throw failure;
+        }catch(IOException e){'''
+            ]
+            stages.each { before, after ->
+                if (sync.count(before) != 1) throw new GradleException("Pinned NetServer sync stage changed: ${before}")
+                sync = sync.replace(before, after)
+            }
+            source = source.substring(0, syncStart) + sync + source.substring(syncEnd)
+            outputServer.setText(source.replace(formattedSize, 'stream.size() + " bytes"')
+                .replace(worldWrite, '        System.out.println("UPSTREAM_HOST_WORLD writing=true");\n' + worldWrite)
+                .replace(worldQueue, '        System.out.println("UPSTREAM_HOST_WORLD bytes=" + stream.size());\n'
+                    + worldQueue + '\n        System.out.println("UPSTREAM_HOST_WORLD queued=true");'), 'UTF-8')
+        }
         if (usesLiveNetwork) {
             if (!usesSinglePlayer) {
                 def pathfinder = new String(readUpstream(pathfinderSource), 'UTF-8')
@@ -1702,6 +2511,19 @@ ${barOracle}""")
                     .replace(allocateGrid, 'tiles = new int[net.client() ? 0 : world.width() * world.height()];')
                     .replace(getTile, '        return net.client() ? packTile(world.tile(x, y)) : tiles[x + y * wwidth];'), 'UTF-8')
             }
+            def logic = new String(readUpstream(liveLogicSource), 'UTF-8')
+            def headlessWinner = '''if(!headless){
+            state.won = player.team() == winner;
+        }'''
+            def restartDialog = 'Time.run(60f * 3f, () -> ui.restart.show(winner));'
+            if (logic.count(headlessWinner) != 1 || logic.count(restartDialog) != 1) {
+                throw new GradleException('Pinned multiplayer GameOver dispatch changed')
+            }
+            def adaptedLogic = liveLogicFile.get().asFile
+            adaptedLogic.parentFile.mkdirs()
+            // The rendered 3DS client has a player without the desktop scene.
+            adaptedLogic.setText(logic.replace(headlessWinner, headlessWinner.replace('!headless', 'player != null'))
+                .replace(restartDialog, 'if(ui != null) ' + restartDialog), 'UTF-8')
             def source = new String(readUpstream(netClientSource), 'UTF-8')
             if (usesLiveAudio) {
                 def soundGuard = 'if(sound == null || headless) return;'
@@ -1711,6 +2533,73 @@ ${barOracle}""")
                 source = source.replace(soundGuard,
                     'if(sound == null || (headless && !(Core.audio instanceof port.audio.Arm11Audio))) return;')
             }
+            def loading = '''        net.setClientLoaded(false);
+
+        ui.loadfrag.show("@connecting.establish");
+
+        ui.loadfrag.setButton(() -> {
+            ui.loadfrag.hide();
+
+            netClient.disconnectQuietly();
+        });'''
+            def finish = '    private void finishConnecting(){'
+            if (source.count(loading) != 1 || source.count(finish) != 1) {
+                throw new GradleException('Pinned NetClient world transition changed')
+            }
+            // Native Arc dispatch owns the stream queue and loading screen on 3DS.
+            source = source.replace(loading, '').replace(finish, '''    /** Completes the upstream state transition when the platform owns packet dispatch. */
+    public void finishSnapshotWorld(){
+        state.set(State.playing);
+        connecting = false;
+        lastSnapshotTimestamp = Time.millis();
+    }
+
+''' + finish)
+            def streamable = new String(readUpstream(streamableSource), 'UTF-8')
+            def blockingImport = 'import java.util.concurrent.*;'
+            def blockingField = 'private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();'
+            def blockingTake = 'currentBuffer = queue.take();'
+            if (streamable.count(blockingImport) != 1 || streamable.count(blockingField) != 1
+                    || streamable.count(blockingTake) != 1) {
+                throw new GradleException('Pinned Streamable queue changed')
+            }
+            def adaptedStreamable = streamableFile.get().asFile
+            adaptedStreamable.parentFile.mkdirs()
+            def queueAdd = 'queue.add('
+            def queueClear = 'queue.clear();'
+            // The queue must be touched only by add/take/clear (4/1/1); any other access would
+            // bypass the single monitor that serializes the producer and the reader.
+            if (streamable.count(queueAdd) != 4 || streamable.count(queueClear) != 1
+                    || streamable.count('queue.take()') != 1 || streamable.count('queue.') != 6) {
+                throw new GradleException('Pinned Streamable queue changed')
+            }
+            // One monitor: the producer, the consumer and the close/reset paths all use the
+            // instance lock, so a chunk enqueued by another thread is always visible to
+            // takeBlocking() without burning ARM11 cycles in a spin loop.
+            adaptedStreamable.setText(streamable
+                .replace(blockingImport, 'import java.util.ArrayDeque;')
+                .replace(queueAdd, 'enqueue(')
+                .replace(queueClear, 'clearQueue();')
+                .replace(blockingTake, 'currentBuffer = takeBlocking();')
+                .replace(blockingField, '''private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
+
+        private synchronized void enqueue(byte[] bytes){
+            queue.addLast(bytes);
+            notifyAll();
+        }
+
+        private synchronized void clearQueue(){
+            queue.clear();
+        }
+
+        private byte[] takeBlocking() throws InterruptedException{
+            synchronized(this){
+                while(queue.isEmpty()){
+                    wait();
+                }
+                return queue.pollFirst();
+            }
+        }'''), 'UTF-8')
             def buffer = '''private ReusableByteInStream byteStream = new ReusableByteInStream();
     private DataInputStream dataStream = new DataInputStream(byteStream);
     private Reads dataStreamReads = new Reads(dataStream);'''
@@ -1972,14 +2861,14 @@ final class UpstreamItemChoices {
         load(file, context, null);
     }
 
-    public static void load(Fi file, WorldContext context, StringMap playerTags) throws SaveException{''')
+    public static Fi load(Fi file, WorldContext context, StringMap playerTags) throws SaveException{''')
                 .replace(streamLoad, streamLoad + '''
         load(is, context, null);
     }
 
     private static void load(InputStream is, WorldContext context, StringMap playerTags) throws SaveException{''')
-                .replace(mainRead, 'load(new InflaterInputStream(file.read(bufferSize)), context, playerTags);')
-                .replace(backupRead, 'load(new InflaterInputStream(backup.read(bufferSize)), context, playerTags);')
+                .replace(mainRead, 'load(new InflaterInputStream(file.read(bufferSize)), context, playerTags);\n            return file;')
+                .replace(backupRead, 'load(new InflaterInputStream(backup.read(bufferSize)), context, playerTags);\n                return backup;')
                 .replace(readState, '''var readState = new SaveReadState(context);
             readState.playerTags = playerTags;
             ver.read(stream, counter, readState);''')
@@ -2018,6 +2907,14 @@ tasks.register('runProbeJvm', JavaExec) {
 }
 
 if (usesLiveNetwork) {
+    tasks.register('runStockServerBundlesJvm', JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockServerBundlesReference'
+    }
+    tasks.register('runStockPlanetPatchJvm', JavaExec) {
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamStockPlanetPatchReference'
+    }
     tasks.register('runBuildControlsJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
@@ -2049,8 +2946,10 @@ teavm {
     }
 }
 
-if (usesWorldSources) {
+if (usesWorldSources || usesModContent) {
     apply from: 'gradle/world-compiler.gradle'
+}
+if (usesWorldSources) {
     tasks.register('makeWorldSaveFixture', JavaExec) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamCurrentSaveFixture'

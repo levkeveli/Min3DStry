@@ -14,7 +14,7 @@ gradle_log="$RUNNER_TEMP/gradle-generate.log"
 for attempt in 1 2 3; do
   if bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
       "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
-      "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified generateC 2>&1 | tee "$gradle_log"; then
+      "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runStockHostPacketCodecJvm generateC 2>&1 | tee "$gradle_log"; then
     break
   fi
   if [ "$attempt" -eq 3 ] || ! grep -Eq '429|Could not resolve' "$gradle_log"; then
@@ -63,6 +63,47 @@ python3 research/upstream-runtime/arm11/prepare_terrain_assets.py \
   --desktop "$RUNNER_TEMP/desktop.jar" --output-dir build/smoke-assets \
   --tex3ds "$RUNNER_TEMP/smoke-tex3ds" --singleplayer --live-audio
 python3 tools/verify_live_stock_audio.py build/smoke-assets
+servers_check="$RUNNER_TEMP/saved-servers-check"
+mkdir -p "$servers_check/classes" "$servers_check/settings"
+javac -cp "$stock_jar" -d "$servers_check/classes" \
+  "$runtime/src/unified/java/UpstreamServerAddress.java" \
+  "$runtime/src/unified/java/UpstreamSavedServers.java" \
+  "$runtime/src/unified/host/UpstreamSavedServersReference.java"
+java -cp "$servers_check/classes:$stock_jar" UpstreamSavedServersReference "$servers_check/settings"
+
+globe_reference="$RUNNER_TEMP/campaign-globe-reference"
+mkdir -p "$globe_reference"
+javac -cp "$RUNNER_TEMP/desktop.jar" -d "$globe_reference" \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignGlobe.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignSystem.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignSectorOverlay.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignGrid.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignArcs.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignStroke.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignSurface.java \
+  research/upstream-runtime/src/singleplayer/java/UpstreamCampaignMarkers.java \
+  research/upstream-runtime/src/singleplayer-campaign-host/java/UpstreamCampaignGlobeReference.java
+surface_samples="$PWD/build/smoke-assets/planet-meshes/serpulo.m3ps"
+(cd "$globe_reference" && java -cp ".:$RUNNER_TEMP/desktop.jar" UpstreamCampaignGlobeReference "$surface_samples")
+
+database_check="$RUNNER_TEMP/core-database-check"
+mkdir -p "$database_check"
+javac -cp "$stock_jar" -d "$database_check" \
+  "$runtime/build/upstream-src/unified/mindustry/world/meta/StatValue.java" \
+  "$runtime/build/upstream-src/unified/mindustry/world/meta/StatValues.java" \
+  "$runtime/build/upstream-src/unified/mindustry/entities/abilities/"*.java \
+  "$runtime/src/content/java/UpstreamCoreDatabase.java" \
+  "$runtime/src/singleplayer/java/UpstreamCoreDatabaseStats.java" \
+  "$runtime/src/singleplayer/verification/UpstreamCoreDatabaseReference.java"
+java -cp "$database_check:$stock_jar" UpstreamCoreDatabaseReference "$PWD/build/smoke-assets/bundles/bundle"
+
+research_tree_check="$RUNNER_TEMP/research-tree-check"
+mkdir -p "$research_tree_check"
+javac -cp "$RUNNER_TEMP/desktop.jar" -d "$research_tree_check" \
+  "$runtime/src/singleplayer/java/UpstreamCampaignResearchTree.java" \
+  "$runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java"
+java -cp "$research_tree_check:$RUNNER_TEMP/desktop.jar" UpstreamCampaignResearchTreeReference
+
 bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
   "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
   "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \
@@ -75,5 +116,14 @@ docker run --rm "${numa[@]}" -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
   -e M3DS_RELAX_POINTER_TYPES=1 "$M3DS_SMOKE_DEVKIT_IMAGE" \
   bash research/upstream-runtime/arm11/build.sh research/upstream-runtime/build/generated/teavm/c \
     build/smoke-arm11 --unified build/smoke-assets
-cp build/smoke-arm11/upstream-probe.3dsx "$RUNNER_TEMP/server-release.jar" build/unified-smoke/
+for face in right left top bottom front back; do
+  asset="cubemaps/stars/$face.png"
+  unzip -p "$RUNNER_TEMP/desktop.jar" "$asset" | cmp - "build/smoke-arm11/romfs/$asset"
+done
+cp build/smoke-arm11/upstream-probe.3dsx "$RUNNER_TEMP/server-release.jar" build/smoke-assets/block_colors.png build/unified-smoke/
+if unzip -l "$RUNNER_TEMP/assets.jar" | grep -q 'assets/bundles/bundle.properties'; then
+  unzip -p "$RUNNER_TEMP/assets.jar" assets/bundles/bundle.properties > build/unified-smoke/bundle.properties
+else
+  git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > build/unified-smoke/bundle.properties
+fi
 unzip -p "$RUNNER_TEMP/assets.jar" assets/sprites/sprites.aatls > build/unified-smoke/sprites.aatls
