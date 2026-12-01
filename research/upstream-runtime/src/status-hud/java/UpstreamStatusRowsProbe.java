@@ -239,7 +239,12 @@ public final class UpstreamStatusRowsProbe {
             throw new IllegalStateException("Pause menu world quit mismatch");
         }
         pause.openWorld(true);
-        if (pause.options() != 6) throw new IllegalStateException("Pause menu campaign options mismatch");
+        if (pause.options() != 7) throw new IllegalStateException("Pause menu campaign options mismatch");
+        pause.move(-2);
+        if (pause.activate() != UpstreamPauseMenu.Action.PLANET_MAP
+                || !"planetmap".equals(pause.actionAt(pause.selected()).labelKey)) {
+            throw new IllegalStateException("Campaign pause menu lost the stock Planet Map action");
+        }
         var settings = new UpstreamSettingsMenu();
         settings.open(true, true, true, false, false);
         if (!settings.coreItems() || !settings.minimap() || !settings.weather()
@@ -312,30 +317,56 @@ public final class UpstreamStatusRowsProbe {
         }
         System.out.println("UPSTREAM_BOSS_BAR cases=4 ok");
         var minimapView = new UpstreamMinimapView();
-        if (minimapView.open() || minimapView.zoom() != UpstreamMinimapView.minZoom) {
+        if (minimapView.open() || minimapView.zoom() != 1f) {
             throw new IllegalStateException("Minimap view initial state mismatch");
         }
-        minimapView.toggle();
-        if (!minimapView.open()) throw new IllegalStateException("Minimap view did not open");
-        minimapView.zoomBy(10f);
+        minimapView.openView(150, 250, 81, 26);
+        if (!minimapView.open() || Math.abs(minimapView.width() - 144f) > 0.001f
+                || Math.abs(minimapView.height() - 240f) > 0.001f
+                || Math.abs(minimapView.x() + 81f / 150f * minimapView.width() - 200f) > 0.001f
+                || Math.abs(minimapView.y() + (1f - 26f / 250f) * minimapView.height() - 120f) > 0.001f) {
+            throw new IllegalStateException("Minimap lost its aspect ratio or initial player focus");
+        }
+        minimapView.zoomBy(1.5f);
+        float zoomedX = minimapView.x();
+        float zoomedY = minimapView.y();
+        if (Math.abs(minimapView.width() - 216f) > 0.001f
+                || Math.abs(minimapView.x() + 81f / 150f * minimapView.width() - 200f) > 0.001f
+                || Math.abs(minimapView.y() + (1f - 26f / 250f) * minimapView.height() - 120f) > 0.001f) {
+            throw new IllegalStateException("Minimap zoom did not preserve the view center");
+        }
+        minimapView.move(36f, -9f);
+        if (Math.abs(minimapView.x() - zoomedX - 36f) > 0.001f
+                || Math.abs(minimapView.y() - zoomedY + 9f) > 0.001f) {
+            throw new IllegalStateException("Minimap pan did not follow screen-space input");
+        }
+        minimapView.zoomBy(100f);
         if (minimapView.zoom() != UpstreamMinimapView.maxZoom) {
             throw new IllegalStateException("Minimap view zoom cap mismatch");
         }
-        minimapView.move(10_000f, -10_000f);
-        if (Math.abs(minimapView.panX()) > minimapView.panLimit() + 0.001f
-                || Math.abs(minimapView.panY()) > minimapView.panLimit() + 0.001f) {
-            throw new IllegalStateException("Minimap view pan clamp mismatch");
-        }
-        minimapView.zoomBy(-10f);
+        minimapView.zoomBy(0.01f);
         if (minimapView.zoom() != UpstreamMinimapView.minZoom) {
             throw new IllegalStateException("Minimap view zoom floor mismatch");
         }
         minimapView.close();
         if (minimapView.open()) throw new IllegalStateException("Minimap view did not close");
+        minimapView.openView(250, 150, 125, 75);
+        if (minimapView.zoom() != UpstreamMinimapView.minZoom
+                || Math.abs(minimapView.x() - 150f) > 0.001f
+                || Math.abs(minimapView.y() - 90f) > 0.001f) {
+            throw new IllegalStateException("Minimap reopen did not recenter at the retained zoom");
+        }
         minimapView.reset();
-        if (minimapView.panX() != 0f || minimapView.panY() != 0f) {
+        if (minimapView.open() || minimapView.zoom() != 1f) {
             throw new IllegalStateException("Minimap view reset mismatch");
         }
+        if (UpstreamMinimapView.screenX(0f, 100f, 10f, 240f) != 10f
+                || UpstreamMinimapView.screenX(100f, 100f, 10f, 240f) != 250f
+                || UpstreamMinimapView.screenY(0f, 100f, 10f, 240f) != 250f
+                || UpstreamMinimapView.screenY(100f, 100f, 10f, 240f) != 10f) {
+            throw new IllegalStateException("Minimap entity mapping mismatch");
+        }
+        System.out.println("UPSTREAM_MINIMAP_VIEW_ENTITIES cases=4 ok");
         System.out.println("UPSTREAM_MINIMAP_VIEW cases=5 ok");
         var shortPage = UpstreamSavePicker.page(3, 0);
         if (shortPage.previous() || shortPage.next() || shortPage.rows() != 3
