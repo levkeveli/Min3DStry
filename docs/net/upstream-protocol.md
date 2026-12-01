@@ -252,8 +252,8 @@ All C wire/framing code in `src/net/mindustry_net.c` and `src/platform/3ds/net_3
 
 ### Multiplayer match results
 
-> Status: **experimental**. Host JVM replay and stock Java readback pass; the
-> graphical handheld replay for these three protocol extensions is pending.
+> Status: **verified**. Host JVM replay, stock Java readback and New 3DS
+> Azahar replays pass for the match result, map rotation and asset stream.
 
 The live client handles the original v160.8 `UpdateGameOverCallPacket`
 from a dedicated server and `GameOverCallPacket` from a desktop host. The
@@ -263,8 +263,8 @@ and shows the final wave in wave modes.
 
 The unified JVM reference round-tripped both generated result packets and
 verified a dedicated-server loss and a desktop-hosted win. The stock-bundle
-draw reference checked the survival and PvP result text. Live handheld
-replay is pending.
+draw reference checked the survival and PvP result text. The ARM11 smoke job
+replays the result on Azahar before the rotation.
 
 
 ### Stock server map rotation
@@ -296,6 +296,12 @@ player ID and then receive its second wave. CI also requires the client to
 receive the stock match result before rotation.
 
 ### Stock server asset streams
+
+The ARM11 smoke job also replays the exchange on Azahar:
+`tools/verify_stock_live_assets.py` writes the pinned stock save with embedded
+image and bundle assets, hosts it with the unmodified v160.8 server, joins it
+from the handheld and requires the uncached request to be served with matching
+hashes (`UPSTREAM_LIVE_ASSETS_CHECK required=2 ... hash=ok`).
 
 Joining or rotating to a world with external data can start with
 `AssetRequirementStream`. The client requests missing indices using the
