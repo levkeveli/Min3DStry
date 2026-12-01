@@ -20,8 +20,10 @@ import port.input.WorldDraftGesture;
 
 /** Native Build library, stock World copies and placement against the original build queue. */
 final class UpstreamNativeSchematics {
-    private enum Panel { LIBRARY, DETAILS, REQUIREMENTS, TRANSFORMS }
+    private enum Panel { LIBRARY, DETAILS, REQUIREMENTS, TRANSFORMS, METADATA }
     private enum Mode { NONE, COPY, PLACE }
+    private record Confirmation(String question, Runnable accept) {}
+    private record Metadata(String name, String description, String tags) {}
     private record Entry(Fi file, String name) {}
 
     private static final int rowsPerPage = 6;
@@ -30,6 +32,7 @@ final class UpstreamNativeSchematics {
         "Mirror vertically");
     private final WorldDraftGesture copy = new WorldDraftGesture();
     private final BiFunction<String, Integer, String> editor;
+    private final UpstreamNativeFilePicker files;
     private final List<Entry> entries = new ArrayList<>();
     private final IntSeq overlay = new IntSeq();
     private List<String> requirements = List.of();
@@ -39,14 +42,22 @@ final class UpstreamNativeSchematics {
     private Mode mode = Mode.NONE;
     private Schematic selected;
     private boolean capturedDetails, enteredPlacement, confirmFocus;
-    private String replacementName, placementName, query = "", notice = "";
+    private String placementName, query = "", notice = "";
+    private long fileSize, fileModified;
+    private Confirmation confirmation;
+    private Metadata metadata, originalMetadata;
     private int libraryFocus, focus;
     private Seq<BuildPlan> template = new Seq<>(), preview = new Seq<>();
     private Unit previewUnit;
     private int previewX, previewY, previewTiles, previewQueue;
 
     UpstreamNativeSchematics(BiFunction<String, Integer, String> editor) {
+        this(editor, new Fi("/"));
+    }
+
+    UpstreamNativeSchematics(BiFunction<String, Integer, String> editor, Fi fileRoot) {
         this.editor = editor;
+        files = new UpstreamNativeFilePicker(fileRoot, editor);
     }
 
     private UpstreamSchematicPlacement storage() {
@@ -92,7 +103,8 @@ final class UpstreamNativeSchematics {
         mode = Mode.NONE;
         selected = null;
         selectedFile = null;
-        replacementName = null;
+        confirmation = null;
+        files.close();
         enteredPlacement = false;
         copy.cancel();
         template.clear();
@@ -157,7 +169,7 @@ final class UpstreamNativeSchematics {
             String name = display == null ? file.nameWithoutExtension() : display;
             if (name.toLowerCase(Locale.ROOT).contains(filter)) entries.add(new Entry(file, name));
         }
-        libraryFocus = Math.min(libraryFocus, entries.size() + 1);
+        libraryFocus = Math.min(libraryFocus, entries.size() + 2);
     }
 
     Seq<BuildPlan> worldAction(Unit unit, int x, int y) {
@@ -224,18 +236,22 @@ final class UpstreamNativeSchematics {
     }
 
     void input(int pressed, int touch) {
+        if (files.open()) {
+            files.input(pressed, touch);
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
         boolean back = (pressed & b) != 0 || (footer && x >= 80 && x < 240);
-        if (replacementName != null) {
+        if (confirmation != null) {
             if ((pressed & left) != 0) confirmFocus = false;
             if ((pressed & right) != 0) confirmFocus = true;
             boolean confirmed = touch >= 0 && y >= 110 && y < 150;
             if (confirmed) confirmFocus = x >= 160;
             if (back || confirmed || (pressed & a) != 0) {
-                var name = replacementName;
-                replacementName = null;
-                if (!back && confirmFocus) save(name, true);
+                var pending = confirmation;
+                confirmation = null;
+                if (!back && confirmFocus) pending.accept().run();
             }
             return;
         }
@@ -249,15 +265,20 @@ final class UpstreamNativeSchematics {
                     panel = Panel.DETAILS;
                     focus = 1;
                 }
+                case METADATA -> leaveMetadata();
                 default -> panel = null;
             }
             return;
         }
-        if (panel == Panel.LIBRARY && (pressed & (1 << 10)) != 0) {
-            search();
+        if (panel == Panel.LIBRARY && (pressed & (1 << 11)) != 0) {
+            importFile();
             return;
         }
 
+        if (panel == Panel.LIBRARY && (pressed & (1 << 10)) != 0) {
+            openEntry(focus);
+            return;
+        }
         int size = rows();
         if (size == 0) return;
         focus = Math.min(focus, size - 1);
@@ -278,7 +299,7 @@ final class UpstreamNativeSchematics {
         if ((!hit && (pressed & a) == 0) || !enabled(focus)) return;
 
         switch (panel) {
-            case LIBRARY -> libraryAction(focus);
+            case LIBRARY -> libraryAction(focus, !hit);
             case DETAILS -> detailAction(focus);
             case TRANSFORMS -> {
                 if (focus < 2) rotate(focus == 0 ? 1 : -1);
@@ -288,6 +309,7 @@ final class UpstreamNativeSchematics {
                 }
             }
             case REQUIREMENTS -> { }
+            case METADATA -> metadataAction(focus);
         }
     }
 
@@ -303,7 +325,7 @@ final class UpstreamNativeSchematics {
         reload();
     }
 
-    private void libraryAction(int row) {
+    private void libraryAction(int row, boolean quickPlace) {
         if (row == 0) {
             search();
         } else if (row == 1) {
@@ -314,18 +336,28 @@ final class UpstreamNativeSchematics {
             } catch (IOException | RuntimeException error) {
                 notice = "Could not import clipboard.txt";
             }
-        } else {
-            var entry = entries.get(row - 2);
-            try {
-                selected = UpstreamSchematicPlacement.readSchematic(entry.file());
-                selectedFile = entry.file();
-                panel = Panel.DETAILS;
-                focus = 0;
-                capturedDetails = false;
-                notice = "";
-            } catch (IOException | RuntimeException error) {
-                notice = "Unreadable schematic";
-            }
+        } else if (row == entries.size() + 2) {
+            importFile();
+        } else if (openEntry(row) && quickPlace && Vars.state.rules.schematicsAllowed) {
+            detailAction(0);
+        }
+    }
+
+    private boolean openEntry(int row) {
+        int entryIndex = row - 2;
+        if (entryIndex < 0 || entryIndex >= entries.size()) return false;
+        var entry = entries.get(entryIndex);
+        try {
+            selected = UpstreamSchematicPlacement.readSchematic(entry.file());
+            rememberFile(entry.file());
+            panel = Panel.DETAILS;
+            focus = 0;
+            capturedDetails = false;
+            notice = "";
+            return true;
+        } catch (IOException | RuntimeException error) {
+            notice = "Unreadable schematic";
+            return false;
         }
     }
 
@@ -356,15 +388,129 @@ final class UpstreamNativeSchematics {
                     String name = editor.apply("", 100);
                     if (name != null && !name.isBlank()) save(name.trim(), false);
                 } else {
-                    try {
-                        storage().exportClipboard(selectedFile);
-                        notice = "Exported clipboard.txt";
-                    } catch (IOException | RuntimeException error) {
-                        notice = "Could not export schematic";
-                    }
+                    if (storage().hasClipboard()) ask("Overwrite clipboard.txt?", this::exportClipboard);
+                    else exportClipboard();
                 }
             }
+            case 3 -> {
+                originalMetadata = new Metadata(selected.name(), selected.description(), selected.labels.toString(", "));
+                metadata = originalMetadata;
+                panel = Panel.METADATA;
+                focus = 0;
+                notice = "";
+            }
+            case 4 -> files.show(directory.parent(), Vars.schematicExtension, selectedFile.name(), (destination, replace) -> {
+                checkSelectedFile();
+                storage().exportFile(selectedFile, destination, replace);
+                notice = "Exported " + destination.name();
+            });
+            case 5 -> ask("Delete " + selected.name() + "?", this::deleteSelected);
         }
+    }
+
+    private void ask(String question, Runnable accept) {
+        confirmation = new Confirmation(question, accept);
+        confirmFocus = false;
+    }
+
+    private void rememberFile(Fi file) {
+        selectedFile = file;
+        fileSize = file.file().length();
+        fileModified = file.file().lastModified();
+    }
+
+    private void checkSelectedFile() throws IOException {
+        var file = selectedFile.file();
+        if (!file.isFile() || file.length() != fileSize || file.lastModified() != fileModified) {
+            throw new IOException("Schematic changed. Reopen it from the library.");
+        }
+    }
+
+    private void importFile() {
+        files.show(directory.parent(), Vars.schematicExtension, null, (source, ignored) -> {
+            storage().importFile(source);
+            reload();
+            focus = libraryFocus;
+            notice = "Imported " + source.name();
+        });
+    }
+
+    private void exportClipboard() {
+        try {
+            checkSelectedFile();
+            storage().exportClipboard(selectedFile);
+            notice = "Exported clipboard.txt";
+        } catch (IOException | RuntimeException error) {
+            notice = "Could not export schematic";
+        }
+    }
+
+    private void deleteSelected() {
+        try {
+            checkSelectedFile();
+            storage().deleteLibraryFile(selectedFile);
+            selectedFile = null;
+            selected = null;
+            showLibrary();
+            notice = "Schematic deleted";
+        } catch (IOException | RuntimeException error) {
+            notice = "Could not delete schematic. Reopen from the library.";
+        }
+    }
+
+    private void metadataAction(int row) {
+        if (row == 4) {
+            leaveMetadata();
+        } else if (row == 3) {
+            try {
+                checkSelectedFile();
+                var labels = selected.labels;
+                if (!metadata.tags().equals(originalMetadata.tags())) {
+                    labels = new Seq<>();
+                    for (String label : metadata.tags().split(",")) {
+                        var name = label.trim();
+                        if (!name.isEmpty() && !labels.contains(name)) labels.add(name);
+                    }
+                }
+                storage().updateMetadata(selectedFile, metadata.name().trim(), metadata.description(), labels);
+                rememberFile(selectedFile);
+                selected = UpstreamSchematicPlacement.readSchematic(selectedFile);
+                reload();
+                closeMetadata();
+                notice = "Schematic metadata saved";
+            } catch (IOException | RuntimeException error) {
+                notice = "Could not save. Enter a name or reopen the schematic.";
+            }
+        } else {
+            var text = editor.apply(metadataValue(row), row == 0 ? 100 : 500);
+            if (text == null) return;
+            metadata = switch (row) {
+                case 0 -> new Metadata(text, metadata.description(), metadata.tags());
+                case 1 -> new Metadata(metadata.name(), text, metadata.tags());
+                default -> new Metadata(metadata.name(), metadata.description(), text);
+            };
+            notice = "";
+        }
+    }
+
+    private String metadataValue(int row) {
+        return switch (row) {
+            case 0 -> metadata.name();
+            case 1 -> metadata.description();
+            default -> metadata.tags();
+        };
+    }
+
+    private void leaveMetadata() {
+        if (metadata.equals(originalMetadata)) closeMetadata();
+        else ask("Discard metadata edits?", this::closeMetadata);
+    }
+
+    private void closeMetadata() {
+        panel = Panel.DETAILS;
+        focus = 3;
+        originalMetadata = metadata = null;
+        notice = "";
     }
 
     private List<String> requirements() {
@@ -384,12 +530,11 @@ final class UpstreamNativeSchematics {
         try {
             var file = storage().writeCapture(selected, name, old -> {
                 if (replace) return true;
-                replacementName = old;
-                confirmFocus = false;
+                ask("Replace " + old + "?", () -> save(name, true));
                 return false;
             });
             if (file != null) {
-                selectedFile = file;
+                rememberFile(file);
                 reload();
                 notice = "Saved " + selected.name();
                 System.out.println("UPSTREAM_NATIVE_SCHEMATIC_SAVE file=" + file.name());
@@ -401,10 +546,11 @@ final class UpstreamNativeSchematics {
 
     private int rows() {
         return switch (panel) {
-            case LIBRARY -> 2 + entries.size();
-            case DETAILS -> 3;
+            case LIBRARY -> 3 + entries.size();
+            case DETAILS -> selectedFile == null ? 3 : 6;
             case REQUIREMENTS -> requirements.size();
             case TRANSFORMS -> transformRows.size();
+            case METADATA -> 5;
         };
     }
 
@@ -414,18 +560,36 @@ final class UpstreamNativeSchematics {
 
     private String label(int row) {
         return switch (panel) {
-            case LIBRARY -> row == 0 ? "Search" : row == 1 ? "Import clipboard.txt" : entries.get(row - 2).name();
+            case LIBRARY -> switch (row) {
+                case 0 -> "Search";
+                case 1 -> "Import clipboard.txt";
+                default -> row == entries.size() + 2 ? "Import .msch file" : entries.get(row - 2).name();
+            };
             case DETAILS -> switch (row) {
                 case 0 -> Vars.state.rules.schematicsAllowed ? "Place preview" : "Schematics disabled here";
                 case 1 -> "Requirements";
-                default -> selectedFile == null ? "Save schematic" : "Export clipboard.txt";
+                case 2 -> selectedFile == null ? "Save schematic" : "Export clipboard.txt";
+                case 3 -> "Edit metadata";
+                case 4 -> "Export .msch file";
+                default -> "Delete schematic";
             };
             case REQUIREMENTS -> requirements.get(row);
             case TRANSFORMS -> transformRows.get(row);
+            case METADATA -> switch (row) {
+                case 0 -> "Name  " + metadata.name();
+                case 1 -> "Description  " + metadata.description().replace('\n', ' ');
+                case 2 -> "Tags  " + metadata.tags();
+                case 3 -> "Apply metadata";
+                default -> "Cancel";
+            };
         };
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (files.open()) {
+            files.draw(target);
+            return;
+        }
         int size = rows(), first = focus / rowsPerPage * rowsPerPage, enabled = 0;
         var labels = new ArrayList<String>();
         for (int row = first; row < Math.min(first + rowsPerPage, size); row++) {
@@ -438,9 +602,10 @@ final class UpstreamNativeSchematics {
                 + selected.width + "x" + selected.height;
             case REQUIREMENTS -> "Requirements";
             case TRANSFORMS -> "Transform schematic";
+            case METADATA -> "Schematic metadata  /  Separate tags with commas";
         };
         target.linkedSession(labels, title, notice, focus - first, first > 0, first + rowsPerPage < size,
-            replacementName == null ? "" : "Replace " + replacementName + "?", confirmFocus, enabled);
+            confirmation == null ? "" : confirmation.question(), confirmFocus, enabled);
     }
 
     void drawWorld(UpstreamTerrainRenderProbe target, LinkedWorldCamera.View camera, Unit unit, int x, int y,
