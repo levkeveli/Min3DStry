@@ -1753,7 +1753,11 @@ public final class UpstreamSinglePlayerApp {
                     if (mapWasOpen) {
                         minimapView.close();
                     } else {
-                        minimapView.openView();
+                        boolean useCamera = unit == null || unit.dead();
+                        float focusX = useCamera ? Core.camera.position.x : unit.x();
+                        float focusY = useCamera ? Core.camera.position.y : unit.y();
+                        minimapView.openView(Vars.world.width(), Vars.world.height(),
+                            focusX / Vars.tilesize, focusY / Vars.tilesize);
                         minimapFrame = 0;
                         uploadMinimap();
                     }
@@ -1764,8 +1768,8 @@ public final class UpstreamSinglePlayerApp {
                         minimapView.close();
                         System.out.println("UPSTREAM_MINIMAP_VIEW open=false");
                     }
-                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(-0.5f);
-                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(0.5f);
+                    if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) minimapView.zoomBy(1f / 1.5f);
+                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) minimapView.zoomBy(1.5f);
                     if ((input & (UpstreamSinglePlayerInput.X_PRESSED
                             | UpstreamSinglePlayerInput.WAVE_PRESSED)) != 0) {
                         System.out.println("UPSTREAM_MINIMAP_VIEW zoom=" + minimapView.zoom());
@@ -2109,7 +2113,7 @@ public final class UpstreamSinglePlayerApp {
     private void drawFullscreenMinimap() {
         if (!minimapView.open()) return;
         target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xF0080A0C);
-        target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.size());
+        target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.width(), minimapView.height());
         drawFullscreenUnits();
         if (minimapViewTitle == null) {
             String title = Core.bundle.get("minimap");
@@ -2126,7 +2130,7 @@ public final class UpstreamSinglePlayerApp {
     private void drawFullscreenUnits() {
         var world = Vars.world;
         if (world == null || Vars.player == null) return;
-        float size = minimapView.size();
+        float mapWidth = minimapView.width(), mapHeight = minimapView.height();
         float mapX = minimapView.x(), mapY = minimapView.y();
         float worldWidth = world.unitWidth(), worldHeight = world.unitHeight();
         if (worldWidth <= 0f || worldHeight <= 0f) return;
@@ -2136,9 +2140,9 @@ public final class UpstreamSinglePlayerApp {
             if (drawn >= 200) break;
             if (unit.dead || !unit.isAdded() || !unit.type.drawMinimap) continue;
             if (team != null && unit.inFogTo(team)) continue;
-            float sx = UpstreamMinimapView.screenX(unit.x, worldWidth, mapX, size);
-            float sy = UpstreamMinimapView.screenY(unit.y, worldHeight, mapY, size);
-            if (sx < mapX || sx > mapX + size || sy < mapY || sy > mapY + size) continue;
+            float sx = UpstreamMinimapView.screenX(unit.x, worldWidth, mapX, mapWidth);
+            float sy = UpstreamMinimapView.screenY(unit.y, worldHeight, mapY, mapHeight);
+            if (sx < mapX || sx > mapX + mapWidth || sy < mapY || sy > mapY + mapHeight) continue;
             var icon = unit.type.uiIcon;
             if (icon == null || !icon.found()) continue;
             float width = 10f + 2f * minimapView.zoom();
