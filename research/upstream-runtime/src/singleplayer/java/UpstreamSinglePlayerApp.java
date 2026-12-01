@@ -67,6 +67,7 @@ public final class UpstreamSinglePlayerApp {
     private static final float STOP_SPEED = 0.03f;
     private final AudioHooks audio;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
+    private final UpstreamWorldMessageHud worldMessages = new UpstreamWorldMessageHud();
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
@@ -391,6 +392,7 @@ public final class UpstreamSinglePlayerApp {
                 System.out.println("UPSTREAM_SP_REMOVED x=" + event.tile.x + " y=" + event.tile.y);
             }
         });
+        port.logic.UpstreamWorldMessages.install();
         UpstreamSectorCapture.install();
         if (!buildingBarResetInstalled) {
             buildingBarResetInstalled = true;
@@ -2048,6 +2050,7 @@ public final class UpstreamSinglePlayerApp {
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
         drawObjectives(hudY);
+        worldMessages.draw(target);
         drawBossBar();
         if (pauseOpen) drawPauseMenu();
         else drawFullscreenMinimap();
