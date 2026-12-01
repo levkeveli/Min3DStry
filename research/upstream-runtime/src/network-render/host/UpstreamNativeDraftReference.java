@@ -40,6 +40,7 @@ public final class UpstreamNativeDraftReference {
             "one removal for the four cells of a multiblock");
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
+        verifySessionMenu();
     }
 
     private static void verifyQueue() {
@@ -142,5 +143,27 @@ public final class UpstreamNativeDraftReference {
 
     private static int touch(int x, int y) {
         return x | (y << 16);
+    }
+
+    private static void verifySessionMenu() {
+        var menu = new UpstreamNativeSessionMenu();
+        menu.show(false, false, false, false);
+        menu.input(0, touch(120, 90));
+        require(menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.SAVE, "Save stays in the session");
+        menu.input(2, -1);
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.RESUME, "Back resumes");
+        menu.show(true, false, false, false);
+        menu.input(1 << 6, -1);
+        menu.input(1, -1);
+        menu.input(1, -1);
+        require(menu.open() && menu.takeAction() == null, "Default confirmation keeps the connection");
+        menu.input(1, -1);
+        menu.input(1 << 4, -1);
+        menu.input(1, -1);
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT, "Confirm disconnect");
+        menu.show(true, false, false, false);
+        menu.input(0, touch(120, 90));
+        require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
+        System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
     }
 }

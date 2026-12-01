@@ -164,12 +164,12 @@ int32_t m3ds_live_net_keep_alive(int32_t reliable) {
     return sent;
 }
 
-int32_t m3ds_live_net_input(void) {
+static int32_t poll_input(bool legacy_start) {
     const M3dsHidFrame *frame = m3ds_hid_sample();
     if (frame == NULL) return -1;
     const u32 keys = frame->held;
     const u32 pressed = frame->pressed;
-    if (pressed & KEY_START) return -1;
+    if (legacy_start && (pressed & KEY_START)) return -1;
 
     const circlePosition pad = m3ds_hid_legacy_movement(frame);
     const bool dpad = (keys & (KEY_DLEFT | KEY_DRIGHT | KEY_DUP | KEY_DDOWN)) != 0;
@@ -180,6 +180,14 @@ int32_t m3ds_live_net_input(void) {
            ((int32_t)((pressed & KEY_Y) != 0) << 22) |
            ((int32_t)((pressed & KEY_CSTICK_UP) != 0) << 26) |
            ((int32_t)((pressed & KEY_CSTICK_DOWN) != 0) << 27);
+}
+
+int32_t m3ds_live_net_input(void) {
+    return poll_input(true);
+}
+
+int32_t m3ds_live_net_session_input(void) {
+    return poll_input(false);
 }
 
 int32_t m3ds_live_net_touch(void) {

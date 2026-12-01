@@ -356,6 +356,15 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             confirming ? 1 : 0, confirmFocused ? 1 : 0);
     }
 
+    void linkedSession(java.util.List<String> rows, String title, String notice, int selected, boolean previous,
+                       boolean next, String confirmation, boolean confirmFocused) {
+        byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
+        byte[] confirm = text(confirmation);
+        NativeTerrain.linkedSession(Address.ofData(labels), rows.size(), Address.ofData(heading),
+            Address.ofData(message), selected, previous ? 1 : 0, next ? 1 : 0, Address.ofData(confirm),
+            confirmFocused ? 1 : 0);
+    }
+
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
                         int page, int pages, float zoom) {
         byte[] categoryLabel = text(category), nameLabel = text(name), costLabel = text(requirements);
@@ -536,6 +545,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_plan_queue")
         static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
                                             int actionFocus, int paused, int builder, int confirming, int confirmFocused);
+
+        @Import(name = "m3ds_terrain_linked_session")
+        static native void linkedSession(Address rows, int count, Address title, Address notice, int selected,
+                                         int previous, int next, Address confirmation, int confirmFocused);
 
         @Import(name = "m3ds_terrain_linked_build_tab")
         static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,
