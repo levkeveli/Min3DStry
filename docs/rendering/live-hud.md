@@ -362,6 +362,13 @@ lead=1234, silicon=30`, batch fixture `move=1, wave=1, core=1`, and a separate
 Fixes from the batch: pause-overlay placement/label stripping (#535) and
 notification-above-item-list draw order (#542).
 
+
+## World processor messages
+
+The original v160.8 `message` instruction now reaches the handheld HUD in offline and multiplayer sessions. The stage adapter supplies platform calls for centered announcements, top-screen toasts and sliding notifications. The stock executor still formats icons, resolves bundle keys, consumes the text buffer and decides whether a busy presentation retries through `@wait` or returns a failed result. Mission text keeps the original `Rules.mission` save field and replaces the wave status display.
+
+The New 3DS replay at `2f47f353` used a world processor saved by unmodified Java v160.8 in both offline and multiplayer mode. It verified the busy-toast retry, an info toast sharing the screen with a localized notification, a second notification waiting for its own slot, and mission text with the original markup. Stock Java also read back both sessions. [Screenshots and stock Java logs](https://github.com/levkeveli/Min3DStry/actions/runs/46328207513/artifacts/15338561034).
+
 ## Campaign Planet Map from Pause
 
 The campaign pause menu opens the globe focused on the current sector
