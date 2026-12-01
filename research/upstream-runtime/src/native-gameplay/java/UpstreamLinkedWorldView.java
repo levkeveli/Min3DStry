@@ -173,7 +173,7 @@ final class UpstreamLinkedWorldView {
             return result;
         }
         if (inspectMenu.open()) {
-            var picked = inspectMenu.input(result.pressed(), touch, draft.endpoints() != null);
+            var picked = inspectMenu.input(result.pressed(), touch, draft.endpoints() != null, now);
             if (picked != null) {
                 picked.select();
                 selectRecipe(picked.block());
@@ -602,7 +602,7 @@ final class UpstreamLinkedWorldView {
             return;
         }
         if (inspectMenu.open()) {
-            inspectMenu.draw(target, draft.endpoints() != null);
+            inspectMenu.draw(target, draft.endpoints() != null, previousInputTime);
             target.linkedTabs(-1);
             return;
         }

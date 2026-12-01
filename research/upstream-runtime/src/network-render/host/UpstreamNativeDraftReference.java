@@ -64,6 +64,7 @@ public final class UpstreamNativeDraftReference {
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
         verifyLinkTarget();
+        verifyInventory();
     }
 
     private static void verifyQueue() {
@@ -187,16 +188,16 @@ public final class UpstreamNativeDraftReference {
         var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
         require(UpstreamNativeInspectMenu.discovered(tile) && tile.drop() == Items.copper, "Read stock tile ore");
-        inspect.input(0, touch(160, 165), false);
+        inspect.input(0, touch(160, 165), false, 0L);
         require(unit.mineTile == tile && UpstreamLiveNetworkProbe.playerSnapshot(unit, 9, false).mining == tile,
             "Touch starts mining through the stock player snapshot");
 
-        inspect.input(1, -1, false);
+        inspect.input(1, -1, false, 0L);
         require(unit.mineTile == null, "A stops mining the selected ore");
         unit.set(tile.worldx() - unit.type.mineRange - 16f, tile.worldy());
         require("Ore is out of mining range".equals(UpstreamNativeInspectMenu.miningUnavailable(tile, unit)),
             "Mine shows the stock range restriction");
-        inspect.input(1, -1, false);
+        inspect.input(1, -1, false, 0L);
         require(unit.mineTile == null, "A cannot start mining outside range");
         unit.set(tile.worldx(), tile.worldy());
         unit.stack().set(Items.lead, 1);
@@ -215,10 +216,10 @@ public final class UpstreamNativeDraftReference {
             "Undiscovered tiles do not disclose ore eligibility");
         Vars.fogControl = fogControl;
         rules.fog = rules.staticFog = false;
-        inspect.input(0, touch(150, 220), false);
+        inspect.input(0, touch(150, 220), false, 0L);
         require(!inspect.open(), "Touch Back closes Inspect");
         inspect.show(tile.x, tile.y);
-        inspect.input(2, -1, false);
+        inspect.input(2, -1, false, 0L);
         require(!inspect.open(), "B closes Inspect");
         System.out.println("UPSTREAM_NATIVE_INSPECT ore=stock building=stock mine=ok stop=ok snapshot=ok range=ok carry=ok fog=ok back=ok");
     }
@@ -230,9 +231,9 @@ public final class UpstreamNativeDraftReference {
         ((SorterBuild)tile.build).sortItem = Items.lead;
         var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
-        require(inspect.input((1 << 7) | 1, -1, true) == null && inspect.open() && unit.plans().isEmpty(),
+        require(inspect.input((1 << 7) | 1, -1, true, 0L) == null && inspect.open() && unit.plans().isEmpty(),
             "Pick recipe cannot replace a staged draft");
-        var recipe = inspect.input(1, -1, false);
+        var recipe = inspect.input(1, -1, false, 0L);
         require(recipe != null && recipe.block() == Blocks.sorter && recipe.config() == Items.lead && !inspect.open(),
             "D-pad and A pick the visible sorter's stock filter");
 
@@ -248,7 +249,7 @@ public final class UpstreamNativeDraftReference {
         var queued = new BuildPlan(tile.x, tile.y, 0, Blocks.invertedSorter, Items.copper);
         unit.addBuild(queued);
         inspect.show(tile.x, tile.y);
-        recipe = inspect.input(0, touch(160, 192), false);
+        recipe = inspect.input(0, touch(160, 192), false, 0L);
         require(recipe != null && recipe.block() == Blocks.invertedSorter && recipe.config() == Items.copper
             && unit.plans().contains(queued, true), "Touch Pick prioritises the queued stock plan");
         unit.plans().clear();
@@ -268,24 +269,24 @@ public final class UpstreamNativeDraftReference {
         var building = tile.build;
         var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
-        inspect.input(1 << 4, -1, true);
+        inspect.input(1 << 4, -1, true, 0L);
         require(building.rotation == 0, "Opening Actions leaves the placed building unchanged");
-        inspect.input(1 << 8, -1, true);
-        inspect.input(1 << 9, -1, true);
+        inspect.input(1 << 8, -1, true, 0L);
+        inspect.input(1 << 9, -1, true, 0L);
         require(building.rotation == 0, "Shoulder buttons never rotate an existing building");
-        inspect.input(1, -1, true);
+        inspect.input(1, -1, true, 0L);
         require(building.rotation == 3, "A rotates the placed conveyor left via the stock call");
-        inspect.input(0, touch(160, 140), true);
+        inspect.input(0, touch(160, 114), true, 0L);
         require(building.rotation == 0, "Tap rotates right even with an independent staged draft");
-        inspect.input(2, -1, true);
+        inspect.input(2, -1, true, 0L);
         require(inspect.open(), "Back returns to Inspect details before closing the drawer");
-        inspect.input(2, -1, true);
+        inspect.input(2, -1, true, 0L);
         require(!inspect.open(), "Back closes the details drawer");
 
         tile.setBlock(Blocks.conveyor, Team.crux, 1);
         inspect.show(tile.x, tile.y);
-        inspect.input(0, touch(280, 227), false);
-        inspect.input(0, touch(160, 140), false);
+        inspect.input(0, touch(280, 227), false, 0L);
+        inspect.input(0, touch(160, 114), false, 0L);
         require(tile.build.rotation == 1, "Cannot rotate an enemy conveyor");
 
         tile.setBlock(Blocks.conveyor, Team.sharded, 0);
@@ -300,7 +301,7 @@ public final class UpstreamNativeDraftReference {
         try {
             Vars.net = new Net(provider);
             Vars.net.setClientConnected();
-            inspect.input(0, touch(160, 140), false);
+            inspect.input(0, touch(160, 114), false, 0L);
             require(building.rotation == 0 && sent[0] != null && sent[0].build == building && sent[0].direction,
                 "Live rotation sends the stock packet and waits for server authority");
             var reply = (RotateBlockCallPacket)UpstreamLiveNetworkProbe.tileMutationPacket(Net.getPacketId(sent[0]) & 0xff);
@@ -323,14 +324,14 @@ public final class UpstreamNativeDraftReference {
         toggle.configure(false);
         var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(tile.x, tile.y);
-        inspect.input(1 << 4, -1, true);
-        inspect.input(0, touch(160, 164), true);
-        inspect.input(1, -1, true);
+        inspect.input(1 << 4, -1, true, 0L);
+        inspect.input(0, touch(160, 140), true, 0L);
+        inspect.input(1, -1, true, 0L);
         require(Boolean.FALSE.equals(toggle.config()), "Opening Configure and selecting On does not toggle the switch");
-        inspect.input(2, -1, true);
-        inspect.input(1, -1, true);
+        inspect.input(2, -1, true, 0L);
+        inspect.input(1, -1, true, 0L);
         require(Boolean.FALSE.equals(toggle.config()), "Back from discard confirmation preserves the draft");
-        inspect.input(0, touch(160, 136), true);
+        inspect.input(0, touch(160, 136), true, 0L);
         require(Boolean.TRUE.equals(toggle.config()), "Inspect Apply invokes the stock switch callback");
         require(inspect.open(), "Apply returns to Inspect Actions");
 
@@ -401,8 +402,8 @@ public final class UpstreamNativeDraftReference {
         var other = (ItemBridgeBuild)b.build;
         var inspect = new UpstreamNativeInspectMenu(false);
         inspect.show(a.x, a.y);
-        inspect.input(1 << 4, -1, false);
-        inspect.input(0, touch(160, 192), false);
+        inspect.input(1 << 4, -1, false, 0L);
+        inspect.input(0, touch(160, 164), false, 0L);
         require(inspect.takeLinkSource() == bridge, "Touch Link takes the inspected building as source");
 
         var link = new UpstreamNativeLinkTarget();
@@ -454,6 +455,55 @@ public final class UpstreamNativeDraftReference {
         require(link.confirm(distant.build) && ((PayloadDriverBuild)a.build).link == distant.pos(),
             "Confirm points a stock payload driver at its target");
         System.out.println("UPSTREAM_NATIVE_LINK bridge=stock power=stock logic=stock drivers=stock cancel=ok invalid=blocked");
+    }
+
+    private static void verifyInventory() {
+        var unit = Vars.player.unit();
+        var tile = Vars.world.tile(95, 30);
+        tile.setBlock(Blocks.container, Team.sharded);
+        var container = tile.build;
+        unit.set(container);
+        Vars.player.set(container);
+        unit.clearItem();
+        container.items.set(Items.copper, 6);
+        Vars.state.rules.onlyDepositCore = false;
+
+        var inventory = new UpstreamNativeInventory();
+        inventory.show(container);
+        inventory.input(0, touch(160, 85), container, 1L);
+        require(unit.stack().amount == 0 && container.items.get(Items.copper) == 6,
+            "Choosing an inventory item only opens the quantity picker");
+        inventory.input(0, touch(160, 85), container, 1L);
+        inventory.input(0, touch(160, 85), container, 1L);
+        inventory.input(0, touch(160, 164), container, 1L);
+        require(unit.item() == Items.copper && unit.stack().amount == 4 && container.items.get(Items.copper) == 2,
+            "Confirm takes the requested four items through the stock call");
+        inventory.input((1 << 7) | 1, -1, container, 2L);
+        require(unit.stack().amount == 0 && container.items.get(Items.copper) == 6,
+            "D-pad and A deposit the carried stack with stock acceptance");
+        unit.addItem(Items.copper, 3);
+        inventory.input(0, touch(160, 115), container, 3L);
+        require(unit.stack().amount == 3, "Deposit observes the stock cooldown");
+
+        inventory.input(0, touch(160, 140), container, 4L);
+        inventory.input(1, -1, container, 4L);
+        require(unit.stack().amount == 3, "Default discard confirmation keeps the stack");
+        inventory.input(0, touch(160, 140), container, 4L);
+        unit.addItem(Items.copper, 1);
+        inventory.input(0, touch(235, 126), container, 4L);
+        require(unit.stack().amount == 4, "Discard confirmation cannot consume a changed stack");
+        inventory.input(0, touch(160, 140), container, 4L);
+        inventory.input(0, touch(235, 126), container, 4L);
+        require(unit.stack().amount == 0 && container.items.get(Items.copper) == 6,
+            "Confirm uses stock discard and leaves the container unchanged");
+
+        inventory.close();
+        inventory.show(container);
+        inventory.input(0, touch(160, 85), container, 5L);
+        inventory.input(1, -1, null, 5L);
+        require(unit.stack().amount == 0 && container.items.get(Items.copper) == 6,
+            "A vanished target cannot send a withdrawal");
+        System.out.println("UPSTREAM_NATIVE_INVENTORY amount=stock deposit=stock cooldown=ok discard=confirmed stale=blocked");
     }
 
     private static void verifyCameraMenu() {

@@ -11,8 +11,9 @@ import mindustry.world.blocks.ConstructBlock.ConstructBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
 final class UpstreamNativeInspectMenu {
-    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 2, rotateRightRow = 3, configureRow = 4, linkRow = 5;
+    private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 1, rotateRightRow = 2, configureRow = 3, linkRow = 4, inventoryRow = 5;
     private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
+    private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
     private final boolean multiplayer;
     private Building linkSource;
     private boolean open, actions;
@@ -42,6 +43,7 @@ final class UpstreamNativeInspectMenu {
 
     void reset() {
         configuration.close();
+        inventory.close();
         linkSource = null;
         open = false;
     }
@@ -55,7 +57,11 @@ final class UpstreamNativeInspectMenu {
         System.out.println("UPSTREAM_NATIVE_INSPECT open=" + x + "," + y);
     }
 
-    Recipe input(int pressed, int touch, boolean staged) {
+    Recipe input(int pressed, int touch, boolean staged, long now) {
+        if (inventory.open()) {
+            inventory.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)), now);
+            return null;
+        }
         if (configuration.open()) {
             configuration.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)), this::editText);
             return null;
@@ -81,7 +87,7 @@ final class UpstreamNativeInspectMenu {
             focus = mineRow;
             return null;
         }
-        int first = actions ? rotateLeftRow : mineRow, last = actions ? linkRow : recipeRow;
+        int first = actions ? rotateLeftRow : mineRow, last = actions ? inventoryRow : recipeRow;
         int step = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
         focus = first + Math.floorMod(focus + step - first, last - first + 1);
         int row = (y - 54) / 26;
@@ -97,6 +103,8 @@ final class UpstreamNativeInspectMenu {
                 configuration.show(building);
             } else if (focus == linkRow) {
                 if (UpstreamNativeLinkTarget.sourceUnavailable(building) == null) linkSource = building;
+            } else if (focus == inventoryRow) {
+                inventory.show(building);
             } else if (rotationUnavailable(building) == null) {
                 boolean clockwise = focus == rotateRightRow;
                 Call.rotateBlock(Vars.player, building, clockwise);
@@ -184,7 +192,11 @@ final class UpstreamNativeInspectMenu {
             && Vars.fogControl.isVisibleTile(Vars.player.team(), tile.x, tile.y));
     }
 
-    void draw(UpstreamTerrainRenderProbe target, boolean staged) {
+    void draw(UpstreamTerrainRenderProbe target, boolean staged, long now) {
+        if (inventory.open()) {
+            inventory.draw(target, visibleBuilding(Vars.world.tile(tileX, tileY)), now);
+            return;
+        }
         if (configuration.open()) {
             configuration.draw(target);
             return;
@@ -224,11 +236,14 @@ final class UpstreamNativeInspectMenu {
         int enabledRows = enabled ? (1 << configureRow) - 1 : (1 << rotateLeftRow) - 1;
         if (configUnavailable == null) enabledRows |= 1 << configureRow;
         if (linkUnavailable == null) enabledRows |= 1 << linkRow;
+        boolean inventoryAvailable = UpstreamNativeInventory.available(building);
+        if (inventoryAvailable) enabledRows |= 1 << inventoryRow;
         target.linkedSession(List.of(
-            building == null ? "Building rotation" : building.block.localizedName,
             enabled ? "Rotation: " + building.rotation * 90 + " degrees" : unavailable,
             "Rotate left", "Rotate right", configUnavailable == null ? "Configure" : configUnavailable,
-            linkUnavailable == null ? "Link" : linkUnavailable),
-            "Inspect  /  Actions", "", focus, true, false, "", false, enabledRows);
+            linkUnavailable == null ? "Link" : linkUnavailable,
+            inventoryAvailable ? "Inventory" : "No accessible inventory"),
+            building == null ? "Inspect  /  Actions" : "Actions  /  " + building.block.localizedName,
+            "", focus, true, false, "", false, enabledRows);
     }
 }
