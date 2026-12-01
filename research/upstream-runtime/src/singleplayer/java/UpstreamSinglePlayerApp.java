@@ -613,7 +613,7 @@ public final class UpstreamSinglePlayerApp {
     private TitleSelection chooseTitleAction(Fi atlas, Fi defaultSave, Runnable prepare, TitleJoin join, Settings settings) throws IOException {
         loadInterfaceRenderer();
         while (true) {
-            switch (chooseTitleRow("Mindustry", "play", "database.button", "editor", "settings", "quit")) {
+            switch (chooseTitleRow("Mindustry", "play", "database.button", "editor", "settings", "mods", "quit")) {
                 case 0 -> {
                     var playKeys = join == null ? new String[]{"campaign", "customgame", "loadgame"}
                         : new String[]{"campaign", "joingame", "customgame", "loadgame"};
@@ -659,8 +659,24 @@ public final class UpstreamSinglePlayerApp {
                 case 3 -> {
                     if (!chooseTitleSettings(settings)) return null;
                 }
+                case 4 -> showTitleMods();
                 default -> { return null; }
             }
+        }
+    }
+
+    /** Stock mobile Mods list: the loaded mods in Mods.list() order, with their versions. */
+    private void showTitleMods() {
+        var mods = Vars.mods == null ? new arc.struct.Seq<mindustry.mod.Mods.LoadedMod>() : Vars.mods.list();
+        System.out.println("UPSTREAM_TITLE_MODS count=" + mods.size);
+        if (mods.isEmpty()) {
+            chooseTitleRow(Core.bundle.get("mods"), "back");
+            return;
+        }
+        int selected = 0;
+        while (selected >= 0) {
+            selected = chooseTitlePagedRow(Core.bundle.get("mods"), mods.size, selected,
+                index -> mods.get(index).meta.displayName + "  " + mods.get(index).meta.version);
         }
     }
 
