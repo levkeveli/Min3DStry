@@ -4,6 +4,14 @@
 
 ## Upstream v160.8 ARM11 Bring-Up
 
+The [native controls and dual-screen UI specification](ui/native-controls-and-ui.md)
+defines the playable handheld's product controls and layout. The standalone
+and unified ARM11 entry points share native HID sampling in
+`research/upstream-runtime/arm11/m3ds_hid.c`. Existing screens still use
+their legacy packed input adapters while the new screen and camera routing
+is being implemented. The raw binding exposes the physical button masks,
+separate analog axes, and stylus position on press, drag and release.
+
 - [Upstream source runtime & resource probes](../research/upstream-runtime/README.md): Pinned Mindustry v160.8 + Arc `7445105cd2` compiled with TeaVM C (`-Os` default with dead-string pruning in `arm11/prepare.py`, callsite compaction in `arm11/compact_callsites.py`, and `arm11/build.sh`) against `libctru` adapters and verified across JVM, host C, and Azahar `2126.2` Old/New 3DS modes.
 - [Offline single-player Ground Zero](gameplay/offline-singleplayer.md): Standalone ARM11 vertical slice (`singleplayer` / `singleplayer-sim`) combining `UpstreamSinglePlayerSession`, `UpstreamSinglePlayerApp`, `m3ds_input` HID/touch input, `groundZero.msav` loading, copper mining, block construction/deconstruction, wave spawning, and `.msav` Virtual SD save/reload (`44.44` MiB Old 3DS static subtotal; physical hardware and `>= 24 FPS` optimization pending `#43`).
 - Live PC `v160.8` multiplayer, touch UI & stock HUD: `network-render` connects over Wi-Fi/sockets to unmodified Java PC `v160.8` servers with full world-atlas rendering, touch catalog/config/mining ([touch-build-palette.md](gameplay/touch-build-palette.md)), combat/waves ([live-combat.md](gameplay/live-combat.md)), and stock font status/objective HUD ([live-hud.md](rendering/live-hud.md)).
