@@ -1782,14 +1782,14 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
                                       int32_t has_recipe, int32_t focus, int32_t zoom_hint) {
     if (!linked_pane()) return;
     static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
-        "Place area", "Remove area"};
+        "Place area", "Remove area", "Rebuild area", "Plan queue"};
     if (tools) {
         catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
-        for (int i = 0; i < 6; i++) {
-            bool available = i == 0 || i == 5 || has_recipe;
+        for (int i = 0; i < 8; i++) {
+            bool available = i == 0 || i >= 5 || has_recipe;
             linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
         }
-        if (!has_recipe) catalog_label("Choose a recipe in Build for placement tools", 160, 190, 0.43f, 306,
+        if (!has_recipe) catalog_label("Choose a recipe in Build for placement tools", 160, 219, 0.43f, 306,
             C2D_Color32(170, 180, 188, 255));
         return;
     }
@@ -1800,7 +1800,8 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
     }
     if (zoom_hint) linked_cell(80, 168, 160, 24, "Lift stylus to zoom", false, true);
     bool removing = tool == 5;
-    if (removing) linked_cell(0, 216, 128, 24, "Remove area", false, true);
+    bool rebuilding = tool == 6;
+    if (removing || rebuilding) linked_cell(0, 216, 128, 24, removing ? "Remove area" : "Rebuild area", false, true);
     else {
         linked_cell(0, 216, 64, 24, "Rotate left", false, true);
         linked_cell(64, 216, 64, 24, "Rotate right", false, true);
@@ -1809,7 +1810,7 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
     char action[26];
     if (!staged) snprintf(action, sizeof(action), "%s", tool == 1 ? "Stage" : "Set start");
     else if (count == 0) snprintf(action, sizeof(action), "Blocked");
-    else snprintf(action, sizeof(action), "%s %ld", removing ? "Remove" : "Place", (long)count);
+    else snprintf(action, sizeof(action), "%s %ld", removing ? "Remove" : rebuilding ? "Rebuild" : "Place", (long)count);
     linked_cell(192, 216, 64, 24, action, staged && count > 0, !staged || count > 0);
     linked_cell(256, 216, 64, 24, "Back", false, true);
 }
@@ -1835,6 +1836,30 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t res
         rows += strlen(rows) + 1;
     }
     linked_page_footer(page, pages, resources ? "Overview" : "Resources", zoom);
+}
+
+void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
+                                   int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,
+                                   int32_t confirming, int32_t confirm_focused) {
+    if (!linked_pane()) return;
+    if (confirming) {
+        linked_cell(8, 62, 304, 30, "Cancel all pending plans?", false, true);
+        linked_cell(0, 110, 160, 40, "Keep plans", !confirm_focused, true);
+        linked_cell(160, 110, 160, 40, "Cancel all", confirm_focused, true);
+        return;
+    }
+    linked_cell(8, 27, 304, 24, title, false, true);
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 24 * i, 304, 24, rows, i == row_focus, true);
+        rows += strlen(rows) + 1;
+    }
+    catalog_label(notice[0] ? notice : "L/R  Page    Up/Down  Plans    Left/Right  Actions",
+        160, 200, 0.43f, 306, C2D_Color32(170, 180, 188, 255));
+    const char *actions[] = {paused ? "Resume" : "Pause", "Cancel plan", "Cancel last", "Cancel all", "Back"};
+    for (int32_t i = 0; i < 5; i++) {
+        bool available = i == 4 || (builder && (i == 0 || count > 0));
+        linked_cell(i * 64, 216, 64, 24, actions[i], i == action_focus, available);
+    }
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
