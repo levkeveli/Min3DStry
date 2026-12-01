@@ -321,8 +321,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         }
     }
 
-    void linkedZoomControls(float zoom) {
-        NativeTerrain.linkedZoomControls(zoom);
+    void linkedWorldControls(UpstreamLinkedWorldView view) {
+        NativeTerrain.linkedWorldControls(view.zoom(), view.following() ? 1 : 0,
+            view.cursorX() * Vars.tilesize, view.cursorY() * Vars.tilesize, Vars.tilesize);
     }
 
     @Override
@@ -472,8 +473,8 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_bottom")
         static native int linkedBottom();
 
-        @Import(name = "m3ds_terrain_linked_zoom_controls")
-        static native void linkedZoomControls(float zoom);
+        @Import(name = "m3ds_terrain_linked_world_controls")
+        static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize);
 
         @Import(name = "m3ds_terrain_draw_unit_build")
         static native int drawUnitBuild(int page, int left, int top, int width, int height,

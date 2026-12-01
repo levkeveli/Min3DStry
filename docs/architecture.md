@@ -17,9 +17,11 @@ The linked-world rendering path can be enabled for offline verification with
 retaining the former top-screen scale of 20 pixels per tile. 0.25× spans 80 by
 48 tiles at that same camera centre. Citro2D/Citro3D draw both views from that
 projection at their native viewport sizes. SELECT+L/R and the bottom zoom
-buttons use one settings-backed magnification. The opt-in currently covers
-following the player and zooming the offline world. Existing panels still use
-their legacy layout during this change.
+buttons use one settings-backed magnification. The opt-in covers following
+the player, entering Free camera with the C-stick, restoring Follow, and
+moving the offline world cursor with the D-pad or a viewport tap. The cursor
+uses the previous drawn snapshot so it can pick one tile at 0.25×. Existing
+panels still use their legacy layout during this change.
 
 - [Upstream source runtime & resource probes](../research/upstream-runtime/README.md): Pinned Mindustry v160.8 + Arc `7445105cd2` compiled with TeaVM C (`-Os` default with dead-string pruning in `arm11/prepare.py`, callsite compaction in `arm11/compact_callsites.py`, and `arm11/build.sh`) against `libctru` adapters and verified across JVM, host C, and Azahar `2126.2` Old/New 3DS modes.
 - [Offline single-player Ground Zero](gameplay/offline-singleplayer.md): Standalone ARM11 vertical slice (`singleplayer` / `singleplayer-sim`) combining `UpstreamSinglePlayerSession`, `UpstreamSinglePlayerApp`, `m3ds_input` HID/touch input, `groundZero.msav` loading, copper mining, block construction/deconstruction, wave spawning, and `.msav` Virtual SD save/reload (`44.44` MiB Old 3DS static subtotal; physical hardware and `>= 24 FPS` optimization pending `#43`).

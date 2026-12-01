@@ -4,7 +4,7 @@ import port.input.LinkedWorldCamera.TileTarget;
 public final class LinkedWorldCameraReference {
     public static void main(String[] args) {
         var camera = new LinkedWorldCamera(8);
-        camera.centerOn(24f, 32f);
+        camera.followPlayer(24f, 32f);
         verifyView(camera, 1f, 160f, 96f);
         camera.stepZoom(-1);
         verifyView(camera, 0.5f, 320f, 192f);
@@ -40,6 +40,18 @@ public final class LinkedWorldCameraReference {
                 require(new TileTarget(x, y).equals(target), "project and pick exactly one tile at 0.25x");
             }
         }
+        camera.pan(4f, -4f, 8, 8);
+        require(!camera.following(), "manual pan enters free mode");
+        var free = camera.snapshot();
+        require(free.bottomX(32f) == 160f && free.bottomY(24f) == 120f, "pan uses actual zoom scale");
+        camera.followPlayer(0f, 0f);
+        require(camera.snapshot().equals(free), "player motion preserves free camera");
+        camera.pan(-500f, 500f, 8, 8);
+        require(camera.snapshot().bottomX(0f) == 160f && camera.snapshot().bottomY(56f) == 120f,
+            "pan reaches map edges without increasing zoom");
+        camera.follow();
+        camera.followPlayer(24f, 32f);
+        verifyView(camera, 0.25f, 640f, 384f);
         System.out.println("UPSTREAM_LINKED_CAMERA extents=ok centres=ok zoom=ok projection=ok map-edges=ok");
     }
 

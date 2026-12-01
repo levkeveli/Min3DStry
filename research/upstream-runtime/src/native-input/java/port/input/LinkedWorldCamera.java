@@ -14,6 +14,7 @@ public final class LinkedWorldCamera {
     private int stop = normalStop;
     private float centerX;
     private float centerY;
+    private boolean following = true;
 
     public LinkedWorldCamera(int tileSize) {
         if (tileSize <= 0) throw new IllegalArgumentException("Tile size must be positive");
@@ -39,9 +40,27 @@ public final class LinkedWorldCamera {
         }
     }
 
-    public void centerOn(float x, float y) {
+    public boolean following() {
+        return following;
+    }
+
+    public void follow() {
+        following = true;
+    }
+
+    public void followPlayer(float x, float y) {
+        if (!following) return;
         centerX = x;
         centerY = y;
+    }
+
+    /** Pan by logical bottom-screen pixels, keeping the centre within the map. */
+    public void pan(float pixelsX, float pixelsY, int mapWidth, int mapHeight) {
+        if (pixelsX == 0f && pixelsY == 0f) return;
+        float worldPerPixel = 20f * tileSize / (BOTTOM_WIDTH * zoom());
+        centerX = Math.max(0f, Math.min(centerX + pixelsX * worldPerPixel, (mapWidth - 1f) * tileSize));
+        centerY = Math.max(0f, Math.min(centerY + pixelsY * worldPerPixel, (mapHeight - 1f) * tileSize));
+        following = false;
     }
 
     /** Take one snapshot for both drawing and touch hit testing. */

@@ -1,3 +1,4 @@
+import port.input.Arm11HidInput;
 import port.input.SelectGesture;
 import port.render.UpstreamCrackAtlas;
 import port.render.UpstreamFluidAtlas;
@@ -81,7 +82,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
-    private final Runnable drawLinkedControls = () -> target.linkedZoomControls(linkedView.zoom());
+    private final Runnable drawLinkedControls = () -> target.linkedWorldControls(linkedView);
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -1638,12 +1639,16 @@ public final class UpstreamSinglePlayerApp {
             SelectGesture.Sample cameraInput = null;
             if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
-                cameraInput = linkedView.input(panel, minimapView.open(), touch);
+                cameraInput = linkedView.input(panel, minimapView.open(), touch, now);
                 input &= ~(UpstreamSinglePlayerInput.SAVE_PRESSED | (3 << 26));
                 if ((cameraInput.held() & SelectGesture.L) == 0) input &= ~UpstreamSinglePlayerInput.L_HELD;
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
-                if (!panel && !minimapView.open()) touch = -1;
+                if (!panel && !minimapView.open()) {
+                    // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
+                    input = (input & ~0x1ffff) | (Arm11HidInput.axes() & 0xffff);
+                    touch = -1;
+                }
             }
 
             var sector = Vars.state.rules.sector;
@@ -1976,10 +1981,10 @@ public final class UpstreamSinglePlayerApp {
         float x = unit == null ? Vars.player.x() : unit.x();
         float y = unit == null ? Vars.player.y() : unit.y();
         if (linkedView != null && !pauseOpen && !minimapView.open() && !buildingControls.blocksWeaponInput()) {
-            var view = linkedView.follow(x, y);
+            var view = linkedView.view(x, y);
             Core.camera.width = view.width();
             Core.camera.height = view.height();
-            Core.camera.position.set(x, y);
+            Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
             viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawLinkedControls);

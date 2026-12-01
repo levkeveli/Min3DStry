@@ -1652,7 +1652,7 @@ static bool catalog_label(const char *text, float x, float y, float scale, float
     return false;
 }
 
-void m3ds_terrain_linked_zoom_controls(float zoom) {
+void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1660,6 +1660,17 @@ void m3ds_terrain_linked_zoom_controls(float zoom) {
     const u32 edge = C2D_Color32(71, 81, 90, 255);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
+    const u32 accent = C2D_Color32(208, 170, 101, 255);
+    const float cursor_span = fmaxf(tile_size * scale, 5.0f);
+    const float cursor_left = screen_left + (cursor_x - world_left) * scale - cursor_span / 2;
+    const float cursor_top = screen_bottom - (cursor_y - world_bottom) * scale - cursor_span / 2;
+    C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, cursor_span, 1, accent);
+    C2D_DrawRectSolid(cursor_left, cursor_top + cursor_span - 1, 0.5f, cursor_span, 1, accent);
+    C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, 1, cursor_span, accent);
+    C2D_DrawRectSolid(cursor_left + cursor_span - 1, cursor_top, 0.5f, 1, cursor_span, accent);
+    C2D_DrawRectSolid(0, 192, 0.5f, 80, 24, edge);
+    C2D_DrawRectSolid(1, 193, 0.5f, 78, 22, follow ? accent : control);
+    catalog_label("Follow", 40, 198, 0.43f, 75, follow ? C2D_Color32(22, 26, 30, 255) : text);
     C2D_DrawRectSolid(232, 192, 0.5f, 88, 24, edge);
     C2D_DrawRectSolid(233, 193, 0.5f, 22, 22, control);
     C2D_DrawRectSolid(256, 193, 0.5f, 40, 22, control);

@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import re
 import shutil
 
 import verify_upstream_singleplayer as sp
@@ -35,9 +36,9 @@ def main():
     sp.stage_direct_startup(sd)
     (sd / "3ds/min3dstry/native-view.txt").touch()
     replay = args.output / "linked-camera.ctm"
-    write_movie(replay, "new3ds", taps={76: (308, 204)}, seconds=94,
+    write_movie(replay, "new3ds", taps={71: (160, 103), 80: (308, 204)}, seconds=100,
                 buttons={54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9),
-                         86: sp.KEY_START}, button_durations={86: 4})
+                         75: sp.KEY_RIGHT, 92: sp.KEY_START}, button_durations={75: 0.22, 92: 4})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     config, log = sp.az.resolve_azahar_paths(azahar)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
@@ -60,6 +61,10 @@ def main():
                 r"(?s)factor=0\.25 span=80\.0x48\.0.*?factor=0\.5 span=40\.0x24\.0", 45)
             if "UPSTREAM_MINIMAP_VIEW open=true" in output or "UPSTREAM_SP_SAVED " in output:
                 raise AssertionError("The zoom chord leaked a map or save action")
+            picks = [(int(x), int(y)) for x, y in re.findall(
+                r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=0\.25\b", output)]
+            if len(picks) != 2 or picks[1] != (picks[0][0] + 1, picks[0][1]):
+                raise AssertionError(f"Expected a world tap and one rightward tile at 0.25x: {picks}")
             capture(rpc, args.output / "world-0.5x-touch.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 45)
         finally:
@@ -73,7 +78,7 @@ def main():
                 path.unlink(missing_ok=True)
             else:
                 path.write_bytes(data)
-    print("UPSTREAM_LINKED_CAMERA_EMULATOR model=new3ds screens=2 hardware_chords=2 touch=ok", flush=True)
+    print("UPSTREAM_LINKED_CAMERA_EMULATOR model=new3ds screens=2 hardware_chords=2 touch=ok cursor=ok", flush=True)
 
 
 if __name__ == "__main__":
