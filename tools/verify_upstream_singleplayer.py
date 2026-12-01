@@ -69,7 +69,7 @@ def write_singleplayer_ctm(
     # Hosted runners can take ~32s to reach UPSTREAM_SP_READY; start taps at 40s
     # so the mine and ore taps never land during world loading.
     t0 = 40
-    total_seconds = 392 if reopen_title_settings else 158 if database_title else t0 + (115 if verify_database else 62)
+    total_seconds = 392 if reopen_title_settings else 205 if database_title else t0 + (115 if verify_database else 62)
     frames = total_seconds * CTM_SAMPLES_PER_SECOND
     header = struct.pack(
         "<4sQ20sQQ32sIQq156x",
@@ -125,7 +125,10 @@ def write_singleplayer_ctm(
             (123, KEY_A),    # Open Settings.
             (131, KEY_A),    # Toggle Show Core Items.
             (139, KEY_B),    # Return to the title.
-            (147, KEY_B),    # Exit the title cleanly.
+            (147, KEY_DOWN), (154, KEY_DOWN), (161, KEY_DOWN), (168, KEY_DOWN),  # Select Mods.
+            (176, KEY_A),    # Open the Mods list.
+            (190, KEY_B),    # Back to the title.
+            (199, KEY_B),    # Exit the title cleanly.
         )
     if reopen_title_settings:
         taps = ()
@@ -388,6 +391,7 @@ def run_singleplayer_model(
                     changed = re.search(r"UPSTREAM_SETTINGS index=0 value=(true|false)\b", toggle)
                     if initial is None or changed is None or initial[1] == changed[1]:
                         raise AssertionError(f"{model} title HUD setting did not toggle")
+                    _wait_for_log(log_path, proc3, r"UPSTREAM_TITLE_MODS count=\d+\b", timeout)
                     log_title = _wait_for_log(log_path, proc3, r"UPSTREAM_SP_EXIT\b", timeout)
                     (out_dir / f"{model}-database-title.log").write_text(log_title, encoding="utf-8")
                 finally:
