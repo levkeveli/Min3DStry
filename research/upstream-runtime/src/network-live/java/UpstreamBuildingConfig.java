@@ -39,8 +39,8 @@ final class UpstreamBuildingConfig {
 
     private Function<String, String> processorEditor;
     private Fi logicClipboard;
-    private enum LogicView { program, statement, palette, variables, globals, globalInfo }
-    private static final int FIRST_STATEMENT_ROW = 3;
+    private enum LogicView { program, statement, palette, variables, globals, globalInfo, actions, confirmClear }
+    private static final int FIRST_STATEMENT_ROW = 4;
     private UpstreamLogicStatements instructionProgram;
     private LogicView instructionView;
     private int focusedStatement;
@@ -151,8 +151,14 @@ final class UpstreamBuildingConfig {
                 refreshLabels();
             } else if (x >= 100 && x < 220) {
                 if (instructionView == LogicView.program) {
+                    if (instructionsChanged && target instanceof LogicBuild processor) {
+                        applyProgram(processor, instructionProgram.source());
+                        return;
+                    }
                     closeInstructions();
                     refreshProcessorLabels(target.block.localizedName);
+                } else if (instructionView == LogicView.confirmClear) {
+                    showInstructions(LogicView.actions);
                 } else if (instructionView == LogicView.globalInfo) {
                     showInstructions(LogicView.globals);
                     page = globalsPage;
@@ -254,7 +260,12 @@ final class UpstreamBuildingConfig {
         }
         page = view == LogicView.program ? Math.max(0, focusedStatement + FIRST_STATEMENT_ROW) / UpstreamBuildMenu.ROWS : 0;
         if (view == LogicView.variables) nextVariableRefresh = System.nanoTime();
+        if (view == LogicView.confirmClear) {
+            descriptionRows = UpstreamLogicVariables.wrapRows(Core.bundle.get("logic.clear.confirm"));
+        }
         refreshInstructionLabels();
+        if (view == LogicView.actions) System.out.println("UPSTREAM_PROCESSOR_ACTION edit=opened");
+        if (view == LogicView.confirmClear) System.out.println("UPSTREAM_PROCESSOR_ACTION clear=prompt");
         if (view == LogicView.variables || view == LogicView.globals || view == LogicView.globalInfo) {
             System.out.println("UPSTREAM_PROCESSOR_VARIABLES view=" + view + " rows=" + instructionRows()
                 + " paused=" + Vars.state.isPaused());
@@ -272,6 +283,8 @@ final class UpstreamBuildingConfig {
                     globalsFromLocals = false;
                     showInstructions(UpstreamLogicVariables.showLocals(processor.executor)
                         ? LogicView.variables : LogicView.globals);
+                } else if (row == 3) {
+                    showInstructions(LogicView.actions);
                 } else if (row >= FIRST_STATEMENT_ROW && row - FIRST_STATEMENT_ROW < instructionProgram.size()) {
                     focusedStatement = row - FIRST_STATEMENT_ROW;
                     showInstructions(LogicView.statement);
@@ -334,6 +347,22 @@ final class UpstreamBuildingConfig {
                 showInstructions(LogicView.globalInfo);
             }
             case globalInfo -> { }
+            case actions -> {
+                if (row == 0) showInstructions(LogicView.confirmClear);
+                else if (row == 1) applyProgram(processor, instructionProgram.source(), true);
+            }
+            case confirmClear -> {
+                if (row == descriptionRows.size) {
+                    instructionsChanged |= instructionProgram.size() > 0;
+                    instructionProgram.clear();
+                    focusedStatement = 0;
+                    showInstructions(LogicView.program);
+                    System.out.println("UPSTREAM_PROCESSOR_ACTION clear=confirmed");
+                } else if (row == descriptionRows.size + 1) {
+                    showInstructions(LogicView.actions);
+                    System.out.println("UPSTREAM_PROCESSOR_ACTION clear=cancelled");
+                }
+            }
         }
     }
 
@@ -345,6 +374,8 @@ final class UpstreamBuildingConfig {
             case variables -> 1 + variableRows.size;
             case globals -> Vars.logicVars.getEntries().size;
             case globalInfo -> descriptionRows.size;
+            case actions -> 2;
+            case confirmClear -> descriptionRows.size + 2;
         };
     }
 
@@ -365,6 +396,8 @@ final class UpstreamBuildingConfig {
             case variables -> Core.bundle.get("variables");
             case globals -> Core.bundle.get("logic.globals");
             case globalInfo -> globalName;
+            case actions -> Core.bundle.get("edit");
+            case confirmClear -> Core.bundle.get("clear");
             default -> Strings.stripColors(title);
         };
         for (int slot = 0; slot < UpstreamBuildMenu.ROWS; slot++) {
@@ -375,6 +408,7 @@ final class UpstreamBuildingConfig {
                     case 0 -> instructionsChanged ? Core.bundle.get("editor.apply") : "";
                     case 1 -> instructionProgram.canInsert() ? Core.bundle.get("add") : "";
                     case 2 -> Core.bundle.get(UpstreamLogicVariables.showLocals(executor) ? "variables" : "logic.globals");
+                    case 3 -> Core.bundle.get("edit");
                     default -> (row - FIRST_STATEMENT_ROW) + " " + instructionProgram.get(row - FIRST_STATEMENT_ROW).localizedName();
                 };
                 case palette -> instructionProgram.paletteEntry(row).localizedName();
@@ -389,15 +423,22 @@ final class UpstreamBuildingConfig {
                     : UpstreamLogicVariables.localLabel(variableRows.get(row - 1));
                 case globals -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));
                 case globalInfo -> descriptionRows.get(row);
+                case actions -> Core.bundle.get(row == 0 ? "clear" : "logic.restart");
+                case confirmClear -> row < descriptionRows.size ? descriptionRows.get(row)
+                    : Core.bundle.get(row == descriptionRows.size ? "ok" : "cancel");
             };
         }
         labels = (String.join("\0", names) + "\0").getBytes(StandardCharsets.UTF_8);
     }
 
     private void applyProgram(LogicBuild processor, String code) {
+        applyProgram(processor, code, false);
+    }
+
+    private void applyProgram(LogicBuild processor, String code, boolean restart) {
         validate();
         if (target != processor) return;
-        if (processor.code.equals(code)) {
+        if (!restart && processor.code.equals(code)) {
             close();
             return;
         }
@@ -409,6 +450,7 @@ final class UpstreamBuildingConfig {
             return;
         }
         processor.configure(config);
+        if (restart) System.out.println("UPSTREAM_PROCESSOR_ACTION restart=sent");
         System.out.println("UPSTREAM_PROCESSOR_EDIT x=" + processor.tileX() + " y=" + processor.tileY()
             + " bytes=" + config.length);
         close();

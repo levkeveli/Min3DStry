@@ -40,6 +40,7 @@ on:
       - "tools/verify_upstream_singleplayer.py"
       - "tools/verify_stock_fullscreen_minimap.py"
       - "tools/verify_stock_processor_editor.py"
+      - "tools/verify_stock_processor_actions.py"
       - "tools/verify_stock_world_messages.py"
       - "tools/verify_stock_command_orders.py"
       - "tools/verify_upstream_campaign_resume.py"
@@ -65,6 +66,10 @@ on:
         default: true
       public_community_tls:
         description: Fetch the public Mindustry directory in the New 3DS emulator
+        type: boolean
+        default: false
+      stock_processor_replay:
+        description: Build one ROM and replay the original processor editing actions
         type: boolean
         default: false
       stock_local_mod_discovery:
@@ -122,6 +127,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STOCK_LOCAL_MOD_DISCOVERY: ${{ inputs.stock_local_mod_discovery }}
           STOCK_LOCAL_MOD_CONTENT: ${{ inputs.stock_local_mod_content }}
+          STOCK_PROCESSOR_REPLAY_ONLY: ${{ inputs.stock_processor_replay == true && inputs.full_suite == false }}
         run: python3 .github/scripts/smoke_scope.py
 
   probe:
@@ -1419,7 +1425,8 @@ jobs:
       needs.changes.outputs.run_save == 'true' ||
       needs.changes.outputs.run_singleplayer == 'true' ||
       needs.changes.outputs.run_audio == 'true' ||
-      needs.changes.outputs.run_net == 'true'
+      needs.changes.outputs.run_net == 'true' ||
+      needs.changes.outputs.run_processor_editor == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -1673,12 +1680,20 @@ jobs:
           name: unified-arm11-smoke
           path: build/unified-smoke
       - run: bash .github/scripts/setup_smoke_azahar.sh
+        id: processor-emulator
       - name: Edit and link stock processors, then verify saves and live configuration
         run: >-
           xvfb-run -a python3 tools/verify_stock_processor_editor.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --output build/processor-editor
+      - name: Restart and clear original processors, then verify stock configuration
+        if: ${{ !cancelled() && steps.processor-emulator.outcome == 'success' }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_processor_actions.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --output build/processor-actions
       - name: Replay stock world processor messages and busy retry
         run: >-
           xvfb-run -a python3 tools/verify_stock_world_messages.py
@@ -1691,6 +1706,7 @@ jobs:
           name: arm11-processor-editor-evidence
           path: |
             build/processor-editor/
+            build/processor-actions/
             build/world-message-smoke/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
 

@@ -103,7 +103,8 @@ public final class UpstreamProcessorConfigurationReference {
 
             config.open(processor);
             config.tap(160, 156);
-            config.tap(160, 181);
+            config.tap(268, 215);
+            config.tap(160, 56);
             config.tap(160, 81);
             config.tap(50, 215);
             config.tap(160, 56);
@@ -113,6 +114,7 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("The instruction palette did not apply the edit or preserve its link");
             }
             checkVariables(config, processor);
+            checkProgramActions(config, processor);
         } finally {
             Vars.player = previousPlayer;
             Files.deleteIfExists(clipboard);
@@ -161,6 +163,55 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("Closing the inspector changed the running program or left it paused");
             }
             System.out.println("UPSTREAM_PROCESSOR_VARIABLES_REFERENCE number=2.5 globals=stock pause=ok source=unchanged");
+        } finally {
+            Vars.net = net;
+            Vars.state.set(state);
+        }
+    }
+
+    private static void checkProgramActions(UpstreamBuildingConfig config, LogicBuild processor) {
+        var net = Vars.net;
+        var state = Vars.state.getState();
+        String program = LAssembler.write(LAssembler.read("set result 7\nend\n", false));
+        try {
+            Vars.net = new Net(null);
+            Vars.state.set(State.playing);
+            processor.configured(null, UpstreamProcessorConfiguration.encode(processor, program));
+            processor.executor.runOnce();
+            if (processor.executor.counter.numval == 0) throw new AssertionError("The fixture did not run");
+            var links = processor.links.copy();
+
+            config.open(processor);
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 81);
+            if (config.isOpen() || processor.executor.counter.numval != 0 || !processor.code.equals(program)) {
+                throw new AssertionError("Restart did not reset the original executor with unchanged source");
+            }
+
+            config.open(processor);
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 56);
+            config.tap(160, 131);
+            config.tap(160, 215);
+            config.tap(160, 215);
+            if (!processor.code.equals(program)) throw new AssertionError("Cancel changed the original source");
+
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 56);
+            config.tap(160, 106);
+            if (!processor.code.equals(program) || !config.isOpen()) {
+                throw new AssertionError("Clearing sent a configuration before leaving the editor");
+            }
+            config.tap(160, 215);
+            if (config.isOpen() || !processor.code.isEmpty() || processor.executor.instructions.length != 0
+                    || processor.links.size != links.size || processor.links.first().x != links.first().x
+                    || processor.links.first().y != links.first().y) {
+                throw new AssertionError("Leaving the editor did not apply the cleared program with original links");
+            }
+            System.out.println("UPSTREAM_PROCESSOR_ACTIONS_REFERENCE restart=stock clear=stock cancel=preserved links=unchanged");
         } finally {
             Vars.net = net;
             Vars.state.set(state);
