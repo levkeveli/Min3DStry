@@ -239,7 +239,12 @@ public final class UpstreamStatusRowsProbe {
             throw new IllegalStateException("Pause menu world quit mismatch");
         }
         pause.openWorld(true);
-        if (pause.options() != 6) throw new IllegalStateException("Pause menu campaign options mismatch");
+        if (pause.options() != 7) throw new IllegalStateException("Pause menu campaign options mismatch");
+        pause.move(-2);
+        if (pause.activate() != UpstreamPauseMenu.Action.PLANET_MAP
+                || !"planetmap".equals(pause.actionAt(pause.selected()).labelKey)) {
+            throw new IllegalStateException("Campaign pause menu lost the stock Planet Map action");
+        }
         var settings = new UpstreamSettingsMenu();
         settings.open(true, true, true, false, false);
         if (!settings.coreItems() || !settings.minimap() || !settings.weather()
