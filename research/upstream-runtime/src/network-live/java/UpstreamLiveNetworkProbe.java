@@ -186,19 +186,28 @@ public final class UpstreamLiveNetworkProbe {
         int port = Integer.parseInt(endpoint[1]);
         String stage = "content";
         try {
-            var app = UpstreamWorldLoadProbe.initialize(directory);
-            stage = "services";
-            Vars.mods = new Mods();
-            Vars.universe = new Universe();
-            Vars.pathfinder = new Pathfinder();
+            var app = preparedApp;
+            if (app == null) {
+                boolean installedMods = directory.child("mods").isDirectory();
+                var bootSettings = settings == null ? new Settings() : settings;
+                if (installedMods && settings == null) {
+                    bootSettings.setDataDirectory(directory);
+                    bootSettings.load();
+                }
+                app = UpstreamInstalledMods.initializeWorld(directory, bootSettings, false, installedMods);
+                stage = "services";
+                if (!installedMods) Vars.mods = new Mods();
+                Vars.universe = new Universe();
+                Vars.pathfinder = new Pathfinder();
+                if (frame != null) {
+                    if (Core.audio == null) Core.audio = new MockAudio();
+                    Vars.indexer = new BlockIndexer();
+                    Vars.fogControl = new FogControl();
+                }
+            }
             Vars.assetCacheDirectory = directory.child("assetCache");
             var assets = new UpstreamServerAssets(Vars.assetCacheDirectory);
             Vars.assetCache = assets.cache;
-            if (frame != null) {
-                if (Core.audio == null) Core.audio = new MockAudio();
-                Vars.indexer = new BlockIndexer();
-                Vars.fogControl = new FogControl();
-            }
             stage = "client setup";
             if (beforeConnect != null) beforeConnect.run();
             stage = "profile";
@@ -325,6 +334,10 @@ public final class UpstreamLiveNetworkProbe {
         awaitingWorld = false;
         worldRequestTime = 0;
         int result = open(host, port, BUILD);
+        if (result == REJECTED) {
+            var kick = decodeKick(Native.rejectedPacket(), Native.rejectionLength());
+            if (kick != null) throw kick;
+        }
         if (result != ACCEPTED || Native.streamTotal() <= 0) {
             throw new IOException("Expected a live multiplayer stream, status=" + result
                 + " packet=" + Native.rejectedPacket() + " streamType=" + Native.streamType());
@@ -683,6 +696,8 @@ public final class UpstreamLiveNetworkProbe {
             if (received == TIMEOUT && i == 0) received = receive(0, 8);
             if (received == TIMEOUT) break;
             int id = received >>> 16;
+            var kick = decodeKick(id, received & 0xffff);
+            if (kick != null) throw kick;
             if (id == unsignedId(WorldDataBeginCallPacket.class)) {
                 if (building != null) building.get().resetWorld();
                 decode(new WorldDataBeginCallPacket(), received).handleClient();
@@ -711,8 +726,6 @@ public final class UpstreamLiveNetworkProbe {
                     lastWave = Vars.state.wave;
                     System.out.println("UPSTREAM_LIVE_WORLD_RELOAD map=" + Vars.state.map.name()
                         + " player=" + Vars.player.id + " bytes=" + worldBytes + " wave=" + lastWave);
-                } else if (id == unsignedId(KickCallPacket.class) || id == unsignedId(KickCallPacket2.class)) {
-                    throw new ServerKick("Server closed the connection during stock map rotation", null);
                 }
             } else if (id == stateId) {
                 var unit = controlledUnit();
@@ -1150,6 +1163,18 @@ public final class UpstreamLiveNetworkProbe {
         if (Native.keepAlive(reliable) == 0) throw new IOException("Unable to send Arc keepalive");
     }
 
+    private ServerKick decodeKick(int id, int length) {
+        if (length <= 0 || length > packet.length) return null;
+        if (id == unsignedId(KickCallPacket.class)) {
+            return new ServerKick(decode(new KickCallPacket(), length).reason, null);
+        }
+        if (id == unsignedId(KickCallPacket2.class)) {
+            var reason = decode(new KickCallPacket2(), length).reason;
+            return new ServerKick(reason.name(), reason);
+        }
+        return null;
+    }
+
     private <T extends Packet> T decode(T decoded, int received) {
         decoded.read(reader(received), received & 0xffff);
         decoded.handled();
@@ -1172,11 +1197,11 @@ public final class UpstreamLiveNetworkProbe {
         return Net.getPacketClassId(type) & 0xff;
     }
 
-    private int open(byte[] host, int port, int version) {
-        return Native.open(Address.ofData(host), host.length, port, version,
+    private int open(byte[] host, int port, int version) throws IOException {
+        var payload = identity.connectPayload(version, Vars.mods.getModStrings());
+        return Native.open(Address.ofData(host), host.length, port,
             unsignedId(KickCallPacket.class), unsignedId(KickCallPacket2.class),
-            Address.ofData(identity.name()), Address.ofData(identity.locale()), Address.ofData(identity.usid()),
-            Address.ofData(identity.uuid()), identity.color());
+            Address.ofData(payload), payload.length, Address.ofData(packet), packet.length);
     }
 
     /** Supplies original StreamChunk data without buffering a second copy of the entire world. */
@@ -1239,9 +1264,9 @@ public final class UpstreamLiveNetworkProbe {
     @Include(value = "m3ds_net_bridge.h", isSystem = true)
     private static final class Native {
         @Import(name = "m3ds_live_net_open")
-        static native int open(Address host, int length, int port, int version,
-                               int kickTextId, int kickReasonId, Address name, Address locale, Address usid,
-                               Address uuid, int color);
+        static native int open(Address host, int length, int port,
+                               int kickTextId, int kickReasonId, Address payload, int payloadLength,
+                               Address rejection, int rejectionCapacity);
         @Import(name = "m3ds_live_net_stream_id")
         static native int streamId();
         @Import(name = "m3ds_live_net_stream_total")
@@ -1250,6 +1275,8 @@ public final class UpstreamLiveNetworkProbe {
         static native int streamType();
         @Import(name = "m3ds_live_net_packet_id")
         static native int rejectedPacket();
+        @Import(name = "m3ds_live_net_rejection_length")
+        static native int rejectionLength();
         @Import(name = "m3ds_live_net_receive")
         static native int receive(Address packet, int capacity, int reliable, int timeoutMs);
         @Import(name = "m3ds_live_net_send")

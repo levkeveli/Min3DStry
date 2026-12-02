@@ -2,14 +2,15 @@
 
 #include <stdint.h>
 
-int32_t m3ds_live_net_open(const void *host, int32_t length, int32_t port, int32_t version,
-    int32_t kick_text_id, int32_t kick_reason_id, const char *name, const char *locale,
-    const char *usid, const uint8_t *uuid, uint32_t color);
+int32_t m3ds_live_net_open(const void *host, int32_t length, int32_t port,
+    int32_t kick_text_id, int32_t kick_reason_id, const uint8_t *payload, int32_t payload_length,
+    uint8_t *rejection, int32_t rejection_cap);
 int32_t m3ds_live_net_stream_id(void);
 int32_t m3ds_live_net_ping(const void *host, int32_t length, int32_t port);
 int32_t m3ds_live_net_stream_total(void);
 int32_t m3ds_live_net_stream_type(void);
 int32_t m3ds_live_net_packet_id(void);
+int32_t m3ds_live_net_rejection_length(void);
 int32_t m3ds_live_net_discovery_start(int32_t port, const char *group, int32_t multicast_port);
 int32_t m3ds_live_net_discovery_read(void *packet, int32_t capacity, uint8_t *peer);
 int32_t m3ds_live_net_receive(void *payload, int32_t capacity, int32_t reliable, int32_t timeout_ms);

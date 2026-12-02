@@ -69,6 +69,23 @@ NET_EXACT = {
     "tools/stock_embedded_map_assets.py",
 }
 
+MOD_STARTUP_EXACT = {
+    "tools/verify_stock_mod_startup.py",
+    "research/upstream-runtime/src/content/java/UpstreamInstalledMods.java",
+    "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamInstalledModStartupReference.java",
+}
+
+MOD_STARTUP_DEPENDENCIES = {
+    "include/net/mindustry_net.h",
+    "src/net/mindustry_net.c",
+    "research/upstream-runtime/arm11/m3ds_net_bridge.c",
+    "research/upstream-runtime/arm11/m3ds_net_bridge.h",
+    "research/upstream-runtime/src/content/java/UpstreamWorldLoadProbe.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamLiveNetworkProbe.java",
+    "research/upstream-runtime/src/network-live/java/UpstreamPlayerIdentity.java",
+    "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerSession.java",
+}
+
 SAVE_EXACT = {
     "tools/verify_stock_fullscreen_minimap.py",
     "research/upstream-runtime/host/UpstreamCurrentSaveFixture.java",
@@ -163,6 +180,7 @@ def _full_scope() -> dict[str, Any]:
         "run_research_tree": True,
         "run_campaign_resume": True,
         "run_processor_editor": True,
+        "run_mod_startup": True,
     }
 
 
@@ -197,6 +215,10 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
 
     if norm in FULL_SUITE_EXACT:
         return "full"
+
+    if norm in MOD_STARTUP_DEPENDENCIES:
+        flags["run_mod_startup"] = True
+        flags["run_net"] = True
 
     if norm.startswith(RUNTIME) and norm.endswith(".md"):
         return "unrelated"
@@ -241,6 +263,11 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
         or norm.startswith("research/upstream-runtime/src/campaign-sector/")
     ):
         flags["run_save"] = True
+        return "scoped"
+
+    if norm in MOD_STARTUP_EXACT:
+        flags["run_mod_startup"] = True
+        flags["run_net"] = True
         return "scoped"
 
     if norm in PROGRESSION_EXACT:
@@ -336,6 +363,7 @@ def classify_smoke_scope(changed_files: list[str], event_name: str) -> dict[str,
         "run_research_tree": False,
         "run_campaign_resume": False,
         "run_processor_editor": False,
+        "run_mod_startup": False,
     }
     probes: set[str] = set()
     for raw_path in changed_files:
@@ -363,6 +391,7 @@ def classify_smoke_scope(changed_files: list[str], event_name: str) -> dict[str,
         "run_research_tree": flags["run_research_tree"],
         "run_campaign_resume": flags["run_campaign_resume"],
         "run_processor_editor": flags["run_processor_editor"],
+        "run_mod_startup": flags["run_mod_startup"],
     }
 
 
@@ -435,6 +464,7 @@ def format_outputs(scope: dict[str, Any]) -> dict[str, str]:
         "run_research_tree": "true" if scope["run_research_tree"] else "false",
         "run_campaign_resume": "true" if scope["run_campaign_resume"] else "false",
         "run_processor_editor": "true" if scope["run_processor_editor"] else "false",
+        "run_mod_startup": "true" if scope["run_mod_startup"] else "false",
     }
 
 

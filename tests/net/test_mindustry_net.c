@@ -584,6 +584,24 @@ static void test_early_kick_during_udp_reg(void) {
   assert(res.first_server_packet_id == 66U);
   assert(res.first_server_payload_len == 1U);
   assert(st.closed);
+
+  uint8_t payload[128];
+  size_t payload_len = 0U;
+  assert(m3ds_net_encode_connect_packet(&pkt, payload, sizeof(payload), &payload_len));
+  for (size_t cap = 0; cap <= sizeof(kick_payload); cap++) {
+    st.rx_pos = 0;
+    st.tx_tcp_len = 0;
+    st.tx_udp_len = 0;
+    st.closed = false;
+    uint8_t rejection[1] = {0xffU};
+    assert(!m3ds_net_client_open_payload(&tr, "127.0.0.1", M3DS_NET_DEFAULT_PORT, 1000U,
+        payload, payload_len, 65U, 66U, rejection, cap, &res));
+    assert(res.status == M3DS_HANDSHAKE_SERVER_REJECTED);
+    assert(res.first_server_packet_id == 66U);
+    assert(res.first_server_payload_len == sizeof(kick_payload));
+    assert(rejection[0] == (cap == 0 ? 0xffU : kick_payload[0]));
+    assert(st.closed);
+  }
 }
 
 static void test_real_upstream_lz4_packet_vector(void) {

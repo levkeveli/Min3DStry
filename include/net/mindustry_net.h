@@ -262,6 +262,14 @@ M3dsNetClient *m3ds_net_client_open(
     uint8_t kick_reason_id,
     M3dsNetHandshakeResult *out_result);
 
+/* Open with the stock Java ConnectPacket payload, before Arc framing.
+   On rejection, copy the first server packet payload when it fits the supplied buffer. */
+M3dsNetClient *m3ds_net_client_open_payload(
+    const M3dsNetTransport *transport, const char *host, uint16_t port,
+    uint32_t timeout_ms, const uint8_t *payload, size_t length,
+    uint8_t kick_text_id, uint8_t kick_reason_id, uint8_t *rejection, size_t rejection_cap,
+    M3dsNetHandshakeResult *out_result);
+
 /* Return 1 for a decoded game packet or an M3dsNetIoResult. A timeout preserves partial TCP frames. */
 int m3ds_net_client_receive(
     M3dsNetClient *client, bool reliable, uint32_t timeout_ms,

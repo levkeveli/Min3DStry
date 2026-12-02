@@ -68,6 +68,11 @@ public final class UpstreamWorldLoadProbe {
     }
 
     static ProbeApplication initialize(Fi mapDirectory, Settings settings, boolean loadPresetMaps) {
+        return initialize(mapDirectory, settings, loadPresetMaps, () -> Vars.content.createBaseContent());
+    }
+
+    static ProbeApplication initialize(Fi mapDirectory, Settings settings, boolean loadPresetMaps,
+                                       Runnable createContent) {
         var app = new ProbeApplication();
         Core.app = app;
         Core.settings = settings;
@@ -76,7 +81,7 @@ public final class UpstreamWorldLoadProbe {
         // SectorPreset creates its FileMapGenerator while loading base content.
         Vars.maps = loadPresetMaps ? new Maps() : null;
         Vars.content = new ContentLoader();
-        Vars.content.createBaseContent();
+        createContent.run();
         Vars.content.init();
         Vars.emptyTile = new Tile(Short.MAX_VALUE - 20, Short.MAX_VALUE - 20);
         Groups.init();

@@ -1,19 +1,22 @@
 import arc.Core;
 import arc.Settings;
 import arc.files.Fi;
+import arc.struct.Seq;
+import arc.util.io.Writes;
 import arc.util.serialization.Base64Coder;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Locale;
 import mindustry.Vars;
 import mindustry.core.NetClient;
 import mindustry.core.Platform;
+import mindustry.core.Version;
+import mindustry.net.Packets.ConnectPacket;
 
-/** Stock v160.8 settings and identities used by the native ConnectPacket encoder. */
-record UpstreamPlayerIdentity(byte[] name, byte[] locale, byte[] usid, byte[] uuid, int color) {
+/** Stock v160.8 settings and identities used by the ConnectPacket writer. */
+record UpstreamPlayerIdentity(String name, String locale, String usid, byte[] uuid, int color) {
     private static final String DEFAULT_NAME = "Min3DStry ARM11";
 
     static UpstreamPlayerIdentity load(Fi directory, String host) throws IOException {
@@ -37,8 +40,7 @@ record UpstreamPlayerIdentity(byte[] name, byte[] locale, byte[] usid, byte[] uu
         }
         if (uuid.length != 8) throw new IOException("Expected an eight-byte UUID in stock settings");
         settings.forceSave();
-        return new UpstreamPlayerIdentity(wireString(name), wireString(language), wireString(usid),
-            uuid, settings.getInt("color-0", 0xffffffff));
+        return new UpstreamPlayerIdentity(name, language, usid, uuid, settings.getInt("color-0", 0xffffffff));
     }
 
     private static String usableName(String name) {
@@ -52,14 +54,25 @@ record UpstreamPlayerIdentity(byte[] name, byte[] locale, byte[] usid, byte[] uu
         return cleaned;
     }
 
-    // TypeIO uses DataOutput.writeUTF. Feed the existing C serializer its
-    // modified UTF-8 payload and a terminator, excluding the Java length prefix.
-    private static byte[] wireString(String value) throws IOException {
+    byte[] connectPayload(int version, Seq<String> mods) throws IOException {
+        if (mods.size > Byte.MAX_VALUE) throw new IOException("Too many mods for the stock ConnectPacket");
+        var packet = new ConnectPacket();
+        packet.versionType = "official";
+        packet.name = name;
+        packet.locale = locale;
+        packet.usid = usid;
+        packet.uuid = new String(Base64Coder.encode(uuid));
+        packet.color = color;
+        packet.mods = mods;
+        packet.mobile = Vars.mobile;
         var buffer = new ByteArrayOutputStream();
-        try (var out = new DataOutputStream(buffer)) {
-            out.writeUTF(value);
-            out.writeByte(0);
+        int previousBuild = Version.build;
+        try {
+            Version.build = version;
+            packet.write(Writes.get(new DataOutputStream(buffer)));
+        } finally {
+            Version.build = previousBuild;
         }
-        return Arrays.copyOfRange(buffer.toByteArray(), 2, buffer.size());
+        return buffer.toByteArray();
     }
 }

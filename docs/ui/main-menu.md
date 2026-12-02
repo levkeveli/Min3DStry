@@ -82,6 +82,33 @@ matching requirements, inputs, outputs and craft time. The original parser
 rejected the malformed definition, and disabled and unresolved packages
 added nothing.
 
+The playable-session JVM reference exercises the same loader with the
+normal SD `mods/` directory. It starts stock Glacier, runs the loaded
+refiner with two copper and three units of the mod ore, and saves four
+alloy and 6.75 units of the mod liquid. The unmodified v160.8 Java server
+reopened that save with the two valid packages and read the same original
+block and resource IDs. The New 3DS Azahar replay with ROM SHA-256
+`10963ecb46c55765ae85051ef48d87f9be93edb4dff6afd807a75401e6b32ffc`
+opened that fixture from the title's Load Game screen and saved it again.
+Unmodified v160.8 reopened the handheld save, verifying refiner 447,
+alloy 23, solvent 11 and the four alloy and 6.75 solvent output. A client
+with both installed packages joined and left the unmodified Java server
+through the title. The grouped New 3DS replay on `23ef37ff` confirmed the
+stock rejection notice listed both missing package versions and the clean
+client stayed out of the session.
+[New 3DS save, matching join and incompatibility trace](https://github.com/levkeveli/Min3DStry/actions/runs/46356354410/artifacts/15349169057)
+[Exact ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/46352097661/artifacts/15347239858)
+
+The embedded save-row loader initializes the stock base catalog. Offline and
+network play initialize installed content before reading their game saves and
+server worlds.
+
+For an installed definition without a sprite, the playable renderer now
+draws the pinned atlas's original error region. The JVM reference drew the
+modded refiner through this atlas path and also confirmed that the vanilla
+renderer still detects missing stock sprites. Dynamic mod atlas repacking
+remains separate.
+
 ## Unified ARM11 Core Database
 
 Open the Core Database from the offline pause menu with Y or from the unified

@@ -751,11 +751,14 @@ static bool handshake(
     const char *host,
     uint16_t port,
     uint32_t timeout_ms,
-    const M3dsNetConnectPacket *connect_pkt,
+    const uint8_t *connect_payload,
+    size_t connect_payload_len,
     M3dsNetHandshakeResult *out_result,
     bool keep_connected,
     uint8_t kick_text_id,
-    uint8_t kick_reason_id) {
+    uint8_t kick_reason_id,
+    uint8_t *rejection,
+    size_t rejection_cap) {
   if (!out_result) {
     return false;
   }
@@ -763,7 +766,8 @@ static bool handshake(
   out_result->connection_id = -1;
   out_result->stream_id = -1;
 
-  if (!transport || !host || !connect_pkt || !transport->tcp_connect ||
+  if (!transport || !host || !connect_payload || connect_payload_len == 0U ||
+      connect_payload_len > M3DS_NET_MAX_PACKET_SIZE || !transport->tcp_connect ||
       !transport->tcp_send || !transport->tcp_recv || !transport->tcp_close ||
       !transport->udp_open || !transport->udp_send || !transport->udp_recv ||
       !transport->udp_close) {
@@ -903,29 +907,21 @@ static bool handshake(
     goto cleanup;
   }
 
-  /* Step 3: Encode ConnectPacket inside PacketSerializer envelope + Arc TCP length prefix. */
-  uint8_t connect_payload[2048];
-  size_t connect_payload_len = 0U;
-  if (!m3ds_net_encode_connect_packet(
-          connect_pkt, connect_payload, sizeof(connect_payload), &connect_payload_len)) {
-    status = M3DS_HANDSHAKE_INVALID_ARG;
-    goto cleanup;
-  }
-  uint8_t pkt_envelope[2064];
+  /* Step 3: Wrap the ConnectPacket payload in the Arc packet and TCP frames. */
   size_t pkt_envelope_len = 0U;
   if (!m3ds_net_encode_packet_raw(
           M3DS_PKT_CONNECT_PACKET,
           connect_payload,
           connect_payload_len,
-          pkt_envelope,
-          sizeof(pkt_envelope),
+          frame_buf,
+          frame_cap,
           &pkt_envelope_len)) {
     status = M3DS_HANDSHAKE_PROTOCOL_ERROR;
     goto cleanup;
   }
   size_t framed_len = 0U;
   if (!m3ds_net_tcp_frame_encode(
-          pkt_envelope, pkt_envelope_len, tx_buf, tx_cap, &framed_len)) {
+          frame_buf, pkt_envelope_len, tx_buf, tx_cap, &framed_len)) {
     status = M3DS_HANDSHAKE_PROTOCOL_ERROR;
     goto cleanup;
   }
@@ -993,6 +989,10 @@ cleanup:
     }
     transport->tcp_close(transport->user_data);
   }
+  if (status == M3DS_HANDSHAKE_SERVER_REJECTED && rejection &&
+      out_result->first_server_payload_len <= rejection_cap) {
+    memcpy(rejection, payload_buf, out_result->first_server_payload_len);
+  }
   free(frame_buf);
   free(payload_buf);
   free(tx_buf);
@@ -1003,7 +1003,10 @@ cleanup:
 bool m3ds_net_handshake(
     const M3dsNetTransport *transport, const char *host, uint16_t port,
     uint32_t timeout_ms, const M3dsNetConnectPacket *connect_pkt, M3dsNetHandshakeResult *out_result) {
-  return handshake(transport, host, port, timeout_ms, connect_pkt, out_result, false, 0, 0);
+  uint8_t payload[2048];
+  size_t length = 0U;
+  m3ds_net_encode_connect_packet(connect_pkt, payload, sizeof(payload), &length);
+  return handshake(transport, host, port, timeout_ms, payload, length, out_result, false, 0, 0, NULL, 0U);
 }
 
 struct M3dsNetClient {
@@ -1017,6 +1020,18 @@ M3dsNetClient *m3ds_net_client_open(
     const M3dsNetTransport *transport, const char *host, uint16_t port,
     uint32_t timeout_ms, const M3dsNetConnectPacket *connect_pkt,
     uint8_t kick_text_id, uint8_t kick_reason_id, M3dsNetHandshakeResult *out_result) {
+  uint8_t payload[2048];
+  size_t length = 0U;
+  m3ds_net_encode_connect_packet(connect_pkt, payload, sizeof(payload), &length);
+  return m3ds_net_client_open_payload(transport, host, port, timeout_ms, payload, length,
+      kick_text_id, kick_reason_id, NULL, 0U, out_result);
+}
+
+M3dsNetClient *m3ds_net_client_open_payload(
+    const M3dsNetTransport *transport, const char *host, uint16_t port,
+    uint32_t timeout_ms, const uint8_t *payload, size_t length,
+    uint8_t kick_text_id, uint8_t kick_reason_id, uint8_t *rejection, size_t rejection_cap,
+    M3dsNetHandshakeResult *out_result) {
   if (!out_result) {
     return NULL;
   }
@@ -1026,8 +1041,8 @@ M3dsNetClient *m3ds_net_client_open(
     out_result->status = M3DS_HANDSHAKE_TRANSPORT_ERROR;
     return NULL;
   }
-  if (!handshake(transport, host, port, timeout_ms, connect_pkt, out_result, true,
-      kick_text_id, kick_reason_id)) {
+  if (!handshake(transport, host, port, timeout_ms, payload, length, out_result, true,
+      kick_text_id, kick_reason_id, rejection, rejection_cap)) {
     free(client);
     return NULL;
   }

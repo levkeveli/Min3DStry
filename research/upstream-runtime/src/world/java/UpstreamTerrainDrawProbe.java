@@ -362,6 +362,9 @@ public final class UpstreamTerrainDrawProbe {
         private record DrawRequest(float depth, Blending blending, Runnable draw) {}
         private final Seq<DrawRequest> requests = new Seq<>();
         private boolean sort, flushing;
+        private final TextureRegion errorRegion;
+        private final boolean allowMissingModSprites;
+        private boolean reportedModSpriteFallback;
 
         final Seq<AtlasRegion> edgeSources;
         final TerrainTarget target;
@@ -372,7 +375,19 @@ public final class UpstreamTerrainDrawProbe {
 
         TerrainBatch(TerrainTarget target, boolean trace) {
             this.target = target;
+            errorRegion = Core.atlas.find("error");
+            allowMissingModSprites = !trace && Vars.mods != null && Vars.mods.getMods().contains(mod -> mod.enabled());
             edgeSources = trace ? Core.atlas.getRegions().select(r -> r.name.endsWith("-edge")) : null;
+        }
+
+        private void checkRegion(TextureRegion region, String error) {
+            if (region != errorRegion) return;
+            if (!allowMissingModSprites) throw new IllegalStateException(error);
+            if (!reportedModSpriteFallback) {
+                // The original atlas uses its error region when a mod defines content without a sprite.
+                System.out.println("UPSTREAM_MOD_ATLAS_FALLBACK region=error");
+                reportedModSpriteFallback = true;
+            }
         }
 
         @Override
@@ -475,7 +490,7 @@ public final class UpstreamTerrainDrawProbe {
         @Override
         public void drawUnitBuild(TextureRegion region, float x, float y, float rotation, float progress,
                                   Color tint, float alpha, float phase) {
-            if (region == Core.atlas.find("error")) throw new IllegalStateException("Missing unit construction sprite");
+            checkRegion(region, "Missing unit construction sprite");
             var page = (AtlasPageTexture)region.texture;
             int left = region.getX(), top = region.getY(), width = region.width, height = region.height;
             float drawWidth = width * region.scl() * Draw.xscl;
@@ -532,7 +547,7 @@ public final class UpstreamTerrainDrawProbe {
                 }
                 return;
             }
-            if (region == Core.atlas.find("error")) throw new IllegalStateException("Missing terrain sprite");
+            checkRegion(region, "Missing terrain sprite");
             var page = (AtlasPageTexture) region.texture;
             if (edgeSources != null) collect(region, page, x, y, originX, originY, width, height, rotation);
             if (target != null) {
