@@ -8,6 +8,7 @@ import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.game.Team;
 import mindustry.io.MapIO;
+import mindustry.type.Item;
 import mindustry.world.Tile;
 import mindustry.world.blocks.distribution.Conveyor.ConveyorBuild;
 import mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild;
@@ -65,12 +66,14 @@ public final class UpstreamStockCrafterChainReference {
 
             stepUntil(session, 2400, () -> {
                 var belt = Vars.world.tile(x + 1, y).build;
-                return belt instanceof ConveyorBuild conveyor && conveyor.len > 0
-                    && conveyor.ids[0] == Vars.content.item(Items.sand.id);
+                if (!(belt instanceof ConveyorBuild conveyor) || conveyor.len == 0) return false;
+                // v160.8 ConveyorBuild.ids is an Item[] (Conveyor.java:125).
+                Item carried = conveyor.ids[0];
+                return carried == Items.sand;
             });
             var belt = Vars.world.tile(x + 1, y).build;
             if (!(belt instanceof ConveyorBuild conveyor) || conveyor.len == 0
-                    || conveyor.ids[0] != Vars.content.item(Items.sand.id)) {
+                    || conveyor.ids[0] != Items.sand) {
                 throw new AssertionError("The stock Pulverizer did not put sand on the original conveyor");
             }
             stepUntil(session, 2400, () -> smelter.items.get(Items.sand) > 0);
@@ -79,12 +82,13 @@ public final class UpstreamStockCrafterChainReference {
             }
             stepUntil(session, 2400, () -> {
                 var output = Vars.world.tile(x + 4, y).build;
-                return output instanceof ConveyorBuild siliconBelt && siliconBelt.len > 0
-                    && siliconBelt.ids[0] == Vars.content.item(Items.silicon.id);
+                if (!(output instanceof ConveyorBuild siliconBelt) || siliconBelt.len == 0) return false;
+                Item carried = siliconBelt.ids[0];
+                return carried == Items.silicon;
             });
             var output = Vars.world.tile(x + 4, y).build;
             if (!(output instanceof ConveyorBuild siliconBelt) || siliconBelt.len == 0
-                    || siliconBelt.ids[0] != Vars.content.item(Items.silicon.id)) {
+                    || siliconBelt.ids[0] != Items.silicon) {
                 throw new AssertionError("The stock Silicon Smelter did not put silicon on the original conveyor");
             }
             stepUntil(session, 2400, () -> container.items.get(Items.silicon) > 0);

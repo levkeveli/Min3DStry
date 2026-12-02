@@ -36,7 +36,7 @@ def main():
                 throw 'Stock Java lost the Pulverizer, Silicon Smelter or Container';
             if (pulverizer.items.get(Items.scrap) !== 0 || smelter.items.get(Items.sand) !== 0)
                 throw 'Stock Java found starved sand or scrap left in the chain';
-            if (container.items.get(Items.silicon) <= 0)
+            if (container.items.get(Items.silicon) !== 10)
                 throw 'Stock Java lost the stored silicon: ' + container.items.get(Items.silicon);
             const line = [58, 59, 61, 64, 65];
             for (let i = 0; i < line.length; i++) {
@@ -44,6 +44,9 @@ def main():
                 const tile = Vars.world.tile(x, 40);
                 if (tile.block() == null || tile.block().name !== 'conveyor')
                     throw 'Stock Java lost the conveyor at ' + x + ',40';
+                const belt = Vars.world.build(x, 40);
+                if (belt != null && belt.len > 0)
+                    throw 'Stock Java found items left on the starved belt at ' + x + ',40';
             }
             return 'STOCK_CRAFTER_CHAIN_SAVE_REOPENED';
         """

@@ -1409,48 +1409,6 @@ jobs:
           python3 tools/verify_stock_payload_loop.py --server "$RUNNER_TEMP/server-release.jar" \
             --halfway "$fixture/halfway.msav" --completed "$fixture/completed.msav"
 
-      - name: Verify stock Erekir payload transport and reconstruction
-        run: |
-          set -o pipefail
-          fixture=$(mktemp -d "$RUNNER_TEMP/stock-payload-transport.XXXXXX")
-          unzip -p "$RUNNER_TEMP/server-release.jar" maps/erekir/caldera-erekir.msav > "$fixture/caldera-erekir.msav"
-          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
-          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
-            --no-daemon --console=plain \
-            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
-            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
-            "-ParcCheckout=$RUNNER_TEMP/Arc" \
-            -Pprobe=singleplayer runStockPayloadTransportJvm \
-            "--args='$fixture/caldera-erekir.msav' '$fixture/payload-transport.msav' '$fixture/bundle'" \
-            | tee "$fixture/probe.log"
-          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_LOADER content=reinforced-container loads=8' "$fixture/probe.log"
-          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_UNLOADER content=reinforced-container unloads=8' "$fixture/probe.log"
-          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_ROUTER sides=2 sorted=false' "$fixture/probe.log"
-          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_RECONSTRUCTOR stell=locus items=consumed construct=1800.0' "$fixture/probe.log"
-          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_TRANSPORT loader=8 unloader=8 router=alternating' "$fixture/probe.log"
-          python3 tools/verify_stock_payload_transport.py --server "$RUNNER_TEMP/server-release.jar" \
-            --save "$fixture/payload-transport.msav"
-
-      - name: Verify the stock Glacier multi-stage factory chain
-        run: |
-          set -o pipefail
-          fixture=$(mktemp -d "$RUNNER_TEMP/stock-crafter-chain.XXXXXX")
-          cp "$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav" "$fixture/glacier.msav"
-          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
-          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
-            --no-daemon --console=plain \
-            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
-            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
-            "-ParcCheckout=$RUNNER_TEMP/Arc" \
-            -Pprobe=singleplayer runStockCrafterChainJvm \
-            "--args='$fixture/glacier.msav' '$fixture/crafter-chain.msav' '$fixture/bundle'" \
-            | tee "$fixture/probe.log"
-          grep -E '^UPSTREAM_STOCK_CRAFTER_CHAIN sand=belt silicon=[1-9][0-9]*$' "$fixture/probe.log"
-          grep -E '^UPSTREAM_STOCK_CRAFTER_STARVED sand=0 stored=[1-9][0-9]* drained=[1-9][0-9]*$' "$fixture/probe.log"
-          grep -E '^UPSTREAM_STOCK_CRAFTER_CHAIN_DONE stored=[1-9][0-9]*$' "$fixture/probe.log"
-          python3 tools/verify_stock_crafter_chain.py --server "$RUNNER_TEMP/server-release.jar" \
-            --save "$fixture/crafter-chain.msav"
-
       - name: Check unified multiplayer server address parsing on the JVM
         run: |
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1561,6 +1519,48 @@ jobs:
           grep -Fx 'UPSTREAM_PROCESSOR_VARIABLES_REFERENCE number=2.5 globals=stock pause=ok source=unchanged' "$RUNNER_TEMP/processor-editor.log"
           grep -Fx 'UPSTREAM_PROCESSOR_ACTIONS_REFERENCE restart=stock clear=stock cancel=preserved links=unchanged' "$RUNNER_TEMP/processor-editor.log"
           grep -Fx 'UPSTREAM_PROCESSOR_NAME_REFERENCE tag=fixture! privileged=true' "$RUNNER_TEMP/processor-editor.log"
+      - name: Verify stock Erekir payload transport and reconstruction
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-payload-transport.XXXXXX")
+          unzip -p "$RUNNER_TEMP/server-release.jar" maps/erekir/caldera-erekir.msav > "$fixture/caldera-erekir.msav"
+          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            -Pprobe=singleplayer runStockPayloadTransportJvm \
+            "--args='$fixture/caldera-erekir.msav' '$fixture/payload-transport.msav' '$fixture/bundle'" \
+            | tee "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_LOADER content=reinforced-container loads=8' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_UNLOADER content=reinforced-container unloads=8' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_ROUTER sides=2 sorted=false' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_RECONSTRUCTOR stell=locus items=consumed construct=1800.0' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_TRANSPORT loader=8 unloader=8 router=alternating' "$fixture/probe.log"
+          python3 tools/verify_stock_payload_transport.py --server "$RUNNER_TEMP/server-release.jar" \
+            --save "$fixture/payload-transport.msav"
+
+      - name: Verify the stock Glacier multi-stage factory chain
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-crafter-chain.XXXXXX")
+          cp "$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav" "$fixture/glacier.msav"
+          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            -Pprobe=singleplayer runStockCrafterChainJvm \
+            "--args='$fixture/glacier.msav' '$fixture/crafter-chain.msav' '$fixture/bundle'" \
+            | tee "$fixture/probe.log"
+          grep -E '^UPSTREAM_STOCK_CRAFTER_CHAIN sand=belt silicon=[1-9][0-9]*$' "$fixture/probe.log"
+          grep -E '^UPSTREAM_STOCK_CRAFTER_STARVED sand=0 stored=[1-9][0-9]* drained=[1-9][0-9]*$' "$fixture/probe.log"
+          grep -E '^UPSTREAM_STOCK_CRAFTER_CHAIN_DONE stored=[1-9][0-9]*$' "$fixture/probe.log"
+          python3 tools/verify_stock_crafter_chain.py --server "$RUNNER_TEMP/server-release.jar" \
+            --save "$fixture/crafter-chain.msav"
+
       - name: Verify stock Erekir duct transport in the port tick loop
         run: |
           set -o pipefail
