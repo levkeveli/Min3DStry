@@ -17,7 +17,7 @@ class LiveControlsTests(unittest.TestCase):
         if respawn:
             if destroy:
                 after += "UPSTREAM_LIVE_UNIT_DESTROY id=851\n"
-            after += "UPSTREAM_LIVE_CONTROLS_READY unit=1081 x=648.0 y=208.0\n"
+            after += "UPSTREAM_LIVE_CONTROLS_READY unit=1081 x=648.0 y=248.0\n"
         after += (
             f"UPSTREAM_LIVE_CONTROLS_MOVING unit={circle_unit} input=circle\n"
             f"UPSTREAM_LIVE_CONTROLS_STOPPED unit={circle_unit} input=circle x={circle_x} y={end_y}\n"
@@ -48,7 +48,7 @@ class LiveControlsTests(unittest.TestCase):
 
     def test_respawn_alone_does_not_count_as_movement(self):
         with self.assertRaisesRegex(RuntimeError, "did not settle"):
-            self.verify(respawn=True, end_y=208.0)
+            self.verify(respawn=True, end_y=248.0)
 
 
 if __name__ == "__main__":
