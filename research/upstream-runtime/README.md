@@ -1719,10 +1719,31 @@ state comes from WorldIO, and the active and cooled states use
 `NetServer.syncBuilding` / `blockSnapshot`. The replay samples the same
 building in all three New 3DS screenshots.
 
-[Azahar evidence at `cd43f6e`](https://github.com/levkeveli/Min3DStry/actions/runs/45726096904/artifacts/15075732812)
+[Azahar evidence for stock snapshots](https://github.com/levkeveli/Min3DStry/actions/runs/45741951542/artifacts/15083107391)
 shows the smelter unlit at idle, lit after the server produced its first
 silicon, and unlit after the server removed its inputs and the warmup
 fell to zero. The server log records all three states.
+
+[Issue #703](https://github.com/levkeveli/Min3DStry/issues/703) runs the
+pinned power-graph and building groups in their original order on the
+handheld network client. The `--connected-sources` replay toggles the
+original item source blocks through stock configuration calls. This mode
+uses the original local building ticks to display the recipe and verifies
+the Java server's own output. It sends no manual smelter snapshots.
+Both New 3DS cases passed at `684e900`. The stock Java server recorded
+silicon production and both replays saw all 25 sampled flame pixels
+change while the smelter warmed up. The connected-source capture also
+shows the flame clear after the supply was removed.
+[Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46047212681)
+· [Crafting and cooled screenshots](https://github.com/levkeveli/Min3DStry/actions/runs/46047212681/artifacts/15223967247)
+
+Both cases passed again at `059d77f`. The center samples in the new
+snapshot and connected-source captures changed in the active phase and
+all 25 returned to their idle colors after cooldown. The connected-source
+stock server recorded seven silicon and zero warmup after the inputs were
+disabled.
+[Integrated New 3DS screenshots and stock logs](https://github.com/levkeveli/Min3DStry/actions/runs/46318148288/artifacts/15334390022)
+
 
 The building lighting pass calls upstream `Building.drawLight` for visible
 emitters when the map enables lighting. Stock radial requests flow through
