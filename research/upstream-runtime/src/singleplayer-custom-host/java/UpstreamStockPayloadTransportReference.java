@@ -38,6 +38,10 @@ public final class UpstreamStockPayloadTransportReference {
         try {
             session.startCustomGame(MapIO.createMap(new Fi(args[0]), false), Gamemode.sandbox);
             Vars.state.rules.infiniteResources = false;
+            // Reinforced Container requirements are 30 tungsten / 40 graphite.
+            // The stock deconstructor refunds requirements * buildCostMultiplier
+            // (1.5) = 45 / 60; deconstructRefundMultiplier only applies to the
+            // deconstruct command, not to PayloadDeconstructorBuild.
             Vars.state.rules.buildCostMultiplier = 1.5f;
             Vars.state.rules.deconstructRefundMultiplier = 0.25f;
             var team = Vars.state.rules.defaultTeam;
