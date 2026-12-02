@@ -1409,6 +1409,28 @@ jobs:
           python3 tools/verify_stock_payload_loop.py --server "$RUNNER_TEMP/server-release.jar" \
             --halfway "$fixture/halfway.msav" --completed "$fixture/completed.msav"
 
+      - name: Verify stock Erekir payload transport and reconstruction
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-payload-transport.XXXXXX")
+          unzip -p "$RUNNER_TEMP/server-release.jar" maps/erekir/caldera-erekir.msav > "$fixture/caldera-erekir.msav"
+          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            -Pprobe=singleplayer runStockPayloadTransportJvm \
+            "--args='$fixture/caldera-erekir.msav' '$fixture/payload-transport.msav' '$fixture/bundle'" \
+            | tee "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_LOADER content=reinforced-container loads=8' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_UNLOADER content=reinforced-container unloads=8' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_ROUTER sides=2 sorted=false' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_RECONSTRUCTOR stell=locus items=consumed construct=1800.0' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_TRANSPORT loader=8 unloader=8 router=alternating' "$fixture/probe.log"
+          python3 tools/verify_stock_payload_transport.py --server "$RUNNER_TEMP/server-release.jar" \
+            --save "$fixture/payload-transport.msav"
+
       - name: Check unified multiplayer server address parsing on the JVM
         run: |
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \

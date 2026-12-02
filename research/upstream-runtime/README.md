@@ -921,6 +921,16 @@ passed on both profiles and matched all 7,600 opaque pixels from the
 five carried sprites per profile, allowing either neighboring texel
 at exact nearest-neighbor ties.
 
+Payload Loaders, Unloaders, Routers and Reconstructors run their original
+block updates. `runStockPayloadTransportJvm` builds a Constructor to Payload
+Conveyor to Payload Loader line, a Payload Unloader and a Payload Router that
+feeds two Small Deconstructors on the stock Caldera map. It asserts that the
+loader fills a reinforced container with its eight items, the unloader takes
+them into its own storage, both routed sinks refund 45 tungsten and 60
+graphite, and the Tank Refabricator upgrades a Stell payload to a Locus while
+consuming its stock items. The resulting save is reopened by the unmodified
+v160.8 release in `tools/verify_stock_payload_transport.py`.
+
 The live client alternates TCP and UDP while draining up to 16 packets
 before drawing the next frame. This lets it catch up on stock snapshots
 when emulation or rendering takes longer than the snapshot interval.
