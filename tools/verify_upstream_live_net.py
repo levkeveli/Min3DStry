@@ -891,6 +891,7 @@ def load_constructor_cargo_fixture(server_log, server):
     server.stdin.write(
         'pause on\n'
         'js (() => { const team = Vars.state.rules.defaultTeam; '
+        'const core = team.core(); if (core == null) throw "Cargo fixture needs a team core"; '
         'const xy = [[75,22],[78,22],[84,22],[87,22],[81,30],[84,30],[87,30]]; '
         'const Payload = Packages.mindustry.world.blocks.payloads.BuildPayload; '
         'const recipes = Blocks.constructor.filter; if (recipes.size!==7) throw "Expected seven stock recipes"; '
@@ -899,7 +900,7 @@ def load_constructor_cargo_fixture(server_log, server):
         'const belt=tile.build; belt.progress=Blocks.reinforcedPayloadConveyor.moveTime*0.5; '
         'belt.handlePayload(belt,new Payload(type,team)); '
         'return belt.item.content().name+"@"+Math.round(belt.item.x())+","+Math.round(belt.item.y()); }); '
-        'if (Vars.world.tile(81,26).block() !== Blocks.coreNucleus) throw "Cargo fixture touched the core"; '
+        'if (team.core() !== core || core.tile.build !== core) throw "Cargo fixture touched the core"; '
         'return "STOCK_EREKIR_CARGO " + state.join(" "); })()\n'
     )
     server.stdin.flush()
@@ -912,7 +913,7 @@ def load_constructor_cargo_fixture(server_log, server):
 
 
 def verify_constructor_cargo(screenshot):
-    # Two opaque texels per visible cargo in the New 3DS Glacier reference frame.
+    # Two opaque texels per cargo outside the minimap in the New 3DS Glacier frame.
     expected = {
         (82, 183): (82, 83, 93), (90, 190): (110, 112, 128),
         (142, 183): (70, 104, 91), (150, 190): (70, 132, 100),
@@ -921,15 +922,13 @@ def verify_constructor_cargo(screenshot):
         # Use the liquid container's solid frame and green band away from the icon edge.
         (205, 18): (152, 154, 164), (200, 30): (146, 221, 126),
         (262, 23): (110, 112, 128), (277, 38): (82, 83, 93),
-        # The camera-relative minimap overlays the right edge of the Beam Node.
-        (322, 23): (82, 83, 93), (328, 31): (78, 79, 88),
     }
     observed = az.inspect_png(screenshot, tuple(expected))["samples"]
     mismatches = {point: (color, observed.get(point)) for point, color in expected.items()
                   if observed.get(point) != color}
     if mismatches:
         raise AssertionError(f"Stock Constructor cargo pixels differ: {mismatches}")
-    print("UPSTREAM_CONSTRUCTOR_CARGO_REPLAY recipes=7 pixels=14", flush=True)
+    print("UPSTREAM_CONSTRUCTOR_CARGO_REPLAY server_recipes=7 pixel_checked_recipes=6 pixels=12", flush=True)
 
 
 def verify_carried_buildings(screenshot):

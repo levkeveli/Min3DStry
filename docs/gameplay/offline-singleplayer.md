@@ -1246,12 +1246,13 @@ offline reference verifies that the same cargo reaches the draw pass.
 The [ARM11 ROM at `50e40cd`](https://github.com/levkeveli/Min3DStry/actions/runs/45760475821/artifacts/15090104256)
 drew all seven cargo blocks at once in New 3DS Azahar. The unmodified
 v160.8 server supplied the cargo to seven reinforced belts in Glacier.
-The replay compared two opaque texels from each of the seven payloads
-with the inspected frame.
+The replay checks two opaque texels from each of the six cargo sprites
+clear of the minimap. The server fixture checks the Beam Node placement
+and the host draw reference checks its sprite.
 
 The unified build and both replay suites passed at `e5af18b`. The dedicated
-multiplayer replay verified all seven stock recipes and matched fourteen
-screen samples on the frame showing the carried blocks.
+multiplayer replay checked all seven server fixture recipes. The current
+pixel assertion covers twelve samples across the six unobscured cargo sprites.
 [Grouped run](https://github.com/levkeveli/Min3DStry/actions/runs/46058965978)
 · [Screenshots and logs](https://github.com/levkeveli/Min3DStry/actions/runs/46058965978/artifacts/15228597988)
 
