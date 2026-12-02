@@ -134,9 +134,18 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         return editText(Core.bundle.get("search"), original, 2);
     }
 
+    static String editPlayerName(String original) {
+        return editText(Core.bundle.get("name"), original, 2, Vars.maxNameLength);
+    }
+
     private static String editText(String caption, String original, int mode) {
-        byte[] text = new byte[Math.max(1000, original.length()) * 4 + 1];
+        return editText(caption, original, mode, Math.max(1000, original.length()));
+    }
+
+    private static String editText(String caption, String original, int mode, int maxCharacters) {
+        byte[] text = new byte[maxCharacters * 4 + 1];
         byte[] initialBytes = original.getBytes(StandardCharsets.UTF_8);
+        if (initialBytes.length >= text.length) return null;
         System.arraycopy(initialBytes, 0, text, 0, initialBytes.length);
         byte[] hint = (caption + "\0").getBytes(StandardCharsets.UTF_8);
         int length = NativeTerrain.schematicPrompt(Address.ofData(text), text.length, Address.ofData(hint), mode);
@@ -237,6 +246,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
     void drawMenuHelp(byte[] labels, int count) {
         NativeTerrain.drawMenuHelp(Address.ofData(labels), count);
+    }
+
+    void drawPlayerPalette(int[] colors, int current, int focused, byte[] controls) {
+        NativeTerrain.drawPlayerPalette(Address.ofData(colors), colors.length, current, focused, Address.ofData(controls));
+    }
+
+    static int playerPaletteTouch(int touch, int count) {
+        return NativeTerrain.playerPaletteTouch(touch, count);
     }
 
     static int menuHelpAction(int touch, int count) {
@@ -533,6 +550,12 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_draw_menu_help")
         static native void drawMenuHelp(Address labels, int count);
+
+        @Import(name = "m3ds_terrain_draw_player_palette")
+        static native void drawPlayerPalette(Address colors, int count, int current, int focused, Address controls);
+
+        @Import(name = "m3ds_terrain_player_palette_touch")
+        static native int playerPaletteTouch(int touch, int count);
 
         @Import(name = "m3ds_terrain_draw_objective_plain")
         static native float drawObjectivePlain(Address label, Address characters, int count,

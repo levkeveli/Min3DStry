@@ -119,9 +119,13 @@ public final class UpstreamUnifiedApp {
                 }
                 var hosts = discovery.results();
                 String title = Strings.stripColors(bundle.get(hosts.isEmpty() ? "hosts.none" : "servers.local"));
-                int community = hosts.size() + 2;
+                int name = hosts.size() + 2;
+                int color = name + 1;
+                int community = color + 1;
                 int remote = community + 1;
                 selected = menus.chooseTitlePagedRow(title, remote + 1, selected, index -> {
+                    if (index == name) return bundle.get("name") + " " + oneLine(UpstreamPlayerIdentity.preferredName(settings));
+                    if (index == color) return bundle.get("color");
                     if (index == remote) return bundle.get("servers.remote");
                     if (index == community) return bundle.get("servers.global");
                     return switch (index) {
@@ -150,6 +154,26 @@ public final class UpstreamUnifiedApp {
                 if (selected == community) {
                     var address = new UpstreamCommunityBrowser(menus, settings).choose();
                     if (address != null || menus.titleExitRequested()) return address;
+                    continue;
+                }
+                if (selected == name) {
+                    System.out.println("UPSTREAM_PLAYER_PROFILE name=prompt");
+                    var edited = UpstreamTerrainRenderProbe.editPlayerName(UpstreamPlayerIdentity.preferredName(settings));
+                    if (UpstreamPlayerIdentity.saveName(settings, edited)) {
+                        System.out.println("UPSTREAM_PLAYER_PROFILE name=saved");
+                    }
+                    continue;
+                }
+                if (selected == color) {
+                    int index = menus.choosePlayerColor(UpstreamPlayerIdentity.preferredColor(settings));
+                    if (index == -2) {
+                        menus.requestTitleExit();
+                        return null;
+                    }
+                    if (index >= 0) {
+                        UpstreamPlayerIdentity.saveColor(settings, index);
+                        System.out.println("UPSTREAM_PLAYER_PROFILE color=saved index=" + index);
+                    }
                     continue;
                 }
 

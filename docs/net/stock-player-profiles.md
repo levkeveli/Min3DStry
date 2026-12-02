@@ -6,10 +6,22 @@ same SD settings file as the rest of the port's game settings. The client
 sends the stock player name, locale and `color-0` settings with the original
 `ConnectPacket` encoding.
 
-Set a name for each 3DS by putting a UTF-8 line in
-`/3ds/min3dstry/player-name.txt`. This overrides the saved stock name. The
-current fallback for a new profile is `Min3DStry ARM11`. The original Java
-server validates the names and IDs.
+Open **Play → Join Game** and select **Name** or **Color**. The native keyboard
+changes the stock name. The touchscreen palette offers all 16 original player
+colors in stock order. You can also move the selection with the D-pad or
+Circle Pad and press A to save it.
+
+On existing installations, a UTF-8 line in `/3ds/min3dstry/player-name.txt`
+supplies the name until you save an edit from Join Game. That edit uses the
+stock name setting and leaves the file intact. A new profile starts as
+`Min3DStry ARM11`. The original Java server validates the name and IDs.
+
+The New 3DS replay captured all 16 palette swatches, saved the selected
+blue, and joined the stock server with the name entered in the handheld
+keyboard. Unmodified Java reopened the captured SD settings and verified
+the name, color, UUID and server-specific user ID across the two New 3DS
+joins. The archive also retained the legacy name file.
+[New 3DS profile and reconnect evidence](https://github.com/levkeveli/Min3DStry/actions/runs/46359024290/artifacts/15360340779)
 
 Use the pinned upstream runtime options with `runStockPlayerIdentityJvm`
 to verify that separate installations produce different UUIDs, reopening

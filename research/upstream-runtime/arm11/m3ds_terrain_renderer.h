@@ -57,6 +57,9 @@ float m3ds_terrain_draw_objective_at(const char *label, const int32_t *character
                                      int32_t *stock_font);
 int32_t m3ds_terrain_draw_chat_keyboard(const char *labels);
 void m3ds_terrain_draw_menu_help(const char *labels, int32_t count);
+void m3ds_terrain_draw_player_palette(const uint32_t *colors, int32_t count, uint32_t current,
+                                     int32_t focused, const char *controls);
+int32_t m3ds_terrain_player_palette_touch(int32_t touch, int32_t count);
 int32_t m3ds_terrain_schematic_prompt(char *text, int32_t capacity, const char *hint, int32_t confirm);
 int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int32_t active_rows,
                                     int32_t previous, int32_t next, int32_t catalog);

@@ -861,6 +861,46 @@ public final class UpstreamSinglePlayerApp {
         }
     }
 
+    int choosePlayerColor(int current) {
+        var colors = new int[Vars.playerColors.length];
+        int selected = 0;
+        for (int i = 0; i < colors.length; i++) {
+            colors[i] = Vars.playerColors[i].rgba8888();
+            if (colors[i] == current) selected = i;
+        }
+        String title = Core.bundle.get("color");
+        byte[] titleText = (title + "\0").getBytes(StandardCharsets.UTF_8);
+        int[] glyphs = encodePlainMenuLabel(title);
+        byte[] controls = ("A  " + Core.bundle.get("ok") + "     B  " + Core.bundle.get("back") + "\0")
+            .getBytes(StandardCharsets.UTF_8);
+        System.out.println("UPSTREAM_PLAYER_PROFILE palette=open colors=" + colors.length);
+        int lastX = 0, lastY = 0;
+        while (true) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            int input = UpstreamSinglePlayerInput.poll();
+            if (input < 0) return -2;
+            if ((input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return -1;
+            int touched = UpstreamTerrainRenderProbe.playerPaletteTouch(UpstreamSinglePlayerInput.touch(), colors.length);
+            if (touched >= 0) return touched;
+            int x = (byte)input, y = (byte)(input >> 8);
+            if (x > 60 && lastX <= 20 && selected % 4 < 3 && selected + 1 < colors.length) selected++;
+            if (x < -60 && lastX >= -20 && selected % 4 > 0) selected--;
+            if (y > 60 && lastY <= 20 && selected >= 4) selected -= 4;
+            if (y < -60 && lastY >= -20 && selected + 4 < colors.length) selected += 4;
+            lastX = x;
+            lastY = y;
+            if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) return selected;
+            target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+            try {
+                target.drawObjective(titleText, glyphs, null, 6);
+                target.drawPlayerPalette(colors, current, selected, controls);
+            } finally {
+                target.end();
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
     private void loadInterfaceGraphics(Fi atlas) {
         if (interfaceGraphicsReady) return;
         System.out.println("UPSTREAM_INTERFACE_GRAPHICS atlas");
