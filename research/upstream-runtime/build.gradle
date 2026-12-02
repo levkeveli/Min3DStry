@@ -565,6 +565,9 @@ if (usesSinglePlayer) {
         tasks.register('runStockPayloadTransportJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamStockPayloadTransportReference'
+        tasks.register('runStockCrafterChainJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockCrafterChainReference'
         }
         tasks.register('runErekirHeatJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
