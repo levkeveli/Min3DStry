@@ -42,6 +42,24 @@ class LiveControlsTests(unittest.TestCase):
     def test_controls_follow_the_stock_respawn(self):
         self.verify(respawn=True)
 
+    def test_respawn_before_dpad_preserves_replacement_for_circle(self):
+        dpad = (
+            "UPSTREAM_LIVE_UNIT_DESTROY id=851\n"
+            "UPSTREAM_LIVE_CONTROLS_READY unit=1081 x=680 y=248\n"
+            "UPSTREAM_LIVE_CONTROLS_MOVING unit=1081 input=dpad\n"
+            "UPSTREAM_LIVE_CONTROLS_STOPPED unit=1081 input=dpad x=700 y=248\n"
+        )
+        circle = dpad + "UPSTREAM_LIVE_CONTROLS_STOPPED unit=1081 input=circle x=700 y=270\n"
+        records = ("851 0 648 208", "1081 10 700 248", "1081 11 700 248",
+                   "1081 20 700 270", "1081 21 700 270")
+        pattern = re.compile(r"(\d+) (\d+) (\d+) (\d+)")
+        with (
+            patch.object(live.time, "sleep"),
+            patch.object(live, "wait_for", side_effect=["ready", dpad, circle, "wave=2"]),
+            patch.object(live, "server_position", side_effect=[pattern.fullmatch(record) for record in records]),
+        ):
+            live.verify_controls(None, None, None, Mock(), 1)
+
     def test_an_unexplained_unit_change_fails(self):
         with self.assertRaisesRegex(RuntimeError, "without a stock respawn"):
             self.verify(respawn=True, destroy=False)

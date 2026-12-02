@@ -723,7 +723,6 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
                 raise RuntimeError(f"{device} changed unit without a stock respawn: {baseline[0]} -> {client_unit}")
             print(f"UPSTREAM_SERVER_CONTROLS_RESPAWN input={device} previous={baseline[0]} unit={client_unit} "
                   f"x={origin[0]} y={origin[1]}", flush=True)
-            baseline = (client_unit, baseline[1], *origin)
         previous_stop = stop.end()
         time.sleep(0.4)  # Allow the stock server to finish interpolating the stopped unit.
         result = server_position(server_log, server, f"UPSTREAM_SERVER_CONTROLS_STOP input={device}")
