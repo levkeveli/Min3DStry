@@ -76,6 +76,7 @@ def entryPoints = [
     'terrain-render': 'UpstreamTerrainRenderProbe',
     'file-metadata': 'port.UpstreamFileMetadataProbe',
     'mod-discovery': 'UpstreamLocalModsProbe',
+    'mod-content': 'UpstreamLocalModContentProbe',
     'campaign-settings': 'UpstreamCampaignSettingsProbe',
     'campaign-sector': 'UpstreamCampaignSectorProbe',
     'campaign-content': 'UpstreamCampaignContentStateProbe',
@@ -125,6 +126,9 @@ def usesLiveNetwork = probe in ['network-live', 'network-render', 'unified']
 def usesLiveAudio = probe in ['network-render', 'unified']
 def usesRenderedClient = usesSinglePlayerApp || probe == 'network-render'
 def usesBuildControls = usesSinglePlayerApp || usesLiveNetwork
+if (usesBuildControls) {
+    sourceSets.main.java.srcDir('src/native-input/java')
+}
 def usesTerrainRenderer = usesRenderedClient || probe == 'terrain-render'
 def patchesPlanetGrid = usesRenderedClient
 def conduitSmoothing = 'smoothLiquid = Mathf.lerpDelta(smoothLiquid, liquids.currentAmount() / liquidCapacity, 0.05f);'
@@ -148,7 +152,8 @@ def fluidSources = [
 ]
 def usesSimulation = probe in ['factory-ticks', 'combat-ticks', 'production-ticks', 'wave-routing', 'audio-ticks', 'erekir-ducts']
 def usesCampaignSettings = probe == 'campaign-settings'
-def usesModDiscovery = probe == 'mod-discovery'
+def usesModRuntime = probe in ['mod-discovery', 'mod-content']
+def usesModContent = probe == 'mod-content'
 def usesCampaignSector = probe == 'campaign-sector'
 def usesCampaignContent = probe == 'campaign-content'
 def usesCampaignResearch = probe == 'campaign-research'
@@ -162,19 +167,19 @@ def usesStatusHud = probe == 'status-hud'
 def usesCampaignSaves = probe == 'campaign-saves'
 def usesCampaignSavesLoad = probe == 'campaign-saves-load'
 def usesCampaignSlotDiscovery = probe == 'campaign-slot-discovery'
-def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery || usesSinglePlayerApp || usesModDiscovery
+def usesCampaignJsonCompat = usesCampaignSectorInfo || usesCampaignSlotDiscovery || usesSinglePlayerApp || usesModRuntime
 def usesWorldSources = probe in ['world', 'world-save', 'world-roundtrip', 'world-stream',
                                  'terrain-draw', 'save-decode', 'save-rows'] || usesCampaignSector || usesCampaignSlotMeta || usesCampaignLaunch || usesCampaignCapture || usesCampaignSavesLoad || usesCampaignSlotDiscovery || usesLiveNetwork || usesTerrainRenderer || usesSimulation || usesSinglePlayer
-def initializesContent = probe == 'content-init' || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
+def initializesContent = probe == 'content-init' || usesModContent || usesWorldSources || usesCampaignContent || usesCampaignResearch || usesCampaignSectorInfo || usesCampaignPlanet || usesCampaignSectorState || usesCampaignLaunch || usesCampaignCapture || usesCampaignSaves
 def usesContentSources = probe in ['content', 'stock-settings'] || initializesContent || usesStatusHud
-def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings || usesModDiscovery
-def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings || usesModDiscovery
+def usesExecutor = usesContentSources || probe == 'executor' || usesCampaignSettings || usesModRuntime
+def usesArcSources = usesContentSources || probe == 'resource' || usesCampaignSettings || usesModRuntime
 def usesWorldStream = probe == 'world-stream' || usesLiveNetwork
 def pluginsToLoad = []
 if (usesArcSources) pluginsToLoad.add('port.ResourceVirtualMethods')
 if (usesExecutor) pluginsToLoad.add('port.concurrent.ArcPoolSupport')
-if (usesWorldSources || usesModDiscovery) pluginsToLoad.add('port.ModClassLoaderSupport')
-if (usesWorldSources || usesCampaignSectorInfo) {
+if (usesWorldSources || usesModRuntime) pluginsToLoad.add('port.ModClassLoaderSupport')
+if (usesWorldSources || usesCampaignSectorInfo || usesModContent) {
     pluginsToLoad.add('port.AnonymousClassSupport')
 }
 if (usesWorldSources) {
@@ -365,7 +370,7 @@ if (usesArcSources || usesExecutor) {
     if (usesCampaignJsonCompat) {
         stagedClasses.addAll(['arc/util/serialization/Json.class', 'arc/util/serialization/Json$*.class'])
     }
-    if (usesModDiscovery) {
+    if (usesModRuntime) {
         stagedClasses.addAll(['mindustry/core/Platform.class', 'mindustry/core/Platform$*.class'])
     }
     // TeaVM resolves dependency classes before compiled project classes.
@@ -401,7 +406,7 @@ if (usesArcSources) {
 if (!pluginsToLoad.isEmpty() || usesCampaignJsonCompat) {
     dependencies {
         compileOnly 'org.teavm:teavm-core:0.16.0'
-        if (usesCampaignSectorInfo || usesModDiscovery) {
+        if (usesCampaignSectorInfo || usesModRuntime) {
             compileOnly 'org.teavm:teavm-extension-apis:0.16.0'
             compileOnly 'org.teavm:teavm-extension-spi:0.16.0'
         }
@@ -451,6 +456,11 @@ if (usesLiveNetwork) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
+    }
+    tasks.register('runStockProcessorEditorJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamProcessorConfigurationReference'
     }
     tasks.register('runStockHostPacketCodecJvm', JavaExec) {
         dependsOn 'classes'
@@ -552,6 +562,10 @@ if (usesSinglePlayer) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamStockPayloadLoopReference'
         }
+        tasks.register('runStockPayloadTransportJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockPayloadTransportReference'
+        }
         tasks.register('runErekirHeatJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamErekirHeatReference'
@@ -630,8 +644,11 @@ if (probe == 'unified') {
 if (probe == 'file-metadata') {
     sourceSets.main.java.srcDir('src/file/java')
 }
-if (usesModDiscovery) {
+if (usesModRuntime) {
     sourceSets.main.java.srcDir('src/mod-discovery/java')
+}
+if (usesModContent) {
+    sourceSets.main.java.srcDir('src/mod-content/java')
 }
 if (usesCampaignSettings) {
     sourceSets.main.java.srcDir('src/campaign-settings/java')
@@ -782,10 +799,10 @@ tasks.register('prepareUpstreamProbe') {
     if (usesCampaignJsonCompat) {
         outputs.file(arcJsonFile)
     }
-    if (usesModDiscovery) {
+    if (usesModRuntime) {
         outputs.file(sourceDir.map { it.file('mindustry/core/Platform.java') })
     }
-    if (usesCampaignSectorInfo || usesModDiscovery) {
+    if (usesCampaignSectorInfo || usesModRuntime) {
         outputs.file(reflectionPolicyFile)
     }
     if (usesSinglePlayer || (usesRenderedClient && usesLiveNetwork)) {
@@ -1413,6 +1430,35 @@ tasks.register('prepareUpstreamProbe') {
 
             //null music = stop''').replace(musicDispatch, 'musicControl.playMusic(music, interrupt.bool());')
             }
+            if (usesRenderedClient) {
+                def messageGuard = 'if(headless && type != MessageType.mission){'
+                def messageBusy = '''type == MessageType.announce && ui.hasAnnouncement() ||
+                type == MessageType.notify && ui.hudfrag.hasToast() ||
+                type == MessageType.toast && ui.hasAnnouncement()'''
+                def notify = 'case notify -> ui.hudfrag.showToast(Icon.info, text);'
+                def announce = 'case announce -> ui.announce(text, duration.numf());'
+                def toast = 'case toast -> ui.showInfoToast(text, duration.numf());'
+                if ([messageGuard, messageBusy, notify, announce, toast].any { executor.count(it) != 1 }) {
+                    throw new GradleException('Pinned world message instruction changed')
+                }
+                executor = executor
+                    .replace('package mindustry.logic;', 'package mindustry.logic;\n\nimport port.logic.UpstreamWorldMessages;')
+                    .replace(messageGuard, '''boolean handheldMessage = UpstreamWorldMessages.active();
+            if(headless && !handheldMessage && type != MessageType.mission){''')
+                    .replace(messageBusy, """(handheldMessage ? UpstreamWorldMessages.busy(type) : ($messageBusy))""")
+                    .replace(notify, '''case notify -> {
+                    if(handheldMessage) UpstreamWorldMessages.show(type, text, 0f);
+                    else ui.hudfrag.showToast(Icon.info, text);
+                }''')
+                    .replace(announce, '''case announce -> {
+                    if(handheldMessage) UpstreamWorldMessages.show(type, text, duration.numf());
+                    else ui.announce(text, duration.numf());
+                }''')
+                    .replace(toast, '''case toast -> {
+                    if(handheldMessage) UpstreamWorldMessages.show(type, text, duration.numf());
+                    else ui.showInfoToast(text, duration.numf());
+                }''')
+            }
             if (usesSinglePlayer) {
                 def bindingArray = '''if(exec.binds == null || exec.binds.length != content.units().size){
                 exec.binds = new int[content.units().size];
@@ -1668,11 +1714,13 @@ import port.audio.Arm11Audio;''')
             service.parentFile.mkdirs()
             service.setText(pluginsToLoad.join('\n') + '\n', 'UTF-8')
         }
-        if (usesCampaignSectorInfo || usesModDiscovery) {
+        if (usesCampaignSectorInfo || usesModRuntime) {
             def policy = reflectionPolicyFile.get().asFile
             policy.parentFile.mkdirs()
-            def policyClass = usesModDiscovery ? 'port.ModMetaReflectionPolicy' : 'port.SectorInfoReflectionPolicy'
-            policy.setText(policyClass + '\n', 'UTF-8')
+            def policyClass = usesModRuntime ? 'port.ModMetaReflectionPolicy' : 'port.SectorInfoReflectionPolicy'
+            def policies = [policyClass]
+            if (usesModContent) policies.add('port.ModContentReflectionPolicy')
+            policy.setText(policies.join('\n') + '\n', 'UTF-8')
         }
         def sha256 = MessageDigest.getInstance('SHA-256').digest(referenceJar.bytes).encodeHex().toString()
         if (sha256 != 'faeaf247a8b622de940181a96cb21cb20692d3c3da4e8ac3f79cb4af5059aa6c') {
@@ -1841,9 +1889,9 @@ ${barMethod}""")
             if (block.count(liquidBarMethod) != 1) {
                 throw new GradleException('Pinned dynamic liquid bar method changed')
             }
-            block = block.replace(liquidBarMethod, """    public Func<Building, Liquid> liquidBarCurrent;
-    public boolean hasDynamicLiquidBar;
-    public Seq<Liquid> liquidBarLiquids = new Seq<>();
+            block = block.replace(liquidBarMethod, """    public transient Func<Building, Liquid> liquidBarCurrent;
+    public transient boolean hasDynamicLiquidBar;
+    public transient Seq<Liquid> liquidBarLiquids = new Seq<>();
 
     public String liquidBarLabel(Building entity){
         Liquid liquid = liquidBarCurrent == null ? null : liquidBarCurrent.get(entity);
@@ -2360,7 +2408,7 @@ ${barOracle}""")
             // TeaVM C runs its managed threads on one execution lane.
             adapted.setText(source.replace(processorCount, '1'), 'UTF-8')
         }
-        if (usesModDiscovery) {
+        if (usesModRuntime) {
             def path = 'mindustry/core/Platform.java'
             def source = new String(readUpstream('core/src/' + path), 'UTF-8')
             def signature = '    default ClassLoader loadJar(Fi jar, ClassLoader parent) throws Exception{'
@@ -2400,7 +2448,7 @@ ${barOracle}""")
             }
             // TeaVM instantiates retained classes directly.
             source = source.replace(reflective, 'return type.newInstance();')
-            if (!usesSinglePlayerApp) {
+            if (!usesSinglePlayerApp && !usesModContent) {
                 // Preserve the existing field accessibility workaround in the standalone probes.
                 source = source.replace(accessibility, 'if(false){')
             }
@@ -2939,8 +2987,10 @@ teavm {
     }
 }
 
-if (usesWorldSources) {
+if (usesWorldSources || usesModContent) {
     apply from: 'gradle/world-compiler.gradle'
+}
+if (usesWorldSources) {
     tasks.register('makeWorldSaveFixture', JavaExec) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamCurrentSaveFixture'

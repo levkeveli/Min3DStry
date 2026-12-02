@@ -104,10 +104,27 @@ javac -cp "$RUNNER_TEMP/desktop.jar" -d "$research_tree_check" \
   "$runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java"
 java -cp "$research_tree_check:$RUNNER_TEMP/desktop.jar" UpstreamCampaignResearchTreeReference
 
+select_gesture_check="$RUNNER_TEMP/select-gesture-check"
+mkdir -p "$select_gesture_check"
+javac -d "$select_gesture_check" \
+  "$runtime/src/native-input/java/port/input/SelectGesture.java" \
+  "$runtime/src/native-input/host/SelectGestureReference.java"
+java -cp "$select_gesture_check" SelectGestureReference
+
 bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
   "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
   "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \
   --args="--packaged-graphics $PWD/build/smoke-assets/logic-font.dat $PWD/build/smoke-assets/sprites.aatls"
+
+# The AOT guest must not pull in the script engine or the DataManager repack orchestration;
+# docs/development/teavm-mod-support.md records why those are platform exclusions.
+teavm_c=research/upstream-runtime/build/generated/teavm/c
+for symbol in mindustry_mod_DataManager mindustry_mod_Scripts org_mozilla_javascript; do
+  if grep -rq "$symbol" "$teavm_c"; then
+    echo "unexpected $symbol in the TeaVM build" >&2
+    exit 1
+  fi
+done
 
 numa=()
 [[ -z "${M3DS_DOCKER_CPUSET_CPUS:-}" ]] || numa+=(--cpuset-cpus "$M3DS_DOCKER_CPUSET_CPUS")
@@ -121,4 +138,9 @@ for face in right left top bottom front back; do
   unzip -p "$RUNNER_TEMP/desktop.jar" "$asset" | cmp - "build/smoke-arm11/romfs/$asset"
 done
 cp build/smoke-arm11/upstream-probe.3dsx "$RUNNER_TEMP/server-release.jar" build/smoke-assets/block_colors.png build/unified-smoke/
+if unzip -l "$RUNNER_TEMP/assets.jar" | grep -q 'assets/bundles/bundle.properties'; then
+  unzip -p "$RUNNER_TEMP/assets.jar" assets/bundles/bundle.properties > build/unified-smoke/bundle.properties
+else
+  git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > build/unified-smoke/bundle.properties
+fi
 unzip -p "$RUNNER_TEMP/assets.jar" assets/sprites/sprites.aatls > build/unified-smoke/sprites.aatls

@@ -46,6 +46,10 @@ final class UpstreamLogicVariables {
     static Seq<String> descriptionRows(VarEntry entry) {
         String description = entry.description == null || entry.description.isEmpty()
             ? Core.bundle.get("lglobal." + entry.name, "") : entry.description;
+        return wrapRows(description);
+    }
+
+    static Seq<String> wrapRows(String description) {
         var rows = new Seq<String>();
         for (String paragraph : Strings.stripColors(description).split("\n", -1)) {
             var line = new StringBuilder();

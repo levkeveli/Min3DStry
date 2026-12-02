@@ -56,6 +56,7 @@ public final class UpstreamRenderedNetworkProbe {
     private static final ObjectSet<UnitType> drawableUnits = new ObjectSet<>();
     private final Fi atlas;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
+    private final UpstreamWorldMessageHud worldMessages = new UpstreamWorldMessageHud();
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
@@ -206,6 +207,7 @@ public final class UpstreamRenderedNetworkProbe {
     private void prepareClient() {
         if (Core.camera == null) Core.camera = new Camera();
         Arm11Audio.prepareMusicControl();
+        port.logic.UpstreamWorldMessages.install();
         Events.on(ResetEvent.class, event -> buildingSpecificBars.clear());
         Events.on(WorldLoadEvent.class, event -> {
             Arm11Audio.reset();
@@ -440,6 +442,7 @@ public final class UpstreamRenderedNetworkProbe {
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
         drawObjectives(hudY);
+        worldMessages.draw(target);
         drawChat();
         if (chatInput.open()) {
             target.drawChatKeyboard(chatInput.labels());

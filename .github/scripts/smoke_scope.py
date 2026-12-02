@@ -18,6 +18,7 @@ ALL_PROBES = [
     "resource",
     "executor",
     "mod-discovery",
+    "mod-content",
     "campaign-settings",
     "campaign-content",
     "campaign-research",
@@ -61,7 +62,10 @@ NET_EXACT = {
     "tools/verify_stock_live_rotation.py",
     "tools/verify_stock_building_bars.py",
     "tools/verify_stock_assembler_inspection.py",
+    "tools/verify_stock_payload_transport.py",
     "tools/verify_stock_live_crafting.py",
+    "tools/verify_stock_live_assets.py",
+    "tools/stock_embedded_map_assets.py",
 }
 
 SAVE_EXACT = {
@@ -100,6 +104,10 @@ CAMPAIGN_RESUME_EXACT = {
 
 PROCESSOR_EDITOR_EXACT = {
     "tools/verify_stock_processor_editor.py",
+    "tools/verify_stock_processor_actions.py",
+    "tools/verify_stock_world_messages.py",
+    "research/upstream-runtime/src/content/java/port/logic/UpstreamWorldMessages.java",
+    "research/upstream-runtime/src/network-render/java/UpstreamWorldMessageHud.java",
     "tools/verify_stock_command_orders.py",
     "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
     "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",
@@ -240,6 +248,10 @@ def _classify_path(path: str, flags: dict[str, bool], probes: set[str]) -> str:
 
     if norm == RUNTIME + "src/gameplay/java/ProbeListenerShutdown.java":
         probes.add("wave-routing")
+        return "scoped"
+
+    if norm == "tools/verify_stock_local_mod_content.py" or norm.startswith(RUNTIME + "src/mod-content/"):
+        probes.add("mod-content")
         return "scoped"
 
     if norm == "tools/verify_stock_local_mod_discovery.py" or norm.startswith(RUNTIME + "src/mod-discovery/"):
@@ -458,9 +470,18 @@ def main() -> int:
             event = json.load(fh)
         changed_files = push_changed_files(event.get("before", ""), event.get("after", ""))
 
-    if event_name == "workflow_dispatch" and os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
+    mod_probe = None
+    if event_name == "workflow_dispatch":
+        if os.environ.get("STOCK_LOCAL_MOD_CONTENT") == "true":
+            mod_probe = "mod-content"
+        elif os.environ.get("STOCK_LOCAL_MOD_DISCOVERY") == "true":
+            mod_probe = "mod-discovery"
+    if mod_probe:
         scope = {key: False for key in _full_scope()}
-        scope.update(run_probes=True, probes=["mod-discovery"])
+        scope.update(run_probes=True, probes=[mod_probe])
+    elif event_name == "workflow_dispatch" and os.environ.get("STOCK_PROCESSOR_REPLAY_ONLY") == "true":
+        scope = {key: False for key in _full_scope()}
+        scope.update(run_processor_editor=True, probes=[])
     else:
         scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)

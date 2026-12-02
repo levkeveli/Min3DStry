@@ -158,9 +158,28 @@ Open a PR (or comment on #43) with:
 - the console details (model, region, firmware, Luma version, SD, dspfirm present),
 - any screenshots.
 
-Then update `docs/port-capabilities.json` for the specific capabilities the log proves, and regenerate
-the gauge with `python3 tools/port_progress.py --write-svg`. Keep the evidence file in the same PR so
-the stage change is reviewable.
+Then record the physical result on the specific capabilities the log proves, and regenerate the gauges
+with `python3 tools/port_progress.py --write-svg`. Keep the evidence file in the same PR so the change
+is reviewable.
+
+`docs/port-capabilities.json` keeps software and hardware separate since schema version 2:
+
+```json
+{
+  "id": "hud-menus-minimap",
+  "stage": "emulator-tested",
+  "hardware": "verified",
+  "hardware_evidence": ["docs/hardware/evidence/new3ds-xl-a328c70.md"]
+}
+```
+
+- `stage` is the software ladder only: `planned`, `experimental`, `host-tested`, `emulator-tested`,
+  `complete`. It drives `docs/progress-gauge.svg`.
+- `hardware` is `verified` or `pending` per capability, backed by `hardware_evidence` files that the
+  validator requires to exist. It drives the capability section of `docs/hardware-gauge.svg`.
+- A physical run therefore never has to overwrite a software stage, and a software promotion never
+  discards the physical record. `docs/hardware-test-queue.md` remains the place for the
+  `HWT-01`…`HWT-06` run checklist.
 
 ## Limitations to state in the report
 
