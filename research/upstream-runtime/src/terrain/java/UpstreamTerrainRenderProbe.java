@@ -247,6 +247,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         return offset / 30;
     }
 
+    boolean drawWorldMessage(byte[] label, int[] characters, int kind, float opacity) {
+        return NativeTerrain.drawWorldMessage(Address.ofData(label), Address.ofData(characters),
+            characters.length / 7, kind, opacity) != 0;
+    }
+
     void hudLabel(byte[] label, int[] characters, float x, float y, float width, float height) {
         NativeTerrain.hudLabel(Address.ofData(label), Address.ofData(characters), characters.length / 7,
             x, y, width, height);
@@ -377,7 +382,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     public void overlay() {
         if (fullscreenMinimap || (Core.settings != null && !Core.settings.getBool("minimap", true))) return;
         if (minimapPixels == null || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
-            NativeTerrain.minimapDraw(336f, 8f, 56f, 0);
+            NativeTerrain.minimapDraw(336f, 8f, 56f, 56f, 0);
             return;
         }
         boolean changed = minimapMap != Vars.state.map || minimapTiles != Vars.world.tiles;
@@ -394,7 +399,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
                     + " map=" + (minimapMap == null ? "unknown" : minimapMap.name()));
             }
         }
-        NativeTerrain.minimapDraw(336f, 8f, 56f, 0);
+        NativeTerrain.minimapDraw(336f, 8f, 56f, 56f, 0);
     }
 
     void fullscreenMinimap(boolean open) {
@@ -405,8 +410,8 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.minimapUpload(Address.ofData(pixels), size, size, 1);
     }
 
-    void drawMinimapAt(float x, float y, float size) {
-        NativeTerrain.minimapDraw(x, y, size, 1);
+    void drawMinimapAt(float x, float y, float width, float height) {
+        NativeTerrain.minimapDraw(x, y, width, height, 1);
     }
 
     private static int blendMode(Blending blending) {
@@ -534,6 +539,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
                                                int page, int x, int y, int width, int height,
                                                float top, Address stockFont);
 
+        @Import(name = "m3ds_terrain_draw_world_message")
+        static native int drawWorldMessage(Address label, Address characters, int count, int kind, float opacity);
+
         @Import(name = "m3ds_terrain_draw_hud_label")
         static native void hudLabel(Address label, Address characters, int count,
                                     float x, float y, float width, float height);
@@ -561,6 +569,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void minimapUpload(Address pixels, int width, int height, int fullscreen);
 
         @Import(name = "m3ds_terrain_minimap_draw")
-        static native void minimapDraw(float x, float y, float size, int fullscreen);
+        static native void minimapDraw(float x, float y, float width, float height, int fullscreen);
     }
 }

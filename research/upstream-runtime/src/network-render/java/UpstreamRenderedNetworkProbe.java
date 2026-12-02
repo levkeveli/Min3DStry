@@ -43,7 +43,6 @@ import mindustry.world.Block;
 import mindustry.type.Category;
 import mindustry.world.blocks.defense.turrets.BaseTurret;
 import mindustry.world.blocks.liquid.Conduit.ConduitBuild;
-import mindustry.world.blocks.payloads.BuildPayload;
 import mindustry.world.blocks.payloads.PayloadConveyor.PayloadConveyorBuild;
 import mindustry.world.blocks.payloads.UnitPayload;
 import mindustry.world.blocks.distribution.Conveyor.ConveyorBuild;
@@ -57,6 +56,7 @@ public final class UpstreamRenderedNetworkProbe {
     private static final ObjectSet<UnitType> drawableUnits = new ObjectSet<>();
     private final Fi atlas;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
+    private final UpstreamWorldMessageHud worldMessages = new UpstreamWorldMessageHud();
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
     private final UpstreamBuildingLiquidHud buildingLiquidHud = new UpstreamBuildingLiquidHud();
@@ -207,6 +207,7 @@ public final class UpstreamRenderedNetworkProbe {
     private void prepareClient() {
         if (Core.camera == null) Core.camera = new Camera();
         Arm11Audio.prepareMusicControl();
+        port.logic.UpstreamWorldMessages.install();
         Events.on(ResetEvent.class, event -> buildingSpecificBars.clear());
         Events.on(WorldLoadEvent.class, event -> {
             Arm11Audio.reset();
@@ -441,6 +442,7 @@ public final class UpstreamRenderedNetworkProbe {
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
         drawObjectives(hudY);
+        worldMessages.draw(target);
         drawChat();
         if (chatInput.open()) {
             target.drawChatKeyboard(chatInput.labels());
@@ -588,15 +590,7 @@ public final class UpstreamRenderedNetworkProbe {
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
             || block == Blocks.overdriveProjector
             || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
-            || build instanceof PayloadConveyorBuild conveyor && (conveyor.item == null || supportsCargo(conveyor));
-    }
-
-    private static boolean supportsCargo(PayloadConveyorBuild conveyor) {
-        if (conveyor.item instanceof UnitPayload payload) return loadUnitGraphics(payload.unit);
-        return conveyor.item instanceof BuildPayload payload
-            && (payload.block() == Blocks.copperWall || payload.block() == Blocks.copperWallLarge
-                || payload.block() == Blocks.mechanicalDrill || payload.build instanceof ConveyorBuild
-                || payload.build instanceof PayloadConveyorBuild);
+            || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);
     }
 
     private void drawMenu(byte[] labels, int[] icons, int selected,

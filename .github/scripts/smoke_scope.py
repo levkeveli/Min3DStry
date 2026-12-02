@@ -62,7 +62,11 @@ NET_EXACT = {
     "tools/verify_stock_live_rotation.py",
     "tools/verify_stock_building_bars.py",
     "tools/verify_stock_assembler_inspection.py",
+    "tools/verify_stock_payload_transport.py",
+    "tools/verify_stock_crafter_chain.py",
     "tools/verify_stock_live_crafting.py",
+    "tools/verify_stock_live_assets.py",
+    "tools/stock_embedded_map_assets.py",
 }
 
 SAVE_EXACT = {
@@ -101,6 +105,10 @@ CAMPAIGN_RESUME_EXACT = {
 
 PROCESSOR_EDITOR_EXACT = {
     "tools/verify_stock_processor_editor.py",
+    "tools/verify_stock_processor_actions.py",
+    "tools/verify_stock_world_messages.py",
+    "research/upstream-runtime/src/content/java/port/logic/UpstreamWorldMessages.java",
+    "research/upstream-runtime/src/network-render/java/UpstreamWorldMessageHud.java",
     "tools/verify_stock_command_orders.py",
     "research/upstream-runtime/src/network-live/java/UpstreamBuildingConfig.java",
     "research/upstream-runtime/src/network-live/java/UpstreamLogicStatements.java",
@@ -472,6 +480,9 @@ def main() -> int:
     if mod_probe:
         scope = {key: False for key in _full_scope()}
         scope.update(run_probes=True, probes=[mod_probe])
+    elif event_name == "workflow_dispatch" and os.environ.get("STOCK_PROCESSOR_REPLAY_ONLY") == "true":
+        scope = {key: False for key in _full_scope()}
+        scope.update(run_processor_editor=True, probes=[])
     else:
         scope = classify_smoke_scope(changed_files, event_name)
     outputs = format_outputs(scope)

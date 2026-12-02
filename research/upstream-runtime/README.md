@@ -921,6 +921,16 @@ passed on both profiles and matched all 7,600 opaque pixels from the
 five carried sprites per profile, allowing either neighboring texel
 at exact nearest-neighbor ties.
 
+Payload Loaders, Unloaders, Routers and Reconstructors run their original
+block updates. `runStockPayloadTransportJvm` builds a Constructor to Payload
+Conveyor to Payload Loader line, a Payload Unloader and a Payload Router that
+feeds two Small Deconstructors on the stock Caldera map. It asserts that the
+loader fills a reinforced container with its eight items, the unloader takes
+them into its own storage, both routed sinks refund 45 tungsten and 60
+graphite, and the Tank Refabricator upgrades a Stell payload to a Locus while
+consuming its stock items. The resulting save is reopened by the unmodified
+v160.8 release in `tools/verify_stock_payload_transport.py`.
+
 The live client alternates TCP and UDP while draining up to 16 packets
 before drawing the next frame. This lets it catch up on stock snapshots
 when emulation or rendering takes longer than the snapshot interval.
@@ -933,6 +943,16 @@ waits for its regular block snapshot. It checks that both source belts
 are empty and that the cargo renders beyond their reach. The initial wall
 [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/44869587011)
 passed the wall-only handoff on the Old and New 3DS Azahar profiles.
+
+Multi-stage factory chains run the original Glacier processors end to end.
+`runStockCrafterChainJvm` places a sandbox scrap source, a Pulverizer, a
+Silicon Smelter fed by coal, and a reinforced Container, round-trips the save
+so the stock serializer rebuilds building proximity, then steps the world. It
+observes sand on the intermediate conveyor, silicon on the output conveyor and
+ten silicon stored in the container, then removes the scrap source and checks
+that the sand and scrap drain and the stored silicon stops growing. The final
+save is reopened by the unmodified v160.8 release in
+`tools/verify_stock_crafter_chain.py`.
 
 The Gamma and Dagger use upstream `UnitType.loadIcon`, `UnitType.load`
 and `UnitType.draw`. Their sprites run through the Arc layer queue with
