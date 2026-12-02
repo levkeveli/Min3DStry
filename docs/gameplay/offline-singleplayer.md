@@ -76,6 +76,25 @@ The unified-build smoke job runs both checks, plus the objective-label marker
 from the building-layer reference (`UPSTREAM_OBJECTIVE_HUD_REFERENCE
 item=beryllium build=turbine-condenser hidden=filtered`).
 
+## Timed save slots
+
+The current save slot tracks the original v160.8 `saveinterval` preference
+and the per-slot `save-<index>-autosave` switch. The gameplay loop feeds
+the timer the Arc frame delta in 60 Hz ticks, capped at three ticks per
+frame. During a game over the timer resets. The stock disabled-save flag
+prevents timed writes. The same save and backup paths handle timed and
+manual writes. Loading a different slot from pause resets its timer
+and directs later writes to the selected file.
+
+The grouped `stock_autosave_timer` ARM11 dispatch uses the stock Java
+server to prepare two Glacier saves with different core inventories. The
+replay captures the first timed write before any manual input, reopens
+the timed primary and backup with unmodified Java v160.8, and checks that
+a disabled slot stays unchanged until manually saved. The stock fixture
+and settings file passed host readback.
+[New 3DS replay at ba5d1ec3](https://github.com/levkeveli/Min3DStry/actions/runs/46331019601/job/141569562440)
+· [Screenshots and stock Java readback](https://github.com/levkeveli/Min3DStry/actions/runs/46331019601/artifacts/15341096467).
+
 ## World lighting and block shadows
 
 The handheld client now keeps the stock light accumulation as a low-resolution

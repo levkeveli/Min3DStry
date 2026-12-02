@@ -64,6 +64,10 @@ on:
         description: Run standalone diagnostics in addition to the unified smoke jobs
         type: boolean
         default: true
+      stock_autosave_timer:
+        description: Run timed save, backup, and disabled-slot tests on New 3DS
+        type: boolean
+        default: false
       public_community_tls:
         description: Fetch the public Mindustry directory in the New 3DS emulator
         type: boolean
@@ -1667,6 +1671,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Stock save-slot timer, backup and slot changes
+        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' && inputs.stock_autosave_timer == true }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_autosave.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --azahar "$AZAHAR_BIN" --output build/offline-smoke/autosave
       - name: Replay the original full-world minimap, zoom, and pan
         if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
         run: |

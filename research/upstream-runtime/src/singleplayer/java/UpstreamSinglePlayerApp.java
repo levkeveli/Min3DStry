@@ -1732,8 +1732,9 @@ public final class UpstreamSinglePlayerApp {
                             var slotToReload = campaignSlot;
                             // A failed decode must not let the exit handler overwrite this save.
                             campaignSlot = null;
-                            session.start(sourceMap, target,
+                            session.start(picked ? null : sourceMap, target,
                                 slotToReload == null ? (picked ? "load" : null) : "campaign", loadSector);
+                            saveFile = target;
                             campaignSlot = slotToReload;
                             weatherLayers.reset();
                             reportWeather();
@@ -1873,6 +1874,7 @@ public final class UpstreamSinglePlayerApp {
 
             unit = session.ensurePlayerSpawn();
             sessionHooks.tick();
+            session.updateAutosave(Math.min(3f, (float) elapsed / FRAME_NS));
             updateTelemetry(unit, input);
             render(unit);
             Thread.yield();

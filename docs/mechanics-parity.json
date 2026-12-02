@@ -50,9 +50,10 @@
       "evidence": [
         "docs/gameplay/offline-singleplayer.md",
         "research/upstream-runtime/src/world/java/UpstreamWorldRoundTripProbe.java",
-        "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerSession.java"
+        "research/upstream-runtime/src/singleplayer/java/UpstreamSinglePlayerSession.java",
+        "tools/verify_stock_autosave.py"
       ],
-      "notes": "SaveIO write and reload across Azahar Boot 1 -> Boot 2 persists tiles, core inventory, buildings, GameStats, and Rules. Host: UPSTREAM_SAVE_ROUNDTRIP version=13 marker=ok with identical building, tile and state hashes; software complete."
+      "notes": "SaveIO write and reload across Azahar Boot 1 -> Boot 2 persists tiles, core inventory, buildings, GameStats, and Rules. Host: UPSTREAM_SAVE_ROUNDTRIP version=13 marker=ok with identical building, tile and state hashes. The ba5d1ec3 New 3DS replay verified the timed primary and backup in stock Java, then selected a disabled slot and verified its independent manual save."
     },
     {
       "id": "terrain-world-atlas",
