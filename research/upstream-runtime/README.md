@@ -944,6 +944,16 @@ are empty and that the cargo renders beyond their reach. The initial wall
 [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/44869587011)
 passed the wall-only handoff on the Old and New 3DS Azahar profiles.
 
+Multi-stage factory chains run the original Glacier processors end to end.
+`runStockCrafterChainJvm` places a sandbox scrap source, a Pulverizer, a
+Silicon Smelter fed by coal, and a reinforced Container, round-trips the save
+so the stock serializer rebuilds building proximity, then steps the world. It
+observes sand on the intermediate conveyor, silicon on the output conveyor and
+ten silicon stored in the container, then removes the scrap source and checks
+that the sand and scrap drain and the stored silicon stops growing. The final
+save is reopened by the unmodified v160.8 release in
+`tools/verify_stock_crafter_chain.py`.
+
 The Gamma and Dagger use upstream `UnitType.loadIcon`, `UnitType.load`
 and `UnitType.draw`. Their sprites run through the Arc layer queue with
 stock shadows, engines, mirrored weapons and team-colored cells. The JVM
