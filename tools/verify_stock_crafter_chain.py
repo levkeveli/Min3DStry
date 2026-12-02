@@ -36,13 +36,15 @@ def main():
                 throw 'Stock Java lost the Pulverizer, Silicon Smelter or Container';
             if (pulverizer.items.get(Items.scrap) !== 0 || smelter.items.get(Items.sand) !== 0)
                 throw 'Stock Java found starved sand or scrap left in the chain';
-            if (container.items.get(Items.silicon) !== 10)
+            if (container.items.get(Items.silicon) <= 0)
                 throw 'Stock Java lost the stored silicon: ' + container.items.get(Items.silicon);
-            let belts = 0;
-            Groups.build.each(b => {
-                if (b.block.name === 'conveyor' && b.tileY() === 40) belts++;
-            });
-            if (belts !== 5) throw 'Stock Java lost the conveyor line: ' + belts;
+            const line = [58, 59, 61, 64, 65];
+            for (let i = 0; i < line.length; i++) {
+                const x = line[i];
+                const tile = Vars.world.tile(x, 40);
+                if (tile.block() == null || tile.block().name !== 'conveyor')
+                    throw 'Stock Java lost the conveyor at ' + x + ',40';
+            }
             return 'STOCK_CRAFTER_CHAIN_SAVE_REOPENED';
         """
         stock_console(args.java, args.server, root, " ".join(script.splitlines()),

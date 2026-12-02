@@ -65,10 +65,12 @@ public final class UpstreamStockCrafterChainReference {
 
             stepUntil(session, 2400, () -> {
                 var belt = Vars.world.tile(x + 1, y).build;
-                return belt instanceof ConveyorBuild conveyor && conveyor.len > 0 && conveyor.ids[0] == Items.sand;
+                return belt instanceof ConveyorBuild conveyor && conveyor.len > 0
+                    && conveyor.ids[0] == Vars.content.item(Items.sand.id);
             });
             var belt = Vars.world.tile(x + 1, y).build;
-            if (!(belt instanceof ConveyorBuild conveyor) || conveyor.len == 0 || conveyor.ids[0] != Items.sand) {
+            if (!(belt instanceof ConveyorBuild conveyor) || conveyor.len == 0
+                    || conveyor.ids[0] != Vars.content.item(Items.sand.id)) {
                 throw new AssertionError("The stock Pulverizer did not put sand on the original conveyor");
             }
             stepUntil(session, 2400, () -> smelter.items.get(Items.sand) > 0);
@@ -78,11 +80,11 @@ public final class UpstreamStockCrafterChainReference {
             stepUntil(session, 2400, () -> {
                 var output = Vars.world.tile(x + 4, y).build;
                 return output instanceof ConveyorBuild siliconBelt && siliconBelt.len > 0
-                    && siliconBelt.ids[0] == Items.silicon;
+                    && siliconBelt.ids[0] == Vars.content.item(Items.silicon.id);
             });
             var output = Vars.world.tile(x + 4, y).build;
             if (!(output instanceof ConveyorBuild siliconBelt) || siliconBelt.len == 0
-                    || siliconBelt.ids[0] != Items.silicon) {
+                    || siliconBelt.ids[0] != Vars.content.item(Items.silicon.id)) {
                 throw new AssertionError("The stock Silicon Smelter did not put silicon on the original conveyor");
             }
             stepUntil(session, 2400, () -> container.items.get(Items.silicon) > 0);
