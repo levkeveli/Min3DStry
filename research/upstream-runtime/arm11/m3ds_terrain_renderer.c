@@ -128,13 +128,13 @@ typedef struct {
 static MinimapTexture minimap_textures[2];
 static uint8_t minimap_pixels[128 * 128 * 4] __attribute__((aligned(8)));
 
+// Spread the low three coordinate bits into alternating Morton bits.
+static const uint8_t raster_morton[8] = {0, 1, 4, 5, 16, 17, 20, 21};
+
 static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
-    unsigned morton = 0;
-    for (unsigned bit = 0; bit < 3; bit++) {
-        morton |= ((x >> bit) & 1) << (2 * bit);
-        morton |= ((y >> bit) & 1) << (2 * bit + 1);
-    }
-    return ((y / 8) * (row_width / 8) + x / 8) * 64 + morton;
+    unsigned tile_row = (y & ~7u) * row_width;
+    unsigned tile_column = (x & ~7u) << 3;
+    return tile_row + tile_column + (raster_morton[y & 7u] << 1) + raster_morton[x & 7u];
 }
 
 void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height, int32_t fullscreen) {
