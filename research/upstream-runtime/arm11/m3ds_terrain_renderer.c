@@ -703,8 +703,10 @@ static C3D_Tex *upload_raster(int32_t id, int32_t revision, int width, int heigh
         canvas_textures[victim].id = 0;
     }
     if (!tex->data) {
-        if (!C3D_TexInitVRAM(tex, tex_width, tex_height, GPU_RGBA8)
-                && !C3D_TexInit(tex, tex_width, tex_height, GPU_RGBA8)) return NULL;
+        // The CPU writes these pixels below, so allocate linear memory first;
+        // VRAM is not CPU-writable on hardware.
+        if (!C3D_TexInit(tex, tex_width, tex_height, GPU_RGBA8)
+                && !C3D_TexInitVRAM(tex, tex_width, tex_height, GPU_RGBA8)) return NULL;
         C3D_TexSetFilter(tex, GPU_NEAREST, GPU_NEAREST);
         C3D_TexSetWrap(tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     }
