@@ -32,7 +32,16 @@ static void perf_report(void) {
         perf_us(perf.frame), perf_us(perf.terrain), perf_us(perf.bottom),
         perf_us(perf.begin_wait), perf_us(perf.recycle_wait), perf_us(perf.atlas_load), perf.misses, perf.loads,
         perf.bytes, perf.recycles);
-    if (length > 0 && length < (int)sizeof(record)) svcOutputDebugString(record, length);
+    if (length > 0 && length < (int)sizeof(record)) {
+        svcOutputDebugString(record, length);
+        // Hardware has no debugger attached; keep the same record on SD so a
+        // physical run can be measured after the fact.
+        FILE *log = fopen("sdmc:/3ds/min3dstry/frame-perf.log", "ab");
+        if (log) {
+            fwrite(record, 1, (size_t)length, log);
+            fclose(log);
+        }
+    }
     memset(&perf, 0, sizeof(perf));
 }
 
