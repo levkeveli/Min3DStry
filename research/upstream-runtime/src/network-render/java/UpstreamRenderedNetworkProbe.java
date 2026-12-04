@@ -71,10 +71,10 @@ public final class UpstreamRenderedNetworkProbe {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
+    private String nativeChat;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true,
-        (text, limit) -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText(text, limit)));
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
@@ -202,6 +202,7 @@ public final class UpstreamRenderedNetworkProbe {
         lastStatus = null;
         lastObjectives = null;
         chatLines.clear();
+        nativeChat = null;
         chatFade = 0;
         return buildingControls;
     }
@@ -220,7 +221,13 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (action == UpstreamNativeSessionMenu.Action.RESPAWN) UpstreamPlayerControl.respawn();
         if (action == UpstreamNativeSessionMenu.Action.CHAT) {
-            return new UpstreamLiveNetworkProbe.FrameInput(1 << 22, -1);
+            linkedView.editChat(message -> nativeChat = message.trim());
+            return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
+        }
+        if (nativeChat != null) {
+            var message = nativeChat;
+            nativeChat = null;
+            return new UpstreamLiveNetworkProbe.FrameInput(0, -1, PilotCommand.IDLE, message.isEmpty() ? null : message);
         }
         if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);

@@ -1,4 +1,3 @@
-import java.util.function.BiFunction;
 
 import arc.Core;
 import arc.files.Fi;
@@ -30,6 +29,7 @@ final class UpstreamLinkedWorldView {
     private static final int queueToolSlot = 7;
     private final SelectGesture select = new SelectGesture();
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
+    private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final UpstreamLinkedMap map;
     private final UpstreamWorldPings pings = new UpstreamWorldPings();
     private final UpstreamNativeStatusTab status = new UpstreamNativeStatusTab();
@@ -79,16 +79,21 @@ final class UpstreamLinkedWorldView {
     private Tiles worldTiles;
     private int cursorX = -1, cursorY = -1, targetReturnX, targetReturnY;
 
-    private UpstreamLinkedWorldView(boolean multiplayer, BiFunction<String, Integer, String> editor) {
+    private UpstreamLinkedWorldView(boolean multiplayer) {
         this.multiplayer = multiplayer;
+        UpstreamNativeTextEntry.Editor editor = keyboard::request;
         map = new UpstreamLinkedMap(editor);
         inspectMenu = new UpstreamNativeInspectMenu(editor);
         schematics = new UpstreamNativeSchematics(editor);
     }
 
-    static UpstreamLinkedWorldView activate(boolean multiplayer, BiFunction<String, Integer, String> editor) {
+    static UpstreamLinkedWorldView activate(boolean multiplayer) {
         var flag = new Fi("/3ds/min3dstry/native-view.txt");
-        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer, editor) : null;
+        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer) : null;
+    }
+
+    void editChat(java.util.function.Consumer<String> send) {
+        keyboard.request("Chat", "", Vars.maxTextLength, false, send);
     }
 
     void hostingOptions(boolean canHost, boolean hosting) {
@@ -157,6 +162,10 @@ final class UpstreamLinkedWorldView {
             suppressedCursorDirections = result.held() & dpad;
         }
         if (panel) return result;
+        if (keyboard.open()) {
+            if (!changed) keyboard.input(result.pressed(), touch);
+            return result;
+        }
         if (sessionMenu.open()) {
             if (!changed) sessionMenu.input(result.pressed(), touch);
             return result;
@@ -742,6 +751,7 @@ final class UpstreamLinkedWorldView {
             link.close();
             dropTarget = null;
             inspectMenu.reset();
+            keyboard.dismiss();
             schematics.reset();
             command.reset();
             camera.follow();
@@ -763,7 +773,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
+        return keyboard.open() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
     }
 
     boolean blocksGameplay() {
@@ -783,6 +793,10 @@ final class UpstreamLinkedWorldView {
     }
 
     void drawControls(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
+        if (keyboard.open()) {
+            target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+            return;
+        }
         if (worldVisibleBelow() && drawn != null) pings.draw(0f, 192f / drawn.height(), worldLabel);
         if (targetActive()) {
             target.linkedWorldControls(zoom(), camera.following(), cursorX * Vars.tilesize,

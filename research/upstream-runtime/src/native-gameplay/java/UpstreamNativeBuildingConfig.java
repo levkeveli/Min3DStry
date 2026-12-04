@@ -1,7 +1,6 @@
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.BiFunction;
 
 import arc.struct.Seq;
 import mindustry.Vars;
@@ -113,7 +112,7 @@ final class UpstreamNativeBuildingConfig {
         for (var command : commands) rows.add(new Choice(command.localized(), command));
     }
 
-    void input(int pressed, int touch, Building visible, BiFunction<String, Integer, String> editText) {
+    void input(int pressed, int touch, Building visible, UpstreamNativeTextEntry.Editor editText) {
         int x = touch & 0xffff, y = touch >>> 16;
         if (confirmDiscard) {
             if ((pressed & b) != 0) {
@@ -156,8 +155,9 @@ final class UpstreamNativeBuildingConfig {
             apply(visible);
         } else if (target instanceof MessageBuild message) {
             int limit = ((MessageBlock)message.block).maxTextLength;
-            String edited = editText.apply((String)pending, limit);
-            if (edited != null && edited.length() <= limit) stage(edited);
+            editText.request("Message", (String)pending, limit, true, edited -> {
+                if (target == visible && edited.length() <= limit) stage(edited);
+            });
         } else {
             stage(choices.get(page * pageSize + focus - 1).value());
         }

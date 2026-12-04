@@ -82,8 +82,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false,
-        UpstreamTerrainRenderProbe::editProcessorText);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;

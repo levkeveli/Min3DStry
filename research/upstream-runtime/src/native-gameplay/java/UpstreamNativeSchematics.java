@@ -31,7 +31,7 @@ final class UpstreamNativeSchematics {
     private static final List<String> transformRows = List.of("Rotate left", "Rotate right", "Mirror horizontally",
         "Mirror vertically");
     private final WorldDraftGesture copy = new WorldDraftGesture();
-    private final BiFunction<String, Integer, String> editor;
+    private final UpstreamNativeTextEntry.Editor editor;
     private final UpstreamNativeFilePicker files;
     private final List<Entry> entries = new ArrayList<>();
     private final IntSeq overlay = new IntSeq();
@@ -52,10 +52,18 @@ final class UpstreamNativeSchematics {
     private int previewX, previewY, previewTiles, previewQueue;
 
     UpstreamNativeSchematics(BiFunction<String, Integer, String> editor) {
-        this(editor, new Fi("/"));
+        this(UpstreamNativeTextEntry.immediate(editor), new Fi("/"));
     }
 
     UpstreamNativeSchematics(BiFunction<String, Integer, String> editor, Fi fileRoot) {
+        this(UpstreamNativeTextEntry.immediate(editor), fileRoot);
+    }
+
+    UpstreamNativeSchematics(UpstreamNativeTextEntry.Editor editor) {
+        this(editor, new Fi("/"));
+    }
+
+    private UpstreamNativeSchematics(UpstreamNativeTextEntry.Editor editor, Fi fileRoot) {
         this.editor = editor;
         files = new UpstreamNativeFilePicker(fileRoot, editor);
     }
@@ -318,11 +326,11 @@ final class UpstreamNativeSchematics {
     }
 
     private void search() {
-        var answer = editor.apply(query, 100);
-        if (answer == null) return;
-        query = answer.trim();
-        libraryFocus = focus = 0;
-        reload();
+        editor.request("Search schematics", query, 100, false, answer -> {
+            query = answer.trim();
+            libraryFocus = focus = 0;
+            reload();
+        });
     }
 
     private void libraryAction(int row, boolean quickPlace) {
@@ -385,8 +393,9 @@ final class UpstreamNativeSchematics {
             }
             case 2 -> {
                 if (selectedFile == null) {
-                    String name = editor.apply("", 100);
-                    if (name != null && !name.isBlank()) save(name.trim(), false);
+                    editor.request("Save schematic", "", 100, false, name -> {
+                        if (!name.isBlank()) save(name.trim(), false);
+                    });
                 } else {
                     if (storage().hasClipboard()) ask("Overwrite clipboard.txt?", this::exportClipboard);
                     else exportClipboard();
@@ -482,14 +491,15 @@ final class UpstreamNativeSchematics {
                 notice = "Could not save. Enter a name or reopen the schematic.";
             }
         } else {
-            var text = editor.apply(metadataValue(row), row == 0 ? 100 : 500);
-            if (text == null) return;
-            metadata = switch (row) {
-                case 0 -> new Metadata(text, metadata.description(), metadata.tags());
-                case 1 -> new Metadata(metadata.name(), text, metadata.tags());
-                default -> new Metadata(metadata.name(), metadata.description(), text);
-            };
-            notice = "";
+            String title = row == 0 ? "Schematic name" : row == 1 ? "Schematic description" : "Schematic tags";
+            editor.request(title, metadataValue(row), row == 0 ? 100 : 500, row == 1, text -> {
+                metadata = switch (row) {
+                    case 0 -> new Metadata(text, metadata.description(), metadata.tags());
+                    case 1 -> new Metadata(metadata.name(), text, metadata.tags());
+                    default -> new Metadata(metadata.name(), metadata.description(), text);
+                };
+                notice = "";
+            });
         }
     }
 

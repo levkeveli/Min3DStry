@@ -27,6 +27,10 @@ final class UpstreamNativePossessionMenu {
     }
 
     boolean input(int pressed, int touch, Tile tile, Building visible, BiFunction<String, Integer, String> editor) {
+        return input(pressed, touch, tile, visible, UpstreamNativeTextEntry.immediate(editor));
+    }
+
+    boolean input(int pressed, int touch, Tile tile, Building visible, UpstreamNativeTextEntry.Editor editor) {
         int x = touch & 0xffff, y = touch >>> 16;
         if ((pressed & 2) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240)) {
             close();
