@@ -1,4 +1,5 @@
 import port.input.SelectGesture;
+import port.input.PilotCommand;
 import port.render.UpstreamCrackAtlas;
 import port.render.UpstreamFluidAtlas;
 import port.render.UpstreamLabelText;
@@ -1712,7 +1713,6 @@ public final class UpstreamSinglePlayerApp {
                     // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
                     input = (input & ~0xfffff) | linkedView.movementAxes();
                     input &= ~UpstreamSinglePlayerInput.WAVE_PRESSED;
-                    if (!linkedView.statusActive()) input &= ~UpstreamSinglePlayerInput.L_HELD;
                     touch = -1;
                 }
             }
@@ -1732,7 +1732,7 @@ public final class UpstreamSinglePlayerApp {
             pauseAxis = axis;
             if (linkedOverlayOwnsFrame) {
                 moveInput.setZero();
-                if (unit != null) weaponInput.update(unit, moveInput, false, false);
+                if (unit != null) weaponInput.updatePilot(unit, PilotCommand.IDLE);
             } else if (pauseOpen) {
                 if (settingsOpen) {
                     if (direction != 0) settingsMenu.move(direction);
@@ -1898,8 +1898,13 @@ public final class UpstreamSinglePlayerApp {
                     if (unit != null) {
                         boolean anchored = unit instanceof BlockUnitc;
                         boolean overlay = buildingControls.blocksWeaponInput();
-                        weaponInput.update(unit, moveInput, (anchored || weaponInput.aimMode()) && !moveInput.isZero(),
-                            fireHeld && !overlay && !Vars.state.isPaused());
+                        if (linkedView != null) {
+                            weaponInput.updatePilot(unit, overlay || Vars.state.isPaused() ? PilotCommand.IDLE
+                                : linkedView.pilotCommand());
+                        } else {
+                            weaponInput.update(unit, moveInput, (anchored || weaponInput.aimMode()) && !moveInput.isZero(),
+                                fireHeld && !overlay && !Vars.state.isPaused());
+                        }
                         if (anchored) moveInput.setZero();
                     }
                     if (weaponInput.aimMode()) moveInput.setZero();
