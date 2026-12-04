@@ -31,11 +31,83 @@ def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16):
     return tuple(colors["samples"][point] for point in world_samples)
 
 
+
+def verify_pilot_camera(proc, rpc, log, output, live):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TOOL name=PILOT", 100)
+    fire = "UPSTREAM_NATIVE_PILOT_FIRE live=true" if live else "UPSTREAM_SP_FIRE"
+    sp._wait_for_log(log, proc, rf"(?s){fire} shooting=true.*?{fire} shooting=false", 55)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 45)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT release=staged", 25)
+
+    actions = (
+        ("ZOOM_OUT", "0.5", None),
+        ("ZOOM_OUT", "0.25", None),
+        ("CORE", "0.25", False),
+        ("RESET", "1.0", None),
+        ("FOLLOW", "1.0", True),
+        ("ZOOM_IN", "2.0", None),
+        ("RESET", "1.0", None),
+    )
+    stages = []
+    sequence = "(?s)"
+    for action, factor, following in actions:
+        active = re.escape(factor)
+        follow = "(?:true|false)" if following is None else str(following).lower()
+        event = rf"UPSTREAM_NATIVE_CAMERA action={action} factor={active} follow={follow} draft="
+        pattern = sequence + event + r"([^\s]+)"
+        history = sp._wait_for_log(log, proc, pattern, 55)
+        stages.append(re.search(pattern, history).group(1))
+        sequence += event + r"[^\s]+.*?"
+        if action == "ZOOM_OUT" or factor == "2.0":
+            sp._wait_for_log(log, proc, rf"UPSTREAM_LINKED_WORLD_PRESENT factor={active}\b", 15)
+            capture(rpc, output / f"camera-{factor}x.png", (49, 271), 6)
+    if stages[0] == "none" or len(set(stages)) != 1:
+        raise AssertionError(f"Camera actions changed the staged tiles: {stages}")
+    if "UPSTREAM_TOUCH_PLAN " in history:
+        raise AssertionError("Pilot or Camera committed a staged build")
+    print(f"UPSTREAM_NATIVE_PILOT_CAMERA_REPLAY live={str(live).lower()} "
+          f"fire=started_stopped zoom=0.25,0.5,1,2 draft={stages[0]}", flush=True)
+
+
+def verify_zoom_persistence(args, azahar, config, log, server, server_log):
+    for stage in ("set", "reopen"):
+        selecting = stage == "set"
+        live = not selecting and server is not None
+        movie = args.output / f"zoom-{stage}.ctm"
+        buttons = {55: sp.KEY_SELECT | (1 << 9), 63: sp.KEY_SELECT | (1 << 9)} if selecting else {}
+        if live:
+            buttons[0] = sp.KEY_X
+        write_movie(movie, "new3ds", live=live, taps={}, buttons=buttons, seconds=75,
+                    button_durations={0: 22})
+        proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
+        try:
+            factor = "1.0" if selecting else "0.25"
+            first_frame = r"UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor="
+            output = sp._wait_for_log(log, proc, first_frame + r"[\d.]+", 130)
+            actual = re.search(first_frame + r"([\d.]+)", output).group(1)
+            if actual != factor:
+                raise AssertionError(f"{stage}: expected first frame at {factor}x, got {actual}x")
+            if selecting:
+                sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=0\.25\b", 90)
+            if live:
+                wait_for(server_log, server, r"Min3DStry ARM11 has connected", 30)
+        finally:
+            rpc.close()
+            sp._stop_proc(proc, azahar)
+            if log.is_file():
+                shutil.copyfile(log, args.output / f"zoom-{stage}.log")
+    print(f"UPSTREAM_NATIVE_ZOOM_PERSISTED original=1.0 restored=0.25 live={live}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
+    mode.add_argument("--zoom-persistence-only", action="store_true",
+                      help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Use the unmodified v160.8 server for a live Glacier match")
     parser.add_argument("--java", default="java")
@@ -72,11 +144,22 @@ def main():
     buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
     buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
     taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=450 + delay,
-                taps={when + delay: point for when, point in taps.items()},
-                buttons={when + delay: mask for when, mask in buttons.items()} |
-                        ({0: sp.KEY_X} if args.server else {}),
-                button_durations={when + delay: length for when, length in durations.items()})
+    seconds = 450
+    if args.pilot_camera_only:
+        delay = 0
+        seconds = 194
+        buttons = {116: sp.KEY_Y}
+        durations = {}
+        taps = {55: (160, 225), 62: (160, 225), 69: (80, 74), 76: (200, 112),
+                94: (265, 12), 101: (45, 72), 108: (200, 123), 124: (235, 74),
+                132: (160, 91), 140: (160, 91), 148: (160, 195), 155: (160, 142),
+                162: (160, 170), 169: (160, 116), 177: (160, 142)}
+    if not args.zoom_persistence_only:
+        write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
+                    taps={when + delay: point for when, point in taps.items()},
+                    buttons={when + delay: mask for when, mask in buttons.items()} |
+                            ({0: sp.KEY_X} if args.server else {}),
+                    button_durations={when + delay: length for when, length in durations.items()})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
@@ -85,18 +168,24 @@ def main():
         config, log = sp.az.resolve_azahar_paths(azahar)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
     isolated = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
-    server = None
+    server = server_log = None
     try:
         config.parent.mkdir(parents=True, exist_ok=True)
         initial = (originals[config] or b"").decode("utf-8")
         config.write_text(sp.az.patch_qt_config_text(initial, isolated), encoding="utf-8")
         if args.server:
             server, server_log = stock_session(args, args.output / "stock-server")
+        if args.zoom_persistence_only:
+            verify_zoom_persistence(args, azahar, config, log, server, server_log)
+            return
         proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, replay)
         try:
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor=1\.0", 130)
             if server is not None:
                 wait_for(server_log, server, r"Min3DStry ARM11 has connected", 30)
+            if args.pilot_camera_only:
+                verify_pilot_camera(proc, rpc, log, args.output, server is not None)
+                return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=0\.5\b", 10)
