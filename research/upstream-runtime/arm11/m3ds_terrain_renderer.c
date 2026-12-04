@@ -62,9 +62,9 @@ static M3DS_StockText stock_text;
 #include "m3ds_unit_build.h"
 #include "world_atlas_layout.h"
 
-// Retain at most 1.5 MiB of RGBA8 atlas backing in the default build.
+// Retain at most 3 MiB of RGBA8 atlas backing in the default build.
 #ifndef M3DS_WORLD_ATLAS_SLOTS
-#define M3DS_WORLD_ATLAS_SLOTS 24
+#define M3DS_WORLD_ATLAS_SLOTS 48
 #endif
 _Static_assert(M3DS_WORLD_ATLAS_SLOTS > 0, "The world atlas cache needs at least one slot");
 static struct {

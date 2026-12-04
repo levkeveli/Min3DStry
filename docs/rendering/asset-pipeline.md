@@ -73,10 +73,12 @@ With the cache reduced to three slots at compile time
 (`-DM3DS_WORLD_ATLAS_SLOTS=3`), the [stress build](https://github.com/levkeveli/Min3DStry/actions/runs/44860006787)
 also passed on both profiles. Run the live verifier with `--world-atlas`
 and `--world-atlas-recycle` to require the GPU submission and recycling
-event at spawn and check the original seam pixels. The default
-executable allows up to 24 slots. On each profile, all 8,328 pixels in
-the Core Nucleus crop outside the player unit area matched the earlier
-build.
+event at spawn and check the original seam pixels. On each profile, all 8,328
+pixels in the Core Nucleus crop outside the player unit area matched the
+earlier build.
+
+The default cache allows up to 48 slots (3 MiB of RGBA8 texture backing),
+subject to the linear-memory reserve for menu icons.
 
 Citro2D uses positive screen-space extents and flips the texture coordinates
 for negative sizes. A mirrored atlas fragment is placed by its distance from
