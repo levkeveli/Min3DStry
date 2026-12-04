@@ -236,7 +236,7 @@ public final class UpstreamRenderedNetworkProbe {
         if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
         if (!panel) {
             input = (input & ~0xfffff) | linkedView.movementAxes();
-            input &= ~(1 << 22);
+            input &= ~((1 << 20) | (1 << 22)); // Linked view owns X and Y.
             touch = -1;
         }
         return new UpstreamLiveNetworkProbe.FrameInput(input, touch, panel ? PilotCommand.IDLE : linkedView.pilotCommand());
