@@ -31,11 +31,50 @@ def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16):
     return tuple(colors["samples"][point] for point in world_samples)
 
 
+
+def verify_pilot_camera(proc, rpc, log, output, live):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TOOL name=PILOT", 100)
+    fire = "UPSTREAM_NATIVE_PILOT_FIRE live=true" if live else "UPSTREAM_SP_FIRE"
+    sp._wait_for_log(log, proc, rf"(?s){fire} shooting=true.*?{fire} shooting=false", 55)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 45)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT release=staged", 25)
+
+    actions = (
+        ("ZOOM_OUT", "0.5", None),
+        ("ZOOM_OUT", "0.25", None),
+        ("CORE", "0.25", False),
+        ("RESET", "1.0", None),
+        ("FOLLOW", "1.0", True),
+        ("ZOOM_IN", "2.0", None),
+        ("RESET", "1.0", None),
+    )
+    stages = []
+    sequence = "(?s)"
+    for action, factor, following in actions:
+        active = re.escape(factor)
+        follow = "(?:true|false)" if following is None else str(following).lower()
+        event = rf"UPSTREAM_NATIVE_CAMERA action={action} factor={active} follow={follow} draft="
+        pattern = sequence + event + r"([^\s]+)"
+        history = sp._wait_for_log(log, proc, pattern, 55)
+        stages.append(re.search(pattern, history).group(1))
+        sequence += event + r"[^\s]+.*?"
+        if action == "ZOOM_OUT" or factor == "2.0":
+            sp._wait_for_log(log, proc, rf"UPSTREAM_LINKED_WORLD_PRESENT factor={active}\b", 15)
+            capture(rpc, output / f"camera-{factor}x.png", (49, 271), 6)
+    if stages[0] == "none" or len(set(stages)) != 1:
+        raise AssertionError(f"Camera actions changed the staged tiles: {stages}")
+    if "UPSTREAM_TOUCH_PLAN " in history:
+        raise AssertionError("Pilot or Camera committed a staged build")
+    print(f"UPSTREAM_NATIVE_PILOT_CAMERA_REPLAY live={str(live).lower()} "
+          f"fire=started_stopped zoom=0.25,0.5,1,2 draft={stages[0]}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
+    parser.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Use the unmodified v160.8 server for a live Glacier match")
     parser.add_argument("--java", default="java")
@@ -66,7 +105,17 @@ def main():
             246: (200, 224), 252: (235, 74), 258: (160, 91),
             264: (160, 195), 270: (160, 142), 276: (160, 170),
             282: (160, 116), 288: (160, 142)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=352 + delay,
+    seconds = 352
+    if args.pilot_camera_only:
+        delay = 0
+        seconds = 194
+        buttons = {116: sp.KEY_Y}
+        durations = {}
+        taps = {55: (160, 225), 62: (160, 225), 69: (80, 74), 76: (200, 112),
+                94: (265, 12), 101: (45, 72), 108: (200, 123), 124: (235, 74),
+                132: (160, 91), 140: (160, 91), 148: (160, 195), 155: (160, 142),
+                162: (160, 170), 169: (160, 116), 177: (160, 142)}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -91,6 +140,9 @@ def main():
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor=1\.0", 130)
             if server is not None:
                 wait_for(server_log, server, r"Min3DStry ARM11 has connected", 30)
+            if args.pilot_camera_only:
+                verify_pilot_camera(proc, rpc, log, args.output, server is not None)
+                return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=0\.5\b", 10)
