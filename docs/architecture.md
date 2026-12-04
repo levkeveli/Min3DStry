@@ -70,7 +70,7 @@ aims independently of Circle Pad movement, L boosts supported units, and R
 fires. Pilot also captures a valid world contact and aims through the drawn
 bottom projection until release. UI touches and changes of context keep that
 contact from firing. Stock multiplayer snapshots carry pointer, fire and
-boost state.
+boost state. See the [New 3DS Pilot replay](ui/native-pilot-evidence.md).
 
 Camera is reachable from the second World Tools page by touch or button.
 It shows the active magnification and follow mode, offers both zoom steps,
