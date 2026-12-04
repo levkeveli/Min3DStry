@@ -98,7 +98,8 @@ def replay(args, fixture):
         capture_hud(rpc, emulator, args.output / "construction-before.png", False, 6)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1", 30)
         capture_hud(rpc, emulator, args.output / "construction-active.png", True, 20)
-        capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 70)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_SP_BUILT block=conveyor\b", 70)
+        capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 6)
         print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=three-stocked hud=active_then_hidden")
     finally:
         if rpc is not None:
