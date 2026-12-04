@@ -1,5 +1,6 @@
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.IntSupplier;
 
 import arc.Core;
 import arc.math.Mathf;
@@ -68,11 +69,11 @@ final class UpstreamLinkedMap {
     }
 
     void input(SelectGesture.Sample result, int touch, float seconds, LinkedWorldCamera camera) {
-        input(result, touch, seconds, camera, Arm11HidInput.axes());
+        input(result, touch, seconds, camera, Arm11HidInput::axes);
     }
 
     LinkedWorldCamera.TileTarget input(SelectGesture.Sample result, int touch, float seconds,
-                                       LinkedWorldCamera camera, int axes) {
+                                       LinkedWorldCamera camera, IntSupplier readAxes) {
         int pressed = result.pressed();
         if (options) {
             optionsInput(pressed, touch);
@@ -118,6 +119,7 @@ final class UpstreamLinkedMap {
         }
         x = Mathf.clamp(x + bit(pressed, 4) - bit(pressed, 5), 0, Vars.world.width() - 1);
         y = Mathf.clamp(y + bit(pressed, 6) - bit(pressed, 7), 0, Vars.world.height() - 1);
+        int axes = readAxes.getAsInt();
         float panX = (byte)(axes >> 16) / 127f;
         float panY = (byte)(axes >> 24) / 127f;
         if (panX * panX + panY * panY > 0.04f) map.move(-panX * 180f * seconds, panY * 180f * seconds);

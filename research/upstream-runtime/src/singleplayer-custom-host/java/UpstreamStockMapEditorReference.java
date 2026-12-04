@@ -166,7 +166,7 @@ public final class UpstreamStockMapEditorReference {
         overview.open(15 * Vars.tilesize, 16 * Vars.tilesize);
 
         var zoom = new SelectGesture.Sample(SelectGesture.R, SelectGesture.R, 0, false, false);
-        overview.input(zoom, -1, 0, camera, 0);
+        overview.input(zoom, -1, 0, camera, () -> 0);
         if (overview.zoomFactor() != 1.5f || !before.equals(camera.snapshot())) {
             throw new AssertionError("Editor overview zoom preserves the canvas camera");
         }
@@ -175,8 +175,8 @@ public final class UpstreamStockMapEditorReference {
         editor.beginStroke(editTool, 3, 3, Blocks.sand);
         editor.moveStroke(5, 5);
         var view = new SelectGesture.Sample(1, 1, 0, false, false);
-        overview.input(new SelectGesture.Sample(1 << 4, 1 << 4, 0, false, false), -1, 0, camera, 0);
-        var shown = overview.input(view, -1, 0, camera, 0);
+        overview.input(new SelectGesture.Sample(1 << 4, 1 << 4, 0, false, false), -1, 0, camera, () -> 0);
+        var shown = overview.input(view, -1, 0, camera, () -> 0);
         if (overview.open() || shown == null || shown.x() != 16 || shown.y() != 16
             || camera.following() || camera.zoom() != 0.5f || editor.tile(5, 5).floor() != Blocks.darksand) {
             throw new AssertionError("Overview View moves the editor camera without committing the staged line");
@@ -189,7 +189,7 @@ public final class UpstreamStockMapEditorReference {
         if (overview.zoomFactor() != 1.5f) throw new AssertionError("Editor overview retains its independent zoom");
         final var back = new SelectGesture.Sample(2, 2, 0, false, false);
         final var centered = camera.snapshot();
-        overview.input(back, -1, 0, camera, 0);
+        overview.input(back, -1, 0, camera, () -> 0);
         if (overview.open() || !centered.equals(camera.snapshot())) {
             throw new AssertionError("Back keeps the editor canvas at its previous center and magnification");
         }

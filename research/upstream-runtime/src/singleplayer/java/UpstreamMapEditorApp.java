@@ -140,7 +140,7 @@ final class UpstreamMapEditorApp {
             if (overviewOpen) {
                 if (sample.toggleMap()) overview.close();
                 else if (!changed) {
-                    var tile = overview.input(sample, touch, seconds, camera, Arm11HidInput.axes());
+                    var tile = overview.input(sample, touch, seconds, camera, Arm11HidInput::axes);
                     if (tile != null) {
                         if (!buttonLine) {
                             x = tile.x();
