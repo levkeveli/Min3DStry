@@ -143,7 +143,8 @@ final class UpstreamNativeSessionMenu {
             return;
         }
         int x = touch & 0xffff, y = touch >>> 16;
-        boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
+        boolean backButton = (pressed & (2 | (1 << 3))) != 0;
+        boolean back = backButton || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
         if (showingControls) {
             if (back) {
                 showingControls = false;
@@ -169,7 +170,7 @@ final class UpstreamNativeSessionMenu {
             if ((pressed & (1 << 5)) != 0) confirmFocus = false;
             if ((pressed & (1 << 4)) != 0) confirmFocus = true;
             boolean tapped = touch >= 0 && y >= 110 && y < 150;
-            if (back || (tapped && x < 160)) {
+            if (backButton || (tapped && x < 160)) {
                 confirming = null;
             } else if ((pressed & 1) != 0 || tapped) {
                 var action = confirming;

@@ -451,9 +451,11 @@ public final class UpstreamNativeDraftReference {
         menu.input(1, -1);
         require(menu.open() && menu.takeAction() == null, "Default confirmation keeps the connection");
         menu.input(1, -1);
+        menu.input(0, touch(160, 228));
         menu.input(1 << 4, -1);
         menu.input(1, -1);
-        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT, "Confirm disconnect");
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT,
+            "Touching the hidden Session footer leaves the disconnect confirmation active");
         menu.show(true, false, false, false);
         menu.input(0, touch(120, 90));
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
