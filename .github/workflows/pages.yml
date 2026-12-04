@@ -30,7 +30,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 site/generate_dashboard_data.py --out site/data.json --sha "$GITHUB_SHA"
-          sed -i "s/@SHA@/$GITHUB_SHA/g" site/index.html
+          sed -i "s/@SHA@/$GITHUB_SHA/g" site/dashboard.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
