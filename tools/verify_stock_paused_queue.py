@@ -54,6 +54,10 @@ return 'STOCK_LIVE_QUEUE_FIXTURE_READY';
 REBUILD_SETUP = """
 const rules=Vars.state.rules, team=rules.defaultTeam;
 rules.ghostBlocks=true; rules.derelictRepair=true;
+const items=team.core().items;
+items.set(Items.copper,500); items.set(Items.lead,500);
+if(items.get(Items.copper)!==500 || items.get(Items.lead)!==500)
+    throw 'Stock rebuild fixture is missing copper or lead';
 const sorter=Vars.world.tile(85,25);
 sorter.setBlock(Blocks.sorter,team,0);
 sorter.build.configureAny(Items.lead);
@@ -86,6 +90,26 @@ def assert_paused_snapshot(server, log, x, y, expected, marker):
     stock_command(server, log, 'js (() => {' + ' '.join(check.splitlines()) + '})()', marker)
 
 
+def verify_rebuild(proc, rpc, log, server, stock_log, output):
+    sp._wait_for_log(log, proc,
+                     r"(?s)UPSTREAM_NATIVE_DRAFT capture=REBUILD.*?UPSTREAM_NATIVE_DRAFT release=staged", 110)
+    capture(rpc, output / "live-rebuild-staged.png", (212, 460), 12)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=REBUILD plans=2", 45)
+    time.sleep(6)
+    check = """
+        const team=Vars.state.rules.defaultTeam;
+        const sorter=Vars.world.build(85,25), rebuilt=Vars.world.build(87,27);
+        if(sorter === null || sorter.block !== Blocks.sorter || sorter.team !== team ||
+            sorter.config() !== Items.lead || rebuilt === null ||
+            rebuilt.block !== Blocks.conveyor || rebuilt.team !== team || rebuilt.rotation !== 2)
+            throw 'Stock world did not rebuild the sorter and repair the derelict conveyor';
+        return 'STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE';
+    """
+    stock_command(server, stock_log, "js (() => {" + " ".join(check.splitlines()) + "})()",
+                  "STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE")
+    print("STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE", flush=True)
+
+
 def replay_live(args):
     output = args.output.resolve()
     sd = output / "sdmc"
@@ -106,6 +130,11 @@ def replay_live(args):
         buttons.update({217: sp.KEY_B, 260: sp.KEY_A})
         # Consecutive two-second touch windows are one continuous drag across the rebuild area.
         taps.update({228: (160, 225), 238: (80, 192), 248: (208, 136), 250: (272, 88)})
+    if args.rebuild_only:
+        movie = output / "live-rebuild.ctm"
+        exit_at = 151
+        buttons = {0: sp.KEY_X, 88: sp.KEY_A}
+        taps = {52: (160, 225), 61: (80, 192), 72: (208, 136), 74: (272, 88)}
     write_movie(movie, "new3ds", live=True, seconds=exit_at + 9, buttons=buttons, taps=taps,
                 button_durations={0: 22, exit_at: 4})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
@@ -120,7 +149,7 @@ def replay_live(args):
         server, stock_log = stock_session(args, output / "stock-server")
         stock_command(server, stock_log, "js (() => {" + " ".join(LIVE_SETUP.splitlines()) + "})()",
                       "STOCK_LIVE_QUEUE_FIXTURE_READY")
-        if args.rebuild:
+        if args.rebuild or args.rebuild_only:
             stock_command(server, stock_log, "js (() => {" + " ".join(REBUILD_SETUP.splitlines()) + "})()",
                           "STOCK_LIVE_REBUILD_FIXTURE_READY")
         config.parent.mkdir(parents=True, exist_ok=True)
@@ -130,6 +159,9 @@ def replay_live(args):
         proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
         sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY", 130)
         wait_for(stock_log, server, r"Min3DStry ARM11 has connected", 30)
+        if args.rebuild_only:
+            verify_rebuild(proc, rpc, log, server, stock_log, output)
+            return
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=true", 100)
         capture(rpc, output / "live-queue-paused.png", (49, 271), 6)
         placement = r"UPSTREAM_TOUCH_PLAN block=conveyor x=(\d+) y=(\d+)"
@@ -156,20 +188,7 @@ def replay_live(args):
         stock_command(server, stock_log, "js (() => {" + " ".join(check.splitlines()) + "})()",
                       "STOCK_LIVE_QUEUE_BUILT_AFTER_RESUME")
         if args.rebuild:
-            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=REBUILD plans=2", 110)
-            time.sleep(6)
-            check = """
-                const team=Vars.state.rules.defaultTeam;
-                const sorter=Vars.world.build(85,25), rebuilt=Vars.world.build(87,27);
-                if(sorter === null || sorter.block !== Blocks.sorter || sorter.team !== team ||
-                    sorter.config() !== Items.lead || rebuilt === null ||
-                    rebuilt.block !== Blocks.conveyor || rebuilt.team !== team || rebuilt.rotation !== 2)
-                    throw 'Stock world did not rebuild the sorter and repair the derelict conveyor';
-                return 'STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE';
-            """
-            stock_command(server, stock_log, "js (() => {" + " ".join(check.splitlines()) + "})()",
-                          "STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE")
-            print("STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE", flush=True)
+            verify_rebuild(proc, rpc, log, server, stock_log, output)
         sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT", 65)
         print(f"STOCK_LIVE_QUEUE_REPLAY x={x} y={y} paused=retained cancel_last=removed resumed=constructed")
     finally:
@@ -197,10 +216,12 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--rebuild", action="store_true", help="Also rebuild a destroyed stock building and repair a derelict")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rebuild", action="store_true", help="Also rebuild a destroyed stock building and repair a derelict")
+    mode.add_argument("--rebuild-only", action="store_true", help="Replay only the stock rebuild and repair workflow")
     args = parser.parse_args()
-    if args.rebuild and args.rom is None:
-        parser.error("--rebuild requires --rom")
+    if (args.rebuild or args.rebuild_only) and args.rom is None:
+        parser.error("the rebuild replay requires --rom")
     if args.rom is not None and args.output is None:
         parser.error("--rom requires --output")
     args.server = args.server.resolve()

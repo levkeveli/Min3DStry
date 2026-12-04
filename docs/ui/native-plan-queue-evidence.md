@@ -21,6 +21,22 @@ python3 tools/verify_stock_paused_queue.py --rom <rom> \
   --server <server-release.jar> --output <directory>
 ```
 
-The grouped JVM fixture verifies Rebuild area using the stock destruction
-event and checks eligibility for derelict repair. Rebuild area still needs
-an emulator replay. Physical New 3DS verification remains pending.
+## Rebuild and derelict repair
+
+The New 3DS Azahar client from [ARM11 build 47425249681](https://github.com/levkeveli/Min3DStry/actions/runs/47425249681)
+ran revision `770a0b12418bdb5756c1883910e741f97ac9cbf7` with ROM SHA-256
+`ACEF6BDA378C9ABF31615CE7B78560D38982F99AE133D892A313D6DFBA766170`.
+An unmodified v160.8 Java server created a real destruction record for a
+Lead sorter at (85, 25) and a derelict conveyor facing rotation 2 at (87, 27).
+The fixture gave the allied core 500 copper and 500 lead before the client joined.
+
+The client staged one area and submitted two plans. The server confirmed an
+allied sorter with its Lead filter restored and an allied conveyor still at
+rotation 2. The builder queue was empty after completion, and the allied core
+held 498 copper and 498 lead. The grouped JVM fixture also covers exclusion
+of deleted ghosts and the derelict repair rule toggle.
+
+![Two stock rebuild plans staged on the bottom screen](evidence/native-plan-queue/live-rebuild-staged.png)
+
+Run the focused replay with `--rebuild-only`, the corresponding ARM11 ROM and
+the stock server JAR. Physical New 3DS verification remains pending.
