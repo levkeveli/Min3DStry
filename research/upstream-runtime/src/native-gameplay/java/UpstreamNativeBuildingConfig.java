@@ -2,6 +2,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import arc.graphics.Color;
 import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.ai.UnitCommand;
@@ -10,6 +11,10 @@ import mindustry.entities.Units;
 import mindustry.gen.Building;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
+import mindustry.world.Block;
+import mindustry.world.blocks.power.LightBlock;
+import mindustry.world.blocks.power.LightBlock.LightBuild;
+import mindustry.world.blocks.units.Reconstructor;
 import mindustry.world.blocks.logic.MessageBlock;
 import mindustry.world.blocks.logic.MessageBlock.MessageBuild;
 import mindustry.world.blocks.logic.SwitchBlock.SwitchBuild;
@@ -48,13 +53,14 @@ final class UpstreamNativeBuildingConfig {
         if (!Units.canInteract(Vars.player, building)) return "Cannot configure this team's building";
         if (!building.block.configurable || !building.shouldShowConfigure(Vars.player)
             || building.shouldHideConfigure(Vars.player)) return "Building is not configurable here";
-        var block = building.block;
-        if (!(building instanceof MessageBuild || building instanceof UnitFactoryBuild
-            || building instanceof ReconstructorBuild || block instanceof Constructor
-            || block instanceof PayloadRouter || block instanceof PayloadSource
-            || block.configurations.containsKey(Item.class) || block.configurations.containsKey(Liquid.class)
-            || block.configurations.containsKey(Boolean.class))) return "Configuration form unavailable";
-        return null;
+        return supportsForm(building.block) ? null : "Configuration form unavailable";
+    }
+
+    static boolean supportsForm(Block block) {
+        return block instanceof MessageBlock || block instanceof UnitFactory || block instanceof Reconstructor
+            || block instanceof Constructor || block instanceof PayloadRouter || block instanceof PayloadSource
+            || block instanceof LightBlock || block.configurations.containsKey(Item.class)
+            || block.configurations.containsKey(Liquid.class) || block.configurations.containsKey(Boolean.class);
     }
 
     void show(Building building) {
@@ -81,6 +87,8 @@ final class UpstreamNativeBuildingConfig {
         var block = building.block;
         if (building instanceof MessageBuild) {
             rows.add(new Choice("Edit text", null));
+        } else if (building instanceof LightBuild) {
+            rows.add(new Choice("Edit color", null));
         } else if (building instanceof UnitFactoryBuild factory) {
             var plans = ((UnitFactory)block).plans;
             rows.add(new Choice("No production", -1));
@@ -90,10 +98,14 @@ final class UpstreamNativeBuildingConfig {
                     rows.add(new Choice(unit.localizedName, i));
                 }
             }
-            if (factory.canSetCommand()) addCommands(rows, factory.unit().commands);
+            if (factory.canSetCommand()) {
+                addCommands(rows, factory.unit().commands);
+                rows.add(new Choice("Reset output command", null));
+            }
         } else if (building instanceof ReconstructorBuild reconstructor) {
             var unit = reconstructor.unit();
             addCommands(rows, unit == null ? Vars.content.unitCommands() : unit.commands);
+            rows.add(new Choice("Reset output command", null));
         } else if (block.configurations.containsKey(Boolean.class)) {
             rows.add(new Choice("On", true));
             rows.add(new Choice("Off", false));
@@ -158,6 +170,14 @@ final class UpstreamNativeBuildingConfig {
             editText.request("Message", (String)pending, limit, true, edited -> {
                 if (target == visible && edited.length() <= limit) stage(edited);
             });
+        } else if (target instanceof LightBuild) {
+            editText.request("Light color  /  RRGGBB or RRGGBBAA", colorHex(), 9, false, edited -> {
+                if (target != visible) return;
+                String hex = edited.trim();
+                if (hex.startsWith("#")) hex = hex.substring(1);
+                if (!validColor(hex)) notice = "Enter a valid RGB or RGBA hex color";
+                else stage(Color.valueOf(hex).rgba());
+            });
         } else {
             stage(choices.get(page * pageSize + focus - 1).value());
         }
@@ -188,7 +208,7 @@ final class UpstreamNativeBuildingConfig {
             notice = "Configuration changed. Cancel and reopen.";
             return;
         }
-        if (!(target instanceof MessageBuild)
+        if (!(target instanceof MessageBuild) && !(target instanceof LightBuild)
             && choices(target).stream().noneMatch(choice -> Objects.equals(pending, choice.value()))) {
             notice = "Selection is no longer available";
             return;
@@ -216,7 +236,21 @@ final class UpstreamNativeBuildingConfig {
             discardFocused, enabled);
     }
 
+    private static boolean validColor(String hex) {
+        if (hex.length() != 6 && hex.length() != 8) return false;
+        for (int i = 0; i < hex.length(); i++) {
+            char c = hex.charAt(i);
+            if ((c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F')) return false;
+        }
+        return true;
+    }
+
+    private String colorHex() {
+        return new Color().set((Integer)pending).toString();
+    }
+
     private String pendingLabel() {
+        if (target instanceof LightBuild) return (dirty ? "Pending  /  #" : "Current  /  #") + colorHex();
         if (target instanceof MessageBuild) {
             String message = (String)pending;
             return (dirty ? "Pending  /  " : "Current  /  ")
