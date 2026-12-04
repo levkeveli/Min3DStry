@@ -86,6 +86,8 @@ at 0.5×. Zooming the overview changed it to 1.5×. View centred the canvas on
 SHA-256 was `7749FFBFEA3E76B1A0A391F43EE3D340018A118809DB0C22CBA1099253B49339`.
 The grouped replay still fails on Undo as described below.
 
+![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
+
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
 used revision `0d3cb85510adbb9aa55916e094d2541b77f50c1a` and ROM SHA-256
 `ee6ff91fa105a214502bbae9ad73e5e4fa963b8737a11add7f11561441ae349c`. The

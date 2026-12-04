@@ -138,7 +138,7 @@ def replay(args, model, azahar, config, log):
                 sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP open=true factor=1\.0\b", 25)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5\b", 25)
                 overview_image = output / "editor-overview.png"
-                capture(rpc, overview_image, (45, 460), 12)
+                capture(rpc, overview_image, (45, 460), 12, top_color_count=8)
                 unused_footer = (200, 460)
                 colors = sp.az.inspect_png(overview_image.read_bytes(), (unused_footer,))
                 if colors["samples"][unused_footer] != (21, 25, 29):
