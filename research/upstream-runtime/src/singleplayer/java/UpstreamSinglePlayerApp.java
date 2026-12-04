@@ -376,7 +376,8 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void returnToTitle() {
-        Vars.player.clearUnit();
+        // A map editor started directly from the title never creates a local player.
+        if (Vars.player != null) Vars.player.clearUnit();
         resetWorldInput();
         pauseAxis = 0;
         previousVisualFrame = 0;
