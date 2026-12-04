@@ -190,6 +190,10 @@ final class UpstreamLinkedWorldView {
             if (!changed) sessionMenu.input(result.pressed(), touch);
             return result;
         }
+        if (status.waves().open()) {
+            if (!changed) status.waves().input(result.pressed(), touch);
+            return result;
+        }
         if (result.toggleMap() && Vars.player != null) {
             draft.interrupt(touching);
             schematics.interrupt(touching);
@@ -261,6 +265,7 @@ final class UpstreamLinkedWorldView {
             return result;
         } else if (tab == GameplayTabs.STATUS) {
             status.input(result.pressed(), touch);
+            if (status.waves().open()) return result;
         } else if (tab == GameplayTabs.BUILD) {
             if ((result.pressed() & (1 << 11)) != 0) {
                 schematics.showLibrary();
@@ -783,6 +788,7 @@ final class UpstreamLinkedWorldView {
             inspectMenu.reset();
             keyboard.dismiss();
             sessionMenu.closeDatabase();
+            status.waves().close();
             schematics.reset();
             build.closeDetails();
             command.reset();
@@ -805,7 +811,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return keyboard.open() || chat.open() || build.detailsOpen() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
+        return keyboard.open() || chat.open() || build.detailsOpen() || tools || planQueue.open() || sessionMenu.open() || status.waves().open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
     }
 
     boolean blocksGameplay() {
@@ -888,6 +894,11 @@ final class UpstreamLinkedWorldView {
         }
         if (sessionMenu.open()) {
             sessionMenu.draw(target, !multiplayer && !hosting && Vars.state.isPaused());
+            target.linkedTabs(-1);
+            return;
+        }
+        if (status.waves().open()) {
+            status.waves().draw(target);
             target.linkedTabs(-1);
             return;
         }

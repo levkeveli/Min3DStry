@@ -6,6 +6,7 @@ import arc.math.geom.Point2;
 import arc.mock.MockAudio;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
+import mindustry.ai.WaveSpawner;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
@@ -15,6 +16,7 @@ import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.AdminRequestCallPacket;
 import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
@@ -24,6 +26,7 @@ import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.net.Net;
+import mindustry.net.Packets.AdminAction;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
@@ -92,6 +95,88 @@ public final class UpstreamNativeDraftReference {
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
+        verifyNativeWaves();
+    }
+
+    private static void verifyNativeWaves() {
+        var status = new UpstreamNativeStatusTab();
+        var waves = status.waves();
+        status.input(1 << 10, -1);
+        require(waves.open(), "X reaches waves from Status");
+        waves.input(2, -1);
+        status.input(0, touch(260, 39));
+        require(waves.open(), "The Waves header is a stylus target");
+
+        var state = Vars.state;
+        var rules = state.rules;
+        var oldSpawner = Vars.spawner;
+        var offline = Vars.net;
+        boolean admin = Vars.player.admin;
+        boolean originalWaves = rules.waves, originalWaveSending = rules.waveSending;
+        int wave = state.wave, enemies = state.enemies;
+        float time = state.wavetime;
+        var originalGameState = state.getState();
+        var spawns = new int[1];
+        try {
+            state.set(mindustry.core.GameState.State.playing);
+            Vars.spawner = new WaveSpawner() {
+                @Override
+                public void spawnEnemies() {
+                    spawns[0]++;
+                }
+
+                @Override
+                public boolean isSpawning() {
+                    return spawns[0] != 0 && !Vars.net.client();
+                }
+            };
+            rules.waves = rules.waveSending = true;
+            state.enemies = 1;
+            waves.input(1, -1);
+            require(!UpstreamNativeWaveMenu.canSend() && state.wave == wave, "Active enemies block early waves");
+            state.enemies = 0;
+            rules.waveSending = false;
+            waves.input(0, touch(120, 114));
+            require(state.wave == wave, "Rules can disable early waves");
+            rules.waveSending = true;
+            rules.waves = false;
+            require(!UpstreamNativeWaveMenu.canSend(), "No wave action in a wave-free match");
+            rules.waves = true;
+            waves.input(1, -1);
+            require(state.wave == wave + 1 && spawns[0] == 1 && !UpstreamNativeWaveMenu.canSend(),
+                "Offline A calls stock skipWave and prevents another wave while spawning");
+            waves.input(1, -1);
+            require(state.wave == wave + 1, "A cannot bypass the stock spawn check");
+
+            var sent = new AdminRequestCallPacket[1];
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("sendClient")) sent[0] = (AdminRequestCallPacket)args[0];
+                    return null;
+                });
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            Vars.player.admin = false;
+            waves.input(0, touch(120, 114));
+            require(sent[0] == null && !UpstreamNativeWaveMenu.canSend(), "Ordinary clients cannot send waves");
+            Vars.player.admin = true;
+            waves.input(0, touch(120, 114));
+            require(sent[0] != null && sent[0].action == AdminAction.wave && sent[0].other == Vars.player
+                && state.wave == wave + 1, "The admin stylus action sends the stock request without a local wave");
+            waves.input(0, touch(160, 227));
+            require(!waves.open(), "Back returns to the Status overview");
+        } finally {
+            Vars.spawner = oldSpawner;
+            Vars.net = offline;
+            Vars.player.admin = admin;
+            rules.waves = originalWaves;
+            rules.waveSending = originalWaveSending;
+            state.wave = wave;
+            state.wavetime = time;
+            state.enemies = enemies;
+            state.set(originalGameState);
+        }
+        System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
     }
 
     private static void verifyQueue() {
