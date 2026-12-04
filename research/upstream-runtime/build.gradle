@@ -1310,11 +1310,18 @@ tasks.register('prepareUpstreamProbe') {
                 'UTF-8')
             def stagedDrawOperation = sourceDir.get().file('mindustry/editor/DrawOperation.java').asFile
             def drawOperation = stagedDrawOperation.getText('UTF-8')
+            def historyRead = 'long l = array.get(i);'
             def historyApply = 'setTile(editor.tile(TileOp.x(l), TileOp.y(l)), TileOp.type(l), TileOp.value(l));'
-            if (drawOperation.count(historyApply) != 1) {
-                throw new GradleException('Pinned editor history apply changed')
+            if ([historyRead, historyApply].any { drawOperation.count(it) != 1 }) {
+                throw new GradleException('Pinned editor history changed')
             }
-            stagedDrawOperation.setText(drawOperation.replace(historyApply, """if(editor instanceof Arm11MapEditor arm) arm.traceHistory("before", l);
+            ['undo', 'redo'].each { phase ->
+                def step = "public void ${phase}(){".toString()
+                if (drawOperation.count(step) != 1) throw new GradleException("Pinned editor ${phase} changed")
+                drawOperation = drawOperation.replace(step, step + "\n        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntries(\"${phase}\", array.size);")
+            }
+            stagedDrawOperation.setText(drawOperation.replace(historyRead, """${historyRead}
+        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntry(i, l);""").replace(historyApply, """if(editor instanceof Arm11MapEditor arm) arm.traceHistory("before", l);
         ${historyApply}
         if(editor instanceof Arm11MapEditor arm) arm.traceHistory("after", l);"""), 'UTF-8')
         }

@@ -96,3 +96,10 @@ The grouped native replay fails at Undo. On this build the painted tile
 restores the original floor. Native undo/redo and physical verification remain
 open, along with map selection, remaining map-info forms, brush controls,
 resizing, generation and playtesting.
+
+The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
+confirmed that ARM11 records the original Ice floor at (75, 125) with stock
+content ID 74. The first Undo and Redo still reported Crater Stone and the
+trace did not report applying the record at that tile. The diagnostic can
+now log the number of entries passed to the stock undo and redo loops and
+the decoded position of each applied record. Enable it with `--trace-undo`.
