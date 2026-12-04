@@ -60,30 +60,47 @@ public final class UpstreamNativeDraftReference {
         plans.add(completed, pending);
         queue.remember(unit, plans);
         require(unit.plans().size == 3 && !unit.updateBuilding()
-            && !UpstreamLiveNetworkProbe.builderTransmitsPlans(unit), "Pending plans do not resume a paused builder");
+            && !UpstreamLiveNetworkProbe.builderActive(unit), "Pending plans do not resume a paused builder");
         var pausedSnapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 6,
-            UpstreamLiveNetworkProbe.builderTransmitsPlans(unit));
-        require(!pausedSnapshot.building && pausedSnapshot.plans == null, "Paused stock snapshot does not resume remote builder");
+            UpstreamLiveNetworkProbe.builderActive(unit));
+        require(!pausedSnapshot.building && pausedSnapshot.plans == unit.plans() && pausedSnapshot.plans.size == 3,
+            "Paused stock snapshot transmits pending plans without activating the server builder");
+        var payload = new java.io.ByteArrayOutputStream();
+        pausedSnapshot.write(new arc.util.io.Writes(new java.io.DataOutputStream(payload)));
+        byte[] bytes = payload.toByteArray();
+        var received = new mindustry.gen.ClientSnapshotCallPacket();
+        received.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))),
+            bytes.length);
+        received.handled();
+        require(!received.building && received.plans != null && received.plans.size == 3
+                && received.plans.first().x == earlier.x && received.plans.first().y == earlier.y,
+            "The stock wire serializer retains the paused queue and false building flag");
         unit.plans().remove(completed, true);
         Vars.world.tile(completed.x, completed.y).setBlock(Blocks.conveyor, Team.sharded);
         require(queue.cancelLast(unit) == 1 && unit.plans().first() == earlier && unit.plans().size == 1
                 && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
             "Cancel only pending identities in the last stroke and preserve completed work");
-        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderTransmitsPlans(unit),
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderActive(unit),
             "Resuming a builder sends the remaining plans");
-        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderTransmitsPlans(unit));
+        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderActive(unit));
         require(snapshot.building && snapshot.plans == unit.plans(), "Resume uses the stock snapshot queue");
         queue.show();
         queue.input(1, -1);
-        queue.input(0, touch(100, 222));
+        queue.input(1 << 20, touch(100, 222));
         require(unit.plans().isEmpty(), "Cancel the selected pending plan by identity");
         unit.addBuild(earlier);
         unit.addBuild(pending);
-        queue.input(0, touch(221, 222));
+        queue.input(1 << 20, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        require(!unit.updateBuilding(), "Holding Pause does not toggle the builder again");
+        queue.input(1 << 20, touch(31, 222));
+        require(unit.updateBuilding(), "A new stylus press can resume the builder");
+        queue.input(1 << 20, touch(221, 222));
         queue.input(1, -1);
         require(unit.plans().size == 2, "Default confirmation keeps pending plans");
-        queue.input(0, touch(221, 222));
-        queue.input(0, touch(220, 121));
+        queue.input(1 << 20, touch(221, 222));
+        queue.input(1 << 20, touch(220, 121));
         require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
             "Cancel all only clears pending builder work");
 

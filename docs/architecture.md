@@ -51,10 +51,10 @@ validation before it adds plans. Line geometry uses v160.8 Placement helpers;
 the native route passes the selected block into the original A* pathfinder.
 
 Plan Queue pages the controlled unit's real pending plans and operates on
-their identities. Cancel last affects only plans from the last stroke that
-remain pending. Cancel all requires confirmation. Builder pause stops the
-stock builder and its active-plan snapshots while the gameplay session
-continues. Rebuild area reads the team's recorded destroyed buildings and
+their identities. Cancel last affects pending plans from the last confirmed
+World stroke, including Rebuild. Cancel all requires confirmation. While a
+builder is paused, snapshots still carry its pending queue and send a false
+building flag so the stock server keeps the plans and stops construction. The stock server fixture in tools/verify_stock_paused_queue.py checks the same queue before pause, during pause, and after resume. Rebuild area reads the team's recorded destroyed buildings and
 preserves their block, rotation and configuration.
 
 - [Upstream source runtime & resource probes](../research/upstream-runtime/README.md): Pinned Mindustry v160.8 + Arc `7445105cd2` compiled with TeaVM C (`-Os` default with dead-string pruning in `arm11/prepare.py`, callsite compaction in `arm11/compact_callsites.py`, and `arm11/build.sh`) against `libctru` adapters and verified across JVM, host C, and Azahar `2126.2` Old/New 3DS modes.
