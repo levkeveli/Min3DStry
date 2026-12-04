@@ -13,6 +13,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 TIER_C_LABELS = {
@@ -122,7 +123,10 @@ def fetch_pr_files(repo: str, pr_number: int, token: str) -> list[str]:
         batch = json.loads(raw)
         if not batch:
             break
-        files.extend(item["filename"] for item in batch)
+        for item in batch:
+            files.append(item["filename"])
+            if item.get("previous_filename"):
+                files.append(item["previous_filename"])
         if len(batch) < 100:
             break
         page += 1
@@ -213,29 +217,66 @@ def is_main_verification_fix(labels: set[str], title: str, body: str) -> bool:
     )
 
 
+def is_site_only(paths: list[str]) -> bool:
+    return bool(paths) and all(
+        path.startswith("site/") and Path(path).suffix.lower() in {
+            ".html", ".css", ".js", ".png", ".svg", ".jpg", ".jpeg", ".webp",
+            ".ico", ".woff", ".woff2", ".ttf", ".txt",
+        } for path in paths
+    )
+
+
+def runtime_tree(root: str, commit: dict, token: str) -> dict:
+    tree_sha = commit["commit"]["tree"]["sha"]
+    _, raw = github_request(f"{root}/git/trees/{tree_sha}", token)
+    tree = json.loads(raw)
+    if tree.get("truncated"):
+        raise ValueError("GitHub truncated the source tree")
+    return {
+        entry["path"]: (entry["mode"], entry["sha"])
+        for entry in tree["tree"]
+        if entry["path"] != "site" or entry["type"] != "tree"
+    }
+
+
 def main_verification_status(repo: str, token: str) -> tuple[str, list[str], list[str]]:
-    """Return main's HEAD, verification blockers, and workflow files without runs."""
+    """Return main HEAD, blockers on equivalent runtime inputs, and missing runs."""
     root = f"https://api.github.com/repos/{repo}"
     _, raw = github_request(f"{root}/commits/main", token)
-    main_sha = json.loads(raw)["sha"]
+    commit = json.loads(raw)
+    main_sha = commit["sha"]
+    equivalent_shas = [main_sha]
+    if commit.get("parents"):
+        expected_tree = runtime_tree(root, commit, token)
+        # Walk first-parent history only while every non-Pages input is identical.
+        for _ in range(32):
+            if not commit.get("parents"):
+                break
+            parent_sha = commit["parents"][0]["sha"]
+            _, raw = github_request(f"{root}/commits/{parent_sha}", token)
+            parent = json.loads(raw)
+            if runtime_tree(root, parent, token) != expected_tree:
+                break
+            equivalent_shas.append(parent["sha"])
+            commit = parent
+    def latest_run(filename: str, sha: str) -> dict | None:
+        _, raw = github_request(
+            f"{root}/actions/workflows/{filename}/runs"
+            f"?branch=main&head_sha={sha}&per_page=100", token
+        )
+        return next((run for run in json.loads(raw)["workflow_runs"]
+                     if run.get("head_sha") == sha
+                     and run.get("event") in {"push", "workflow_dispatch"}
+                     and (run.get("head_repository") or {}).get("full_name", "").lower()
+                     == repo.lower()), None)
+
     blockers = []
     missing_workflows = []
     for filename, name in HEAVY_VERIFY_WORKFLOWS.items():
-        _, raw = github_request(
-            f"{root}/actions/workflows/{filename}/runs"
-            f"?branch=main&head_sha={main_sha}&per_page=100", token
-        )
-        run = next(
-            (
-                run for run in json.loads(raw)["workflow_runs"]
-                if run.get("head_sha") == main_sha
-                and run.get("event") in {"push", "workflow_dispatch"}
-                and (run.get("head_repository") or {}).get("full_name", "").lower() == repo.lower()
-            ),
-            None,
-        )
+        run = next((result for sha in equivalent_shas
+                    if (result := latest_run(filename, sha)) is not None), None)
         if run is None:
-            blockers.append(f"{name}: no run on main HEAD")
+            blockers.append(f"{name}: no run on equivalent main inputs")
             missing_workflows.append(filename)
         elif run.get("conclusion") != "success":
             blockers.append(f"{name}: {run.get('conclusion') or run['status']}")
@@ -265,7 +306,8 @@ def cmd_classify(_: argparse.Namespace) -> int:
     changed_files = fetch_pr_files(repo, pr_number, token)
     labels = {lbl["name"].strip().lower() for lbl in pr.get("labels", [])}
     is_fix_pr = is_main_verification_fix(labels, pr.get("title") or "", pr.get("body") or "")
-    if is_fix_pr:
+    site_only = same_repo and pr.get("changed_files", 3000) < 3000 and is_site_only(changed_files)
+    if is_fix_pr or site_only:
         labels.discard(MAIN_VERIFY_BLOCKED)
     tier, tier_reasons = classify_risk_tier(changed_files, sorted(labels))
     metadata_errors = validate_pr_metadata(pr.get("body"))
@@ -279,7 +321,7 @@ def cmd_classify(_: argparse.Namespace) -> int:
             f"{MAIN_VERIFY_BLOCKED}: post-merge verification hold. "
             f"The fixing/reverting PR must carry {MAIN_VERIFY_FIX}."
         )
-    elif base_ref == "main" and not is_fix_pr:
+    elif base_ref == "main" and not (is_fix_pr or site_only):
         try:
             sha, blockers, _ = main_verification_status(repo, token)
         except (RuntimeError, ValueError, OSError) as exc:

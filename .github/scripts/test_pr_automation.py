@@ -32,7 +32,7 @@ class MainVerificationTests(unittest.TestCase):
         ]
         for runs, expected in (
             ([success, *unrelated], []),
-            (unrelated, ["3DS full build: no run on main HEAD"]),
+            (unrelated, ["3DS full build: no run on equivalent main inputs"]),
             ([dict(success, conclusion="timed_out"), success], ["3DS full build: timed_out"]),
             ([dict(success, status="queued", conclusion=None)], ["3DS full build: queued"]),
         ):
@@ -53,6 +53,47 @@ class MainVerificationTests(unittest.TestCase):
                     )
                     for call in request.call_args_list[1:]:
                         self.assertIn("branch=main&head_sha=current", call.args[0])
+
+    def test_site_only_rejects_runtime_paths_and_generators(self) -> None:
+        self.assertTrue(pr_automation.is_site_only(["site/index.html", "site/art/font.woff"]))
+        for paths in ([], ["site/generate_dashboard_data.py"], ["site/index.html", "src/world.c"]):
+            self.assertFalse(pr_automation.is_site_only(paths))
+
+    def test_renamed_runtime_file_is_detected(self) -> None:
+        with mock.patch.object(pr_automation, "github_request", return_value=(200, json.dumps([
+            {"filename": "site/old.txt", "previous_filename": "src/old.c"}
+        ]))):
+            paths = pr_automation.fetch_pr_files("owner/repo", 1, "token")
+        self.assertFalse(pr_automation.is_site_only(paths))
+
+    def test_site_commit_inherits_only_identical_runtime_tree(self) -> None:
+        def commit(sha, parent):
+            return {"sha": sha, "commit": {"tree": {"sha": sha + "-tree"}},
+                    "parents": [{"sha": parent}] if parent else []}
+
+        def tree(runtime):
+            return {"tree": [
+                {"path": "src", "mode": "040000", "type": "tree", "sha": runtime},
+                {"path": "site", "mode": "040000", "type": "tree", "sha": "irrelevant"},
+            ]}
+
+        run = {"head_sha": "verified", "event": "push", "conclusion": "success",
+               "head_repository": {"full_name": "owner/repo"}}
+        no_runs = {"workflow_runs": []}
+        for runtime, blocked in (("same", False), ("different", True)):
+            with self.subTest(runtime=runtime):
+                responses = [commit("current", "verified"), tree("same"),
+                             commit("verified", None), tree(runtime)]
+                responses += [no_runs, no_runs] if blocked else [
+                    no_runs, {"workflow_runs": [run]}, no_runs, {"workflow_runs": [run]}
+                ]
+                with mock.patch.object(pr_automation, "github_request", side_effect=[
+                    (200, json.dumps(response)) for response in responses
+                ]):
+                    sha, blockers, missing = pr_automation.main_verification_status("owner/repo", "token")
+                self.assertEqual(sha, "current")
+                self.assertEqual(bool(blockers), blocked)
+                self.assertEqual(bool(missing), blocked)
 
     def test_green_main_releases_only_automation_labels(self) -> None:
         repo = "owner/repo"

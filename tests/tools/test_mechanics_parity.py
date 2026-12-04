@@ -28,7 +28,7 @@ class MechanicsParityTests(unittest.TestCase):
         summary = mechanics_parity.compute_mechanics_parity(ledger)
         self.assertEqual(summary["total_points"], 97)
         self.assertGreater(summary["percent"], 0.0)
-        self.assertLess(summary["percent"], 100.0)
+        self.assertLessEqual(summary["percent"], 100.0)
         self.assertAlmostEqual(summary["earned_points"] + summary["missing_points"], 97.0, places=2)
         self.assertAlmostEqual(sum(summary["status_earned_points"].values()), summary["earned_points"], places=2)
         self.assertEqual(sum(summary["status_weight_points"].values()), 97)

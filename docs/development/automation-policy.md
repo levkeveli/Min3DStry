@@ -108,24 +108,23 @@ continues to select its own checks for the standalone runtime.
 
 ## ARM11 smoke scope
 
-The scope job selects checks from the changed paths on PRs and main pushes.
-Shared runtime changes run three smoke jobs. The unified build stages pinned
-v160.8 inputs, verifies packaged stock audio, and publishes one ROM with the
-matching server JAR and atlas metadata. The offline job replays Ground Zero
-and saves and reloads it. Campaign save or fixture changes also replay
-Frozen Forest from its stock backup and check that the replacement preserves
-that backup. The stock Java server reopens the resulting save. The multiplayer
-and audio job checks a stock-server session and replays stock campaign audio. Both replay jobs download the same
-ROM and use checksum-pinned Azahar 2126.2 in New 3DS mode on separate GitHub-hosted runners.
+On pushes to `main`, the scope job selects the routine replays from the changed
+paths. The unified build stages pinned v160.8 inputs, verifies packaged stock
+audio, and publishes one ROM with the matching server JAR and atlas metadata.
+The offline replay checks Ground Zero movement, mining, building, and
+save/reload. The live replay checks the stock server protocol and title-screen
+join when networking is in scope, and campaign audio when audio is in scope.
+Both groups can run concurrently, using the same ROM with checksum-pinned
+Azahar 2126.2 in New 3DS mode.
 
-Live audio changes select the multiplayer and audio job. Live graphics and
-client changes select both replay jobs. Narrow changes to standalone probes
-still select their corresponding checks. Runtime Markdown updates alone
-skip the workflow's heavy jobs. Shared inputs, workflow edits, and unavailable
-change lists select both unified replay jobs. Manual dispatch defaults to
-`full_suite=true` and also runs the standalone matrix, including the
-independent JVM and generated-C reference comparisons. Set
-`full_suite=false` to run only the unified build and both replays.
+Run `Upstream ARM11 smoke` manually with `full_suite=true` before a release or
+for targeted investigation. This adds the standalone JVM and generated-C
+diagnostics and the longer campaign, research, processor, discovery, building,
+and hosting replays. Replay evidence archives include the group name. The extended replays refresh
+feature evidence when dispatched. The routine run covers the core journeys
+listed above. Set
+`full_suite=false` to run the routine replays, or select a dedicated dispatch
+option for the processor, mod, or public directory checks.
 
 The unified New 3DS multiplayer replay holds START for five emulated seconds
 after the movement inputs. It requires both the client leave marker and the
@@ -159,20 +158,28 @@ owns the required checks, AI review, and Pages deployment.
 ## Two-lane CI gating
 
 The fast lane requires `Bootstrap checks`, `PR policy gate`, and `AI review`.
-`3DS full build` and `Upstream ARM11 smoke` run on relevant PRs as non-required
-checks and on every push to `main`. Strict branch protection requires PR
-branches to be up to date with `main` before merging.
+`3DS full build` and `Upstream ARM11 smoke` run on pushes to `main` that change files outside `site/` and can be
+dispatched manually. Strict
+branch protection requires PR branches to be up to date with `main` before
+merging. Same-repo PRs limited to static files under `site/` still require
+the fast lane and AI review, and can merge during a runtime verification
+hold. Moves from outside `site/`, changes to the dashboard generator, and
+maintainer holds follow the normal policy.
 
 The policy gate and `main-verify-alert.yml` both check the latest same-repo
-push or manual run for each heavy workflow on the current `main` HEAD. The
-gate fails until both runs succeed. A missing, pending, cancelled or failed
-run blocks ordinary PRs, as does an API error in the policy gate. Results from
-older commits are ignored.
+push or manual run for each heavy workflow by workflow filename, using
+`main` commits. PR-head workflow runs and individual matrix job names are
+unused by this gate. A previous first-parent commit
+can supply the result only when its Git tree matches the current tree at
+every path outside `site/`. The lookup stops at the first difference. A
+missing, pending, cancelled or failed run blocks runtime PRs, as does
+an API error in the policy gate.
 
 The alert checks main after either heavy workflow completes, hourly, and on
 manual dispatch. While verification is blocked, it opens a tracking issue
-and applies `main-verify-blocked` to open PRs targeting `main`, except for the
-repair PR. Once both workflows pass on the current HEAD, it removes the
+and applies `main-verify-blocked` to open PRs targeting `main`, except for a
+repair PR or qualifying static-site PR. Once both workflows pass for the
+current runtime inputs, it removes the
 automation labels, retries failed policy gates on open non-draft PRs without
 maintainer holds, and closes the tracking issue. If a push produces no run,
 the alert dispatches the missing workflow on `main` to verify the current
@@ -196,6 +203,5 @@ apply. The alert creates both verification labels and clears them once main
 is green.
 
 Separately, `pr-triage.yml` checks open PRs targeting `main` every six hours.
-It retries failed, timed-out, or startup-failed heavy PR workflows once per
-head SHA, using a comment to record the attempt. It moves PRs with more than
-seven days of inactivity to draft.
+It can retry a failed legacy heavy PR run once per head SHA and moves PRs
+with more than seven days of inactivity to draft.

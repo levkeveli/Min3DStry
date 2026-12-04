@@ -1,32 +1,41 @@
+import arc.Core;
 import arc.files.Fi;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.util.Random;
 import mindustry.Vars;
 import mindustry.content.Blocks;
-import mindustry.content.SectorPresets;
 import mindustry.core.GameState.State;
 import mindustry.gen.Player;
 import mindustry.logic.LAssembler;
 import mindustry.logic.LCategory;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.net.Net;
+import mindustry.world.Tile;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Runs inside the unmodified v160.8 Java server. */
 public final class UpstreamProcessorConfigurationReference {
+    public static void main(String[] args) throws Exception {
+        if (args.length != 1) throw new IllegalArgumentException("Expected a stock map");
+        var session = UpstreamSinglePlayerSession.create(new Fi(args[0]).parent(), "en");
+        session.start(new Fi(args[0]), null, "stock-processor");
+        System.out.println(run());
+    }
+
     public static String run() throws Exception {
-        Vars.logic.reset();
-        Vars.world.loadSector(SectorPresets.groundZero.sector);
         var team = Vars.state.rules.defaultTeam;
-        var processorTile = Vars.world.tile(129, 60);
-        var canvasTile = Vars.world.tile(131, 60);
+        var processorTile = floor(60, 60);
+        var canvasTile = floor(62, 60);
+        var worldTile = floor(64, 60);
         processorTile.setBlock(Blocks.microProcessor, team);
         canvasTile.setBlock(Blocks.canvas, team);
+        worldTile.setBlock(Blocks.worldProcessor, team);
         var processor = (LogicBuild)processorTile.build;
         var canvas = (CanvasBuild)canvasTile.build;
+        var worldProcessor = (LogicBuild)worldTile.build;
 
         processor.configured(null, canvas.pos());
         if (processor.links.size != 1 || processor.links.first().x != canvas.tileX()) {
@@ -52,7 +61,7 @@ public final class UpstreamProcessorConfigurationReference {
                 || UpstreamProcessorConfiguration.MAX_COMPRESSED_BYTES != maxCompressed) {
             throw new AssertionError("Processor editor limits differ from stock LogicBlock");
         }
-        String boundary = "#" + "é".repeat((maxSource - 2) / 2) + "\n";
+        String boundary = "#" + "\u01F8".repeat((maxSource - 2) / 2) + "\n";
         byte[] boundaryConfig = UpstreamProcessorConfiguration.encode(processor, boundary);
         if (boundaryConfig == null) throw new AssertionError("The stock UTF-8 byte boundary was rejected");
         processor.configured(null, boundaryConfig);
@@ -73,7 +82,7 @@ public final class UpstreamProcessorConfigurationReference {
             throw new AssertionError("Validation changed the running program");
         }
         checkInstructionEditing();
-        checkProcessorPalette(processor);
+        checkProcessorPalette(processor, worldProcessor);
         return "UPSTREAM_PROCESSOR_EDIT_REFERENCE source=exact links=preserved canvas=5 limits=checked instructions=stock palette=ok";
     }
 
@@ -83,7 +92,36 @@ public final class UpstreamProcessorConfigurationReference {
         return limit.getInt(null);
     }
 
-    private static void checkProcessorPalette(LogicBuild processor) throws Exception {
+    private static Tile floor(int x, int y) {
+        Tile tile = Vars.world.tile(x, y);
+        tile.setBlock(Blocks.air);
+        tile.setFloor(Blocks.snow.asFloor());
+        tile.setOverlay(Blocks.air);
+        return tile;
+    }
+
+    /** The stock @editor.worldprocessors.editname action configures a privileged tag. */
+    private static void checkProcessorName(LogicBuild processor, Fi clipboard) throws Exception {
+        boolean editing = Vars.state.rules.allowEditWorldProcessors;
+        try {
+            Vars.state.rules.allowEditWorldProcessors = true;
+            processor.tag = "fixture";
+            var config = new UpstreamBuildingConfig();
+            config.editProcessorsWith(original -> original + "!", clipboard);
+            config.open(processor);
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 106);
+            if (!"fixture!".equals(processor.tag)) {
+                throw new AssertionError("The stock name action did not configure the world-processor tag");
+            }
+            System.out.println("UPSTREAM_PROCESSOR_NAME_REFERENCE tag=fixture! privileged=true");
+        } finally {
+            Vars.state.rules.allowEditWorldProcessors = editing;
+        }
+    }
+
+    private static void checkProcessorPalette(LogicBuild processor, LogicBuild worldProcessor) throws Exception {
         var previousPlayer = Vars.player;
         var clipboard = Files.createTempFile("min3ds-processor-palette-", ".mlog");
         try {
@@ -103,7 +141,8 @@ public final class UpstreamProcessorConfigurationReference {
 
             config.open(processor);
             config.tap(160, 156);
-            config.tap(160, 181);
+            config.tap(268, 215);
+            config.tap(160, 56);
             config.tap(160, 81);
             config.tap(50, 215);
             config.tap(160, 56);
@@ -113,6 +152,8 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("The instruction palette did not apply the edit or preserve its link");
             }
             checkVariables(config, processor);
+            checkProgramActions(config, processor);
+            checkProcessorName(worldProcessor, new Fi(clipboard.toFile()));
         } finally {
             Vars.player = previousPlayer;
             Files.deleteIfExists(clipboard);
@@ -161,6 +202,58 @@ public final class UpstreamProcessorConfigurationReference {
                 throw new AssertionError("Closing the inspector changed the running program or left it paused");
             }
             System.out.println("UPSTREAM_PROCESSOR_VARIABLES_REFERENCE number=2.5 globals=stock pause=ok source=unchanged");
+        } finally {
+            Vars.net = net;
+            Vars.state.set(state);
+        }
+    }
+
+    private static void checkProgramActions(UpstreamBuildingConfig config, LogicBuild processor) {
+        var net = Vars.net;
+        var state = Vars.state.getState();
+        String program = LAssembler.write(LAssembler.read("set result 7\nend\n", false));
+        try {
+            Vars.net = new Net(null);
+            Vars.state.set(State.playing);
+            processor.configured(null, UpstreamProcessorConfiguration.encode(processor, program));
+            processor.executor.runOnce();
+            if (processor.executor.counter.numval == 0) throw new AssertionError("The fixture did not run");
+            var links = processor.links.copy();
+
+            config.open(processor);
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 81);
+            if (config.isOpen() || processor.executor.counter.numval != 0 || !processor.code.equals(program)) {
+                throw new AssertionError("Restart did not reset the original executor with unchanged source");
+            }
+
+            // The confirmation rows follow the wrapped stock prompt, then OK and Cancel.
+            int descriptionRows = UpstreamLogicVariables.wrapRows(Core.bundle.get("logic.clear.confirm")).size;
+            int ok = 56 + descriptionRows * UpstreamBuildMenu.ROW_HEIGHT;
+            int cancel = ok + UpstreamBuildMenu.ROW_HEIGHT;
+
+            config.open(processor);
+            config.tap(160, 156);
+            config.tap(160, 131);
+            config.tap(160, 56);
+            config.tap(160, cancel);
+            if (!processor.code.equals(program) || !config.isOpen()) {
+                throw new AssertionError("Cancel changed the original source");
+            }
+
+            config.tap(160, 56);
+            config.tap(160, ok);
+            if (!processor.code.equals(program) || !config.isOpen()) {
+                throw new AssertionError("Clearing sent a configuration before leaving the editor");
+            }
+            config.tap(160, 215);
+            if (config.isOpen() || !processor.code.isEmpty() || processor.executor.instructions.length != 0
+                    || processor.links.size != links.size || processor.links.first().x != links.first().x
+                    || processor.links.first().y != links.first().y) {
+                throw new AssertionError("Leaving the editor did not apply the cleared program with original links");
+            }
+            System.out.println("UPSTREAM_PROCESSOR_ACTIONS_REFERENCE restart=stock clear=stock cancel=preserved links=unchanged");
         } finally {
             Vars.net = net;
             Vars.state.set(state);
