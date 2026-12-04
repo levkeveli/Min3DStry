@@ -120,7 +120,7 @@ static struct {
     C2D_SpriteSheet sheet;
     int32_t id, catalog;
     bool requested;
-} menu_icons[6];
+} menu_icons[12];
 static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int clip_left, clip_top, clip_right, clip_bottom;
 static int32_t draws;
@@ -1762,7 +1762,7 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
     catalog_label("Map", 160, 6, 0.43f, 100, text);
 }
 
-static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
+static bool draw_menu_icon_at(int row, int32_t id, int32_t catalog, float x, float y, float size) {
     if (id < 0) return false;
     if (!menu_icons[row].requested || menu_icons[row].id != id || menu_icons[row].catalog != catalog) {
         // FrameBegin completed the previous frame before any row texture can be replaced.
@@ -1777,9 +1777,101 @@ static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
     if (!menu_icons[row].sheet) return false;
     C2D_Image image = C2D_SpriteSheetGetImage(menu_icons[row].sheet, 0);
     C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
-    float icon_scale = fminf(20.0f / image.subtex->width, 20.0f / image.subtex->height);
-    return C2D_DrawImageAt(image, 27 - image.subtex->width * icon_scale / 2,
-        y + (23 - image.subtex->height * icon_scale) / 2, 0.5f, NULL, icon_scale, icon_scale);
+    float icon_scale = fminf(size / image.subtex->width, size / image.subtex->height);
+    return C2D_DrawImageAt(image, x - image.subtex->width * icon_scale / 2,
+        y - image.subtex->height * icon_scale / 2, 0.5f, NULL, icon_scale, icon_scale);
+}
+
+static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
+    return draw_menu_icon_at(row, id, catalog, 27, y + 11.5f, 20);
+}
+
+static bool linked_pane(void) {
+    if (!linked_bottom || !frame_open || !catalog_buffer) return false;
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_TextBufClear(catalog_buffer);
+    return true;
+}
+
+static void linked_cell(float x, float y, float w, float h, const char *label, bool selected, bool enabled) {
+    const u32 edge = C2D_Color32(71, 81, 90, 255);
+    const u32 fill = selected ? C2D_Color32(208, 170, 101, 255) : C2D_Color32(38, 45, 52, 255);
+    const u32 text = selected ? C2D_Color32(22, 26, 30, 255)
+        : enabled ? C2D_Color32(233, 236, 238, 255) : C2D_Color32(170, 180, 188, 255);
+    C2D_DrawRectSolid(x, y, 0.5f, w, h, edge);
+    C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill);
+    if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
+}
+
+void m3ds_terrain_linked_tabs(int32_t selected) {
+    if (!linked_pane()) return;
+    static const char *const labels[] = {"STATUS", "WORLD", "BUILD"};
+    for (int i = 0; i < 3; i++) linked_cell(i * 107, 0, i == 2 ? 106 : 107, 24, labels[i], i == selected, true);
+}
+
+void m3ds_terrain_linked_world_footer(int32_t place, int32_t staged, int32_t valid, int32_t tools,
+                                      int32_t has_recipe, int32_t focus) {
+    if (!linked_pane()) return;
+    if (tools) {
+        linked_cell(0, 76, 160, 40, "Inspect", focus == 0, true);
+        linked_cell(160, 76, 160, 40, has_recipe ? "Place last" : "Choose a recipe in Build",
+            focus == 1 && has_recipe, has_recipe);
+        return;
+    }
+    if (!place) {
+        linked_cell(0, 216, 128, 24, "Inspect", false, true);
+        linked_cell(128, 216, 64, 24, "Tools", false, true);
+        return;
+    }
+    linked_cell(0, 216, 64, 24, "Rotate left", false, true);
+    linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    linked_cell(128, 216, 64, 24, "Tools", false, true);
+    linked_cell(192, 216, 64, 24, valid || !staged ? "Place" : "Blocked", staged && valid, staged && valid);
+    linked_cell(256, 216, 64, 24, "Back", false, true);
+}
+
+static void linked_page_footer(int32_t page, int32_t pages, const char *mode, float zoom) {
+    linked_cell(0, 216, 80, 24, "Previous", false, page > 1);
+    linked_cell(80, 216, 108, 24, mode, false, mode != NULL);
+    char factor[32];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(188, 216, 52, 24, factor, false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, page < pages);
+}
+
+void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t resources, int32_t page,
+                                    int32_t pages, float zoom) {
+    if (!linked_pane()) return;
+    char heading[36];
+    snprintf(heading, sizeof(heading), "%s  %ld/%ld", resources ? "Resources" : "Overview",
+        (long)page, (long)pages);
+    linked_cell(8, 28, 304, 24, heading, false, true);
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
+        rows += strlen(rows) + 1;
+    }
+    linked_page_footer(page, pages, resources ? "Overview" : "Resources", zoom);
+}
+
+void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
+                                   const char *requirements, int32_t page, int32_t pages, float zoom) {
+    if (!linked_pane()) return;
+    linked_cell(8, 26, 40, 26, "<", false, true);
+    linked_cell(48, 26, 224, 26, category, false, true);
+    linked_cell(272, 26, 40, 26, ">", false, true);
+    for (int i = 0; i < 12; i++) {
+        int x = 8 + 76 * (i % 4), y = 56 + 36 * (i / 4);
+        linked_cell(x, y, 73, 33, NULL, i == focus, ids[i] >= 0);
+        if (ids[i] >= 0) draw_menu_icon_at(i, ids[i], block_catalog, x + 36.5f, y + 16.5f, 25);
+    }
+    catalog_label(name, 160, 169, 0.47f, 302, C2D_Color32(233, 236, 238, 255));
+    catalog_label(requirements, 160, 188, 0.43f, 302, C2D_Color32(170, 180, 188, 255));
+    char pagination[32];
+    snprintf(pagination, sizeof(pagination), "%ld/%ld", (long)page, (long)pages);
+    linked_page_footer(page, pages, pagination, zoom);
 }
 
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {

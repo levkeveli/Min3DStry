@@ -308,12 +308,16 @@ final class UpstreamLiveBuildControls {
             plan = new BuildPlan(x, y, rotation, block());
             if (!plan.placeable(unit.team())) return;
         }
+        queuePlan(unit, plan, block(), rotation);
+    }
+
+    static void queuePlan(Unit unit, BuildPlan plan, Block selected, int rotation) {
         unit.addBuild(plan);
-        Vars.player.selectedBlock = block();
+        Vars.player.selectedBlock = selected;
         Vars.player.selectedRotation = rotation;
         System.out.println("UPSTREAM_LIVE_BUILD_PLAN x=" + plan.x + " y=" + plan.y + " rotation=" + plan.rotation);
         System.out.println("UPSTREAM_TOUCH_PLAN block=" + (plan.breaking ? "break" : plan.block.name)
-            + " x=" + x + " y=" + y + " rotation=" + plan.rotation);
+            + " x=" + plan.x + " y=" + plan.y + " rotation=" + plan.rotation);
     }
 
     private boolean contains(int x, int y) {
