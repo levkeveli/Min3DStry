@@ -828,7 +828,7 @@ final class UpstreamLinkedWorldView {
         var team = Vars.player.team();
         var core = team.core();
         UpstreamNativeResourceCounts.construction(Vars.player.unit(), core == null ? null : core.items,
-            Vars.state.rules.isInfiniteResources(team), constructionResources);
+            constructionResources);
         if (constructionResources.size != 0) {
             target.linkedConstructionResources(constructionResources.items, constructionResources.size / 2);
         }

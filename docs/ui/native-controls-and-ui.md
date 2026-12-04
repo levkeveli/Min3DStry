@@ -12,7 +12,7 @@ If the accompanying UI guide and PNG sketches are present, use them as visual re
 
 ## 2. Display and visual contract
 
-Use logical coordinates: top 400 x 240 per eye, bottom 320 x 240. Both New 3DS sizes use the same layout. Keep normal world graphics on top, including buildings, units, terrain and gameplay effects. Put game UI below, including the wave counter, health bars, reticle, labels, grid, build ghosts, selection/range circles, connection overlays, chat and menu panels. The construction materials strip is the sole gameplay HUD on top. Place it in the lower-left corner only while the local builder is actively constructing, with stock item sprites and current allied core counts for the active plan's requirements. Clear it as soon as the plan finishes or is canceled. World previews and diagnostic overlays render only on the bottom.
+Use logical coordinates: top 400 x 240 per eye, bottom 320 x 240. Both New 3DS sizes use the same layout. Keep normal world graphics on top, including buildings, units, terrain and gameplay effects. Put game UI below, including the wave counter, health bars, reticle, labels, grid, build ghosts, selection/range circles, connection overlays, chat and menu panels. The construction materials strip is the sole gameplay HUD on top. Place it in the lower-left corner only while the local builder is actively constructing, with stock item sprites and current allied core counts for the active plan's stocked requirements. Clear it as soon as the plan finishes or is canceled. World previews and diagnostic overlays render only on the bottom.
 
 Bottom geometry is fixed:
 
@@ -154,8 +154,8 @@ WORLD: show the world with a subtle grid, shared tile cursor, tool label, releva
 STATUS Resources shows every item currently stocked in the allied core in one
 bottom-screen grid, with its stock sprite and exact count. Entries disappear when
 their count reaches zero. The heading distinguishes an empty core from a missing
-core. During construction, the current recipe can still show a zero for a
-required material.
+core. The construction strip also hides required materials at zero and clears
+when none of the active recipe's materials are in stock.
 
 BUILD: use a paged 4 x 3 block grid, category controls, selected recipe name/cost/availability, details and local Blocks/Schematics/Favourites selectors. Within the 192-pixel body, a practical reference is 8-pixel side padding, about 7-pixel vertical padding, a 23-pixel category row, 3-pixel grid gaps, about 34-pixel-high cells, and a compact selected-item summary. Keep all controls inside the available height. D-pad reaches every local selector and page; L/R categories do not change the main tab. Show why content is locked/unavailable. Use actual content data rather than the screenshots' example subset.
 

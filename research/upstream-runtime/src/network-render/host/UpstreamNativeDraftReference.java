@@ -318,35 +318,40 @@ public final class UpstreamNativeDraftReference {
         require(block != null, "The stock catalogue has a copper, lead and graphite recipe");
         var plan = new BuildPlan(tile.x, tile.y, 0, block);
         unit.updateBuilding(true);
-        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
         require(counts.isEmpty(), "A preview off the queue never shows the top HUD");
         unit.plans().add(plan);
-        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
         require(counts.size == 6 && resourceCount(counts, Items.graphite.id) == 95
             && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.copper.id) == 1207,
             "Only the three required materials and live totals appear during construction");
         items.remove(Items.copper, 11);
-        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
         require(resourceCount(counts, Items.copper.id) == 1196, "Changing stock inventory updates the amount");
         items.set(Items.graphite, 0);
-        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
-        require(resourceCount(counts, Items.graphite.id) == 0, "An active recipe still identifies its missing material");
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.size == 4 && resourceCount(counts, Items.graphite.id) == Integer.MIN_VALUE,
+            "A depleted construction material disappears without leaving an empty slot");
+        UpstreamNativeResourceCounts.construction(unit, new mindustry.world.modules.ItemModule(), counts);
+        require(counts.isEmpty(), "With no stocked recipe materials the active HUD is hidden");
+        UpstreamNativeResourceCounts.construction(unit, null, counts);
+        require(counts.isEmpty(), "With no allied core the active HUD is hidden");
         unit.updateBuilding(false);
-        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
         require(counts.isEmpty(), "Paused builder hides the active HUD");
         unit.updateBuilding(true);
         tile.setBlock(block, Team.sharded);
         try {
-            UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+            UpstreamNativeResourceCounts.construction(unit, items, counts);
             require(counts.isEmpty(), "Completing a tile hides the HUD before the stock queue is cleaned up");
         } finally {
             tile.setBlock(oldBlock);
         }
         unit.plans().clear();
-        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
         require(counts.isEmpty(), "Cancellation also clears the HUD");
         System.out.println("UPSTREAM_NATIVE_RESOURCE_COUNTS items=" + Vars.content.items().size
-            + " grid=positive-only live=stock required=3 finished=hidden canceled=hidden");
+            + " grid=positive-only construction=positive-only required=3 finished=hidden canceled=hidden");
     }
 
     private static int resourceCount(arc.struct.IntSeq data, int item) {
