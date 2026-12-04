@@ -55,15 +55,16 @@ final class UpstreamMapEditorApp {
     }
 
     void open() throws IOException {
-        if (source.exists()) editor.beginEdit(MapIO.createMap(source, true));
+        boolean existing = source != null && source.exists();
+        if (existing) editor.beginEdit(MapIO.createMap(source, true));
         else editor.beginEdit(200, 200);
         x = editor.width() / 2;
         y = editor.height() / 2;
-        System.out.println("UPSTREAM_EDITOR_OPEN source=" + (source.exists() ? source.name() : "new")
+        System.out.println("UPSTREAM_EDITOR_OPEN source=" + (existing ? source.name() : "new")
             + " width=" + editor.width() + " height=" + editor.height());
     }
 
-    void run(UpstreamTerrainDrawProbe.Viewport viewport) {
+    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) {
         this.viewport = viewport;
         for (Block block : Vars.content.blocks()) {
             if (block.inEditor && block.buildVisibility != BuildVisibility.debugOnly
@@ -81,8 +82,7 @@ final class UpstreamMapEditorApp {
         selected = Math.max(0, palette.indexOf(Blocks.stone, true));
         updateLabel(palette.get(selected).localizedName);
         if (session != null) {
-            runNative();
-            return;
+            return runNative();
         }
         UpstreamSinglePlayerInput.poll();
         int input;
@@ -110,9 +110,10 @@ final class UpstreamMapEditorApp {
             viewport.draw(renderLegacyWorld);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
+        return false;
     }
 
-    private void runNative() {
+    private boolean runNative() {
         camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
         Arm11HidInput.poll();
         int held;
@@ -128,7 +129,7 @@ final class UpstreamMapEditorApp {
             if (panel) {
                 var action = session.input(pressed, touch);
                 switch (action) {
-                    case EXIT -> { return; }
+                    case EXIT -> { return true; }
                     case EXPORT -> { if (save()) session.exported(); else session.exportFailed(); }
                     case UNDO -> undoNative();
                     case REDO -> redoNative();
@@ -146,6 +147,7 @@ final class UpstreamMapEditorApp {
             viewport.drawLinked(drawn, null, renderWorld, !session.open(), renderControls);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
+        return false;
     }
 
     private void applyNativeWorldInput(SelectGesture.Sample sample, int touch, long now, float seconds) {

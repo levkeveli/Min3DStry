@@ -246,6 +246,10 @@ public final class UpstreamSinglePlayerApp {
                     return;
                 }
                 if (editorRequested) {
+                    if (titleRequested && usesNativeUi()) {
+                        if (!runTitleEditor(atlas, mapDir.child("maps"))) return;
+                        continue;
+                    }
                     var source = !titleRequested && args.length >= 2 ? new Fi(args[1]) : mapDir.child("editor-map.msav");
                     var output = !titleRequested && args.length >= 3 ? new Fi(args[2]) : null;
                     var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi());
@@ -382,6 +386,52 @@ public final class UpstreamSinglePlayerApp {
         Vars.logic.reset();
         session.application().runPosted();
         System.out.println("UPSTREAM_TITLE_RETURN");
+    }
+
+    private boolean runTitleEditor(Fi atlas, Fi mapsDirectory) {
+        var packagedMaps = UpstreamCustomGameMaps.discover(new Fi("/romfs/maps/default"), null);
+        var picker = new UpstreamNativeEditorPicker(new Fi("/"), mapsDirectory, packagedMaps);
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER bundled=" + packagedMaps.size());
+        while (true) {
+            port.input.Arm11HidInput.poll();
+            while (picker.open()) {
+                long nextFrame = System.nanoTime() + FRAME_NS;
+                if (port.input.Arm11HidInput.poll() < 0) return false;
+                int pressed = port.input.Arm11HidInput.pressed();
+                int touch = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+                picker.input(pressed, touch);
+                if (!picker.open()) break;
+                target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+                try {
+                    picker.draw(target);
+                } finally {
+                    target.end();
+                }
+                while (System.nanoTime() < nextFrame) Thread.yield();
+            }
+
+            var selected = picker.choice();
+            if (selected == null) return true;
+            var previousEditor = Vars.editor;
+            try {
+                var editor = new UpstreamMapEditorApp(target, selected.source(), null, mapsDirectory, true);
+                try {
+                    if (selected.source() != null && !selected.source().exists()) throw new IOException("Map no longer exists");
+                    editor.open();
+                } catch (IOException | RuntimeException failure) {
+                    System.out.println("UPSTREAM_NATIVE_EDITOR_OPEN_FAILED " + failure.getMessage());
+                    picker.failedToOpen();
+                    returnToTitle();
+                    continue;
+                }
+                loadInterfaceGraphics(atlas);
+                if (!editor.run(viewport)) return false;
+                returnToTitle();
+                return true;
+            } finally {
+                Vars.editor = previousEditor;
+            }
+        }
     }
 
     private void prepareSession(Fi mapDir, String bundleTag, Settings settings) {
