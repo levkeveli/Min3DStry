@@ -40,7 +40,9 @@ void m3ds_terrain_linked_tabs(int32_t selected);
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
                                       int32_t has_recipe, int32_t focus, int32_t zoom_hint);
 void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count);
-void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t resources, int32_t page, int32_t pages,
+void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, const char *heading, float zoom);
+void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t count);
+void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page, int32_t pages,
                                     float zoom);
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
                                    int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,

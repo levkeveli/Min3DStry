@@ -32,6 +32,7 @@ final class UpstreamLinkedWorldView {
     private final boolean multiplayer;
     private boolean canHost, hosting;
     private final IntSeq preview = new IntSeq();
+    private final IntSeq constructionResources = new IntSeq();
     private WorldDraftGesture.Endpoints previewEndpoints;
     private UpstreamNativeDraftPlanner.Tool previewTool;
     private Block previewRecipe;
@@ -424,6 +425,17 @@ final class UpstreamLinkedWorldView {
 
     boolean statusActive() {
         return tab == GameplayTabs.STATUS && !map.open();
+    }
+
+    void drawConstructionResources(UpstreamTerrainRenderProbe target) {
+        if (Vars.player == null) return;
+        var team = Vars.player.team();
+        var core = team.core();
+        UpstreamNativeResourceCounts.construction(Vars.player.unit(), core == null ? null : core.items,
+            constructionResources);
+        if (constructionResources.size != 0) {
+            target.linkedConstructionResources(constructionResources.items, constructionResources.size / 2);
+        }
     }
 
     void drawControls(UpstreamTerrainRenderProbe target) {
