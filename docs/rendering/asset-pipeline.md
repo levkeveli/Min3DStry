@@ -80,6 +80,13 @@ earlier build.
 The default cache allows up to 48 slots (3 MiB of RGBA8 texture backing),
 subject to the linear-memory reserve for menu icons.
 
+A stationary Glacier save replay in Azahar 2126.2 (New 3DS) compared
+`6da488e0` with `dc56ab9e`. Across the first 13 complete 16-frame windows
+after warm-up at viewport `73,20`, median renderer time per frame went from
+157.7 ms to 40.9 ms. Atlas imports went from six to zero per frame and
+mid-frame recycles went from one to zero. Both runs saved and exited.
+These guest renderer timings exclude simulation.
+
 Citro2D uses positive screen-space extents and flips the texture coordinates
 for negative sizes. A mirrored atlas fragment is placed by its distance from
 the far edge of the complete sprite.
