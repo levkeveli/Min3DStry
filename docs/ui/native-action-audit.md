@@ -1,6 +1,6 @@
 # Native action audit
 
-This audit traces the linked gameplay branch based on `1dd6ea20` with the Illuminator color change in this PR. It also records follow-up results for the native-view path. The individual evidence links identify the revision and test environment. Use the [controls specification](native-controls-and-ui.md) for acceptance criteria.
+This audit traces the native-view routes for input settings, configuration, Build, and the map editor. The evidence links identify the tested revision and environment for each workflow. Use the [controls specification](native-controls-and-ui.md) for the full acceptance criteria.
 
 Host means the JVM fixture exercises the behavior against pinned v160.8 objects. Source means the native path exists and needs action-level verification. Earlier emulator runs apply to their recorded ROMs. There is no physical New 3DS evidence for this revision.
 
@@ -17,7 +17,8 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Pilot aim, fire and boost | pilotInput and stock weapons | C-stick, R, L | Aim and fire on the world, with L for boost | Weapons and boost depend on unit. Host snapshot checks and offline/live Azahar firing transitions. The stock server replay did not attribute projectile damage. [Pilot evidence](https://github.com/levkeveli/Min3DStry/pull/916). |
 | Mission overview and resource grid | UpstreamNativeStatusTab and UpstreamNativeResourceCounts | D-pad pages the overview; A toggles Resources | STATUS footer | The merged resource UI shows stocked items with their stock sprites. Host passed depletion and active-construction checks. New 3DS Azahar verified the stocked grid and construction strip lifecycle. [Resource evidence](https://github.com/levkeveli/Min3DStry/pull/963). |
 | Block catalogue and category | UpstreamNativeBuildTab | D-pad, L/R and A | BUILD category, page and content controls | Stock catalogue and lock reasons. Host tab routing, source grid paging. |
-| Choose block | UpstreamNativeBuildTab, selectRecipe | BUILD A on a recipe | Tap a catalogue cell | Entering World stages selection. Host staged planning. Expanded BUILD recipe detail and the X route remain open. |
+| Choose block and open details | UpstreamNativeBuildTab, selectRecipe | BUILD A chooses; X opens stock details | Focus a cell, then tap it again or tap Details | Entering World stages selection. Details show stock stats and separate recipe quantities. Host. |
+| Local Build selectors and favourites | UpstreamNativeBuildTab | D-pad from the grid to footer, then A | Blocks, Schematics or Favourites footer | Favourites are stored by stock block name. Focusing the list or toggling a favourite never submits a plan. Host. |
 | Single, line, area, diagonal placement | worldToolsInput, UpstreamNativeDraftPlanner, primaryAction | Choose tool, A to stage and confirm | Tools, drag or tap, labelled Place | Requires compatible recipe and builder. Host real BuildPlan and stock tile conditions. |
 | Removal and rebuild | primaryAction and plan queue | Tools, then A | Tools and confirm footer | Stock break permission and rebuild records. Azahar sent two Rebuild plans and unmodified v160.8 restored the Lead sorter and rotation-2 conveyor. [Rebuild evidence](https://github.com/levkeveli/Min3DStry/pull/987). |
 | Rotate draft and cancel | rotate and cancelPlacement | L/R and B | World Place footer | Rotates applicable recipes. B clears the draft before leaving the tool. Source and host geometry. |
@@ -76,4 +77,4 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 
 ## Acceptance still open
 
-The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include Build favourites and detailed focus, custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.
+The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.

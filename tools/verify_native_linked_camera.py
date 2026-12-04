@@ -236,10 +236,13 @@ def main():
     buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
     buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
     taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
-    buttons = {(when + 20 if when >= 153 else when): mask for when, mask in buttons.items()}
-    taps = {(when + 20 if when >= 153 else when): point for when, point in taps.items()}
-    buttons.update({153: sp.KEY_Y, 161: sp.KEY_B})
-    seconds = 470
+    # Check Build details and the saved favourite before visiting the schematic search.
+    buttons = {(when + 72 if when >= 153 else when): mask for when, mask in buttons.items()}
+    taps = {(when + 72 if when >= 153 else when): point for when, point in taps.items()}
+    buttons.update({153: sp.KEY_X, 161: sp.KEY_A, 169: sp.KEY_B, 184: sp.KEY_B,
+                    191: sp.KEY_Y, 209: sp.KEY_B, 217: sp.KEY_B})
+    taps.update({176: (194, 226), 199: (160, 60)})
+    seconds = 522
     if args.pilot_camera_only:
         delay = 0
         seconds = 238
@@ -330,6 +333,9 @@ def main():
             capture(rpc, args.output / "resources.png", (49, 274), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 35)
             capture(rpc, args.output / "build.png", (49, 272), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_DETAIL block=[a-z0-9-]+", 25)
+            capture(rpc, args.output / "build-recipe-details.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_FAVOURITE block=[a-z0-9-]+ saved=true", 20)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=\d+", 35)
             capture(rpc, args.output / "schematics-library.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=[a-z0-9-]+ staged=false", 40)
