@@ -87,6 +87,13 @@ after warm-up at viewport `73,20`, median renderer time per frame went from
 mid-frame recycles went from one to zero. Both runs saved and exited.
 These guest renderer timings exclude simulation.
 
+A separate replay held Circle Pad right for 20 seconds from the same
+Glacier save on each ROM. Windows with different starting and ending
+viewports had a median of 49.2 ms (eight windows) with 24 slots and
+49.1 ms (seven windows) with 48 slots. The slowest such window averaged
+156.6 ms with 24 slots and 49.3 ms with 48 slots. These small samples
+describe this camera route only.
+
 Citro2D uses positive screen-space extents and flips the texture coordinates
 for negative sizes. A mirrored atlas fragment is placed by its distance from
 the far edge of the complete sprite.
