@@ -13,6 +13,7 @@ static bool perf_enabled;
 static bool perf_checked;
 static struct {
     unsigned frames, misses, loads, recycles;
+    unsigned long min_linear_free;
     unsigned long long bytes, frame, terrain, bottom, begin_wait, recycle_wait, atlas_load;
     u64 start, terrain_start, bottom_start;
     int left, bottom_tile, first_left, first_bottom;
@@ -23,15 +24,15 @@ static unsigned long long perf_us(unsigned long long ticks) {
 }
 
 static void perf_report(void) {
-    char record[320];
+    char record[384];
     int length = snprintf(record, sizeof(record),
         "UPSTREAM_FRAME_PERF frames=%u from=%d,%d to=%d,%d frame_us=%llu terrain_us=%llu "
         "bottom_us=%llu begin_wait_us=%llu recycle_wait_us=%llu atlas_load_us=%llu misses=%u loads=%u "
-        "asset_bytes=%llu recycles=%u\n",
+        "asset_bytes=%llu recycles=%u min_linear_free=%lu\n",
         perf.frames, perf.first_left, perf.first_bottom, perf.left, perf.bottom_tile,
         perf_us(perf.frame), perf_us(perf.terrain), perf_us(perf.bottom),
         perf_us(perf.begin_wait), perf_us(perf.recycle_wait), perf_us(perf.atlas_load), perf.misses, perf.loads,
-        perf.bytes, perf.recycles);
+        perf.bytes, perf.recycles, perf.min_linear_free);
     if (length > 0 && length < (int)sizeof(record)) svcOutputDebugString(record, length);
     memset(&perf, 0, sizeof(perf));
 }
@@ -357,10 +358,13 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
         }
     }
     if (perf_enabled) perf.misses++;
-    // Each catalog row can load one 128×128 RGBA8 icon while the world cache stays resident.
+    // Leave room for the catalog icons, one maximum-size logic display,
+    // and the 512×512 stock glyph atlas when it uses linear memory.
     const size_t texture_bytes = WORLD_ATLAS_TILE * WORLD_ATLAS_TILE * 4;
     const size_t menu_rows = sizeof(menu_icons) / sizeof(menu_icons[0]);
-    if (vacant >= 0 && linearSpaceFree() >= texture_bytes * (menu_rows + 1)) {
+    const size_t reserve = texture_bytes * menu_rows
+        + (display_texture_limit * display_texture_limit + 512 * 512) * 4;
+    if (vacant >= 0 && linearSpaceFree() >= texture_bytes + reserve) {
         victim = vacant;
     } else if (victim < 0) {
         // Slots fill in order. A populated slot zero can be overwritten after the fence.
@@ -1033,6 +1037,8 @@ int32_t m3ds_terrain_end(void) {
     frame_open = false;
     if (perf_enabled) {
         perf.frame += svcGetSystemTick() - perf.start;
+        unsigned long linear_free = linearSpaceFree();
+        if (!perf.frames || linear_free < perf.min_linear_free) perf.min_linear_free = linear_free;
         if (++perf.frames == 16) perf_report();
     }
     return draws;

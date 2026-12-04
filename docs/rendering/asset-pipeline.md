@@ -78,14 +78,19 @@ pixels in the Core Nucleus crop outside the player unit area matched the
 earlier build.
 
 The default cache allows up to 48 slots (3 MiB of RGBA8 texture backing),
-subject to the linear-memory reserve for menu icons.
+subject to a linear-memory reserve for menu icons, one maximum-size logic
+display, and the stock glyph atlas. Frame timing records also report the
+minimum free linear memory observed at frame submission in each window.
 
 A stationary Glacier save replay in Azahar 2126.2 (New 3DS) compared
 `6da488e0` with `dc56ab9e`. Across the first 13 complete 16-frame windows
 after warm-up at viewport `73,20`, median renderer time per frame went from
 157.7 ms to 40.9 ms. Atlas imports went from six to zero per frame and
 mid-frame recycles went from one to zero. Both runs saved and exited.
-These guest renderer timings exclude simulation.
+The 24-slot run spent a median of 106.9 ms per frame inside atlas import.
+After warm-up with 48 slots, bottom-screen rendering took a median of 23.3 ms
+and terrain submission took 13.2 ms. These guest renderer timings exclude
+simulation and do not establish physical-console frame rates.
 
 A separate replay held Circle Pad right for 20 seconds from the same
 Glacier save on each ROM. Windows with different starting and ending
