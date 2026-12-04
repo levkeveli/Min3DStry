@@ -3,10 +3,16 @@
 
 import argparse
 from pathlib import Path
+import re
+import shutil
 from tempfile import TemporaryDirectory
+import time
 
-from verify_upstream_factory_plans import start_server, stock_command
+from verify_native_linked_camera import capture
+from verify_stock_inventory_transfer import stock_session
+from verify_upstream_factory_plans import start_server, stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
+import verify_upstream_singleplayer as sp
 
 STOCK_CHECK = """const team=Vars.state.rules.defaultTeam, core=team.core();
 const unit=UnitTypes.gamma.create(team), actor=Packages.mindustry.gen.Player.create();
@@ -32,13 +38,131 @@ unit.remove();
 return 'STOCK_PAUSED_QUEUE_RETAINED';"""
 
 
+LIVE_SETUP = """
+const rules=Vars.state.rules, core=rules.defaultTeam.core();
+rules.waves=false; rules.infiniteResources=false;
+core.items.set(Items.copper,500);
+for(let x=core.tileX()+3;x<=core.tileX()+8;x++){
+    for(let y=core.tileY()-3;y<=core.tileY()+3;y++){
+        const tile=Vars.world.tile(x,y);
+        tile.setBlock(Blocks.air); tile.setFloor(Blocks.stone); tile.setOverlay(Blocks.air);
+    }
+}
+return 'STOCK_LIVE_QUEUE_FIXTURE_READY';
+"""
+
+
+def assert_paused_snapshot(server, log, x, y, expected, marker):
+    check = f"""
+        const player=Groups.player.find(p => String(p.name)==='Min3DStry ARM11');
+        const unit=player === null ? null : player.unit();
+        if(unit === null || unit.updateBuilding || unit.plans.size !== {expected})
+            throw 'Unexpected stock builder state: ' + (unit === null ? 'missing' :
+                unit.updateBuilding + ' / ' + unit.plans.size);
+        if({expected} && (unit.plans.first().block !== Blocks.conveyor ||
+                unit.plans.first().x !== {x} || unit.plans.first().y !== {y}))
+            throw 'Unexpected stock pending plan';
+        if(Vars.world.tile({x},{y}).block() !== Blocks.air) throw 'Paused builder edited the stock world';
+        return '{marker}';
+    """
+    stock_command(server, log, 'js (() => {' + ' '.join(check.splitlines()) + '})()', marker)
+
+
+def replay_live(args):
+    output = args.output.resolve()
+    sd = output / "sdmc"
+    app = sd / "3ds/min3dstry"
+    app.mkdir(parents=True)
+    sp.stage_direct_startup(sd)
+    (app / "native-view.txt").touch()
+    (app / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
+    movie = output / "live-paused-queue.ctm"
+    write_movie(movie, "new3ds", live=True, seconds=233,
+                buttons={0: sp.KEY_X, 85: sp.KEY_B, 114: sp.KEY_A, 156: sp.KEY_B,
+                         172: sp.KEY_A, 224: sp.KEY_START},
+                button_durations={0: 22, 224: 4},
+                taps={60: (160, 225), 68: (240, 192), 77: (32, 225),
+                      94: (265, 12), 101: (45, 72), 108: (240, 120),
+                      124: (160, 225), 132: (240, 192), 147: (160, 225),
+                      164: (240, 120), 182: (160, 225), 190: (240, 192), 201: (32, 225)})
+    azahar = sp.az.resolve_azahar_bin(args.azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
+    originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
+    server = proc = rpc = None
+    try:
+        server, stock_log = stock_session(args, output / "stock-server")
+        stock_command(server, stock_log, "js (() => {" + " ".join(LIVE_SETUP.splitlines()) + "})()",
+                      "STOCK_LIVE_QUEUE_FIXTURE_READY")
+        config.parent.mkdir(parents=True, exist_ok=True)
+        storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
+        config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
+                          encoding="utf-8")
+        proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
+        sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY", 130)
+        wait_for(stock_log, server, r"Min3DStry ARM11 has connected", 30)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=true", 100)
+        capture(rpc, output / "live-queue-paused.png", (49, 271), 6)
+        placement = r"UPSTREAM_TOUCH_PLAN block=conveyor x=(\d+) y=(\d+)"
+        placed = sp._wait_for_log(log, proc, placement, 70)
+        x, y = map(int, re.search(placement, placed).groups())
+        time.sleep(2)
+        assert_paused_snapshot(server, stock_log, x, y, 1, "STOCK_LIVE_QUEUE_PAUSED_AND_RETAINED")
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE cancelled=last count=1", 75)
+        time.sleep(2)
+        assert_paused_snapshot(server, stock_log, x, y, 0, "STOCK_LIVE_QUEUE_LAST_STROKE_CANCELLED")
+        sp._wait_for_log(log, proc, r"(?s)cancelled=last count=1.*?submit=SINGLE plans=1", 75)
+        time.sleep(2)
+        assert_paused_snapshot(server, stock_log, x, y, 1, "STOCK_LIVE_QUEUE_SECOND_PLAN_RETAINED")
+        resumed = sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=false", 75)
+        if resumed.count("UPSTREAM_NATIVE_QUEUE paused=true") != 1:
+            raise AssertionError("Holding the pause tap changed the builder state more than once")
+        check = f"""
+            const tile=Vars.world.tile({x},{y});
+            if(tile.block()!==Blocks.conveyor || tile.team()!==Vars.state.rules.defaultTeam)
+                throw 'Stock world did not complete the resumed conveyor';
+            return 'STOCK_LIVE_QUEUE_BUILT_AFTER_RESUME';
+        """
+        time.sleep(3)
+        stock_command(server, stock_log, "js (() => {" + " ".join(check.splitlines()) + "})()",
+                      "STOCK_LIVE_QUEUE_BUILT_AFTER_RESUME")
+        sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT", 65)
+        print(f"STOCK_LIVE_QUEUE_REPLAY x={x} y={y} paused=retained cancel_last=removed resumed=constructed")
+    finally:
+        if rpc is not None:
+            rpc.close()
+        if proc is not None:
+            sp._stop_proc(proc, azahar)
+            if log.is_file():
+                shutil.copyfile(log, output / "azahar.log")
+        if server is not None:
+            stop(server)
+        for path, data in originals.items():
+            if data is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16737)
+    parser.add_argument("--rom", type=Path, help="Run the native client against the stock server")
+    parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.rom is not None and args.output is None:
+        parser.error("--rom requires --output")
     args.server = args.server.resolve()
+    if args.rom is not None:
+        replay_live(args)
+        return
     with TemporaryDirectory(prefix="m3ds-stock-paused-queue-") as temp:
         work = Path(temp)
         log = work / "server.log"
