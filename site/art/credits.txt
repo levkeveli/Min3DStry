@@ -16,8 +16,8 @@ Native UI preview shows the opt-in linked camera from draft PR #908, e211f95:
 https://github.com/levkeveli/Min3DStry/pull/908
 https://github.com/levkeveli/Min3DStry/actions/runs/46708094112/artifacts/15565566603
 
-Darktech LDR font by Michał “Neoqueto” Nowak (2012).
-Unmodified copy bundled by Mindustry v160.8:
-https://github.com/Anuken/Mindustry/blob/v160.8/core/assets/fonts/tech.ttf
-License recorded in the font: Creative Commons Attribution-ShareAlike 3.0.
-https://creativecommons.org/licenses/by-sa/3.0/
+The site uses the unmodified default Mindustry v160.8 UI font.
+The file credits the original Fontello authors in its embedded metadata.
+Pinned font source: https://github.com/Anuken/Mindustry/blob/v160.8/core/assets/fonts/font.woff
+Font generation inputs: https://github.com/Anuken/Mindustry/tree/v160.8/core/assets-raw/fontgen
+Upstream distribution license: LICENSE-Mindustry.txt.
