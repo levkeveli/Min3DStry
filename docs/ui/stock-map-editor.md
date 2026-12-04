@@ -71,6 +71,8 @@ bottom-screen chooser. Use A or touch to create a blank map, choose a bundled
 map, or browse the SD card for an existing `.msav`. Import File opens the
 selected map for editing and Export writes a separate map file. Back returns
 from the file browser to the chooser, then from the chooser to the title.
+Use `--native-picker` with the editor replay to open a bundled map, import a
+nested SD map, and reopen its export in stock Java.
 Remaining map-info forms,
 additional stock tools, brush controls, resizing, generation and playtesting
 remain open.

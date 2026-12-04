@@ -391,6 +391,7 @@ public final class UpstreamSinglePlayerApp {
     private boolean runTitleEditor(Fi atlas, Fi mapsDirectory) {
         var packagedMaps = UpstreamCustomGameMaps.discover(new Fi("/romfs/maps/default"), null);
         var picker = new UpstreamNativeEditorPicker(new Fi("/"), mapsDirectory, packagedMaps);
+        var menuView = new port.input.LinkedWorldCamera(Vars.tilesize).snapshot();
         System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER bundled=" + packagedMaps.size());
         while (true) {
             port.input.Arm11HidInput.poll();
@@ -401,8 +402,9 @@ public final class UpstreamSinglePlayerApp {
                 int touch = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
                 picker.input(pressed, touch);
                 if (!picker.open()) break;
-                target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+                target.beginLinked(menuView);
                 try {
+                    target.beginLinkedBottom();
                     picker.draw(target);
                 } finally {
                     target.end();

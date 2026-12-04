@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 
 from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
@@ -44,15 +45,49 @@ def compare_stock(args, exported, x, y, original, replacement):
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
 
 
+def verify_picker(proc, rpc, log, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_PICKER bundled=[1-9]\d*", 95)
+    deadline = time.monotonic() + 8
+    header, first_choice = (50, 270), (50, 300)
+    while True:
+        png = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(png, (header, first_choice))
+        if (colors["width"], colors["height"]) == (400, 480) and (
+            colors["samples"][header], colors["samples"][first_choice]
+        ) == ((38, 45, 52), (208, 170, 101)):
+            (output / "editor-picker.png").write_bytes(png)
+            break
+        if time.monotonic() >= deadline:
+            raise AssertionError("The bottom-screen editor chooser did not render")
+        time.sleep(0.15)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=(?!Glacier-SD\.msav )[^\r\n]+\.msav width=[1-9]\d*", 65)
+    sp._wait_for_log(log, proc, r"UPSTREAM_TITLE_RETURN\b", 75)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=Glacier-SD\.msav width=150 height=250", 100)
+    paint = r"UPSTREAM_EDITOR_STROKE action=pencil x=75 y=125 floor=(?!ice\b)([\w-]+)"
+    report = sp._wait_for_log(log, proc, paint, 30)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 50)
+    sp._wait_for_log(log, proc, r"(?s)UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav.*?UPSTREAM_TITLE_RETURN", 30)
+    return re.search(paint, report).group(1)
+
+
 def replay(args, model, azahar, config, log):
     output = args.output / model
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
-    source = root / "editor-map.msav"
+    source = root / "maps/imports/Glacier-SD.msav" if args.native_picker else root / "editor-map.msav"
+    source.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.map, source)
     movie = output / "editor.ctm"
-    if args.native_ui:
+    if args.native_picker:
+        (root / "native-view.txt").touch()
+        write_movie(movie, model, seconds=230,
+                    buttons={35: sp.KEY_DOWN, 42: sp.KEY_DOWN, 50: sp.KEY_A, 110: sp.KEY_START,
+                             125: sp.KEY_DOWN, 132: sp.KEY_DOWN, 139: sp.KEY_A, 179: sp.KEY_A,
+                             194: sp.KEY_START},
+                    taps={80: (160, 112), 117: (160, 190), 148: (160, 86), 155: (160, 86),
+                          162: (160, 86), 201: (160, 112), 211: (160, 190)})
+    elif args.native_ui:
         (root / "native-view.txt").touch()
         write_movie(movie, model, seconds=174,
                     buttons={0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X,
@@ -78,6 +113,13 @@ def replay(args, model, azahar, config, log):
                           encoding="utf-8")
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         try:
+            if args.native_picker:
+                replacement = verify_picker(emulator, rpc, log, output)
+                if source.read_bytes() != args.map.read_bytes():
+                    raise AssertionError("Export wrote over the nested SD source map")
+                compare_stock(args, root / "maps/Edited-1.msav", 75, 125, "ice", replacement)
+                print(f"[PASS] {model}: bundled map, nested SD map, title return and stock export", flush=True)
+                return
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
@@ -125,10 +167,17 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
+    mode.add_argument("--native-picker", action="store_true", help="Open bundled and SD maps through the title")
+    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     azahar = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
     for model in args.model or ("new3ds",):
         replay(args, model, azahar, config, log)
 
