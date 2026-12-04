@@ -13,6 +13,9 @@ u32 __stacksize__ = 256 * 1024;
 // The New 3DS globe also keeps its indexed mesh, sector overlay, and marker vertices in GPU memory.
 #ifdef M3DS_CAMPAIGN_PLANETS
 u32 __ctru_linear_heap_size = 8 * 1024 * 1024;
+#elif defined(M3DS_WORLD_ATLAS)
+// Leave room for the larger stock atlas cache without using the menu icon reserve.
+u32 __ctru_linear_heap_size = 6 * 1024 * 1024;
 #else
 u32 __ctru_linear_heap_size = 4 * 1024 * 1024;
 #endif
