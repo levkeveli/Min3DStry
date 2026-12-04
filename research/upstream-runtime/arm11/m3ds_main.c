@@ -10,9 +10,10 @@ u32 __stacksize__ = 256 * 1024;
 #include "m3ds_terrain_renderer.h"
 #endif
 
-// The New 3DS globe also keeps its indexed mesh, sector overlay, and marker vertices in GPU memory.
+// The globe needs 8 MiB of linear memory headroom for its meshes and overlays.
+// The CPU-writable 512×512 RGBA8 stock font atlas consumes another 1 MiB.
 #ifdef M3DS_CAMPAIGN_PLANETS
-u32 __ctru_linear_heap_size = 8 * 1024 * 1024;
+u32 __ctru_linear_heap_size = 9 * 1024 * 1024;
 #else
 u32 __ctru_linear_heap_size = 4 * 1024 * 1024;
 #endif
