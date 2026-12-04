@@ -126,6 +126,9 @@ def usesLiveNetwork = probe in ['network-live', 'network-render', 'unified']
 def usesLiveAudio = probe in ['network-render', 'unified']
 def usesRenderedClient = usesSinglePlayerApp || probe == 'network-render'
 def usesBuildControls = usesSinglePlayerApp || usesLiveNetwork
+if (usesBuildControls) {
+    sourceSets.main.java.srcDir('src/native-input/java')
+}
 def usesTerrainRenderer = usesRenderedClient || probe == 'terrain-render'
 def patchesPlanetGrid = usesRenderedClient
 def conduitSmoothing = 'smoothLiquid = Mathf.lerpDelta(smoothLiquid, liquids.currentAmount() / liquidCapacity, 0.05f);'
@@ -458,6 +461,11 @@ if (usesLiveNetwork) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
     }
+    tasks.register('runStockProcessorEditorJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamProcessorConfigurationReference'
+    }
     tasks.register('runStockHostPacketCodecJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
@@ -557,6 +565,14 @@ if (usesSinglePlayer) {
         tasks.register('runStockPayloadLoopJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamStockPayloadLoopReference'
+        }
+        tasks.register('runStockPayloadTransportJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockPayloadTransportReference'
+        }
+        tasks.register('runStockCrafterChainJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockCrafterChainReference'
         }
         tasks.register('runErekirHeatJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath

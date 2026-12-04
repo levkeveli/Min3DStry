@@ -12,17 +12,26 @@ their legacy packed input adapters while the new screen and camera routing
 is being implemented. The raw binding exposes the physical button masks,
 separate analog axes, and stylus position on press, drag and release.
 
-The linked-world rendering path can be enabled for verification with
+The experimental linked-world rendering path can be enabled with
 `/3ds/min3dstry/native-view.txt` on the SD card. The 1× baseline is 20 by 12 tiles,
 retaining the former top-screen scale of 20 pixels per tile. 0.25× spans 80 by
 48 tiles at that same camera centre. Citro2D/Citro3D draw both views from that
-projection at their native viewport sizes. SELECT+L/R and the bottom zoom
+projection at their native viewport sizes.
+The renderer submits bounded Citro2D batches inside a linked frame so both
+views can finish low-zoom terrain drawing before display.
+SELECT+L/R and the bottom zoom
 buttons use one settings-backed magnification. The opt-in covers following
 the player, entering Free camera with the C-stick, restoring Follow, and
 moving the world cursor with the D-pad or a viewport tap, offline and on a
 stock Java server. The cursor
-uses the previous drawn snapshot so it can pick one tile at 0.25×. Existing
-panels still use their legacy layout during this change.
+uses the previous drawn snapshot so it can pick one tile at 0.25×. The
+screen input router handles Follow and zoom hit regions before world-tile
+picking. The lower world pass shares the frame's Citro2D budget because
+flushing a scene does not reset the geometry buffer.
+An earlier revision passed the offline and stock Java New 3DS Azahar
+replays. Exact-revision emulator and physical performance evidence is
+tracked in [the linked-camera PR](https://github.com/levkeveli/Min3DStry/pull/906).
+Existing panels still use their legacy layout during this change.
 SELECT opens a separate map in the bottom viewport. L/R and SELECT+L/R
 zoom that map independently. D-pad or stylus selects its location, and
 View centres the linked camera at that location in Free mode.

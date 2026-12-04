@@ -1,71 +1,21 @@
 name: Upstream ARM11 smoke
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "research/upstream-runtime/**"
-      - "audio/**"
-      - "data/net/**"
-      - "src/audio/**"
-      - "include/audio/**"
-      - "tests/audio/**"
-      - "tools/stage_sound_catalog.py"
-      - "tools/verify_live_stock_audio.py"
-      - "tools/verify_stock_live_audio.py"
-      - "tools/build_audio_assets.py"
-      - "tools/stage_music_assets.py"
-      - "tools/verify_upstream_net.py"
-      - "tools/verify_upstream_live_net.py"
-      - "tools/verify_stock_live_rotation.py"
-      - "tools/verify_stock_live_assets.py"
-      - "tools/stock_embedded_map_assets.py"
-      - "tools/verify_upstream_hosted_world.py"
-      - "tools/VerifyHostedDesktop.java"
-      - "tools/verify_stock_building_bars.py"
-      - "tools/verify_stock_assembler_inspection.py"
-      - "tools/verify_stock_community_tls.py"
-      - "tools/verify_stock_live_crafting.py"
-      - "tests/tools/test_audio_assets.py"
-      - "tests/tools/test_stage_music_assets.py"
-      - "src/net/mindustry_net.c"
-      - "src/net/mindustry_host_*.c"
-      - "include/net/**"
-      - "tests/net/**"
-      - ".github/scripts/fetch_upstream_v160.sh"
-      - ".github/scripts/smoke_scope.py"
-      - ".github/scripts/build_unified_arm11_smoke.sh"
-      - ".github/scripts/setup_smoke_azahar.sh"
-      - "tools/verify_offline_stock_audio.py"
-      - "tools/verify_upstream_singleplayer.py"
-      - "tools/verify_native_linked_camera.py"
-      - "tools/verify_stock_fullscreen_minimap.py"
-      - "tools/verify_stock_processor_editor.py"
-      - "tools/verify_stock_world_messages.py"
-      - "tools/verify_stock_command_orders.py"
-      - "tools/verify_upstream_campaign_resume.py"
-      - "tools/campaign_resume_fixtures.py"
-      - "tools/verify_stock_campaign_archive.py"
-      - "tools/verify_upstream_campaign_globe.py"
-      - "tools/verify_upstream_campaign_research.py"
-      - "tools/campaign_research_fixture.py"
-      - "tools/UpstreamCampaignPlanetMeshes.java"
-      - "tools/verify_azahar.py"
-      - "tools/UpstreamSpriteAtlas.java"
-      - ".github/scripts/cc_host.sh"
-      - ".github/scripts/build_teavm_host.sh"
-      - ".github/workflows/upstream-arm11-smoke.yml"
-      - "!research/upstream-runtime/**/*.md"
   push:
     branches: [main]
+    paths-ignore: ["site/**"]
   workflow_dispatch:
     inputs:
       full_suite:
-        description: Run standalone diagnostics in addition to the unified smoke jobs
+        description: Run extended ARM11 replays and standalone diagnostics
         type: boolean
         default: true
       public_community_tls:
         description: Fetch the public Mindustry directory in the New 3DS emulator
+        type: boolean
+        default: false
+      stock_processor_replay:
+        description: Build one ROM and replay the original processor editing actions
         type: boolean
         default: false
       stock_local_mod_discovery:
@@ -78,7 +28,7 @@ on:
         default: false
 
 concurrency:
-  group: upstream-arm11-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
+  group: upstream-arm11-${{ (github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id)) || github.ref }}
   # A newer commit supersedes an older smoke run in the same ref so a stale
   # main run cannot occupy the queue.
   cancel-in-progress: true
@@ -87,7 +37,7 @@ permissions:
   contents: read
 
 # Temporary: the self-hosted min3dstry runners are offline. Run smoke jobs
-# on GitHub-hosted Ubuntu so main pushes and same-repo PRs are not queued.
+# on GitHub-hosted Ubuntu so main pushes are not queued.
 # Restore the self-hosted runs-on expressions when the runners return.
 jobs:
   changes:
@@ -123,12 +73,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STOCK_LOCAL_MOD_DISCOVERY: ${{ inputs.stock_local_mod_discovery }}
           STOCK_LOCAL_MOD_CONTENT: ${{ inputs.stock_local_mod_content }}
+          STOCK_PROCESSOR_REPLAY_ONLY: ${{ inputs.stock_processor_replay == true && inputs.full_suite == false }}
         run: python3 .github/scripts/smoke_scope.py
 
   probe:
     name: Probe ${{ matrix.probe }}
     needs: [changes]
-    if: needs.changes.outputs.run_probes == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_probes == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -382,7 +333,7 @@ jobs:
   save-baseline:
     name: Save writer baseline
     needs: [changes]
-    if: needs.changes.outputs.run_save == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_save == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -428,7 +379,7 @@ jobs:
   world-roundtrip:
     name: World save round trip
     needs: [changes]
-    if: needs.changes.outputs.run_save == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_save == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -635,7 +586,7 @@ jobs:
   audio-inventory:
     name: Audio asset inventory
     needs: [changes]
-    if: inputs.full_suite == true
+    if: github.event_name == 'workflow_dispatch' && (inputs.full_suite == true)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -736,7 +687,7 @@ jobs:
   progression-baseline:
     name: Progression baseline
     needs: [changes]
-    if: needs.changes.outputs.run_progression == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_progression == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -772,7 +723,7 @@ jobs:
   combat-baseline:
     name: Combat and pathfinding baseline
     needs: [changes]
-    if: needs.changes.outputs.run_combat == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_combat == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -866,7 +817,7 @@ jobs:
   audio-conversion:
     name: Audio conversion
     needs: [changes]
-    if: needs.changes.outputs.run_audio == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_audio == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -928,7 +879,7 @@ jobs:
   net-session-baseline:
     name: Net session baseline
     needs: [changes]
-    if: inputs.full_suite == true
+    if: github.event_name == 'workflow_dispatch' && (inputs.full_suite == true)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -956,7 +907,7 @@ jobs:
   production-baseline:
     name: Production, power, and liquid baseline
     needs: [changes]
-    if: needs.changes.outputs.run_production == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_production == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -1048,7 +999,7 @@ jobs:
   factory-baseline:
     name: Factory and logistics baseline
     needs: [changes]
-    if: needs.changes.outputs.run_factory == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true')
+    if: github.event_name == 'workflow_dispatch' && (needs.changes.outputs.run_factory == 'true' && (inputs.full_suite == true || needs.changes.outputs.run_all != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -1136,7 +1087,7 @@ jobs:
   singleplayer-baseline:
     name: Offline single-player Ground Zero baseline
     needs: [changes]
-    if: inputs.full_suite == true
+    if: github.event_name == 'workflow_dispatch' && (inputs.full_suite == true)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -1420,7 +1371,8 @@ jobs:
       needs.changes.outputs.run_save == 'true' ||
       needs.changes.outputs.run_singleplayer == 'true' ||
       needs.changes.outputs.run_audio == 'true' ||
-      needs.changes.outputs.run_net == 'true'
+      needs.changes.outputs.run_net == 'true' ||
+      needs.changes.outputs.run_processor_editor == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -1457,6 +1409,7 @@ jobs:
       - name: Build stock v160.8 ARM11 ROM and verify packaged audio
         run: bash .github/scripts/build_unified_arm11_smoke.sh
       - name: Verify stock power and liquid draw registries on the JVM
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1476,6 +1429,7 @@ jobs:
           grep -Fx 'UPSTREAM_BUILDING_SHADOWS wall=ok' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_PALETTE_CATALOG categories=10 entries=139 pages=3 paging=ok' "$RUNNER_TEMP/building-layers.log"
       - name: Verify the stock light buffer and non-radial light paths on the JVM
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1487,6 +1441,7 @@ jobs:
             | tee "$RUNNER_TEMP/light-lines.log"
           grep -Fx 'UPSTREAM_LIGHT_PATHS line=ok textured=ok buffer=ok quads=1 sprites=1 buffers=1' "$RUNNER_TEMP/light-lines.log"
       - name: Verify the stock minimap core marker pixels
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1499,7 +1454,67 @@ jobs:
           grep -Fx 'UPSTREAM_STOCK_MINIMAP pixels=4096 ore=exact shadow=exact liquid=exact fog=exact' "$RUNNER_TEMP/minimap-core.log"
           grep -Fx 'UPSTREAM_STOCK_MINIMAP_CORE team=sharded cell=32,32 blip=2x2 exact color=255,211,127 enemy=crux ignored' "$RUNNER_TEMP/minimap-core.log"
           grep -Fx 'UPSTREAM_STOCK_MINIMAP_VIEW pixels=4096 regions=13 edges=exact' "$RUNNER_TEMP/minimap-core.log"
+      - name: Verify the stock processor editor actions on the JVM
+        if: inputs.full_suite == true
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runStockProcessorEditorJvm \
+            --args="$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav" \
+            | tee "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_EDIT_REFERENCE source=exact links=preserved canvas=5 limits=checked instructions=stock palette=ok' "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_VARIABLES_REFERENCE number=2.5 globals=stock pause=ok source=unchanged' "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_ACTIONS_REFERENCE restart=stock clear=stock cancel=preserved links=unchanged' "$RUNNER_TEMP/processor-editor.log"
+          grep -Fx 'UPSTREAM_PROCESSOR_NAME_REFERENCE tag=fixture! privileged=true' "$RUNNER_TEMP/processor-editor.log"
+      - name: Verify stock Erekir payload transport and reconstruction
+        if: inputs.full_suite == true
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-payload-transport.XXXXXX")
+          unzip -p "$RUNNER_TEMP/server-release.jar" maps/erekir/caldera-erekir.msav > "$fixture/caldera-erekir.msav"
+          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            -Pprobe=singleplayer runStockPayloadTransportJvm \
+            "--args='$fixture/caldera-erekir.msav' '$fixture/payload-transport.msav' '$fixture/bundle'" \
+            | tee "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_LOADER content=reinforced-container loads=8' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_UNLOADER content=reinforced-container unloads=8' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_ROUTER sides=2 sorted=false' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_RECONSTRUCTOR stell=locus items=consumed construct=1800.0' "$fixture/probe.log"
+          grep -Fx 'UPSTREAM_STOCK_PAYLOAD_TRANSPORT loader=8 unloader=8 router=alternating' "$fixture/probe.log"
+          python3 tools/verify_stock_payload_transport.py --server "$RUNNER_TEMP/server-release.jar" \
+            --save "$fixture/payload-transport.msav"
+
+      - name: Verify the stock Glacier multi-stage factory chain
+        if: inputs.full_suite == true
+        run: |
+          set -o pipefail
+          fixture=$(mktemp -d "$RUNNER_TEMP/stock-crafter-chain.XXXXXX")
+          cp "$RUNNER_TEMP/Mindustry/core/assets/maps/default/glacier.msav" "$fixture/glacier.msav"
+          git -C "$RUNNER_TEMP/Mindustry" show HEAD:core/assets/bundles/bundle.properties > "$fixture/bundle.properties"
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" \
+            -Pprobe=singleplayer runStockCrafterChainJvm \
+            "--args='$fixture/glacier.msav' '$fixture/crafter-chain.msav' '$fixture/bundle'" \
+            | tee "$fixture/probe.log"
+          grep -E '^UPSTREAM_STOCK_CRAFTER_CHAIN sand=belt silicon=[1-9][0-9]*$' "$fixture/probe.log"
+          grep -E '^UPSTREAM_STOCK_CRAFTER_STARVED sand=0 stored=[1-9][0-9]* drained=[1-9][0-9]*$' "$fixture/probe.log"
+          grep -E '^UPSTREAM_STOCK_CRAFTER_CHAIN_DONE stored=[1-9][0-9]*$' "$fixture/probe.log"
+          python3 tools/verify_stock_crafter_chain.py --server "$RUNNER_TEMP/server-release.jar" \
+            --save "$fixture/crafter-chain.msav"
+
       - name: Verify stock Erekir duct transport in the port tick loop
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1511,6 +1526,7 @@ jobs:
             runErekirDuctsJvm | tee "$RUNNER_TEMP/erekir-ducts.log"
           grep -Fx 'UPSTREAM_EREKIR_DUCTS duct=4 armored=4 unloader=4 router=4 arrival=10 delivered=20 armoredArrival=10 armoredDelivered=8 bridge=duct-bridge overflow=normal underflow=inverted sort=copper routerDelivered=1' "$RUNNER_TEMP/erekir-ducts.log"
       - name: Verify every stock logic instruction in the pinned executor
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1521,6 +1537,7 @@ jobs:
             | tee "$RUNNER_TEMP/logic-instructions.log"
           grep -Fx 'UPSTREAM_LOGIC_INSTRUCTIONS classes=52 ops=45 conditions=8 jump=ok end=ok print=ok format=ok color=ok' "$RUNNER_TEMP/logic-instructions.log"
       - name: Verify every stock locale bundle on the JVM
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1531,6 +1548,7 @@ jobs:
             --args="$PWD/build/smoke-assets/bundles/bundle" | tee "$RUNNER_TEMP/locales.log"
           grep -F 'parsed=ok keys=ok fallback=ok en=Conveyor ja=ok' "$RUNNER_TEMP/locales.log"
       - name: Verify the stock settings preferences on the JVM
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1541,6 +1559,7 @@ jobs:
             --args="$PWD/build/smoke-assets/bundles/bundle $RUNNER_TEMP/Mindustry/core/src/mindustry/ui/dialogs/SettingsMenuDialog.java" | tee "$RUNNER_TEMP/stock-settings.log"
           grep -Fx 'UPSTREAM_STOCK_SETTINGS entries=35 checks=26 sliders=9 labels=ok source=ok format=ok clamp=ok toggle=ok' "$RUNNER_TEMP/stock-settings.log"
       - name: Verify the stock pause layout and save picker on the JVM
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
@@ -1552,6 +1571,7 @@ jobs:
           grep -Fx 'UPSTREAM_SAVE_PICKER pages=2 rows=ok select=ok empty=ok' "$RUNNER_TEMP/pause-load.log"
           grep -Fx 'UPSTREAM_PAUSE_MENU cases=24 ok' "$RUNNER_TEMP/pause-load.log"
       - name: Verify the stock font rasterizer on the host
+        if: inputs.full_suite == true
         run: |
           set -o pipefail
           sudo apt-get update
@@ -1571,11 +1591,17 @@ jobs:
           compression-level: 0
 
   offline-smoke:
-    name: ARM11 smoke - offline and saves
+    name: ARM11 smoke - offline and saves (${{ matrix.suite }})
     needs: [changes, unified-build]
     if: needs.changes.outputs.run_save == 'true' || needs.changes.outputs.run_singleplayer == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        # Routine verification exercises Ground Zero. Campaign and research
+        # scenarios run when the extended suite is dispatched.
+        suite: ${{ fromJSON(inputs.full_suite == true && (needs.changes.outputs.run_research_tree == 'true' && '["ground-zero","campaign","research"]' || '["ground-zero","campaign"]') || '["ground-zero"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1586,12 +1612,15 @@ jobs:
           path: build/unified-smoke
       - id: offline-emulator
         run: bash .github/scripts/setup_smoke_azahar.sh
-      - name: Ground Zero movement, mining, building, database and save/reload
+      - name: Ground Zero movement, mining, building and save/reload
+        if: matrix.suite == 'ground-zero'
         run: |
+          options=()
+          if [ "${{ inputs.full_suite }}" = true ]; then options+=(--verify-database); fi
           for attempt in 1 2; do
             if xvfb-run -a python3 tools/verify_upstream_singleplayer.py \
                 --rom build/unified-smoke/upstream-probe.3dsx \
-                --output-dir build/offline-smoke --verify-database --model new3ds; then
+                --output-dir build/offline-smoke --model new3ds "${options[@]}"; then
               exit 0
             fi
             if [ "$attempt" -eq 2 ]; then
@@ -1601,12 +1630,12 @@ jobs:
             sleep 2
           done
       - uses: actions/setup-java@v4
-        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        if: ${{ inputs.full_suite == true && !cancelled() && steps.offline-emulator.outcome == 'success' }}
         with:
           distribution: temurin
           java-version: "17"
       - name: Replay linked world zoom and map offline and on stock Java
-        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        if: ${{ inputs.full_suite == true && !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'ground-zero' }}
         run: |
           rom=build/unified-smoke/upstream-probe.3dsx
           root=build/offline-smoke/linked-camera
@@ -1614,7 +1643,7 @@ jobs:
           xvfb-run -a python3 tools/verify_native_linked_camera.py --rom "$rom" \
             --server build/unified-smoke/server-release.jar --output "$root/live"
       - name: Replay the original full-world minimap, zoom, and pan
-        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        if: ${{ inputs.full_suite == true && !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'ground-zero' }}
         run: |
           replay() {
             xvfb-run -a python3 tools/verify_stock_fullscreen_minimap.py \
@@ -1630,7 +1659,7 @@ jobs:
             sleep 2
           done
       - name: Recover Frozen Forest from its stock backup after primary truncation
-        if: needs.changes.outputs.run_campaign_resume == 'true'
+        if: matrix.suite == 'campaign' && needs.changes.outputs.run_campaign_resume == 'true'
         run: |
           fixtures="$RUNNER_TEMP/campaign-backup-fixtures"
           rom=build/unified-smoke/upstream-probe.3dsx
@@ -1639,14 +1668,14 @@ jobs:
           xvfb-run -a python3 tools/verify_upstream_campaign_resume.py --truncated-primary --model new3ds \
             --rom "$rom" --server "$server" --fixtures "$fixtures" --output-dir build/offline-smoke/campaign-backup
       - name: Replay campaign lighting, both stock globes, and The Onset launch
-        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        if: ${{ inputs.full_suite == true && !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'campaign' }}
         run: >-
           xvfb-run -a python3 tools/verify_upstream_campaign_globe.py
           --rom build/unified-smoke/upstream-probe.3dsx
           --server build/unified-smoke/server-release.jar
           --output build/offline-smoke/campaign-globe
       - name: Replay stock research on Serpulo and Erekir
-        if: needs.changes.outputs.run_research_tree == 'true'
+        if: matrix.suite == 'research' && needs.changes.outputs.run_research_tree == 'true'
         run: |
           root=build/offline-smoke/campaign-research
           rom=build/unified-smoke/upstream-probe.3dsx
@@ -1658,7 +1687,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: arm11-offline-smoke-evidence
+          name: arm11-offline-smoke-evidence-${{ matrix.suite }}
           path: |
             build/offline-smoke/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
@@ -1666,7 +1695,7 @@ jobs:
   processor-editor-smoke:
     name: ARM11 smoke - processor editor
     needs: [changes, unified-build]
-    if: needs.changes.outputs.run_processor_editor == 'true'
+    if: (inputs.full_suite == true || inputs.stock_processor_replay == true) && needs.changes.outputs.run_processor_editor == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -1682,12 +1711,20 @@ jobs:
           name: unified-arm11-smoke
           path: build/unified-smoke
       - run: bash .github/scripts/setup_smoke_azahar.sh
+        id: processor-emulator
       - name: Edit and link stock processors, then verify saves and live configuration
         run: >-
           xvfb-run -a python3 tools/verify_stock_processor_editor.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --output build/processor-editor
+      - name: Restart and clear original processors, then verify stock configuration
+        if: ${{ !cancelled() && steps.processor-emulator.outcome == 'success' }}
+        run: >-
+          xvfb-run -a python3 tools/verify_stock_processor_actions.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --output build/processor-actions
       - name: Replay stock world processor messages and busy retry
         run: >-
           xvfb-run -a python3 tools/verify_stock_world_messages.py
@@ -1700,15 +1737,21 @@ jobs:
           name: arm11-processor-editor-evidence
           path: |
             build/processor-editor/
+            build/processor-actions/
             build/world-message-smoke/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
 
   live-smoke:
-    name: ARM11 smoke - multiplayer and audio
+    name: ARM11 smoke - multiplayer and audio (${{ matrix.suite }})
     needs: [changes, unified-build]
-    if: needs.changes.outputs.run_net == 'true' || needs.changes.outputs.run_audio == 'true'
+    if: needs.changes.outputs.run_net == 'true' || needs.changes.outputs.run_audio == 'true' || inputs.public_community_tls == true
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Routine verification uses core. Full dispatches fan out the longer replays.
+        suite: ${{ fromJSON(inputs.full_suite == true && needs.changes.outputs.run_net == 'true' && '["session","discovery","buildings","host-audio"]' || (inputs.public_community_tls == true && '["core","discovery"]' || '["core"]')) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1724,7 +1767,7 @@ jobs:
       - run: bash .github/scripts/setup_smoke_azahar.sh
         id: live-emulator
       - name: Stock server handshake, protocol mismatch, sessions and compression
-        if: needs.changes.outputs.run_net == 'true'
+        if: (matrix.suite == 'session' || matrix.suite == 'core') && needs.changes.outputs.run_net == 'true'
         shell: bash
         run: |
           python3 tools/verify_upstream_net.py --server-jar build/unified-smoke/server-release.jar |
@@ -1733,7 +1776,7 @@ jobs:
           grep -F 'DECODE_PKT_OK ' "$RUNNER_TEMP/net-session.log"
           grep -F 'compression=1 ' "$RUNNER_TEMP/net-session.log"
       - name: Title-screen join, movement, wave state and leave on the stock v160.8 server
-        if: needs.changes.outputs.run_net == 'true'
+        if: (matrix.suite == 'session' || matrix.suite == 'core') && needs.changes.outputs.run_net == 'true'
         run: |
           replay() {
             xvfb-run -a python3 tools/verify_upstream_live_net.py \
@@ -1748,7 +1791,7 @@ jobs:
             sleep 2
           done
       - name: Stream stock map assets to the client
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' && matrix.suite == 'host-audio' }}
         run: |
           bundle=$(mktemp -d "$RUNNER_TEMP/live-assets.XXXXXX")
           replay() {
@@ -1766,7 +1809,7 @@ jobs:
             sleep 2
           done
       - name: Join a saved PC server and verify the edited list in stock Java
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.full_suite == true && needs.changes.outputs.run_net == 'true' && matrix.suite == 'discovery' }}
         run: |
           root="$RUNNER_TEMP/remote-servers-replay"
           mkdir -p "$root/classes" "$root/fixture"
@@ -1791,7 +1834,7 @@ jobs:
           java -cp "$root/classes:$jar" UpstreamSavedServersReference --check-fixture \
             build/unified-smoke/upstream-live-net/saved-servers 16686
       - name: Join a stock PC game from the recovered community directory
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.full_suite == true && needs.changes.outputs.run_net == 'true' && matrix.suite == 'discovery' }}
         run: |
           root="$RUNNER_TEMP/community-directory-replay"
           mkdir -p "$root/classes" "$root/cache"
@@ -1816,7 +1859,7 @@ jobs:
           java -cp "$root/classes:$jar" UpstreamCommunityDirectoryReference --check-replay \
             build/unified-smoke/upstream-live-net/community-servers
       - name: Fetch the official community directory over New 3DS HTTPS
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.public_community_tls == true }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.public_community_tls == true && matrix.suite == 'discovery' }}
         run: |
           rom=build/unified-smoke/upstream-probe.3dsx
           xvfb-run -a python3 tools/verify_stock_community_tls.py \
@@ -1831,7 +1874,7 @@ jobs:
             --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/mirror \
             --expected-endpoint 1
       - name: Replay the stock match result and rotate maps without reconnecting
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'host-audio' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_stock_live_rotation.py
           --server build/unified-smoke/server-release.jar
@@ -1839,35 +1882,43 @@ jobs:
           --terrain-atlas build/unified-smoke/sprites.aatls
           --azahar "$AZAHAR_BIN" --output build/unified-smoke/upstream-live-net/rotation
       - name: Stock silicon crafting snapshots and live building draw
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'buildings' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_stock_live_crafting.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/live-crafting
+      - name: Draw all seven stock Erekir Constructor cargo blocks
+        if: matrix.suite == 'session' && needs.changes.outputs.run_net == 'true'
+        run: >-
+          xvfb-run -a python3 tools/verify_upstream_live_net.py
+          --server build/unified-smoke/server-release.jar
+          --rom build/unified-smoke/upstream-probe.3dsx
+          --terrain-atlas build/unified-smoke/sprites.aatls --azahar "$AZAHAR_BIN"
+          --unified-boot --model new3ds --controls --carried-buildings --constructor-cargo
       - name: Stock heat and factory progress bars in both game modes
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'buildings' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_stock_building_bars.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/building-bar-smoke
       - name: Inspect the original assembler plans in offline and stock Java sessions
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' && matrix.suite == 'buildings' }}
         run: >-
           xvfb-run -a python3 tools/verify_stock_assembler_inspection.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/assembler-inspection-smoke
       - name: Stock offline campaign audio
-        if: needs.changes.outputs.run_audio == 'true'
+        if: (matrix.suite == 'host-audio' || matrix.suite == 'core') && needs.changes.outputs.run_audio == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_offline_stock_audio.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --output build/audio-smoke --model new3ds
       - name: Join and play on the New 3DS host from stock Java
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_hosted_world == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_hosted_world == 'true' && matrix.suite == 'host-audio' }}
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/Mindustry.jar" \
             https://github.com/Anuken/Mindustry/releases/download/v160.8/Mindustry.jar
@@ -1880,7 +1931,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: arm11-live-smoke-evidence
+          name: arm11-live-smoke-evidence-${{ matrix.suite }}
           path: |
             build/audio-smoke/
             build/hosted-world-smoke/

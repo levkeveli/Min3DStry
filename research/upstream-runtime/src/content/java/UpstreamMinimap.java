@@ -88,9 +88,9 @@ public final class UpstreamMinimap {
         int worldHeight = Vars.world.height();
         byte[] pixels = new byte[size * size * 4];
         for (int y = 0; y < size; y++) {
+            int ty = Math.min(worldHeight - 1, y * worldHeight / size);
             for (int x = 0; x < size; x++) {
                 int tx = Math.min(worldWidth - 1, x * worldWidth / size);
-                int ty = Math.min(worldHeight - 1, y * worldHeight / size);
                 Tile tile = Vars.world.tile(tx, ty);
                 int packed = UpstreamMinimapColors.colorFor(tile);
                 int index = (y * size + x) * 4;

@@ -641,6 +641,19 @@ def verify_scripted_map_area(log, emulator, server_log, server, timeout):
     print("UPSTREAM_LIVE_MAP_AREA_REPLAY contracted=ok restored=ok", flush=True)
 
 
+def protect_title_movement(server_log, server):
+    # Glacier already has stock enemy defenses before a manual wave. Keep the
+    # title-screen replays focused on client input and transport.
+    server.stdin.write(
+        'js (() => { const r=Vars.state.rules, enemy=r.teams.get(r.waveTeam); '
+        'enemy.unitDamageMultiplier=0; enemy.blockDamageMultiplier=0; '
+        'return "UPSTREAM_TITLE_CONTROLS_SETUP unitDamage=" + r.unitDamage(r.waveTeam) '
+        '+ " blockDamage=" + r.blockDamage(r.waveTeam); })()\n'
+    )
+    server.stdin.flush()
+    wait_for(server_log, server, r"UPSTREAM_TITLE_CONTROLS_SETUP unitDamage=0 blockDamage=0\b", 10)
+
+
 def verify_entity_lifecycle(log, emulator, server_log, server, timeout):
     wait_for(log, emulator, r"UPSTREAM_LIVE_CONTROLS_READY unit=\d+", timeout)
     server.stdin.write(
@@ -668,6 +681,17 @@ def verify_entity_lifecycle(log, emulator, server_log, server, timeout):
     print("UPSTREAM_LIVE_ENTITY_LIFECYCLE hidden=ok disconnect=ok", flush=True)
 
 
+def respawn_origin(transcript, old_unit, new_unit, device):
+    replacement = re.search(
+        rf"(?s)\bUPSTREAM_LIVE_UNIT_DESTROY id={old_unit}\b"
+        rf".*?\bUPSTREAM_LIVE_CONTROLS_READY unit={new_unit} x=({NUMBER}) y=({NUMBER})"
+        rf".*?\bUPSTREAM_LIVE_CONTROLS_MOVING unit={new_unit} input={device}\b"
+        rf".*?\bUPSTREAM_LIVE_CONTROLS_STOPPED unit={new_unit} input={device}\b",
+        transcript,
+    )
+    return replacement.groups() if replacement else None
+
+
 def verify_controls(log, emulator, server_log, server, timeout, capture=None,
                     building=False, desktop_name=None, touch_build=False, touch_config=False, menu_icons=False,
                     stock_menu_font=False):
@@ -692,16 +716,13 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
         transcript = wait_for(log, emulator, stopped, timeout)
         stop = stopped.search(transcript)
         client_unit, client_x, client_y = stop.groups()
+        origin = baseline[2:]
         if client_unit != baseline[0]:
-            # A stock respawn between gestures changes the unit and its origin.
-            # A mismatched ID alone is not enough to reset the movement baseline.
-            respawn = re.search(
-                rf"UPSTREAM_LIVE_UNIT_DESTROY id={baseline[0]}\b[\s\S]*?"
-                rf"UPSTREAM_LIVE_CONTROLS_READY unit={client_unit} x=({NUMBER}) y=({NUMBER})",
-                transcript[previous_stop:stop.start()],
-            )
-            if respawn:
-                baseline = (client_unit, baseline[1], *respawn.groups())
+            origin = respawn_origin(transcript[previous_stop:stop.end()], baseline[0], client_unit, device)
+            if origin is None:
+                raise RuntimeError(f"{device} changed unit without a stock respawn: {baseline[0]} -> {client_unit}")
+            print(f"UPSTREAM_SERVER_CONTROLS_RESPAWN input={device} previous={baseline[0]} unit={client_unit} "
+                  f"x={origin[0]} y={origin[1]}", flush=True)
         previous_stop = stop.end()
         time.sleep(0.4)  # Allow the stock server to finish interpolating the stopped unit.
         result = server_position(server_log, server, f"UPSTREAM_SERVER_CONTROLS_STOP input={device}")
@@ -719,9 +740,9 @@ def verify_controls(log, emulator, server_log, server, timeout, capture=None,
             # The server can receive one final interpolated position after release.
             # Require another advancing snapshot at that position before calling it idle.
             result, settled = idle_sample, later
-        if (client_unit != settled[0] or settled[0] != baseline[0] or settled[0] != later[0]
+        if (client_unit != settled[0] or settled[0] != later[0]
                 or int(later[1]) <= int(settled[1])
-                or float(settled[axis]) - float(baseline[axis]) < 0.05
+                or float(settled[axis]) - float(origin[axis - 2]) < 0.05
                 or abs(float(client_x) - float(settled[2])) > 0.2
                 or abs(float(client_y) - float(settled[3])) > 0.2
                 or any(abs(float(settled[i]) - float(later[i])) > 0.05 for i in (2, 3))):
@@ -885,6 +906,50 @@ def load_carried_buildings_fixture(server_log, server):
     server.stdin.flush()
     wait_for(server_log, server, r"UPSTREAM_CARRIED_FIXTURE copper-wall=600 copper-wall-large=682 "
              r"mechanical-drill=600 conveyor=688 payload-router=624\b", 5)
+
+
+def load_constructor_cargo_fixture(server_log, server):
+    server.stdin.write(
+        'pause on\n'
+        'js (() => { const team = Vars.state.rules.defaultTeam; '
+        'const core = team.core(); if (core == null) throw "Cargo fixture needs a team core"; '
+        'const xy = [[75,22],[78,22],[84,22],[87,22],[81,30],[84,30],[87,30]]; '
+        'const Payload = Packages.mindustry.world.blocks.payloads.BuildPayload; '
+        'const recipes = Blocks.constructor.filter; if (recipes.size!==7) throw "Expected seven stock recipes"; '
+        'const state=xy.map((at,i) => { const type=recipes.get(i); '
+        'const tile=Vars.world.tile(at[0],at[1]); tile.setBlock(Blocks.reinforcedPayloadConveyor,team,0); '
+        'const belt=tile.build; belt.progress=Blocks.reinforcedPayloadConveyor.moveTime*0.5; '
+        'belt.handlePayload(belt,new Payload(type,team)); '
+        'return belt.item.content().name+"@"+Math.round(belt.item.x())+","+Math.round(belt.item.y()); }); '
+        'if (team.core() !== core || core.tile.build !== core) throw "Cargo fixture touched the core"; '
+        'return "STOCK_EREKIR_CARGO " + state.join(" "); })()\n'
+    )
+    server.stdin.flush()
+    recipes = (
+        "tungsten-wall-large@600,176 beryllium-wall-large@624,176 carbide-wall-large@672,176 "
+        "reinforced-surge-wall-large@696,176 reinforced-liquid-container@648,240 "
+        "reinforced-container@672,240 beam-node@696,240"
+    )
+    wait_for(server_log, server, re.escape(f"STOCK_EREKIR_CARGO {recipes}") + r"\b", 10)
+
+
+def verify_constructor_cargo(screenshot):
+    # Two opaque texels per cargo outside the minimap in the New 3DS Glacier frame.
+    expected = {
+        (82, 183): (82, 83, 93), (90, 190): (110, 112, 128),
+        (142, 183): (70, 104, 91), (150, 190): (70, 132, 100),
+        (262, 183): (136, 118, 154), (270, 190): (200, 165, 200),
+        (322, 183): (232, 208, 116), (330, 190): (252, 242, 135),
+        # Use the liquid container's solid frame and green band away from the icon edge.
+        (205, 18): (152, 154, 164), (200, 30): (146, 221, 126),
+        (262, 23): (110, 112, 128), (277, 38): (82, 83, 93),
+    }
+    observed = az.inspect_png(screenshot, tuple(expected))["samples"]
+    mismatches = {point: (color, observed.get(point)) for point, color in expected.items()
+                  if observed.get(point) != color}
+    if mismatches:
+        raise AssertionError(f"Stock Constructor cargo pixels differ: {mismatches}")
+    print("UPSTREAM_CONSTRUCTOR_CARGO_REPLAY server_recipes=7 pixel_checked_recipes=6 pixels=12", flush=True)
 
 
 def verify_carried_buildings(screenshot):
@@ -1807,6 +1872,8 @@ def run_model(args, model, config, original_config, log, output):
                                    'js "UPSTREAM_CONTROLS_SETUP waveTimer=" + Vars.state.rules.waveTimer\n')
                 server.stdin.flush()
                 wait_for(server_log, server, r"UPSTREAM_CONTROLS_SETUP waveTimer=false\b", 10)
+                if args.join_from_title:
+                    protect_title_movement(server_log, server)
             world_size = (150, 250)
             if args.verify_canvas or args.verify_canvas_quads or args.verify_client_processor:
                 small_column = PROCESSOR_CANVAS_COLUMN if args.verify_client_processor else 77
@@ -1878,7 +1945,9 @@ def run_model(args, model, config, original_config, log, output):
                 wait_for(server_log, server, r"UPSTREAM_CONFIG_FIXTURE lead=\d+", 5)
             if args.payload_mix:
                 load_payload_mix_fixture(server_log, server)
-            if args.carried_buildings:
+            if args.constructor_cargo:
+                load_constructor_cargo_fixture(server_log, server)
+            elif args.carried_buildings:
                 load_carried_buildings_fixture(server_log, server)
             if args.payload_handoff:
                 load_payload_handoff_fixture(server_log, server)
@@ -2242,7 +2311,9 @@ def run_model(args, model, config, original_config, log, output):
                             verify_building_effects((output / f"{model}-{phase}.png").read_bytes())
                         if args.payload_mix:
                             verify_payload_mix((output / f"{model}-{phase}.png").read_bytes())
-                        if args.carried_buildings:
+                        if args.constructor_cargo:
+                            verify_constructor_cargo((output / f"{model}-{phase}.png").read_bytes())
+                        elif args.carried_buildings:
                             verify_carried_buildings((output / f"{model}-{phase}.png").read_bytes())
                         if args.payload_handoff:
                             verify_payload_handoff(server_log, server, rpc, output, model,
@@ -2418,6 +2489,8 @@ def main():
                             help="Verify the original active Phase Weaver line and Overdrive sprite pass")
     build_mode.add_argument("--payload-mix", action="store_true",
                             help="Verify original full and partial team-color glow on stock Payload Conveyors")
+    parser.add_argument("--constructor-cargo", action="store_true",
+                        help="Use all seven stock Erekir recipes in --carried-buildings")
     build_mode.add_argument("--carried-buildings", action="store_true",
                             help="Verify stock walls, drill and transport blocks carried on Payload Conveyors")
     build_mode.add_argument("--payload-handoff", action="store_true",
@@ -2544,6 +2617,8 @@ def main():
         parser.error("--building-cracks needs --building-layers")
     if args.payload_mix and (not args.terrain_atlas or not args.controls or args.controls_replay):
         parser.error("--payload-mix needs --controls and --terrain-atlas for a stationary capture")
+    if args.constructor_cargo and not args.carried_buildings:
+        parser.error("--constructor-cargo requires --carried-buildings")
     if args.carried_buildings and (not args.terrain_atlas or not args.controls or args.controls_replay):
         parser.error("--carried-buildings needs --controls and --terrain-atlas for a stationary capture")
     if args.payload_handoff and (not args.terrain_atlas or not args.controls or args.controls_replay):
@@ -2671,6 +2746,8 @@ def main():
     if args.terrain_atlas:
         originals[atlas_path] = atlas_path.read_bytes() if atlas_path.exists() else None
     output = args.rom.parent / "upstream-live-net"
+    if args.constructor_cargo:
+        output /= "constructor-cargo"
     if args.saved_servers_settings:
         output /= "saved-servers"
     if args.community_directory:

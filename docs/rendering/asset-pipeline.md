@@ -73,10 +73,44 @@ With the cache reduced to three slots at compile time
 (`-DM3DS_WORLD_ATLAS_SLOTS=3`), the [stress build](https://github.com/levkeveli/Min3DStry/actions/runs/44860006787)
 also passed on both profiles. Run the live verifier with `--world-atlas`
 and `--world-atlas-recycle` to require the GPU submission and recycling
-event at spawn and check the original seam pixels. The default
-executable allows up to 24 slots. On each profile, all 8,328 pixels in
-the Core Nucleus crop outside the player unit area matched the earlier
-build.
+event at spawn and check the original seam pixels. On each profile, all 8,328
+pixels in the Core Nucleus crop outside the player unit area matched the
+earlier build.
+
+The default cache allows up to 48 slots (3 MiB of RGBA8 texture backing),
+subject to a linear-memory reserve for menu icons, one maximum-size logic
+display, and the stock glyph atlas. Frame timing records also report the
+minimum free linear memory observed at frame submission in each window.
+
+A stationary Glacier save replay in Azahar 2126.2 (New 3DS) compared
+`6da488e0` with `dc56ab9e`. Across the first 13 complete 16-frame windows
+after warm-up at viewport `73,20`, median renderer time per frame went from
+157.7 ms to 40.9 ms. Atlas imports went from six to zero per frame and
+mid-frame recycles went from one to zero. Both runs saved and exited.
+The 24-slot run spent a median of 106.9 ms per frame inside atlas import.
+After warm-up with 48 slots, bottom-screen rendering took a median of 23.3 ms
+and terrain submission took 13.2 ms. These guest renderer timings exclude
+simulation and do not establish physical-console frame rates.
+
+A separate replay held Circle Pad right for 20 seconds from the same
+Glacier save on each ROM. Windows with different starting and ending
+viewports had a median of 49.2 ms (eight windows) with 24 slots and
+49.1 ms (seven windows) with 48 slots. The slowest such window averaged
+156.6 ms with 24 slots and 49.3 ms with 48 slots. These small samples
+describe this camera route only.
+
+The rebased build at `5e843088` (ROM SHA-256
+`94823d73078b06e83e3ca3a5bb6d8cf356da28f7d5891f039e2e7329a73d0fb7`)
+loaded Glacier, saved it, and exited in New 3DS Azahar 2126.2 with software
+Vulkan. A repeat of the 24-slot `6da488e0` baseline used the same fixture,
+input movie, and emulator configuration.
+At viewport `73,20`, 28 stationary windows had a median renderer time of
+40.8 ms per frame, compared with 157.8 ms across seven baseline windows.
+The panning medians were 49.2 ms and 49.1 ms, with eight windows each.
+The slowest panning window went from 157.7 ms to 49.2 ms per frame.
+Median atlas imports in the rebased build were zero in both
+groups. Free linear memory sampled at frame submission stayed at or above
+3.7 MiB in those windows.
 
 Citro2D uses positive screen-space extents and flips the texture coordinates
 for negative sizes. A mirrored atlas fragment is placed by its distance from

@@ -13,6 +13,7 @@ static bool perf_enabled;
 static bool perf_checked;
 static struct {
     unsigned frames, misses, loads, recycles;
+    unsigned long min_linear_free;
     unsigned long long bytes, frame, terrain, bottom, begin_wait, recycle_wait, atlas_load;
     u64 start, terrain_start, bottom_start;
     int left, bottom_tile, first_left, first_bottom;
@@ -23,15 +24,15 @@ static unsigned long long perf_us(unsigned long long ticks) {
 }
 
 static void perf_report(void) {
-    char record[320];
+    char record[384];
     int length = snprintf(record, sizeof(record),
         "UPSTREAM_FRAME_PERF frames=%u from=%d,%d to=%d,%d frame_us=%llu terrain_us=%llu "
         "bottom_us=%llu begin_wait_us=%llu recycle_wait_us=%llu atlas_load_us=%llu misses=%u loads=%u "
-        "asset_bytes=%llu recycles=%u\n",
+        "asset_bytes=%llu recycles=%u min_linear_free=%lu\n",
         perf.frames, perf.first_left, perf.first_bottom, perf.left, perf.bottom_tile,
         perf_us(perf.frame), perf_us(perf.terrain), perf_us(perf.bottom),
         perf_us(perf.begin_wait), perf_us(perf.recycle_wait), perf_us(perf.atlas_load), perf.misses, perf.loads,
-        perf.bytes, perf.recycles);
+        perf.bytes, perf.recycles, perf.min_linear_free);
     if (length > 0 && length < (int)sizeof(record)) svcOutputDebugString(record, length);
     memset(&perf, 0, sizeof(perf));
 }
@@ -62,9 +63,9 @@ static M3DS_StockText stock_text;
 #include "m3ds_unit_build.h"
 #include "world_atlas_layout.h"
 
-// Retain at most 1.5 MiB of RGBA8 atlas backing in the default build.
+// Retain at most 3 MiB of RGBA8 atlas backing in the default build.
 #ifndef M3DS_WORLD_ATLAS_SLOTS
-#define M3DS_WORLD_ATLAS_SLOTS 24
+#define M3DS_WORLD_ATLAS_SLOTS 48
 #endif
 _Static_assert(M3DS_WORLD_ATLAS_SLOTS > 0, "The world atlas cache needs at least one slot");
 static struct {
@@ -102,6 +103,9 @@ static C3D_RenderTarget *target;
 static C3D_RenderTarget *palette;
 static C3D_RenderTarget *world_target;
 static bool linked_world, linked_bottom;
+// Citro2D allocates one shared 2048-object buffer for the frame. Leave room for the UI and glyphs.
+enum { world_geometry_limit = 1536 };
+static unsigned world_geometry;
 static C2D_TextBuf palette_buffer;
 enum { palette_label_count = 16 };
 static C2D_Text palette_labels[palette_label_count];
@@ -131,13 +135,13 @@ typedef struct {
 static MinimapTexture minimap_textures[2];
 static uint8_t minimap_pixels[128 * 128 * 4] __attribute__((aligned(8)));
 
+// Spread the low three coordinate bits into alternating Morton bits.
+static const uint8_t raster_morton[8] = {0, 1, 4, 5, 16, 17, 20, 21};
+
 static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
-    unsigned morton = 0;
-    for (unsigned bit = 0; bit < 3; bit++) {
-        morton |= ((x >> bit) & 1) << (2 * bit);
-        morton |= ((y >> bit) & 1) << (2 * bit + 1);
-    }
-    return ((y / 8) * (row_width / 8) + x / 8) * 64 + morton;
+    unsigned tile_row = (y & ~7u) * row_width;
+    unsigned tile_column = (x & ~7u) << 3;
+    return tile_row + tile_column + (raster_morton[y & 7u] << 1) + raster_morton[x & 7u];
 }
 
 void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height, int32_t fullscreen) {
@@ -262,12 +266,13 @@ static void begin_world_scene(void) {
     C2D_SetTintMode(C2D_TintMult);
 }
 
-static int32_t begin_frame(int32_t left, int32_t bottom) {
+static int32_t begin_frame(int32_t perf_left, int32_t perf_bottom) {
     if (!sheet) {
         int32_t status = m3ds_terrain_initialize();
         if (status < 0) return status;
     }
     draws = 0;
+    world_geometry = 0;
     if (!perf_checked) {
         FILE *flag = fopen("sdmc:/3ds/min3dstry/frame-perf.txt", "rb");
         perf_enabled = flag != NULL;
@@ -279,11 +284,11 @@ static int32_t begin_frame(int32_t left, int32_t bottom) {
     if (!frame_open) return -7;
     if (perf_enabled) {
         perf.begin_wait += svcGetSystemTick() - perf.start;
-        perf.left = left;
-        perf.bottom_tile = bottom;
+        perf.left = perf_left;
+        perf.bottom_tile = perf_bottom;
         if (!perf.frames) {
-            perf.first_left = left;
-            perf.first_bottom = bottom;
+            perf.first_left = perf_left;
+            perf.first_bottom = perf_bottom;
         }
         perf.bottom_start = 0;
     }
@@ -329,6 +334,7 @@ int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float h
     clip_left = clip_top = 0;
     clip_right = 400;
     clip_bottom = 240;
+    // Round telemetry to tile coordinates. Rendering retains the fractional camera origin.
     return begin_frame((int32_t)floorf(left / tile_size + 0.5f),
         (int32_t)floorf(bottom / tile_size + 0.5f));
 }
@@ -337,6 +343,7 @@ int32_t m3ds_terrain_linked_bottom(void) {
     if (!linked_world || !frame_open || linked_bottom) return 0;
     if (!palette) palette = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!palette) return 0;
+    // Citro2D flushes pending draws here but keeps the current frame's geometry buffers.
     C2D_Flush();
     if (perf_enabled) perf.bottom_start = svcGetSystemTick();
     C2D_TargetClear(palette, C2D_Color32(21, 25, 29, 255));
@@ -364,25 +371,52 @@ static bool recycle_world_pass(void) {
     C3D_RenderTargetDetachOutput(target);
     if (linked_bottom) C3D_RenderTargetDetachOutput(palette);
     C3D_FrameEnd(0);
-    frame_open = C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    // A linked frame is presented once. Internal submissions need a queue wait, not another vblank.
+    frame_open = C3D_FrameBegin(linked_world ? 0 : C3D_FRAME_SYNCDRAW);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, transfer_flags);
     if (linked_bottom) C3D_RenderTargetSetOutput(palette, GFX_BOTTOM, GFX_LEFT, bottom_flags);
     if (perf_enabled) {
         perf.recycles++;
         perf.recycle_wait += svcGetSystemTick() - start;
     }
-    if (!frame_open) return false;
+    if (!frame_open) {
+        // Both outputs are attached again. Keep the last complete image and resume on the next frame.
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE_FAILED\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+        return false;
+    }
 
     // FrameBegin waited for the previous command queue. Clear Citro2D's saved texture
     // pointer before freeing any sheet, then continue without clearing the framebuffer.
     C2D_Prepare();
     begin_world_scene();
     world_pass++;
+    world_geometry = 0;
     if (!reported_recycle) {
         static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE\n";
         svcOutputDebugString(record, sizeof(record) - 1);
         reported_recycle = true;
     }
+    return true;
+}
+
+static bool reserve_geometry(unsigned objects) {
+    if (!frame_open) return false;
+    if (!linked_world) return true;
+    if (world_geometry + objects > world_geometry_limit) {
+        if (!recycle_world_pass()) return false;
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_LINKED_WORLD_BATCH buffer=retired\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+    }
+    world_geometry += objects;
     return true;
 }
 
@@ -412,10 +446,13 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
         }
     }
     if (perf_enabled) perf.misses++;
-    // Each catalog row can load one 128×128 RGBA8 icon while the world cache stays resident.
+    // Leave room for the catalog icons, one maximum-size logic display,
+    // and the 512×512 stock glyph atlas when it uses linear memory.
     const size_t texture_bytes = WORLD_ATLAS_TILE * WORLD_ATLAS_TILE * 4;
     const size_t menu_rows = sizeof(menu_icons) / sizeof(menu_icons[0]);
-    if (vacant >= 0 && linearSpaceFree() >= texture_bytes * (menu_rows + 1)) {
+    const size_t reserve = texture_bytes * menu_rows
+        + (display_texture_limit * display_texture_limit + 512 * 512) * 4;
+    if (vacant >= 0 && linearSpaceFree() >= texture_bytes + reserve) {
         victim = vacant;
     } else if (victim < 0) {
         // Slots fill in order. A populated slot zero can be overwritten after the fence.
@@ -481,6 +518,7 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
         for (int x = left; x < right;) {
             int tile_x = x / tile, col_end = (tile_x + 1) * tile;
             if (col_end > right) col_end = right;
+            if (!reserve_geometry(1)) return 0;
             C2D_SpriteSheet sheet = get_world_texture(page, tile_x, tile_y);
             if (!sheet) return 0;
             C2D_Image image = C2D_SpriteSheetGetImage(sheet, 0);
@@ -614,6 +652,7 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
             || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
             || left < 0 || top < 0 || width > world_atlas_sizes[page][0] - left
             || height > world_atlas_sizes[page][1] - top) return 0;
+    if (!reserve_geometry(8)) return 0;
     unsigned texture_width = 8, texture_height = 8;
     while (texture_width < (unsigned)width) texture_width *= 2;
     while (texture_height < (unsigned)height) texture_height *= 2;
@@ -694,6 +733,9 @@ int32_t m3ds_terrain_draw(int32_t page, int32_t left, int32_t top, int32_t width
                 || width > region->width - offset_x || height > region->height - offset_y) {
             continue;
         }
+#ifdef M3DS_WORLD_ATLAS
+        if (!reserve_geometry(1)) return 0;
+#endif
         C2D_Image image = C2D_SpriteSheetGetImage(sheet, region->index);
         const Tex3DS_SubTexture *parent = image.subtex;
         Tex3DS_SubTexture subtexture = {.width = width, .height = height};
@@ -758,8 +800,10 @@ static C3D_Tex *upload_raster(int32_t id, int32_t revision, int width, int heigh
         canvas_textures[victim].id = 0;
     }
     if (!tex->data) {
-        if (!C3D_TexInitVRAM(tex, tex_width, tex_height, GPU_RGBA8)
-                && !C3D_TexInit(tex, tex_width, tex_height, GPU_RGBA8)) return NULL;
+        // The CPU writes these pixels below, so allocate linear memory first;
+        // VRAM is not CPU-writable on hardware.
+        if (!C3D_TexInit(tex, tex_width, tex_height, GPU_RGBA8)
+                && !C3D_TexInitVRAM(tex, tex_width, tex_height, GPU_RGBA8)) return NULL;
         C3D_TexSetFilter(tex, GPU_NEAREST, GPU_NEAREST);
         C3D_TexSetWrap(tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     }
@@ -785,6 +829,7 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
 #ifdef M3DS_WORLD_ATLAS
     if (!frame_open || id == 0 || width < 1 || width > canvas_texture_size
             || height < 1 || height > canvas_texture_size) return 0;
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -809,6 +854,9 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
 
 int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int32_t blend_mode) {
     if (!frame_open) return 0;
+#ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(2)) return 0;
+#endif
     set_world_blend(blend_mode);
     set_world_mix(0, 0);
     float x[4], y[4];
@@ -836,6 +884,9 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
     static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x"};
     static const unsigned sizes[] = {128, 256};
     if (!frame_open || (uint32_t)index >= sizeof(weather_noise) / sizeof(weather_noise[0])) return 0;
+#ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(1)) return 0;
+#endif
     if (!weather_noise[index]) {
         C2D_SpriteSheet loaded = C2D_SpriteSheetLoad(paths[index]);
         if (!loaded) return 0;
@@ -1091,6 +1142,8 @@ int32_t m3ds_terrain_end(void) {
     frame_open = false;
     if (perf_enabled) {
         perf.frame += svcGetSystemTick() - perf.start;
+        unsigned long linear_free = linearSpaceFree();
+        if (!perf.frames || linear_free < perf.min_linear_free) perf.min_linear_free = linear_free;
         if (++perf.frames == 16) perf_report();
     }
     return draws;

@@ -104,7 +104,7 @@ def verify(args):
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode(), storage), encoding="utf-8")
         proc, rpc = sp._launch_azahar("new3ds", args.rom, emulator, config, log, movie)
         try:
-            sp._wait_for_log(log, proc, r"UPSTREAM_MEMORY appHeap=\d+ linearHeap=8388608\b", 40)
+            sp._wait_for_log(log, proc, r"UPSTREAM_MEMORY appHeap=\d+ linearHeap=9437184\b", 40)
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GLOBE planet=serpulo sector=170 available=true\b", 120)
             sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_SECTOR_OVERLAY planet=serpulo vertices=[1-9]\d* "
                                        r"shadowed=[1-9]\d* outlined=[1-9]\d*", 25)
