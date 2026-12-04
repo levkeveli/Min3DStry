@@ -9,7 +9,9 @@ from pr_automation import (
     MAIN_VERIFY_BLOCKED,
     MAIN_VERIFY_FIX,
     TIER_C_LABELS,
+    fetch_pr_files,
     is_main_verification_fix,
+    is_site_only,
     main_verification_status,
 )
 
@@ -56,7 +58,7 @@ def main() -> None:
 
     prs = json.loads(gh(repo, "pr", "list", "--base", "main", "--state", "open",
                         "--limit", "100", "--json",
-                        "number,labels,title,body,isDraft,headRefOid,headRefName,statusCheckRollup"))
+                        "number,labels,title,body,isDraft,isCrossRepository,changedFiles,headRefOid,headRefName,statusCheckRollup"))
     issues = json.loads(gh(repo, "issue", "list", "--state", "open", "--label",
                            MAIN_VERIFY_BLOCKED, "--json", "number"))
     if blockers and not issues:
@@ -66,10 +68,17 @@ def main() -> None:
            + "\n".join(f"- {reason}" for reason in blockers)
            + f"\n\nFix or revert the failure via a PR carrying `{MAIN_VERIFY_FIX}`.")
 
+    site_prs = []
     for pr in prs:
         number = str(pr["number"])
         labels = {label["name"].lower() for label in pr["labels"]}
-        if blockers:
+        site_only = (bool(blockers) and not pr["isDraft"] and not pr["isCrossRepository"]
+                     and pr["changedFiles"] < 3000 and is_site_only(fetch_pr_files(repo, int(number), token)))
+        if site_only:
+            site_prs.append(pr)
+            if MAIN_VERIFY_BLOCKED in labels:
+                gh(repo, "pr", "edit", number, "--remove-label", MAIN_VERIFY_BLOCKED)
+        elif blockers:
             if MAIN_VERIFY_BLOCKED not in labels and not is_main_verification_fix(
                 labels, pr["title"], pr["body"] or ""
             ):
@@ -79,6 +88,7 @@ def main() -> None:
                 gh(repo, "pr", "edit", number, "--remove-label", label)
 
     if blockers:
+        recheck_failed_policy_gates(repo, site_prs)
         # A merge performed with GITHUB_TOKEN can produce no push-triggered runs.
         for filename in missing_workflows:
             args = ["workflow", "run", filename, "--ref", "main"]
@@ -90,7 +100,7 @@ def main() -> None:
         recheck_failed_policy_gates(repo, prs)
         for issue in issues:
             gh(repo, "issue", "close", str(issue["number"]), "--comment",
-               f"Both heavy workflows passed on main at `{sha}`. Released PR holds.")
+               f"Both heavy workflows passed for the runtime inputs on main at `{sha}`. Released PR holds.")
     print(f"Main verification at {sha}: {', '.join(blockers) or 'green'}")
 
 

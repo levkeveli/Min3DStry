@@ -160,19 +160,25 @@ owns the required checks, AI review, and Pages deployment.
 
 The fast lane requires `Bootstrap checks`, `PR policy gate`, and `AI review`.
 `3DS full build` and `Upstream ARM11 smoke` run on relevant PRs as non-required
-checks and on every push to `main`. Strict branch protection requires PR
-branches to be up to date with `main` before merging.
+checks and on pushes to `main` that change files outside `site/`. Strict
+branch protection requires PR branches to be up to date with `main` before
+merging. Same-repo PRs limited to static files under `site/` still require
+the fast lane and AI review, and can merge during a runtime verification
+hold. Moves from outside `site/`, changes to the dashboard generator, and
+maintainer holds follow the normal policy.
 
 The policy gate and `main-verify-alert.yml` both check the latest same-repo
-push or manual run for each heavy workflow on the current `main` HEAD. The
-gate fails until both runs succeed. A missing, pending, cancelled or failed
-run blocks ordinary PRs, as does an API error in the policy gate. Results from
-older commits are ignored.
+push or manual run for each heavy workflow. A previous first-parent commit
+can supply the result only when its Git tree matches the current tree at
+every path outside `site/`. The lookup stops at the first difference. A
+missing, pending, cancelled or failed run blocks runtime PRs, as does
+an API error in the policy gate.
 
 The alert checks main after either heavy workflow completes, hourly, and on
 manual dispatch. While verification is blocked, it opens a tracking issue
-and applies `main-verify-blocked` to open PRs targeting `main`, except for the
-repair PR. Once both workflows pass on the current HEAD, it removes the
+and applies `main-verify-blocked` to open PRs targeting `main`, except for a
+repair PR or qualifying static-site PR. Once both workflows pass for the
+current runtime inputs, it removes the
 automation labels, retries failed policy gates on open non-draft PRs without
 maintainer holds, and closes the tracking issue. If a push produces no run,
 the alert dispatches the missing workflow on `main` to verify the current
