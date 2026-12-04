@@ -131,6 +131,7 @@ final class UpstreamNativeResearch {
             detail = tree.visible.get(selected).tech;
             detailPage = 0;
             research = new UpstreamCampaignResearch(root);
+            System.out.println("UPSTREAM_NATIVE_RESEARCH detail=" + detail.content.name);
         }
     }
 
