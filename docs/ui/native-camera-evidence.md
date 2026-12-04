@@ -13,3 +13,7 @@ Run `python3 tools/verify_native_linked_camera.py --pilot-camera-only --rom <rom
 The persistence replay launched offline at 1× with a fresh virtual SD card, selected 0.25× with SELECT+L, and closed Azahar. A new Azahar process used the same card to join the stock server. Its first world frame was already at 0.25×. Reproduce with `--zoom-persistence-only --server <server-release.jar>` and a fresh output directory.
 
 World Tools reopens on its first page. Pilot fire stays inactive in the map and Session, and leaving the Pilot weapon route releases boost. The grouped replay checks for fire leaking into either panel and verifies that Camera still preserves the staged build.
+
+The same [Pilot and Camera build](https://github.com/levkeveli/Min3DStry/actions/runs/47427708296) opened a 32×24 save created in stock Java v160.8. At 0.25× it rendered the 80×48 span with outside-map background on both screens. Four outside taps left the cursor unchanged. The four corner taps selected (0, 0), (31, 0), (31, 23) and (0, 23), and D-pad Right then selected (1, 23). Run `--small-map-only --server <server-release.jar>` to reproduce the fixture and replay.
+
+![A 32 by 24 stock map displayed at 0.25× on the two New 3DS screens](evidence/native-camera/small-map-at-quarter.png)

@@ -7,7 +7,7 @@ import shutil
 import time
 
 import verify_upstream_singleplayer as sp
-from verify_upstream_factory_plans import write_movie
+from verify_upstream_factory_plans import stock_command, write_movie
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_live_net import stop, wait_for
 
@@ -105,6 +105,71 @@ def verify_zoom_persistence(args, azahar, config, log, server, server_log):
     print(f"UPSTREAM_NATIVE_ZOOM_PERSISTED original=1.0 restored=0.25 live={live}", flush=True)
 
 
+def verify_small_world(args, azahar, config, log, app_data):
+    work = args.output / "stock-small-map"
+    server, stock_log = stock_session(args, work)
+    try:
+        script = """
+            const world=Vars.world, rules=Vars.state.rules;
+            const Tile=Packages.mindustry.world.Tile;
+            rules.waves=false;
+            rules.weather.clear();
+            world.beginMapLoad();
+            const tiles=world.resize(32,24);
+            for(let y=0;y<24;y++){
+                for(let x=0;x<32;x++) tiles.set(x,y,new Tile(x,y,Blocks.stone.id,Blocks.air.id,Blocks.air.id));
+            }
+            world.tile(12,12).setBlock(Blocks.coreShard,rules.defaultTeam,0);
+            world.endMapLoad();
+            return 'STOCK_SMALL_CAMERA_FIXTURE';
+        """
+        stock_command(server, stock_log, "js (()=>{" + " ".join(script.splitlines()) + "})()", "STOCK_SMALL_CAMERA_FIXTURE")
+        stock_command(server, stock_log, "save small-camera", r"Saved to .*small-camera\.msav")
+    finally:
+        stop(server)
+    shutil.copyfile(work / "config/saves/small-camera.msav", app_data / "singleplayer-save.msav")
+
+    movie = args.output / "small-camera.ctm"
+    write_movie(movie, "new3ds", seconds=177, button_durations={159: 0.21},
+                buttons={83: sp.KEY_B, 90: sp.KEY_SELECT | (1 << 9), 98: sp.KEY_SELECT | (1 << 9), 159: sp.KEY_RIGHT},
+                taps={55: (160, 225), 62: (200, 224), 69: (235, 74), 76: (160, 195),
+                      108: (100, 120), 114: (246, 120), 120: (160, 66), 126: (160, 182),
+                      132: (112, 168), 139: (236, 168), 146: (236, 76), 153: (112, 76)})
+    proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
+    try:
+        sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=save map=Glacier size=32x24", 130)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMERA action=CORE factor=1\.0 follow=false", 85)
+        sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.25 span=80\.0x48\.0", 40)
+        sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=0\.25\b", 20)
+        png = rpc.screenshot(res_scale=1)
+        (args.output / "small-map-at-quarter.png").write_bytes(png)
+        # Count the visible rectangle along one horizontal and vertical line on each display.
+        traces = (tuple((x, 132) for x in range(400)), tuple((205, y) for y in range(240)),
+                  tuple((x, 370) for x in range(40, 360)), tuple((205, y) for y in range(264, 432)))
+        pixels = sp.az.inspect_png(png, sum(traces, ()))["samples"]
+        for trace, background, expected in zip(traces, ((24, 27, 32), (24, 27, 32), (21, 25, 29), (21, 25, 29)),
+                                               ((138, 297), (63, 182), (150, 277), (314, 409))):
+            visible = [point for point in trace if pixels[point] != background]
+            axis = int(trace[0][0] == trace[1][0])
+            actual = (visible[0][axis], visible[-1][axis]) if visible else ()
+            if len(actual) != 2 or any(abs(a - b) > 1 for a, b in zip(actual, expected)):
+                raise AssertionError(f"Incorrect rendered small-map extent: {actual}, expected {expected}")
+
+        target = r"UPSTREAM_LINKED_WORLD_CURSOR x=1 y=23 factor=0\.25\b"
+        history = sp._wait_for_log(log, proc, target, 85)
+        after_zoom = history.split("UPSTREAM_LINKED_WORLD_PRESENT factor=0.25", 1)[1]
+        picks = [(int(x), int(y)) for x, y in re.findall(
+            r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=0\.25", after_zoom)]
+        if picks != [(0, 0), (31, 0), (31, 23), (0, 23), (1, 23)]:
+            raise AssertionError(f"Unexpected small-map cursor sequence: {picks}")
+        print(f"UPSTREAM_NATIVE_SMALL_MAP_REPLAY size=32x24 span=80x48 picks={picks}", flush=True)
+    finally:
+        rpc.close()
+        sp._stop_proc(proc, azahar)
+        if log.is_file():
+            shutil.copyfile(log, args.output / "azahar.log")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -114,11 +179,14 @@ def main():
     mode.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
+    mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--server", type=Path, help="Use the unmodified v160.8 server for a live Glacier match")
+    parser.add_argument("--server", type=Path, help="Stock v160.8 server JAR for the live match or small-map fixture")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16672)
     args = parser.parse_args()
+    if args.small_map_only and args.server is None:
+        parser.error("--small-map-only requires --server to prepare its stock fixture")
     args.output.mkdir(parents=True, exist_ok=True)
     sd = (args.output / "sdmc").resolve()
     (sd / "3ds/min3dstry").mkdir(parents=True, exist_ok=True)
@@ -134,7 +202,7 @@ def main():
                325: sp.KEY_UP, 331: sp.KEY_A, 337: sp.KEY_RIGHT, 343: sp.KEY_A}
     # Live rendering at 0.25x can miss the offline tap duration.
     durations = {75: 1.8 if args.server else 0.22}
-    if args.server:
+    if args.server and not args.small_map_only:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
@@ -155,7 +223,7 @@ def main():
                 130: (265, 12), 137: (45, 72), 144: (200, 123), 159: (200, 224),
                 166: (235, 74), 174: (160, 91), 182: (160, 91), 190: (160, 195),
                 197: (160, 142), 204: (160, 170), 211: (160, 116), 219: (160, 142)}
-    if not args.zoom_persistence_only:
+    if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},
                     buttons={when + delay: mask for when, mask in buttons.items()} |
@@ -174,6 +242,9 @@ def main():
         config.parent.mkdir(parents=True, exist_ok=True)
         initial = (originals[config] or b"").decode("utf-8")
         config.write_text(sp.az.patch_qt_config_text(initial, isolated), encoding="utf-8")
+        if args.small_map_only:
+            verify_small_world(args, azahar, config, log, app_data)
+            return
         if args.server:
             server, server_log = stock_session(args, args.output / "stock-server")
         if args.zoom_persistence_only:
