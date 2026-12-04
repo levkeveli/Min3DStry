@@ -464,6 +464,11 @@ if (usesLiveNetwork) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = 'UpstreamPlayerIdentityReference'
     }
+    tasks.register('runStockProcessorEditorJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamProcessorConfigurationReference'
+    }
     tasks.register('runStockHostPacketCodecJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
@@ -568,6 +573,14 @@ if (usesSinglePlayer) {
         tasks.register('runStockPayloadLoopJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath
             mainClass = 'UpstreamStockPayloadLoopReference'
+        }
+        tasks.register('runStockPayloadTransportJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockPayloadTransportReference'
+        }
+        tasks.register('runStockCrafterChainJvm', JavaExec) {
+            classpath = sourceSets.main.runtimeClasspath
+            mainClass = 'UpstreamStockCrafterChainReference'
         }
         tasks.register('runErekirHeatJvm', JavaExec) {
             classpath = sourceSets.main.runtimeClasspath

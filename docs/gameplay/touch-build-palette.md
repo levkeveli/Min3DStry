@@ -58,7 +58,11 @@ UPSTREAM_CONFIG_COVERAGE catalog=139 icons=ok item=4 content=1 toggle=1 factory=
 
 `command` covers the reconstructor command table (#449) and `text`/`color`/
 `action` are the stock non-table dialogs (message, illuminator colour, launch
-pads); the logic processor editor remains #688.
+pads). The logic processor editor is not part of this catalog: it is verified by
+`tools/verify_stock_processor_editor.py` and `tools/verify_stock_processor_actions.py`
+on the unified ROM, and by `runStockProcessorEditorJvm` on the shared JVM, which
+covers the code editor, import/export, links, the instruction list, variables,
+globals, restart, clear and the privileged world-processor name.
 
 ## Stock schematics
 
@@ -445,6 +449,15 @@ opened the views both from an offline Glacier save and against unmodified
 Java v160.8. The stock Java readback confirmed the exact program, two links
 and a Canvas value of five after inspection. The corrected capture shows the
 [stock `@this` description](../rendering/evidence/new3ds-processor-global-description-bbc35e5d.png).
+
+Open **Edit** inside the processor's **Logic** list to restart its executor
+or clear its draft. **Restart** resubmits the original compressed program
+and links through the stock configuration path. **Clear** asks for
+confirmation, with the localized stock text wrapped across handheld rows.
+The confirmed draft takes effect when you leave the program list or select
+**Apply**. Both actions preserve the processor's links. The New 3DS replay
+and stock Java readback verified restart, cancel and applying an empty
+program while retaining the Canvas link. [New 3DS captures and stock Java logs](https://github.com/levkeveli/Min3DStry/actions/runs/46481672351/artifacts/15409614196).
 
 ## Limits
 

@@ -39,9 +39,13 @@ bool m3ds_stock_text_open(bool japanese) {
         font = NULL;
         return false;
     }
-    // Leave linear memory available for the visible world texture pages.
-    bool in_vram = C3D_TexInitVRAM(&atlas, atlas_size, atlas_size, GPU_RGBA8);
-    if (!in_vram && !C3D_TexInit(&atlas, atlas_size, atlas_size, GPU_RGBA8)) {
+    // Glyph cells are written by the CPU (upload_glyph). VRAM is GPU-only on
+    // hardware: a C3D_TexInitVRAM atlas faults with a data abort on the first
+    // pixel store (permission-section) even though Azahar accepts it. Keep the
+    // atlas in CPU-writable linear memory and keep VRAM only as a last resort.
+    bool in_vram = false;
+    if (!C3D_TexInit(&atlas, atlas_size, atlas_size, GPU_RGBA8)
+            && !(in_vram = C3D_TexInitVRAM(&atlas, atlas_size, atlas_size, GPU_RGBA8))) {
         m3ds_stock_font_close(font);
         font = NULL;
         return false;

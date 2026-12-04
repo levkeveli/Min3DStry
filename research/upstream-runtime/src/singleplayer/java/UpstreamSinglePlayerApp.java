@@ -61,6 +61,7 @@ import mindustry.world.blocks.defense.turrets.BaseTurret;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild;
 import mindustry.world.blocks.payloads.UnitPayload;
+import mindustry.world.blocks.payloads.PayloadConveyor.PayloadConveyorBuild;
 import mindustry.world.blocks.units.UnitFactory;
 
 /** Graphical offline single-player Mindustry v160.8 ARM11 entry point on Ground Zero. */
@@ -2463,6 +2464,7 @@ public final class UpstreamSinglePlayerApp {
     private boolean chooseStockSettings(Settings settings, String category) {
         var list = UpstreamStockSettings.entries(category);
         if (list.isEmpty()) return true;
+        System.out.println("UPSTREAM_STOCK_SETTINGS_OPEN category=" + category + " rows=" + list.size);
         final int pageSize = 6;
         int selected = 0, lastY = 0, lastDirection = 0;
         long repeatAt = 0;
@@ -2494,6 +2496,8 @@ public final class UpstreamSinglePlayerApp {
                 UpstreamStockSettings.toggle(settings, entry);
                 changed = true;
                 rows = null;
+                System.out.println("UPSTREAM_STOCK_SETTINGS_SET category=" + category
+                    + " key=" + entry.key() + " kind=check");
             }
             int x = (byte)input;
             int direction = x < -60 ? -1 : x > 60 ? 1 : 0;
@@ -2510,6 +2514,8 @@ public final class UpstreamSinglePlayerApp {
                 UpstreamStockSettings.adjust(settings, entry, delta);
                 changed = true;
                 rows = null;
+                System.out.println("UPSTREAM_STOCK_SETTINGS_SET category=" + category
+                    + " key=" + entry.key() + " kind=slider");
             }
             if (rows == null) {
                 int page = selected / pageSize;
@@ -2579,7 +2585,8 @@ public final class UpstreamSinglePlayerApp {
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
             || block instanceof BaseTurret
             || block == Blocks.overdriveProjector
-            || block == Blocks.overdriveDome || block == Blocks.shockwaveTower;
+            || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
+            || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);
     }
 
     private void drawMenu(byte[] labels, int[] icons, int selected,

@@ -1,0 +1,28 @@
+Mindustry sprites by Anuken and upstream contributors.
+Original source and preferred form for modification:
+https://github.com/Anuken/Mindustry/tree/v160.8/core/assets-raw/sprites
+License: LICENSE-Mindustry.txt (GPLv3).
+The standalone sprite files on this page are unchanged.
+
+The dual-screen images are New 3DS Azahar captures of original
+Mindustry v160.8 artwork and content in Min3DStry.
+
+Ground Zero, Erekir, research, and processor captures come from main 1824f00:
+https://github.com/levkeveli/Min3DStry/actions/runs/47328949662
+Offline artifact: https://github.com/levkeveli/Min3DStry/actions/runs/47328949662/artifacts/15842399299
+Processor artifact: https://github.com/levkeveli/Min3DStry/actions/runs/47328949662/artifacts/15840364842
+
+Native UI preview shows the opt-in linked camera from draft PR #908, e211f95:
+https://github.com/levkeveli/Min3DStry/pull/908
+https://github.com/levkeveli/Min3DStry/actions/runs/46708094112/artifacts/15565566603
+
+The site uses the unmodified default Mindustry v160.8 UI font.
+The file credits the original Fontello authors in its embedded metadata.
+Pinned font source: https://github.com/Anuken/Mindustry/blob/v160.8/core/assets/fonts/font.woff
+Font generation inputs: https://github.com/Anuken/Mindustry/tree/v160.8/core/assets-raw/fontgen
+Upstream distribution license: LICENSE-Mindustry.txt.
+
+The Glacier battle loop is an actual Azahar New 3DS capture of the Min3DStry
+performance candidate dc56ab9e, staged with stock Mindustry units and
+combat rules. The capture is cropped to the upper game screen, sped up and
+muted for the background. It is a replay, not a live stream.
