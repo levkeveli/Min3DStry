@@ -19,7 +19,8 @@ final class UpstreamNativeEditorGrid {
         float pixel = view.width() / LinkedWorldCamera.BOTTOM_WIDTH;
         Draw.color(Color.gray);
         Draw.alpha(0.48f);
-        Lines.stroke(pixel * 0.6f);
+        // Leave coverage on either side of an integer pixel boundary.
+        Lines.stroke(pixel * 1.25f);
         int firstColumn = (int)Math.ceil((left - edge) / tile);
         int firstRow = (int)Math.ceil((bottom - edge) / tile);
         for (float x = edge + firstColumn * tile; x <= right; x += tile) Lines.line(x, bottom, x, top, false);

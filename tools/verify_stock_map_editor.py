@@ -69,22 +69,31 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
 
 
-def capture_hidden_grid(rpc, output, half_tile_pixels):
-    rows = (333, 339, 343)
-    centres = tuple((200, y) for y in rows)
-    lines = tuple((200 + sign * half_tile_pixels + offset, y)
-                  for y in rows for sign in (-1, 1) for offset in (-1, 0, 1))
+def hidden_grid_matches(png, half_tile_pixels):
+    clear = (21, 25, 29)
     top = (200, 120)
+    column_centres = (200, 301)
+    row_centres = (100, 360)
+    # Avoid the map-centre guides and tile cursor. A true grid repeats in both directions.
+    vertical = [tuple((200 + cell * half_tile_pixels + offset, 301) for offset in (-1, 0, 1))
+                for cell in (-5, -3, 3, 5)]
+    horizontal = [tuple((100, 360 + cell * half_tile_pixels + offset) for offset in (-1, 0, 1))
+                  for cell in (-5, -3, 3, 5)]
+    lines = vertical + horizontal
+    points = (top, column_centres, row_centres, *(point for line in lines for point in line))
+    info = sp.az.inspect_png(png, points)
+    pixels = info["samples"]
+    return (info["width"], info["height"]) == (400, 480) and info["top_distinct_colors"] == 1 and (
+        pixels[top] == (24, 27, 32) and pixels[column_centres] == clear and pixels[row_centres] == clear
+        and all(any(pixels[point] != clear for point in line) for line in lines)
+    )
+
+
+def capture_hidden_grid(rpc, output, half_tile_pixels):
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         png = rpc.screenshot(res_scale=1)
-        info = sp.az.inspect_png(png, (top, *centres, *lines))
-        pixels = info["samples"]
-        clear = (21, 25, 29)
-        if (info["width"], info["height"]) == (400, 480) and info["top_distinct_colors"] == 1 and (
-            pixels[top] == (24, 27, 32) and any(pixels[point] == clear for point in centres)
-            and any(pixels[point] != clear for point in lines)
-        ):
+        if hidden_grid_matches(png, half_tile_pixels):
             output.write_bytes(png)
             return
         time.sleep(0.2)
