@@ -42,3 +42,7 @@ draws a 64x64 texture at 56 px with a dark inset frame. It uses the stock
 local-core markers, and a white player marker whose 3-cell tip follows the
 unit facing. Uploads use the PICA200 ABGR/Morton layout described in
 [live-hud.md](live-hud.md). Emulator marker checks remain pending.
+
+The ARM11 texture upload uses a shared eight-entry Morton lookup for minimap,
+Logic Display, and skybox textures. It preserves the existing 8×8 tile layout.
+Full-map sampling computes the source row once per output row.
