@@ -122,3 +122,11 @@ Ice at (75, 125). The read produced (0, 0) and value 4096150 when Undo consumed
 it. The handheld now stores each packed `TileOp` as a pair of 32-bit words.
 The original operation order, tile changes and undo/redo history remain in
 the stock implementation. The storage fix awaits a New 3DS replay.
+
+The editor Tools options also toggle Grid, Show Floor, Show Terrain and
+Show Blocks. Floor, terrain and placed buildings are independently visible
+on both world views. The grid and map guides stay on the touch screen and
+track its canvas through zoom and panning. These options affect display only
+and leave map tiles, saved metadata and undo history intact.
+Pass `--native-display` to capture the bottom grid at 1× and 2× with the
+floor, terrain and buildings hidden.
