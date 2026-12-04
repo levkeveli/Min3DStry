@@ -833,6 +833,37 @@ public final class UpstreamSinglePlayerApp {
         return pickerExitRequested;
     }
 
+    boolean usesNativeUi() {
+        return linkedView != null;
+    }
+
+    String editTitleText(String title, String original, int limit) {
+        var keyboard = new UpstreamNativeTextEntry();
+        var result = new String[1];
+        keyboard.request(title, original, limit, false, accepted -> result[0] = accepted);
+        port.input.Arm11HidInput.poll();
+        while (keyboard.open()) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            if (port.input.Arm11HidInput.poll() < 0) {
+                keyboard.dismiss();
+                requestTitleExit();
+                return null;
+            }
+            int pressed = port.input.Arm11HidInput.pressed();
+            int touchscreen = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+            keyboard.input(pressed, touchscreen);
+            if (!keyboard.open()) break;
+            target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+            try {
+                target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+            } finally {
+                target.end();
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+        return result[0];
+    }
+
     void showTitleStatus(String message) {
         drawMenuRows(encodeMenuRows(new String[]{Strings.stripColors(message)}));
     }

@@ -75,7 +75,7 @@ public final class UpstreamUnifiedApp {
         } else if (endpointArgs.length != 0) {
             System.out.println("No server endpoint file at " + endpoint.path());
         } else {
-            var address = menus == null ? readServerAddress("") : chooseLanAddress(menus, settings);
+            var address = menus == null ? readServerAddress(null, "") : chooseLanAddress(menus, settings);
             if (address != null) {
                 System.out.println("UPSTREAM_BOOT mode=join");
                 UpstreamRenderedNetworkProbe.run(endpoint.parent(), address.host() + " " + address.port(), atlas,
@@ -133,7 +133,7 @@ public final class UpstreamUnifiedApp {
                 if (selected == -2) menus.requestTitleExit();
                 if (selected < 0) return null;
                 if (selected == 0) {
-                    var address = readServerAddress("");
+                    var address = readServerAddress(menus, "");
                     if (address != null) return address;
                     continue;
                 }
@@ -201,7 +201,7 @@ public final class UpstreamUnifiedApp {
             if (selected == -2) menus.requestTitleExit();
             if (selected < 0) return null;
             if (selected == 0) {
-                var address = readServerAddress("");
+                var address = readServerAddress(menus, "");
                 if (address != null) {
                     entries.add(new UpstreamSavedServers.Entry(address));
                     UpstreamSavedServers.save(settings, entries);
@@ -231,7 +231,7 @@ public final class UpstreamUnifiedApp {
                 action--;
             }
             if (action == 0) {
-                var replacement = readServerAddress(label);
+                var replacement = readServerAddress(menus, label);
                 if (replacement != null) {
                     entries.set(index, new UpstreamSavedServers.Entry(replacement));
                     UpstreamSavedServers.save(settings, entries);
@@ -253,7 +253,11 @@ public final class UpstreamUnifiedApp {
         }
     }
 
-    private static UpstreamServerAddress readServerAddress(String initial) throws IOException {
+    private static UpstreamServerAddress readServerAddress(UpstreamSinglePlayerApp menus, String initial)
+            throws IOException {
+        if (menus != null && menus.usesNativeUi()) {
+            return readNativeServerAddress(menus, initial);
+        }
         // One byte for the terminator and up to four UTF-8 bytes per input character.
         byte[] text = new byte[4 * 259 + 1];
         byte[] prefill = initial.getBytes(StandardCharsets.UTF_8);
@@ -275,6 +279,27 @@ public final class UpstreamUnifiedApp {
                 return address;
             }
             invalid = 1;
+            System.out.println("UPSTREAM_SERVER_ADDRESS status=invalid");
+        }
+    }
+
+    private static UpstreamServerAddress readNativeServerAddress(UpstreamSinglePlayerApp menus, String initial) {
+        String prompt = Core.bundle.get("joingame.ip");
+        String value = initial;
+        System.out.println("UPSTREAM_SERVER_ADDRESS status=opened");
+        while (true) {
+            value = menus.editTitleText(prompt, value, 259);
+            if (value == null) {
+                System.out.println("UPSTREAM_SERVER_ADDRESS status=canceled");
+                return null;
+            }
+            byte[] text = value.getBytes(StandardCharsets.UTF_8);
+            var address = UpstreamServerAddress.parseInput(text, text.length);
+            if (address != null) {
+                System.out.println("UPSTREAM_SERVER_ADDRESS status=confirmed");
+                return address;
+            }
+            prompt = Core.bundle.get("joingame.ip") + "  /  " + Core.bundle.get("error");
             System.out.println("UPSTREAM_SERVER_ADDRESS status=invalid");
         }
     }

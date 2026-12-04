@@ -1803,7 +1803,18 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
 }
 
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
-    if (!linked_pane()) return;
+    if (linked_bottom) {
+        if (!linked_pane()) return;
+    } else {
+        if (!frame_open || !palette || !catalog_buffer) return;
+        C2D_Flush();
+        C2D_SceneBegin(palette);
+        C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+        set_world_blend(0);
+        set_world_mix(0, 0);
+        C2D_TextBufClear(catalog_buffer);
+    }
     C2D_DrawRectSolid(0, 0, 0.5f, 320, 240, C2D_Color32(24, 27, 32, 255));
     linked_cell(8, 5, 304, 22, labels, false, true);
     labels += strlen(labels) + 1;
