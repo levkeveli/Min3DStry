@@ -104,11 +104,9 @@ canceling the discard prompt before exporting and then exiting.
 
 ![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
 
-The earlier grouped native replay failed at Undo. On that build the painted tile
-(75, 125) remains Crater Stone after Undo, although the grouped JVM test
-restores the original floor. Physical verification remains open, along with
-map selection, remaining map-info forms, brush controls,
-resizing, generation and playtesting.
+The earlier grouped native replay revealed that the painted tile (75, 125)
+remained Crater Stone after Undo, although the grouped JVM test restored the
+original floor.
 
 The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
 confirmed that ARM11 records the original Ice floor at (75, 125) with stock
@@ -129,3 +127,9 @@ used revision `7b894c8f` with ROM SHA-256
 `E2E307689BDD4474EFDA6ABDE5FB345840E634928A8575361FA3F0988D750D93`.
 In New 3DS Azahar, Undo read Ice ID 74 at (75, 125) and restored the tile.
 Redo read Crater Stone ID 34 at the same position and restored the edit.
+The same replay kept the staged line through two overview visits, returned
+to 1× with Reset, accepted a new author, and canceled an unsaved-changes
+discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
+and confirmed the author, the horizontal line from (75, 125) to (80, 125),
+and the original floor at the off-axis endpoint (80, 128). The input map
+remained unchanged. Physical verification remains pending.
