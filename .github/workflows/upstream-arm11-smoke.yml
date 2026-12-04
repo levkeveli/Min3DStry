@@ -58,6 +58,7 @@ on:
       - "!research/upstream-runtime/**/*.md"
   push:
     branches: [main]
+    paths-ignore: ["site/**"]
   workflow_dispatch:
     inputs:
       full_suite:
