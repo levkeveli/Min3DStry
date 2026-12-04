@@ -103,6 +103,78 @@ public final class UpstreamNativeDraftReference {
         verifyNativeChat();
         verifyCommandSelectionBackend();
         verifyNativeWaves();
+        verifyNativeAlerts();
+    }
+
+    private static void verifyNativeAlerts() {
+        var status = new UpstreamNativeStatusTab();
+        var alerts = status.alerts();
+        var state = Vars.state;
+        var rules = state.rules;
+        var team = Vars.player.team();
+        var core = team.core();
+        require(core != null, "The stock Glacier fixture has an allied core");
+        float health = core.health;
+        var originalState = state.getState();
+        var spawnGroups = rules.spawns;
+        int wave = state.wave, winWave = rules.winWave;
+        boolean waves = rules.waves;
+        try {
+            state.set(mindustry.core.GameState.State.playing);
+            rules.waves = true;
+            rules.winWave = 20;
+            state.wave = 7;
+            var guardian = new mindustry.game.SpawnGroup(UnitTypes.dagger);
+            guardian.effect = StatusEffects.boss;
+            guardian.begin = 11;
+            guardian.end = 12;
+            guardian.unitAmount = 1;
+            rules.spawns = arc.struct.Seq.with(guardian);
+            long start = 1_000_000_000L;
+            alerts.update(start);
+            require(alerts.active(start) == null, "Initial state is the baseline, not an alert");
+            core.health = health - 1;
+            alerts.update(start + 1);
+            var coreWarning = Core.bundle.get("coreattack");
+            require(coreWarning.equals(alerts.active(start + 1)) && !alerts.open(),
+                "Damage announces an alert without opening a panel");
+            core.health = health - 2;
+            alerts.update(start + 2);
+            require(alerts.rows().equals(java.util.List.of(coreWarning)), "Repeated damage is one alert burst");
+            status.input(1 << 11, -1);
+            require(alerts.open(), "Y opens alert history");
+            alerts.input(2, -1);
+            require(!alerts.open(), "B returns to Status");
+            status.input(0, touch(260, 39));
+            require(alerts.open(), "The Alerts header opens by stylus");
+            state.wave = 8;
+            alerts.update(start + 3);
+            require(alerts.open() && alerts.rows().get(0).equals(
+                arc.util.Strings.stripColors(UpstreamGuardianWarning.find(rules, state.wave))),
+                "A stock guardian warning is recorded without changing UI ownership");
+            require(alerts.active(start + 6_000_000_000L) == null && alerts.rows().size() == 2,
+                "Expired alerts remain readable in history");
+            core.health = health;
+            long now = start + 7_000_000_000L;
+            alerts.update(now);
+            require(alerts.rows().size() == 2, "Repair does not create a warning");
+            for (int i = 1; i <= 25; i++) {
+                core.health = health - i;
+                alerts.update(now + i * 5_000_000_000L);
+            }
+            for (int i = 0; i < 8; i++) alerts.input(1 << 4, -1);
+            require(alerts.rows().size() == 6, "Four full pages retain the latest 24 alerts");
+            alerts.input(0, touch(160, 225));
+            require(!alerts.open(), "Touch Back closes the history panel");
+        } finally {
+            core.health = health;
+            rules.spawns = spawnGroups;
+            rules.winWave = winWave;
+            rules.waves = waves;
+            state.wave = wave;
+            state.set(originalState);
+        }
+        System.out.println("UPSTREAM_NATIVE_ALERTS_FLOW guardian=stock core=stock history=24 passive=ok input=ok");
     }
 
     private static void verifyNativeWaves() {
@@ -111,7 +183,7 @@ public final class UpstreamNativeDraftReference {
         status.input(1 << 10, -1);
         require(waves.open(), "X reaches waves from Status");
         waves.input(2, -1);
-        status.input(0, touch(260, 39));
+        status.input(0, touch(160, 39));
         require(waves.open(), "The Waves header is a stylus target");
 
         var state = Vars.state;
