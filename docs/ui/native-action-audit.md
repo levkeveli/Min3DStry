@@ -68,3 +68,12 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 ## Acceptance still open
 
 The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.
+
+## Resource display replay
+
+Run tools/verify_native_construction_resources.py with an exact native ROM,
+the pinned stock server release and a fresh output directory. It creates a
+stock Glacier save with a stocked core and slower construction speed, opens
+the full Resources grid, then confirms one real conveyor. The replay saves
+native-size captures before, during and after the material strip. The JVM
+fixture separately verifies a stock recipe with copper, graphite and lead.

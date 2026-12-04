@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Capture real resource sprites and a stock construction HUD on New 3DS Azahar."""
+
+import argparse
+from pathlib import Path
+import shutil
+import time
+
+import verify_upstream_singleplayer as sp
+from verify_native_linked_camera import capture
+from verify_upstream_factory_plans import start_server, stock_command, write_movie
+from verify_upstream_live_net import stop, wait_for
+
+FIXTURE = (
+    "const rules = Vars.state.rules, team = rules.defaultTeam, core = team.core(); "
+    "rules.waves = false; rules.infiniteResources = false; rules.buildSpeedMultiplier = 0.003; "
+    "core.items.set(Items.copper, 500); core.items.set(Items.lead, 310); "
+    "core.items.set(Items.graphite, 125); "
+    "for (let x = 3; x <= 8; x++) for (let y = -3; y <= 3; y++) { "
+    "const tile = Vars.world.tile(core.tileX() + x, core.tileY() + y); "
+    "tile.setBlock(Blocks.air); tile.setFloor(Blocks.stone); tile.setOverlay(Blocks.air); } "
+    'return "NATIVE_RESOURCES_FIXTURE_READY";'
+)
+hud_samples = ((6, 213), (36, 213), (70, 213), (6, 229))
+panel_fill = (38, 45, 52)
+
+
+def stock_fixture(args):
+    work = args.output / "stock-fixture"
+    work.mkdir()
+    log = work / "server.log"
+    server = start_server(args, work, log)
+    try:
+        wait_for(log, server, r"Server loaded\.", 30)
+        stock_command(server, log, f"config port {args.port}\nhost Glacier survival",
+                      rf"Opened a server on port {args.port}\.")
+        stock_command(server, log, "js (() => { " + FIXTURE + " })()", "NATIVE_RESOURCES_FIXTURE_READY")
+        stock_command(server, log, "save native-resources", r"Saved to .*native-resources\.msav")
+    finally:
+        stop(server)
+    return work / "config/saves/native-resources.msav"
+
+
+def capture_hud(rpc, emulator, destination, visible, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and emulator.poll() is None:
+        png = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(png, hud_samples)
+        if (colors["width"], colors["height"]) != (400, 480):
+            raise AssertionError("Expected two native New 3DS displays in stacked layout")
+        is_stripe = all(colors["samples"][point] == panel_fill for point in hud_samples)
+        if is_stripe == visible:
+            destination.write_bytes(png)
+            return
+        time.sleep(0.2)
+    raise AssertionError(f"Timed out waiting for construction HUD visible={visible}")
+
+
+def replay(args, fixture):
+    sd = (args.output / "sdmc").resolve()
+    app = sd / "3ds/min3dstry"
+    app.mkdir(parents=True)
+    sp.stage_direct_startup(sd)
+    (app / "native-view.txt").touch()
+    shutil.copyfile(fixture, app / "singleplayer-save.msav")
+    movie = args.output / "resource-hud.ctm"
+    write_movie(movie, "new3ds", seconds=180, taps={
+        55: (50, 12), 63: (138, 227), 76: (265, 12), 83: (45, 72), 92: (240, 120),
+    }, buttons={100: sp.KEY_A})
+
+    azahar = sp.az.resolve_azahar_bin(args.azahar)
+    if args.portable_profile is not None:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
+    originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
+    emulator = None
+    rpc = None
+    try:
+        config.parent.mkdir(parents=True, exist_ok=True)
+        storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
+        config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
+                          encoding="utf-8")
+        emulator, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_SP_LOADED source=save map=Glacier", 130)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_WORLD_READY", 100)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_STATUS resources=true", 75)
+        capture(rpc, args.output / "all-resources.png", (49, 273), 30)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 44)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT release=staged", 24)
+        capture_hud(rpc, emulator, args.output / "construction-before.png", False, 6)
+        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1", 30)
+        capture_hud(rpc, emulator, args.output / "construction-active.png", True, 20)
+        capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 70)
+        print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=captured hud=active_then_hidden")
+    finally:
+        if rpc is not None:
+            rpc.close()
+        if emulator is not None:
+            sp._stop_proc(emulator, azahar)
+        if log.is_file():
+            shutil.copyfile(log, args.output / "azahar.log")
+        for path, data in originals.items():
+            if data is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(data)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rom", type=Path, required=True)
+    parser.add_argument("--server", type=Path, required=True)
+    parser.add_argument("--java", default="java")
+    parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path)
+    parser.add_argument("--port", type=int, default=16732)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True)
+    replay(args, stock_fixture(args))
+
+
+if __name__ == "__main__":
+    main()
