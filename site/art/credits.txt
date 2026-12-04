@@ -21,3 +21,8 @@ The file credits the original Fontello authors in its embedded metadata.
 Pinned font source: https://github.com/Anuken/Mindustry/blob/v160.8/core/assets/fonts/font.woff
 Font generation inputs: https://github.com/Anuken/Mindustry/tree/v160.8/core/assets-raw/fontgen
 Upstream distribution license: LICENSE-Mindustry.txt.
+
+The Glacier battle loop is an actual Azahar New 3DS capture of the Min3DStry
+performance candidate dc56ab9e, staged with stock Mindustry units and
+combat rules. The capture is cropped to the upper game screen, sped up and
+muted for the background. It is a replay, not a live stream.

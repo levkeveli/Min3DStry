@@ -45,3 +45,28 @@ async function loadProgress() {
   }
 }
 loadProgress();
+
+const battle = document.querySelector('#hero-battle');
+const battleToggle = document.querySelector('#battle-toggle');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+async function playBattle() {
+  if (!battle.src) battle.src = battle.dataset.src;
+  try {
+    await battle.play();
+  } catch {
+    battleToggle.textContent = 'Play battle';
+  }
+}
+
+battleToggle.hidden = false;
+battleToggle.addEventListener('click', () => {
+  if (battle.paused) void playBattle();
+  else battle.pause();
+});
+battle.addEventListener('play', () => { battleToggle.textContent = 'Pause battle'; });
+battle.addEventListener('pause', () => { battleToggle.textContent = 'Play battle'; });
+reducedMotion.addEventListener('change', event => {
+  if (event.matches) battle.pause();
+});
+if (!reducedMotion.matches && !navigator.connection?.saveData) void playBattle();

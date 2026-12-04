@@ -37,3 +37,74 @@ h1 span{display:block}
 h1 .game-title{margin-bottom:.08em}
 .eyebrow{font-family:"Mindustry UI",ui-monospace,monospace}
 dd{font-family:"Mindustry UI",ui-monospace,monospace;font-weight:800}
+
+.hero-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #17191f;
+  border-bottom: 1px solid var(--line);
+}
+.hero-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, #17181c 0%, transparent 30%, transparent 76%, #131519 100%),
+    linear-gradient(90deg, #131519f5 5%, #131519dc 32%, #13151970 58%, #13151918 84%);
+}
+.hero-battle {
+  position: absolute;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 44%;
+  opacity: .82;
+}
+.hero-stage .hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: clamp(520px, 57vw, 660px);
+  gap: 2rem;
+}
+.hero-stage .intro { max-width: 540px; }
+.capture-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .82fr);
+  align-items: center;
+  gap: 2rem;
+}
+.capture-intro p:not(.eyebrow) { max-width: 38ch; }
+@media (max-width: 600px) {
+  .capture-section { grid-template-columns: minmax(0, 1fr); }
+}
+.hero-stage .hero::before { display: none; }
+.hero-stage .lead { color: #e0dfde; text-shadow: 0 2px 4px #000; }
+.battle-controls { color: #f1eee6; text-shadow: 0 1px 4px #000; }
+.battle-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  font-size: .875rem;
+}
+.battle-controls button {
+  padding: .35rem .65rem;
+  border: 1px solid #666674;
+  background: #24252b;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.battle-controls button:hover { border-color: var(--gold); color: var(--gold); }
+@media (max-width: 600px) {
+  .hero-stage::after {
+    background: linear-gradient(180deg, #131519a0, #131519d9 30%, #131519d9 63%, #17181c);
+  }
+  .hero-battle { object-position: center top; }
+}

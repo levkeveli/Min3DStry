@@ -16,12 +16,27 @@
   <nav aria-label="Main navigation"><a href="#play">The port</a><a href="dashboard.html">Dashboard</a><a href="https://github.com/levkeveli/Min3DStry">GitHub</a></nav>
 </header>
 <main id="top">
-  <section class="hero wrap">
+  <section class="hero-stage" aria-labelledby="hero-title">
+    <video class="hero-battle" id="hero-battle" muted loop playsinline preload="none"
+      poster="art/glacier-battle.jpg" data-src="art/glacier-battle.webm" aria-hidden="true"></video>
+    <div class="hero wrap">
     <div class="intro">
       <p class="eyebrow"><span></span> UNOFFICIAL NEW 3DS / 2DS PORT</p>
-      <h1><span class="game-title">Mindustry</span><span>on <em>New 3DS.</em></span></h1>
+      <h1 id="hero-title"><span class="game-title">Mindustry</span><span>on <em>New 3DS.</em></span></h1>
       <p class="lead">Build factories, defend your core, and join stock PC servers. Min3DStry brings the original Mindustry v160.8 to a dual-screen handheld.</p>
-      <div class="actions"><a class="button primary" href="#play">See it in action</a><a class="button" href="https://github.com/levkeveli/Min3DStry">View source</a></div>
+      <div class="actions"><a class="button primary" href="#captures">See it in action</a><a class="button" href="https://github.com/levkeveli/Min3DStry">View source</a></div>
+    </div>
+    <div class="battle-controls">
+      <span>Glacier battle · New 3DS Azahar</span>
+      <button type="button" id="battle-toggle" aria-controls="hero-battle" hidden>Play battle</button>
+    </div>
+    </div>
+  </section>
+  <section id="captures" class="section wrap capture-section" aria-labelledby="capture-title">
+    <div class="capture-intro">
+      <p class="eyebrow">ON THE HANDHELD</p>
+      <h2 id="capture-title">Two screens, one factory</h2>
+      <p>See the world and status HUD above, with the build palette and controls within reach below. Browse gameplay, campaign, and processor captures from the New 3DS emulator.</p>
     </div>
     <figure class="showcase">
       <div class="screen-frame"><img id="scene" src="art/gameplay.png" width="400" height="480" alt="Ground Zero gameplay on the top screen and the touch build palette below"></div>
