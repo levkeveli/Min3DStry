@@ -57,6 +57,14 @@ builder is paused, snapshots still carry its pending queue and send a false
 building flag so the stock server keeps the plans and stops construction. The stock server fixture in tools/verify_stock_paused_queue.py checks the same queue before pause, during pause, and after resume. Rebuild area reads the team's recorded destroyed buildings and
 preserves their block, rotation and configuration.
 
+START opens the native bottom session panel. Offline play pauses only when
+the rules permit it, and the panel releases only the pause it acquired.
+Hosted games and stock Java multiplayer continue running. The panel uses
+existing session actions for saves, loading, research, settings and quitting.
+The live panel also exposes the stock chat composer, a paged player list and
+confirmed disconnect. Session submenus are being migrated to the bottom
+layout separately.
+
 - [Upstream source runtime & resource probes](../research/upstream-runtime/README.md): Pinned Mindustry v160.8 + Arc `7445105cd2` compiled with TeaVM C (`-Os` default with dead-string pruning in `arm11/prepare.py`, callsite compaction in `arm11/compact_callsites.py`, and `arm11/build.sh`) against `libctru` adapters and verified across JVM, host C, and Azahar `2126.2` Old/New 3DS modes.
 - [Offline single-player Ground Zero](gameplay/offline-singleplayer.md): Standalone ARM11 vertical slice (`singleplayer` / `singleplayer-sim`) combining `UpstreamSinglePlayerSession`, `UpstreamSinglePlayerApp`, `m3ds_input` HID/touch input, `groundZero.msav` loading, copper mining, block construction/deconstruction, wave spawning, and `.msav` Virtual SD save/reload (`44.44` MiB Old 3DS static subtotal; physical hardware and `>= 24 FPS` optimization pending `#43`).
 - Live PC `v160.8` multiplayer, touch UI & stock HUD: `network-render` connects over Wi-Fi/sockets to unmodified Java PC `v160.8` servers with full world-atlas rendering, touch catalog/config/mining ([touch-build-palette.md](gameplay/touch-build-palette.md)), combat/waves ([live-combat.md](gameplay/live-combat.md)), and stock font status/objective HUD ([live-hud.md](rendering/live-hud.md)).

@@ -15,6 +15,7 @@ extern "C" {
  * (C-Stick down zoom out), and bit 28 (Y held for the title at boot).
  */
 int32_t m3ds_input_poll(void);
+int32_t m3ds_input_session_poll(void);
 
 /**
  * Return packed touch coordinates (px | (py << 16)) sampled by the most recent

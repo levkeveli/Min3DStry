@@ -22,6 +22,9 @@ final class UpstreamSinglePlayerInput {
     @Import(name = "m3ds_input_poll")
     static native int poll();
 
+    @Import(name = "m3ds_input_session_poll")
+    static native int pollSession();
+
     @Import(name = "m3ds_input_touch")
     static native int touch();
 }

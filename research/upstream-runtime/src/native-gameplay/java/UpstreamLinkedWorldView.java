@@ -28,6 +28,9 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
+    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
+    private final boolean multiplayer;
+    private boolean canHost, hosting;
     private final IntSeq preview = new IntSeq();
     private WorldDraftGesture.Endpoints previewEndpoints;
     private UpstreamNativeDraftPlanner.Tool previewTool;
@@ -49,6 +52,7 @@ final class UpstreamLinkedWorldView {
     private boolean reportedFrame;
     private float presentedZoom;
     private boolean requireNeutralStick;
+    private boolean requireNeutralPad;
     private long previousInputTime;
     private long zoomHintUntil;
     private long nextCursorRepeat;
@@ -58,9 +62,30 @@ final class UpstreamLinkedWorldView {
     private Tiles worldTiles;
     private int cursorX = -1, cursorY = -1;
 
-    static UpstreamLinkedWorldView activate() {
+    private UpstreamLinkedWorldView(boolean multiplayer) {
+        this.multiplayer = multiplayer;
+    }
+
+    static UpstreamLinkedWorldView activate(boolean multiplayer) {
         var flag = new Fi("/3ds/min3dstry/native-view.txt");
-        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView() : null;
+        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer) : null;
+    }
+
+    void hostingOptions(boolean canHost, boolean hosting) {
+        this.canHost = canHost;
+        this.hosting = hosting;
+    }
+
+    boolean sessionOpen() {
+        return sessionMenu.open();
+    }
+
+    UpstreamNativeSessionMenu.Action sessionAction() {
+        return sessionMenu.takeAction();
+    }
+
+    void sessionNotice(String text) {
+        sessionMenu.notice(text);
     }
 
     SelectGesture.Sample input(boolean panel, int touch, long now) {
@@ -73,10 +98,15 @@ final class UpstreamLinkedWorldView {
             draft.release();
         }
         if (draft.blocked()) touch = -1;
-        boolean localPanel = tools || planQueue.open();
+        boolean startPressed = (pressed & (1 << 3)) != 0;
+        if (startPressed && !panel && !tools && !planQueue.open() && !sessionMenu.open()) {
+            sessionMenu.show(multiplayer, Vars.state.isCampaign(), canHost, hosting);
+        }
+        boolean localPanel = tools || planQueue.open() || sessionMenu.open();
         GameplayTabs next = panel || mapOpen || localPanel ? tab : tab.navigate(pressed, touch);
-        boolean changed = previousPanel != panel || previousMap != mapOpen || previousTools != localPanel
-            || next != tab || recipeOpenedWorld;
+        boolean modalChanged = previousPanel != panel || previousMap != mapOpen || previousTools != localPanel;
+        boolean changed = modalChanged || next != tab || recipeOpenedWorld;
+        if (modalChanged) requireNeutralPad = true;
         recipeOpenedWorld = false;
         setTab(next);
         var result = select.update(held, pressed, Arm11HidInput.released(),
@@ -98,6 +128,10 @@ final class UpstreamLinkedWorldView {
             suppressedCursorDirections = result.held() & dpad;
         }
         if (panel) return result;
+        if (sessionMenu.open()) {
+            if (!changed) sessionMenu.input(result.pressed(), touch);
+            return result;
+        }
         if (result.toggleMap() && Vars.player != null) {
             draft.interrupt(touching);
             if (mapOpen) {
@@ -373,7 +407,15 @@ final class UpstreamLinkedWorldView {
     }
 
     boolean blocksGameplay() {
-        return map.open() || tools || planQueue.open();
+        return map.open() || tools || planQueue.open() || sessionMenu.open();
+    }
+
+    int movementAxes() {
+        int axes = Arm11HidInput.axes() & 0xffff;
+        if (!requireNeutralPad) return axes;
+        int x = (byte)axes, y = (byte)(axes >> 8);
+        if (x * x + y * y <= 20 * 20) requireNeutralPad = false;
+        return 0;
     }
 
     boolean worldVisibleBelow() {
@@ -385,13 +427,18 @@ final class UpstreamLinkedWorldView {
     }
 
     void drawControls(UpstreamTerrainRenderProbe target) {
+        if (sessionMenu.open()) {
+            sessionMenu.draw(target, !multiplayer && !hosting && Vars.state.isPaused());
+            target.linkedTabs(-1);
+            return;
+        }
         if (map.open()) {
             map.draw(target);
             return;
         }
         if (planQueue.open()) {
             planQueue.draw(target);
-            target.linkedTabs(tab.ordinal());
+            target.linkedTabs(-1);
             return;
         }
         switch (tab) {
@@ -403,7 +450,7 @@ final class UpstreamLinkedWorldView {
                     recipe != null, toolFocus, previousInputTime < zoomHintUntil);
             }
         }
-        target.linkedTabs(tab.ordinal());
+        target.linkedTabs(tools ? -1 : tab.ordinal());
     }
 
     private int drawWorldControls(UpstreamTerrainRenderProbe target) {

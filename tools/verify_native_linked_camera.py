@@ -35,6 +35,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Use the unmodified v160.8 server for a live Glacier match")
     parser.add_argument("--java", default="java")
@@ -49,21 +50,27 @@ def main():
     replay = args.output / "linked-camera.ctm"
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
-               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 178: sp.KEY_START}
+               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 176: sp.KEY_B,
+               183: sp.KEY_START, 191: sp.KEY_B, 198: sp.KEY_START, 205: sp.KEY_UP, 211: sp.KEY_A,
+               217: sp.KEY_RIGHT, 223: sp.KEY_A}
     # Live rendering at 0.25x can miss the offline tap duration.
-    durations = {75: 1.8 if args.server else 0.22, 178: 4}
+    durations = {75: 1.8 if args.server else 0.22}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
             155: (240, 192), 162: (33, 227), 170: (33, 227)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=186 + delay,
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=231 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
                 button_durations={when + delay: length for when, length in durations.items()})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
     isolated = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
     server = None
@@ -114,6 +121,11 @@ def main():
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=true", 45)
             capture(rpc, args.output / "plan-queue-paused.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=false", 30)
+            live = "true" if args.server else "false"
+            paused = "false" if args.server else "true"
+            sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=true live={live} paused={paused}", 30)
+            capture(rpc, args.output / "session.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 30)
             exit_marker = "UPSTREAM_LIVE_CONTROLS_LEFT" if args.server else "UPSTREAM_SP_EXIT"
             output = sp._wait_for_log(log, proc, rf"{exit_marker}\b", 55)
             if "UPSTREAM_TOUCH_PLAN " in output:
