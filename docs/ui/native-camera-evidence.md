@@ -9,3 +9,5 @@ Both replays used the bottom Camera menu to zoom to 0.5× and 0.25×, centre on 
 | ![Wide world view and bottom Camera menu](evidence/native-camera/live-0.25x.png) | ![Close world view and bottom Camera menu](evidence/native-camera/live-2.0x.png) |
 
 Run `python3 tools/verify_native_linked_camera.py --pilot-camera-only --rom <rom> --output <directory>` and add `--server <server-release.jar>` for the live run. These captures cover the menu and staged draft. Physical New 3DS acceptance remains pending.
+
+The persistence replay launched offline at 1× with a fresh virtual SD card, selected 0.25× with SELECT+L, and closed Azahar. A new Azahar process used the same card to join the stock server. Its first world frame was already at 0.25×. Reproduce with `--zoom-persistence-only --server <server-release.jar>` and a fresh output directory.
