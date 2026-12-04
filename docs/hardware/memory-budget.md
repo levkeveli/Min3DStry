@@ -226,3 +226,8 @@ The original block index keeps a list for every team and block flag. The
 3DS adapter starts those lists at zero capacity and lets Arc grow each list
 when a matching building enters the index. The campaign archive check
 compares core building identities and order after each stock sector load.
+
+The playable build with the New 3DS campaign globe reserves 9 MiB of
+linear memory. This includes 1 MiB for the CPU-writable stock glyph atlas,
+leaving the previous 8 MiB budget for other GPU allocations. The campaign
+replay checks this allocation at boot.
