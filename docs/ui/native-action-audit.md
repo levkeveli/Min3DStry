@@ -34,7 +34,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 
 | Action | Native dispatch | Button route | Touch route | Availability and evidence |
 | --- | --- | --- | --- | --- |
-| Details, recipe picker, mining | UpstreamNativeInspectMenu and UpstreamNativeDetailsMenu | World X, D-pad and A | Inspect, then Details, Pick recipe or Mine | Fog, visibility, actual stock object, ore and mining eligibility. Host. |
+| Details, recipe picker, mining | UpstreamNativeInspectMenu and UpstreamNativeDetailsMenu | World X, D-pad and A | Inspect, then Details, Pick recipe or Mine | Host tested stock eligibility, fog, recipes and mining. Offline New 3DS Azahar opened the same tile with X and touch and displayed stock terrain stats and the Actions page. [Inspect evidence](https://github.com/levkeveli/Min3DStry/pull/920). |
 | Building rotation | Call.rotateBlock | Inspect, Actions, Rotate | Inspect, Actions, Rotate row | Stock team and building rules. Host. |
 | Item, liquid, toggle, text and factory fields | UpstreamNativeBuildingConfig | Inspect, Actions, Configure, edit row and Apply | Configure and labelled fields | Visible interactable building and live values rechecked. Host selected fixtures. |
 | Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | Stock RGB/RGBA field, malformed color rejected. Host. |
