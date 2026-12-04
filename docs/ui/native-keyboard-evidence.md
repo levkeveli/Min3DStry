@@ -13,8 +13,10 @@ Azahar 2126.2 in New 3DS mode. Its ROM SHA-256 is
 2e8a8b2fa635286462e65cb361ae58ec63d46bbf6d12fb0523bf70bbd30fa620.
 The replay opened Build → Schematics → Search, captured the bottom keyboard
 with the world still on top, and canceled with B. Open and close markers
-were observed at 162.60 and 172.58 emulator seconds. This capture covers
-the earlier in-game keyboard build. The title and full chat additions
+were observed at 162.60 and 172.58 emulator seconds. The same offline replay
+completed the camera and map sequence, all three tabs, staged placement,
+plan queue pause and resume, Pilot, Inspect and session actions. This
+capture and replay cover the earlier in-game keyboard build. The title and full chat additions
 still need their own replay on the new revision.
 
 [Captured screens](evidence/new3ds-keyboard-a73571bd.png) · [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47385628726)
