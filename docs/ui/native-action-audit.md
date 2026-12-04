@@ -45,7 +45,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Link or unlink | UpstreamNativeLinkTarget | Inspect Actions, Link, cursor, A | Inspect Actions, Link, tap target, footer | Stock range, alignment, link limits and team. Host representative targets. |
 | Logic source, instructions and parameters | UpstreamNativeLogicEditor | Inspect Actions, Configure and D-pad/A | Configure and labelled rows | Processor must remain visible. Stock parser and source Apply. Host. |
 | Logic variables, jumps and links | UpstreamNativeLogicEditor and UpstreamNativeLinkTarget | Focus the operand, jump, variables or links row | Corresponding bottom rows | Original stock types and processor links. Host. |
-| Logic file import/export | UpstreamNativeLogicEditor | Focus Import or Export and A | Import or Export row | Stock .mlog clipboard file. Arbitrary SD browsing for logic remains open. Host clipboard behavior. |
+| Logic file import/export | UpstreamNativeLogicEditor | Focus Import or Export and A | Import or Export row | Stock .mlog clipboard and SD browsing with confirmed replacement. Import stages source until Apply. |
 | Transfer, drop or discard items | UpstreamNativeInventory | Inspect Actions, Inventory, select and confirm | Inventory and labelled rows | Stock inventory and cooldown, discard requires confirmation. Host. |
 | Pick up, place or enter payload | UpstreamNativePayloadMenu | Inspect Actions, More, Payloads | Inspect Actions, More, Payloads and world target | Stock carrying, range, valid target and capacity. Host. |
 | Take or leave control, respawn | UpstreamNativePossessionMenu | Inspect Actions, More, possession actions | More, then labelled control or respawn row | Stock team and entity eligibility. Host. |
