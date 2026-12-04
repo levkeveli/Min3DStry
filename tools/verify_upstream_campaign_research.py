@@ -47,7 +47,8 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
         if reload_sector:
             buttons.update({138: sp.KEY_START, 154: sp.KEY_A, 162: sp.KEY_B, 170: sp.KEY_A})
             taps.update({146: (160, 112), 178: (240, 125)})
-        write_movie(replay, model, seconds=202 if reload_sector else 145, taps=taps, buttons=buttons)
+        # Azahar pauses when the movie ends. Keep supplying idle input while the 512-tile sector reopens.
+        write_movie(replay, model, seconds=310 if reload_sector else 145, taps=taps, buttons=buttons)
     elif globe:
         window = [
             (0, 24, 1 << 8),
@@ -163,10 +164,11 @@ def verify_sector_reload(output, prefix, proc, rpc, log, slot):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=pending", 18)
     capture(rpc, output / f"{prefix}-load-confirm.png", (49, 306), 6)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=cancelled", 18)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=accepted", 35)
     log_text = sp._wait_for_log(log, proc,
         r"(?s)UPSTREAM_NATIVE_LOAD confirm=cancelled.*?UPSTREAM_NATIVE_LOAD confirm=accepted"
         r".*?UPSTREAM_SP_LOADED source=campaign\b"
-        rf".*?UPSTREAM_PAUSE_MENU load=true picker=current[^\r\n]*file={re.escape(slot)}\b", 40)
+        rf".*?UPSTREAM_PAUSE_MENU load=true picker=current[^\r\n]*file={re.escape(slot)}\b", 90)
     loaded_maps = re.findall(r"UPSTREAM_SP_LOADED source=campaign map=([^\s]+)", log_text)
     if len(loaded_maps) != 2 or loaded_maps[0] != loaded_maps[1] or log_text.count("UPSTREAM_PAUSE_MENU load=true") != 1:
         raise AssertionError(f"Expected one reload of the active sector after confirmation: {loaded_maps}")
