@@ -266,7 +266,7 @@ static void begin_world_scene(void) {
     C2D_SetTintMode(C2D_TintMult);
 }
 
-static int32_t begin_frame(int32_t left, int32_t bottom) {
+static int32_t begin_frame(int32_t perf_left, int32_t perf_bottom) {
     if (!sheet) {
         int32_t status = m3ds_terrain_initialize();
         if (status < 0) return status;
@@ -284,11 +284,11 @@ static int32_t begin_frame(int32_t left, int32_t bottom) {
     if (!frame_open) return -7;
     if (perf_enabled) {
         perf.begin_wait += svcGetSystemTick() - perf.start;
-        perf.left = left;
-        perf.bottom_tile = bottom;
+        perf.left = perf_left;
+        perf.bottom_tile = perf_bottom;
         if (!perf.frames) {
-            perf.first_left = left;
-            perf.first_bottom = bottom;
+            perf.first_left = perf_left;
+            perf.first_bottom = perf_bottom;
         }
         perf.bottom_start = 0;
     }
@@ -334,6 +334,7 @@ int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float h
     clip_left = clip_top = 0;
     clip_right = 400;
     clip_bottom = 240;
+    // Round telemetry to tile coordinates. Rendering retains the fractional camera origin.
     return begin_frame((int32_t)floorf(left / tile_size + 0.5f),
         (int32_t)floorf(bottom / tile_size + 0.5f));
 }
@@ -342,6 +343,7 @@ int32_t m3ds_terrain_linked_bottom(void) {
     if (!linked_world || !frame_open || linked_bottom) return 0;
     if (!palette) palette = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!palette) return 0;
+    // Citro2D flushes pending draws here but keeps the current frame's geometry buffers.
     C2D_Flush();
     if (perf_enabled) perf.bottom_start = svcGetSystemTick();
     C2D_TargetClear(palette, C2D_Color32(21, 25, 29, 255));
@@ -377,7 +379,16 @@ static bool recycle_world_pass(void) {
         perf.recycles++;
         perf.recycle_wait += svcGetSystemTick() - start;
     }
-    if (!frame_open) return false;
+    if (!frame_open) {
+        // Both outputs are attached again. Keep the last complete image and resume on the next frame.
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE_FAILED\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+        return false;
+    }
 
     // FrameBegin waited for the previous command queue. Clear Citro2D's saved texture
     // pointer before freeing any sheet, then continue without clearing the framebuffer.
@@ -394,6 +405,7 @@ static bool recycle_world_pass(void) {
 }
 
 static bool reserve_geometry(unsigned objects) {
+    if (!frame_open) return false;
     if (!linked_world) return true;
     if (world_geometry + objects > world_geometry_limit) {
         if (!recycle_world_pass()) return false;
@@ -635,12 +647,12 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
                                      float progress, float r, float g, float b, float alpha, float phase,
                                      int32_t vertex_color) {
 #ifdef M3DS_WORLD_ATLAS
-    if (!reserve_geometry(8)) return 0;
     if (!frame_open || width <= 0 || height <= 0
             || width > M3DS_UNIT_BUILD_TEXTURE_LIMIT || height > M3DS_UNIT_BUILD_TEXTURE_LIMIT
             || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
             || left < 0 || top < 0 || width > world_atlas_sizes[page][0] - left
             || height > world_atlas_sizes[page][1] - top) return 0;
+    if (!reserve_geometry(8)) return 0;
     unsigned texture_width = 8, texture_height = 8;
     while (texture_width < (unsigned)width) texture_width *= 2;
     while (texture_height < (unsigned)height) texture_height *= 2;
@@ -815,9 +827,9 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
                                 float draw_width, float draw_height, float rotation,
                                 int32_t color, int32_t mix_color, int32_t blend_mode) {
 #ifdef M3DS_WORLD_ATLAS
-    if (!reserve_geometry(1)) return 0;
     if (!frame_open || id == 0 || width < 1 || width > canvas_texture_size
             || height < 1 || height > canvas_texture_size) return 0;
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
