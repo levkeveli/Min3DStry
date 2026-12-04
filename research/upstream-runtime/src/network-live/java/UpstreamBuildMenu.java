@@ -22,9 +22,73 @@ final class UpstreamBuildMenu {
     void open(Block selected) {
         open = true;
         category = selected.category;
-        entries = source.getUnlockedByCategory(category);
+        entries = new Seq<>(source.getUnlockedByCategory(category));
         page = Math.max(0, entries.indexOf(selected, true)) / ROWS;
         refreshLabels();
+    }
+
+    void openPaged(Block selected, int pageSize) {
+        open = true;
+        category = selected.category;
+        entries = new Seq<>(source.getUnlockedByCategory(category));
+        int size = Math.max(1, pageSize);
+        page = Math.max(0, entries.indexOf(selected, true)) / size;
+        System.out.println("UPSTREAM_CATALOG_PAGE category=" + category.name()
+            + " page=" + (page + 1) + " pages=" + pageCount(size) + " entries=" + entries.size);
+    }
+
+    Category category() {
+        return category;
+    }
+
+    Seq<Block> entries() {
+        if (entries == null) entries = new Seq<>(source.getUnlockedByCategory(category));
+        return entries;
+    }
+
+    Seq<Category> availableCategories() {
+        var list = new Seq<Category>();
+        for (var cat : Category.all) {
+            if (!source.getUnlockedByCategory(cat).isEmpty()) list.add(cat);
+        }
+        return list;
+    }
+
+    void setCategory(Category next, int pageSize) {
+        category = next;
+        entries = new Seq<>(source.getUnlockedByCategory(category));
+        page = 0;
+        System.out.println("UPSTREAM_CATALOG_PAGE category=" + category.name()
+            + " page=1 pages=" + pageCount(pageSize) + " entries=" + entries.size);
+    }
+
+    void stepCategory(int advance, int pageSize) {
+        if (advance == 0) return;
+        for (int attempt = 0; attempt < Category.all.length; attempt++) {
+            category = advance < 0 ? category.prev() : category.next();
+            entries = new Seq<>(source.getUnlockedByCategory(category));
+            if (!entries.isEmpty()) break;
+        }
+        page = 0;
+        System.out.println("UPSTREAM_CATALOG_PAGE category=" + category.name()
+            + " page=1 pages=" + pageCount(pageSize) + " entries=" + entries.size);
+    }
+
+    int page() {
+        return page;
+    }
+
+    int pageCount(int pageSize) {
+        int size = Math.max(1, pageSize);
+        int count = entries().size;
+        return Math.max(1, (count + size - 1) / size);
+    }
+
+    void setPage(int nextPage, int pageSize) {
+        int total = pageCount(pageSize);
+        page = Math.max(0, Math.min(total - 1, nextPage));
+        System.out.println("UPSTREAM_CATALOG_PAGE category=" + category.name()
+            + " page=" + (page + 1) + " pages=" + total + " entries=" + entries().size);
     }
 
     Block tap(int x, int y) {
@@ -33,7 +97,7 @@ final class UpstreamBuildMenu {
                 int advance = x < 64 ? -1 : 1;
                 for (int attempt = 0; attempt < Category.all.length; attempt++) {
                     category = advance < 0 ? category.prev() : category.next();
-                    entries = source.getUnlockedByCategory(category);
+                    entries = new Seq<>(source.getUnlockedByCategory(category));
                     if (!entries.isEmpty()) break;
                 }
                 page = 0;

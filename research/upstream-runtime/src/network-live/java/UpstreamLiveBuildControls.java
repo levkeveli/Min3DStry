@@ -343,6 +343,154 @@ final class UpstreamLiveBuildControls {
             || selectingControl || schematics.active();
     }
 
+    void selectBlock(Block block) { select(block); }
+    void rotateBlock() { rotate(); }
+    void toggleRemovalTool() { toggleRemoval(); }
+    void clearToolModes() {
+        removing = configuring = selectingMine = selectingControl = false;
+        inventoryAction = InventoryAction.none;
+        if (orders.active()) orders.toggle();
+    }
+
+    void toggleConfigTool() {
+        if (buildingConfig.isLinking()) {
+            buildingConfig.close();
+            configuring = false;
+            return;
+        }
+        inventoryAction = InventoryAction.none;
+        selectingMine = false;
+        selectingControl = false;
+        if (orders.active()) orders.toggle();
+        configuring = !configuring;
+    }
+
+    void toggleMineTool() {
+        inventoryAction = InventoryAction.none;
+        configuring = false;
+        removing = false;
+        selectingControl = false;
+        if (orders.active()) orders.toggle();
+        selectingMine = !selectingMine;
+    }
+
+    void toggleInventoryTool(int mode) {
+        var action = mode == 1 ? InventoryAction.withdraw : mode == 2 ? InventoryAction.deposit : InventoryAction.none;
+        inventoryAction = inventoryAction == action ? InventoryAction.none : action;
+        removing = selectingMine = configuring = selectingControl = false;
+        if (orders.active()) orders.toggle();
+    }
+
+    void openCatalogTool(int pageSize) {
+        inventoryAction = InventoryAction.none;
+        configuring = selectingMine = selectingControl = false;
+        if (orders.active()) orders.toggle();
+        catalog.openPaged(block(), pageSize);
+    }
+
+    void openSchematicsTool() {
+        inventoryAction = InventoryAction.none;
+        configuring = selectingMine = removing = selectingControl = false;
+        if (orders.active()) orders.toggle();
+        schematics.open();
+    }
+
+    void toggleCommandTool() {
+        orders.toggle();
+        orderTouch = false;
+        configuring = selectingMine = removing = selectingControl = false;
+        inventoryAction = InventoryAction.none;
+    }
+
+    void toggleControlTool() {
+        if (orders.active()) orders.toggle();
+        orderTouch = false;
+        selectingControl = !selectingControl;
+        configuring = selectingMine = removing = false;
+        inventoryAction = InventoryAction.none;
+    }
+
+    void releaseControlTool() {
+        playerControl.release();
+        selectingControl = false;
+    }
+
+    void setCursorTile(int tx, int ty) {
+        if (Vars.world == null) return;
+        tileX = Math.max(0, Math.min(Vars.world.width() - 1, tx));
+        tileY = Math.max(0, Math.min(Vars.world.height() - 1, ty));
+    }
+
+    void placeAtCursor(Unit unit) {
+        if (unit == null) return;
+        if (schematics.active()) {
+            if (schematics.capturing()) schematics.saveCapture(unit.team());
+            else if (!schematics.isOpen()) schematics.submit(unit);
+            return;
+        }
+        if (Vars.player.isBuilder() && !configuring && !selectingMine && inventoryAction == InventoryAction.none) {
+            queue(unit);
+        }
+    }
+
+    void tapWorldTile(Unit unit, int tx, int ty) {
+        setCursorTile(tx, ty);
+        if (schematics.active()) {
+            if (schematics.capturing()) schematics.captureCorner(tileX, tileY);
+            else if (!schematics.isOpen() && unit != null) schematics.position(unit, tileX, tileY);
+            return;
+        }
+        if (buildingConfig.isLinking()) {
+            buildingConfig.tapLink(Vars.world.build(tileX, tileY));
+            return;
+        }
+        if (selectingControl) {
+            if (playerControl.take(tileX, tileY)) selectingControl = false;
+            return;
+        }
+        if (orders.active()) {
+            if (!orderTouch) {
+                orderTouch = true;
+                orders.press(tileX, tileY);
+            } else {
+                orders.drag(tileX, tileY);
+            }
+            return;
+        }
+        if (inventoryAction != InventoryAction.none) {
+            var build = Vars.world.build(tileX, tileY);
+            if (inventoryAction == InventoryAction.withdraw) inventory.open(build);
+            else inventory.deposit(build, System.nanoTime());
+            inventoryAction = InventoryAction.none;
+            return;
+        }
+        if (selectingMine) {
+            if (unit != null) selectMine(unit, Vars.world.tile(tileX, tileY));
+            return;
+        }
+        if (configuring) {
+            configuring = false;
+            buildingConfig.open(Vars.world.build(tileX, tileY));
+            return;
+        }
+        if (unit != null && Vars.player.isBuilder()) queue(unit);
+    }
+
+    void releaseWorldDrag() {
+        if (orders.active() && orderTouch) {
+            orderTouch = false;
+            orders.release();
+        }
+    }
+
+    int viewLeft() { return left; }
+    int viewBottom() { return bottom; }
+    int viewWidth() { return viewWidth; }
+    int viewHeight() { return viewHeight; }
+    boolean isLinking() { return buildingConfig.isLinking(); }
+    boolean isEditingInstructions() { return buildingConfig.editingInstructions(); }
+    void requestZoom(int delta) { zoomDelta = delta; }
+
     UpstreamSchematicPlacement schematics() { return schematics; }
     UpstreamBuildMenu catalog() { return catalog; }
     UpstreamBuildingConfig buildingConfig() { return buildingConfig; }

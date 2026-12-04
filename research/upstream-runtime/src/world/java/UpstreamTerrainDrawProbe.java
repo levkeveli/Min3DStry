@@ -33,7 +33,11 @@ import port.render.WeatherNoiseTexture;
 public final class UpstreamTerrainDrawProbe {
     static final int VIEW_WIDTH = 16;
     static final int VIEW_HEIGHT = 12;
+    static final int LIVE_VIEW_WIDTH = 20;
+    static final int LIVE_VIEW_HEIGHT = 12;
     static final float MIN_ZOOM = 0.5f, MAX_ZOOM = 2f, ZOOM_STEP = 0.25f;
+    static final float LIVE_MIN_ZOOM = 0.25f;
+    private static final float[] ZOOM_STOPS = {0.25f, 0.5f, 1.0f, 2.0f};
 
     public static void main(String[] args) throws IOException {
         capture(args, null);
@@ -124,7 +128,7 @@ public final class UpstreamTerrainDrawProbe {
     static Viewport liveViewport(TerrainTarget target) {
         var batch = new TerrainBatch(target, false);
         Core.batch = batch;
-        return new Viewport(0, 0, batch, true);
+        return new Viewport(0, 0, batch, true, LIVE_VIEW_WIDTH, LIVE_VIEW_HEIGHT);
     }
 
     private static Viewport traceViewport(TerrainTarget target) {
@@ -149,28 +153,51 @@ public final class UpstreamTerrainDrawProbe {
         return Mathf.clamp(zoom, MIN_ZOOM, MAX_ZOOM);
     }
 
+    static float clampLiveZoom(float zoom) {
+        if (Float.isNaN(zoom)) return 1f;
+        return Mathf.clamp(zoom, LIVE_MIN_ZOOM, MAX_ZOOM);
+    }
+
     static int zoomWidth(float zoom) {
-        return Math.max(4, Math.round(VIEW_WIDTH / clampZoom(zoom)));
+        return zoomWidth(zoom, VIEW_WIDTH);
     }
 
     static int zoomHeight(float zoom) {
-        return Math.max(3, Math.round(VIEW_HEIGHT / clampZoom(zoom)));
+        return zoomHeight(zoom, VIEW_HEIGHT);
+    }
+
+    static int zoomWidth(float zoom, int baseWidth) {
+        return Math.max(4, Math.round(baseWidth / clampLiveZoom(zoom)));
+    }
+
+    static int zoomHeight(float zoom, int baseHeight) {
+        return Math.max(3, Math.round(baseHeight / clampLiveZoom(zoom)));
     }
 
     static final class Viewport {
         int left;
         int bottom;
-        private int width = zoomWidth(1f);
-        private int height = zoomHeight(1f);
+        private final int baseWidth;
+        private final int baseHeight;
+        private int width;
+        private int height;
         private float zoom = 1f;
         private final TerrainBatch batch;
         private final boolean drawStaticBlocks;
 
         Viewport(int left, int bottom, TerrainBatch batch, boolean drawStaticBlocks) {
+            this(left, bottom, batch, drawStaticBlocks, VIEW_WIDTH, VIEW_HEIGHT);
+        }
+
+        Viewport(int left, int bottom, TerrainBatch batch, boolean drawStaticBlocks, int baseWidth, int baseHeight) {
             this.left = left;
             this.bottom = bottom;
             this.batch = batch;
             this.drawStaticBlocks = drawStaticBlocks;
+            this.baseWidth = baseWidth;
+            this.baseHeight = baseHeight;
+            this.width = zoomWidth(1f, baseWidth);
+            this.height = zoomHeight(1f, baseHeight);
         }
 
         int width() {
@@ -190,15 +217,34 @@ public final class UpstreamTerrainDrawProbe {
             bottom = Mathf.clamp(y, 0, Math.max(0, Vars.world.height() - height));
         }
 
-        void zoomBy(float delta) {
-            float next = clampZoom(zoom + delta);
+        void setZoom(float next) {
+            next = clampLiveZoom(next);
             if (next == zoom) return;
             float centerX = left + width / 2f;
             float centerY = bottom + height / 2f;
             zoom = next;
-            width = zoomWidth(zoom);
-            height = zoomHeight(zoom);
+            width = zoomWidth(zoom, baseWidth);
+            height = zoomHeight(zoom, baseHeight);
             moveTo(Math.round(centerX - width / 2f), Math.round(centerY - height / 2f));
+        }
+
+        void stepZoom(int delta) {
+            if (delta == 0) return;
+            int nearest = 2;
+            float best = Float.POSITIVE_INFINITY;
+            for (int i = 0; i < ZOOM_STOPS.length; i++) {
+                float d = Math.abs(zoom - ZOOM_STOPS[i]);
+                if (d < best) {
+                    best = d;
+                    nearest = i;
+                }
+            }
+            int nextIndex = Math.max(0, Math.min(ZOOM_STOPS.length - 1, nearest + (delta > 0 ? 1 : -1)));
+            setZoom(ZOOM_STOPS[nextIndex]);
+        }
+
+        void zoomBy(float delta) {
+            setZoom(zoom + delta);
         }
 
         boolean contains(int tileX, int tileY) {

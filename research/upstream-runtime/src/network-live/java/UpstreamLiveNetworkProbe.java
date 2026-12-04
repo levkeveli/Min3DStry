@@ -126,11 +126,18 @@ public final class UpstreamLiveNetworkProbe {
     private static final long TCP_KEEP_ALIVE_NS = 8_000_000_000L;
     private static final long UDP_KEEP_ALIVE_NS = 19_000_000_000L;
     private enum Mode { SNAPSHOTS, MOVEMENT, CONTROLS }
+    interface FrameControlsHook {
+        boolean blocksWeaponInput();
+        void update(Unit unit, int input, int touch, long now);
+        default boolean exitRequested() { return false; }
+    }
+
     private final byte[] packet = new byte[32_768];
     private final Mode mode;
     private final UpstreamPlayerIdentity identity;
     private final Consumer<Unit> frame;
     private final Supplier<UpstreamLiveBuildControls> building;
+    private final FrameControlsHook controlsHook;
     private final Runnable reconnecting;
     private final Consumer<String> chat;
     private final UpstreamChatInput chatInput;
@@ -144,13 +151,15 @@ public final class UpstreamLiveNetworkProbe {
     private long worldRequestTime;
 
     private UpstreamLiveNetworkProbe(Mode mode, Runnable deferredGraphics, Consumer<Unit> frame,
-                                     Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
-                                     UpstreamChatInput chatInput, UpstreamPlayerIdentity identity, Consumer<Team> roundResult,
+                                     Supplier<UpstreamLiveBuildControls> building, FrameControlsHook controlsHook,
+                                     Consumer<String> chat, UpstreamChatInput chatInput,
+                                     UpstreamPlayerIdentity identity, Consumer<Team> roundResult,
                                      UpstreamServerAssets assets, Runnable reconnecting) {
         this.mode = mode;
         this.deferredGraphics = deferredGraphics;
         this.frame = frame;
         this.building = building;
+        this.controlsHook = controlsHook;
         this.chat = chat;
         this.chatInput = chatInput;
         this.identity = identity;
@@ -172,6 +181,15 @@ public final class UpstreamLiveNetworkProbe {
                     Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                     UpstreamChatInput chatInput, Consumer<Team> roundResult, Runnable reconnecting,
                     UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings)
+                    throws IOException, InterruptedException {
+        return run(directory, address, beforeConnect, deferredGraphics, frame, building, null,
+            chat, chatInput, roundResult, reconnecting, preparedApp, settings);
+    }
+
+    static ServerKick run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
+                    Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, FrameControlsHook controlsHook,
+                    Consumer<String> chat, UpstreamChatInput chatInput, Consumer<Team> roundResult,
+                    Runnable reconnecting, UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings)
                     throws IOException, InterruptedException {
         String[] endpoint = address.trim().split("\\s+");
         if (endpoint.length < 2 || endpoint.length > 3) {
@@ -204,7 +222,7 @@ public final class UpstreamLiveNetworkProbe {
             stage = "profile";
             var identity = UpstreamPlayerIdentity.load(directory, endpoint[0]);
             stage = "session";
-            return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity,
+            return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, controlsHook, chat, chatInput, identity,
                 roundResult, assets, reconnecting).run(host, port, app);
         } catch (IOException | RuntimeException | LinkageError error) {
             Throwable cause = error;
@@ -605,7 +623,7 @@ public final class UpstreamLiveNetworkProbe {
     }
 
     private void driveLiveClient(UpstreamWorldLoadProbe.ProbeApplication app) throws IOException {
-        var controls = new LiveControls(building == null ? null : building.get());
+        var controls = new LiveControls(building == null ? null : building.get(), controlsHook);
         int lastWave = -1;
         // A slow first presentation must not postpone the stock TCP heartbeat.
         if (frame != null && Native.beginKeepAlive(1) == 0) {
@@ -658,6 +676,7 @@ public final class UpstreamLiveNetworkProbe {
                 continue;
             }
             controls.update(input, touch, now);
+            if (controlsHook != null && controlsHook.exitRequested()) return;
             if (frame != null && now - lastFrame >= 33_333_333L) {
                 var unit = controlledUnit();
                 if (unit != null || lastFrame != 0) {
@@ -1012,6 +1031,7 @@ public final class UpstreamLiveNetworkProbe {
         private static final float DEAD_ZONE = 20f / 127f;
         private static final float STOP_SPEED = 0.03f;
         private final UpstreamLiveBuildControls buildingControls;
+        private final FrameControlsHook controlsHook;
         private final Vec2 direction = new Vec2();
         private final UpstreamWeaponControl weapons = new UpstreamWeaponControl();
         private long lastStep, lastSnapshot;
@@ -1020,8 +1040,9 @@ public final class UpstreamLiveNetworkProbe {
         private boolean moving;
         private String inputDevice;
 
-        LiveControls(UpstreamLiveBuildControls buildingControls) {
+        LiveControls(UpstreamLiveBuildControls buildingControls, FrameControlsHook controlsHook) {
             this.buildingControls = buildingControls;
+            this.controlsHook = controlsHook;
         }
 
         void update(int input, int touch, long now) throws IOException {
@@ -1042,12 +1063,19 @@ public final class UpstreamLiveNetworkProbe {
             }
             // Mirror PlayerComp.update before stock input rules consult the player's position.
             Vars.player.set(unit);
-            if (buildingControls != null) buildingControls.update(unit, input, touch);
+            if (controlsHook != null) controlsHook.update(unit, input, touch, now);
+            else if (buildingControls != null) buildingControls.update(unit, input, touch);
             if (Vars.player.unit() != unit) return;
-            direction.set((byte)input / 127f, (byte)(input >>> 8) / 127f).limit(1f);
+            boolean overlay = controlsHook != null ? controlsHook.blocksWeaponInput()
+                : buildingControls != null && buildingControls.blocksWeaponInput();
+            if (controlsHook != null && overlay) {
+                int axes = port.input.Arm11HidInput.axes();
+                direction.set((byte)axes / 127f, (byte)(axes >> 8) / 127f).limit(1f);
+            } else {
+                direction.set((byte)input / 127f, (byte)(input >>> 8) / 127f).limit(1f);
+            }
             if (direction.len2() < DEAD_ZONE * DEAD_ZONE) direction.setZero();
             boolean anchored = unit instanceof BlockUnitc;
-            boolean overlay = buildingControls != null && buildingControls.blocksWeaponInput();
             boolean aiming = (input & AIM_HELD) != 0;
             weapons.update(unit, direction, !overlay && (anchored || aiming) && !direction.isZero(),
                 !overlay && (input & FIRE_HELD) != 0);

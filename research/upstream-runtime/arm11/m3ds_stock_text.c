@@ -53,7 +53,7 @@ bool m3ds_stock_text_open(bool japanese) {
     static const char video[] = "UPSTREAM_GLYPH_ATLAS memory=vram\n";
     static const char linear[] = "UPSTREAM_GLYPH_ATLAS memory=linear\n";
     svcOutputDebugString(in_vram ? video : linear, in_vram ? sizeof(video) - 1 : sizeof(linear) - 1);
-    C3D_TexSetFilter(&atlas, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetFilter(&atlas, GPU_LINEAR, GPU_LINEAR);
     m3ds_stock_font_metrics(font, &ascent, &line_height);
     for (int i = 0; i < 256; ++i) coverage[i] = (uint8_t)lroundf(255.0f * powf(i / 255.0f, 1.8f));
     return true;
@@ -70,9 +70,10 @@ void m3ds_stock_text_close(void) {
 void m3ds_stock_text_begin(void) {
     // C3D_FrameBegin(C3D_FRAME_SYNCDRAW) has finished the preceding GPU frame.
     ++frame;
-    // Cold outline glyphs can individually be expensive on ARM11. Let the
-    // live loop send input and keepalives between batches of new glyphs.
-    raster_budget = 2;
+    // Cold outline glyphs can individually be expensive on ARM11. Allow a small
+    // per-frame batch so menus populate within a couple of frames while keeping
+    // live loop keepalives responsive.
+    raster_budget = 8;
 }
 
 static uint8_t sample(const M3DS_GlyphMask *mask, int x, int y) {

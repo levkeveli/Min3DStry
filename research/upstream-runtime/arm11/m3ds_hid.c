@@ -30,6 +30,10 @@ int32_t m3ds_hid_poll(void) {
     return m3ds_hid_sample() == NULL ? -1 : (int32_t)current.held;
 }
 
+int32_t m3ds_hid_held(void) {
+    return (int32_t)current.held;
+}
+
 int32_t m3ds_hid_pressed(void) {
     return (int32_t)current.pressed;
 }

@@ -382,7 +382,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     public void overlay() {
         if (fullscreenMinimap || (Core.settings != null && !Core.settings.getBool("minimap", true))) return;
         if (minimapPixels == null || Vars.world.width() <= 0 || Vars.world.height() <= 0) {
-            NativeTerrain.minimapDraw(336f, 8f, 56f, 56f, 0);
+            NativeTerrain.minimapDraw(338f, 6f, 56f, 56f, 0);
             return;
         }
         boolean changed = minimapMap != Vars.state.map || minimapTiles != Vars.world.tiles;
@@ -399,7 +399,50 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
                     + " map=" + (minimapMap == null ? "unknown" : minimapMap.name()));
             }
         }
-        NativeTerrain.minimapDraw(336f, 8f, 56f, 56f, 0);
+        NativeTerrain.minimapDraw(338f, 6f, 56f, 56f, 0);
+    }
+
+    void uiBeginScreen(int screen, int clearColor) {
+        NativeTerrain.uiBeginScreen(screen, clearColor);
+    }
+
+    void uiRect(float x, float y, float w, float h, int color) {
+        NativeTerrain.uiRect(x, y, w, h, color);
+    }
+
+    void uiBox(float x, float y, float w, float h, int fill, int border, int accentBar) {
+        NativeTerrain.uiBox(x, y, w, h, fill, border, accentBar);
+    }
+
+    void uiLine(float x1, float y1, float x2, float y2, float thickness, int color) {
+        NativeTerrain.uiLine(x1, y1, x2, y2, thickness, color);
+    }
+
+    int uiText(byte[] label, int[] characters, float x, float y, float maxW, float scale, int align, int color) {
+        return NativeTerrain.uiText(
+            label == null ? Address.ofData(EMPTY_BYTES) : Address.ofData(label),
+            characters == null ? Address.ofData(EMPTY_INTS) : Address.ofData(characters),
+            characters == null ? 0 : characters.length / 7,
+            x, y, maxW, scale, align, color);
+    }
+
+    private static final byte[] EMPTY_BYTES = {0};
+
+    int uiCatalogIcon(int catalog, int id, float x, float y, float size, int tint) {
+        return NativeTerrain.uiCatalogIcon(catalog, id, x, y, size, tint);
+    }
+
+    int uiAtlasSprite(int page, int left, int top, int width, int height,
+                      float x, float y, float drawW, float drawH, int color) {
+        return NativeTerrain.uiAtlasSprite(page, left, top, width, height, x, y, drawW, drawH, color);
+    }
+
+    void uiTacticalUpload(byte[] pixels, int cols, int rows) {
+        NativeTerrain.uiTacticalUpload(Address.ofData(pixels), cols, rows);
+    }
+
+    void uiTacticalDraw(float x, float y, float w, float h, int cols, int rows) {
+        NativeTerrain.uiTacticalDraw(x, y, w, h, cols, rows);
     }
 
     void fullscreenMinimap(boolean open) {
@@ -570,5 +613,34 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_minimap_draw")
         static native void minimapDraw(float x, float y, float width, float height, int fullscreen);
+
+        @Import(name = "m3ds_ui_begin_screen")
+        static native void uiBeginScreen(int screen, int clearColor);
+
+        @Import(name = "m3ds_ui_rect")
+        static native void uiRect(float x, float y, float w, float h, int color);
+
+        @Import(name = "m3ds_ui_box")
+        static native void uiBox(float x, float y, float w, float h, int fill, int border, int accentBar);
+
+        @Import(name = "m3ds_ui_line")
+        static native void uiLine(float x1, float y1, float x2, float y2, float thickness, int color);
+
+        @Import(name = "m3ds_ui_text")
+        static native int uiText(Address label, Address characters, int count,
+                                 float x, float y, float maxW, float scale, int align, int color);
+
+        @Import(name = "m3ds_ui_catalog_icon")
+        static native int uiCatalogIcon(int catalog, int id, float x, float y, float size, int tint);
+
+        @Import(name = "m3ds_ui_atlas_sprite")
+        static native int uiAtlasSprite(int page, int left, int top, int width, int height,
+                                        float x, float y, float drawW, float drawH, int color);
+
+        @Import(name = "m3ds_ui_tactical_upload")
+        static native void uiTacticalUpload(Address pixels, int cols, int rows);
+
+        @Import(name = "m3ds_ui_tactical_draw")
+        static native void uiTacticalDraw(float x, float y, float w, float h, int cols, int rows);
     }
 }

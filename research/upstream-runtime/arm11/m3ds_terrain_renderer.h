@@ -77,4 +77,15 @@ int32_t m3ds_terrain_draw_campaign_atmosphere(int32_t planet, const float *matri
     const float *camera, const float *parameters);
 int32_t m3ds_terrain_draw_campaign_orbits(const float *matrix, const float *vertices, int32_t count);
 int32_t m3ds_terrain_palette_active(void);
+void m3ds_ui_begin_screen(int32_t screen, int32_t clear_color);
+void m3ds_ui_rect(float x, float y, float w, float h, int32_t color);
+void m3ds_ui_box(float x, float y, float w, float h, int32_t fill, int32_t border, int32_t accent_bar);
+void m3ds_ui_line(float x1, float y1, float x2, float y2, float thickness, int32_t color);
+int32_t m3ds_ui_text(const char *label, const int32_t *characters, int32_t count,
+                     float x, float y, float max_w, float scale, int32_t align, int32_t color);
+int32_t m3ds_ui_catalog_icon(int32_t catalog, int32_t id, float x, float y, float size, int32_t tint);
+int32_t m3ds_ui_atlas_sprite(int32_t page, int32_t left, int32_t top, int32_t width, int32_t height,
+                             float x, float y, float draw_w, float draw_h, int32_t color);
+void m3ds_ui_tactical_upload(const uint8_t *pixels, int32_t cols, int32_t rows);
+void m3ds_ui_tactical_draw(float x, float y, float w, float h, int32_t cols, int32_t rows);
 void m3ds_terrain_fini(void);

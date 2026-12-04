@@ -2,6 +2,7 @@ import port.render.UpstreamCrackAtlas;
 import port.render.UpstreamFluidAtlas;
 import port.render.UpstreamWorldLabel;
 import port.audio.Arm11Audio;
+import port.input.Arm11HidInput;
 import port.render.UpstreamLabelText;
 import port.logic.UpstreamClientLogic;
 import arc.Core;
@@ -98,6 +99,159 @@ public final class UpstreamRenderedNetworkProbe {
     private byte[][] objectiveLabels = new byte[0][];
     private int[][] objectiveCharacters = new int[0][];
     private boolean[] reportedStockObjectives = new boolean[0];
+    private final VariantCHud variantCHud = new VariantCHud();
+    private final VariantCDeck variantCDeck = new VariantCDeck();
+    private UpstreamCoreItems.Tracker coreItemTracker = new UpstreamCoreItems.Tracker();
+    private final UpstreamMinimapView minimapView = new UpstreamMinimapView();
+    private boolean liveMenuOpen;
+    private int liveMenuSelected;
+    private boolean liveExitRequested;
+    private int liveMenuAxis;
+    private boolean liveToggleMapRequested;
+    private boolean liveXPressed;
+    private boolean liveXUsed;
+    private int minimapFrame;
+    private boolean reportedMinimap;
+    private byte[] minimapViewTitle, minimapViewBack;
+    private int[] minimapViewTitleCharacters, minimapViewBackCharacters;
+
+    private final VariantCDeck.Actions deckActions = new VariantCDeck.Actions() {
+        @Override public void onPause() {
+            liveMenuOpen = !liveMenuOpen;
+            liveMenuSelected = 0;
+        }
+        @Override public void onChat() { chatInput.openFromDeck(); }
+        @Override public void onToggleMap() { liveToggleMapRequested = true; }
+        @Override public boolean isMapOpen() { return minimapView.open(); }
+        @Override public boolean isOffline() { return false; }
+    };
+
+    private final UpstreamLiveNetworkProbe.FrameControlsHook controlsHook = new UpstreamLiveNetworkProbe.FrameControlsHook() {
+        private static final int KEY_A = 1 << 0;
+        private static final int KEY_B = 1 << 1;
+        private static final int KEY_DUP = 1 << 6;
+        private static final int KEY_DDOWN = 1 << 7;
+        private static final int KEY_R = 1 << 8;
+        private static final int KEY_L = 1 << 9;
+        private static final int KEY_X = 1 << 10;
+        private static final int KEY_Y = 1 << 11;
+        private static final int KEY_SELECT = 1 << 2;
+        private static final int KEY_TOUCH = 1 << 20;
+
+        @Override public boolean blocksWeaponInput() {
+            return chatInput.open() || liveMenuOpen || minimapView.open()
+                || (buildingControls != null && variantCDeck.usesDpad(buildingControls));
+        }
+
+        @Override public boolean exitRequested() {
+            return liveExitRequested;
+        }
+
+        @Override public void update(Unit unit, int input, int touch, long now) {
+            if (buildingControls == null || chatInput.open()) {
+                liveMenuOpen = false;
+                return;
+            }
+            int held = Arm11HidInput.held();
+            int pressed = Arm11HidInput.pressed();
+            int released = Arm11HidInput.released();
+            int rawTouch = (pressed & KEY_TOUCH) != 0 ? Arm11HidInput.touch() : -1;
+
+            if (liveMenuOpen) {
+                int axis = (byte)((Arm11HidInput.axes() >> 8) & 0xff);
+                int dir = axis > 60 && liveMenuAxis <= 20 ? -1 : axis < -60 && liveMenuAxis >= -20 ? 1 : 0;
+                liveMenuAxis = axis;
+                if ((pressed & KEY_DUP) != 0) dir = -1;
+                if ((pressed & KEY_DDOWN) != 0) dir = 1;
+                if (dir != 0) {
+                    liveMenuSelected = Math.floorMod(liveMenuSelected + dir, 4);
+                    VariantCTheme.playClick();
+                }
+                int tapped = VariantCMenu.hitOption(rawTouch, 4);
+                int footerTap = VariantCMenu.hitFooter(rawTouch, 2);
+                boolean activate = (pressed & KEY_A) != 0 || footerTap == 0 || tapped >= 0;
+                if (tapped >= 0) liveMenuSelected = tapped;
+                if (activate) {
+                    VariantCTheme.playClick();
+                    switch (liveMenuSelected) {
+                        case 0 -> liveMenuOpen = false;
+                        case 1 -> { liveMenuOpen = false; chatInput.openFromDeck(); }
+                        case 2 -> { liveMenuOpen = false; liveToggleMapRequested = true; }
+                        case 3 -> { liveMenuOpen = false; liveExitRequested = true; }
+                    }
+                } else if ((pressed & (KEY_B | KEY_X)) != 0 || footerTap == 1) {
+                    liveMenuOpen = false;
+                    VariantCTheme.playClick();
+                }
+                return;
+            }
+
+            liveToggleMapRequested = false;
+            variantCDeck.processInput(buildingControls, viewport, unit, minimapView.open(), deckActions);
+
+            if (liveToggleMapRequested && (minimapView.open() || !buildingControls.blocksWeaponInput())) {
+                if (minimapView.open()) {
+                    minimapView.close();
+                } else if (Vars.world != null) {
+                    boolean useCamera = unit == null || unit.dead();
+                    float focusX = useCamera ? Core.camera.position.x : unit.x();
+                    float focusY = useCamera ? Core.camera.position.y : unit.y();
+                    minimapView.openView(Vars.world.width(), Vars.world.height(),
+                        focusX / Vars.tilesize, focusY / Vars.tilesize);
+                    minimapFrame = 0;
+                    uploadMinimap();
+                }
+                System.out.println("UPSTREAM_MINIMAP_VIEW open=" + minimapView.open());
+            }
+
+            if (minimapView.open()) {
+                if ((pressed & (KEY_B | KEY_R)) != 0) {
+                    minimapView.close();
+                    VariantCTheme.playClick();
+                    System.out.println("UPSTREAM_MINIMAP_VIEW open=false");
+                }
+                if ((pressed & KEY_X) != 0) minimapView.zoomBy(1f / 1.5f);
+                if ((pressed & KEY_Y) != 0) minimapView.zoomBy(1.5f);
+                int axes = Arm11HidInput.axes();
+                float mx = ((byte)axes) / 127f;
+                float my = ((byte)(axes >> 8)) / 127f;
+                if (Math.abs(mx) > 0.2f || Math.abs(my) > 0.2f) {
+                    minimapView.move(-mx * 4f, my * 4f);
+                }
+                liveXPressed = false;
+                return;
+            }
+
+            if ((pressed & KEY_Y) != 0 && (held & KEY_SELECT) == 0 && !buildingControls.buildingConfig().isOpen()
+                    && !buildingControls.inventory().isOpen() && !buildingControls.orders().menu().isOpen()
+                    && !buildingControls.schematics().isOpen()) {
+                if (buildingControls.catalog().isOpen()) buildingControls.catalog().close();
+                else buildingControls.openCatalogTool(VariantCDeck.BUILD_PAGE_SIZE);
+                VariantCTheme.playClick();
+            }
+
+            if ((pressed & KEY_X) != 0 && !buildingControls.blocksWeaponInput()) {
+                liveXPressed = true;
+                liveXUsed = false;
+            }
+            if (liveXPressed && (held & KEY_X) != 0) {
+                int axes = Arm11HidInput.axes();
+                int mx = (byte)axes, my = (byte)(axes >> 8);
+                if ((held & KEY_L) != 0 || Math.abs(mx) > 35 || Math.abs(my) > 35) {
+                    liveXUsed = true;
+                }
+            }
+            if ((released & KEY_X) != 0) {
+                if (liveXPressed && !liveXUsed && !buildingControls.blocksWeaponInput()) {
+                    liveMenuOpen = true;
+                    liveMenuSelected = 0;
+                    VariantCTheme.playClick();
+                }
+                liveXPressed = false;
+                liveXUsed = false;
+            }
+        }
+    };
 
     private UpstreamRenderedNetworkProbe(Fi atlas) {
         this.atlas = atlas;
@@ -151,7 +305,7 @@ public final class UpstreamRenderedNetworkProbe {
         try {
             if (preparedApp == null) Arm11Audio.open();
             var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
-                view::render, view::newSessionControls, view::receiveChat, view.chatInput,
+                view::render, view::newSessionControls, view.controlsHook, view::receiveChat, view.chatInput,
                 winner -> view.winner = winner,
                 () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
                 preparedApp, settings);
@@ -194,6 +348,15 @@ public final class UpstreamRenderedNetworkProbe {
         lastMenu = null;
         lastStatus = null;
         lastObjectives = null;
+        coreItemTracker.reset();
+        variantCHud.reset();
+        variantCDeck.reset();
+        minimapView.close();
+        liveMenuOpen = false;
+        liveExitRequested = false;
+        liveXPressed = false;
+        liveXUsed = false;
+        reportedMinimap = false;
         chatLines.clear();
         chatFade = 0;
         return buildingControls;
@@ -215,6 +378,12 @@ public final class UpstreamRenderedNetworkProbe {
             winner = null;
             previousVisualFrame = 0;
             lastLeft = lastBottom = Integer.MIN_VALUE;
+            coreItemTracker.reset();
+            variantCHud.reset();
+            variantCDeck.reset();
+            minimapView.close();
+            liveMenuOpen = false;
+            reportedMinimap = false;
             reportedConveyors.clear();
             reportedEnemies.clear();
             goneEnemies.clear();
@@ -289,19 +458,25 @@ public final class UpstreamRenderedNetworkProbe {
     private void render(Unit unit) {
         frameId++;
         updateBuildLabels();
+        target.fullscreenMinimap(minimapView.open() && !liveMenuOpen && !chatInput.open());
+        if (minimapView.open() && !liveMenuOpen && !chatInput.open() && ++minimapFrame >= 60) {
+            minimapFrame = 0;
+            uploadMinimap();
+        }
         controlled = unit;
         if (buildingControls != null) {
             int zoom = buildingControls.consumeZoom();
             if (zoom != 0) {
-                viewport.zoomBy(zoom * UpstreamTerrainDrawProbe.ZOOM_STEP);
+                viewport.stepZoom(zoom);
                 System.out.println("UPSTREAM_CAMERA_ZOOM zoom=" + viewport.zoom()
                     + " span=" + viewport.width() + "x" + viewport.height());
             }
         }
-        float x = unit == null ? Vars.player.x() : unit.x();
-        float y = unit == null ? Vars.player.y() : unit.y();
-        viewport.moveTo(World.toTile(x) - viewport.width() / 2,
-                        World.toTile(y) - viewport.height() / 2);
+        variantCDeck.updateCamera(viewport, unit, chatInput.open() || liveMenuOpen || minimapView.open());
+        Core.camera.width = viewport.width() * Vars.tilesize;
+        Core.camera.height = viewport.height() * Vars.tilesize;
+        Core.camera.position.set((viewport.left - 0.5f) * Vars.tilesize + Core.camera.width / 2f,
+            (viewport.bottom - 0.5f) * Vars.tilesize + Core.camera.height / 2f);
         float width = viewport.width() * Vars.tilesize;
         float height = viewport.height() * Vars.tilesize;
         Arm11Audio.updateCamera((viewport.left - 0.5f) * Vars.tilesize + width / 2f,
@@ -432,8 +607,12 @@ public final class UpstreamRenderedNetworkProbe {
         schematics.draw(viewport);
         weatherLayers.drawOver();
         port.render.UpstreamBuildingLights.end();
-        if (!chatInput.open()) assemblerInspection.drawSelection(buildingControls, Vars.player.team());
-        float hudY = drawStatusHud();
+        if (!chatInput.open() && !liveMenuOpen) assemblerInspection.drawSelection(buildingControls, Vars.player.team());
+        target.uiBeginScreen(VariantCTheme.TOP_SCREEN, 0);
+        if (!chatInput.open() && !liveMenuOpen && !minimapView.open()) {
+            variantCDeck.drawTopWorldCursor(target, buildingControls, viewport, controlled);
+        }
+        float hudY = variantCHud.drawTopStatus(target, winner, frameSeconds, true);
         // Base Block.setBars order: health, power, items, then liquids.
         hudY = buildingBasicBars.drawHealth(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingPowerHud.draw(target, buildingControls, Vars.player.team(), hudY);
@@ -441,46 +620,121 @@ public final class UpstreamRenderedNetworkProbe {
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
         hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
-        drawObjectives(hudY);
+        variantCHud.drawObjectives(target, hudY, true);
+        variantCHud.drawCoreItems(target, coreItemTracker);
+        variantCHud.drawPositionBadge(target);
         worldMessages.draw(target);
+        variantCHud.drawBossBar(target);
         drawChat();
+
+        if (liveMenuOpen) {
+            String[] opts = liveMenuOptions();
+            String mapTitle = Vars.state.map != null ? Vars.state.map.name() : "Multiplayer";
+            variantCHud.drawListTopOverlay(target, Core.bundle.get("menu"), mapTitle,
+                opts, liveMenuSelected, "A: Select  ·  B / X: Resume");
+            String[] footer = new String[]{"A  " + Core.bundle.get("ok"), "B  " + Core.bundle.get("back")};
+            VariantCMenu.drawListBottomContents(target, Core.bundle.get("menu"), opts, liveMenuSelected, footer);
+            return;
+        }
+        drawFullscreenMinimap();
+
         if (chatInput.open()) {
             target.drawChatKeyboard(chatInput.labels());
             return;
         }
-        var block = buildingControls.block();
+        variantCDeck.drawBottom(target, buildingControls, viewport, controlled, deckActions);
         var catalog = buildingControls.catalog();
         var config = buildingControls.buildingConfig();
         var inventory = buildingControls.inventory();
-        var commandMenu = orders.menu();
-        int shortcut = block == buildingControls.shortcut(0) ? 0 : block == buildingControls.shortcut(1) ? 1 : -1;
-        target.buildOverlay(buildingControls.cursorX() - viewport.left, buildingControls.cursorY() - viewport.bottom,
-            shortcut, buildingControls.rotation(), buildingControls.removing(), block.rotate,
-            catalog.isOpen() || config.isOpen() || inventory.isOpen() || commandMenu.isOpen() || schematics.isOpen(),
-            buildingControls.configuring(), buildingControls.selectingMine(), buildingControls.inventoryAction(),
-            orders.mode(), buildingControls.selectingControl(), schematics.active());
-        if (schematics.isOpen()) {
-            drawMenu(schematics.labels(), schematics.icons(), -1, schematics.previousPage(), schematics.nextPage(),
-                UpstreamTerrainRenderProbe.SCHEMATIC_CATALOG);
-        } else if (commandMenu.isOpen()) {
-            target.buildCatalogRows(commandMenu.labels(), commandMenu.icons(), orders.activeMenuRows(),
-                commandMenu.previous(), commandMenu.next(),
-                commandMenu.stances() ? UpstreamTerrainRenderProbe.STANCE_CATALOG : UpstreamTerrainRenderProbe.COMMAND_CATALOG);
-        } else if (catalog.isOpen()) {
-            drawMenu(catalog.labels(), catalog.iconIds(), catalog.selectedRow(block),
-                catalog.previousPage(), catalog.nextPage(), UpstreamTerrainRenderProbe.BLOCK_CATALOG);
-        } else if (config.isOpen()) {
-            drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
-                config.previousPage(), config.nextPage(),
-                config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
-                    : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
-                    : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
-                    : UpstreamTerrainRenderProbe.ITEM_CATALOG);
+        if (config.isOpen()) {
+            reportLegacyMenu(config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
+                : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
+                : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
+                : UpstreamTerrainRenderProbe.ITEM_CATALOG, config.labels(), 6);
         } else if (inventory.isOpen()) {
-            drawMenu(inventory.labels(), inventory.iconIds(), -1, inventory.previousPage(), inventory.nextPage(),
-                UpstreamTerrainRenderProbe.ITEM_CATALOG);
+            reportLegacyMenu(UpstreamTerrainRenderProbe.ITEM_CATALOG, inventory.labels(), 6);
+        } else if (catalog.isOpen()) {
+            reportLegacyMenu(UpstreamTerrainRenderProbe.BLOCK_CATALOG, catalog.labels(), 8);
         } else {
             lastMenu = null;
+        }
+    }
+
+    private String[] liveMenuOptions() {
+        return new String[]{
+            Core.bundle.get("back"),
+            Core.bundle.get("chat", "Chat"),
+            Core.bundle.get("minimap"),
+            Core.bundle.get("disconnect", "Disconnect")
+        };
+    }
+
+    private void reportLegacyMenu(int catalog, byte[] labels, int drawn) {
+        if (lastMenu != labels) {
+            String type = switch (catalog) {
+                case UpstreamTerrainRenderProbe.BLOCK_CATALOG -> "block";
+                case UpstreamTerrainRenderProbe.UNIT_CATALOG -> "unit";
+                case UpstreamTerrainRenderProbe.COMMAND_CATALOG -> "command";
+                default -> "item";
+            };
+            System.out.println("UPSTREAM_MENU_ICONS type=" + type + " drawn=" + drawn);
+            lastMenu = labels;
+        }
+    }
+
+    private void uploadMinimap() {
+        byte[] pixels = UpstreamMinimap.sample(64);
+        if (pixels == null) return;
+        target.uploadFullscreenMinimap(pixels, 64);
+        if (!reportedMinimap) {
+            reportedMinimap = true;
+            int marker = UpstreamMinimap.playerIndex(64);
+            System.out.println("UPSTREAM_MINIMAP size=64 hash="
+                + Long.toUnsignedString(UpstreamMinimap.hash(pixels), 16)
+                + (marker < 0 ? "" : " cell=" + (marker % 64) + "," + (marker / 64)));
+        }
+    }
+
+    private void drawFullscreenMinimap() {
+        if (!minimapView.open()) return;
+        target.hudPanel(0f, 0f, UpstreamMinimapView.screenWidth, UpstreamMinimapView.screenHeight, 0xF0080A0C);
+        target.drawMinimapAt(minimapView.x(), minimapView.y(), minimapView.width(), minimapView.height());
+        drawFullscreenUnits();
+        if (minimapViewTitle == null) {
+            String title = Core.bundle.get("minimap");
+            minimapViewTitle = (title + "\0").getBytes(StandardCharsets.UTF_8);
+            minimapViewTitleCharacters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(title)));
+            String back = Core.bundle.get("back") + "  R/B";
+            minimapViewBack = (back + "\0").getBytes(StandardCharsets.UTF_8);
+            minimapViewBackCharacters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(back)));
+        }
+        target.drawObjectiveAt(minimapViewTitle, minimapViewTitleCharacters, null, 8f, 4f);
+        target.drawObjectiveAt(minimapViewBack, minimapViewBackCharacters, null, 8f, 196f);
+    }
+
+    private void drawFullscreenUnits() {
+        var world = Vars.world;
+        if (world == null || Vars.player == null) return;
+        float mapWidth = minimapView.width(), mapHeight = minimapView.height();
+        float mapX = minimapView.x(), mapY = minimapView.y();
+        float worldWidth = world.unitWidth(), worldHeight = world.unitHeight();
+        if (worldWidth <= 0f || worldHeight <= 0f) return;
+        var team = Vars.player.team();
+        int drawn = 0;
+        for (Unit unit : Groups.unit) {
+            if (drawn >= 200) break;
+            if (unit.dead || !unit.isAdded() || !unit.type.drawMinimap) continue;
+            if (team != null && unit.inFogTo(team)) continue;
+            float sx = UpstreamMinimapView.screenX(unit.x, worldWidth, mapX, mapWidth);
+            float sy = UpstreamMinimapView.screenY(unit.y, worldHeight, mapY, mapHeight);
+            if (sx < mapX || sx > mapX + mapWidth || sy < mapY || sy > mapY + mapHeight) continue;
+            var icon = unit.type.uiIcon;
+            if (icon == null || !icon.found()) continue;
+            float width = 10f + 2f * minimapView.zoom();
+            float height = width * icon.height / Math.max(1, icon.width);
+            target.hudSprite(icon, 0, 0, icon.width, icon.height,
+                sx - width / 2f, sy - height / 2f, width, height, unit.team.color.abgr());
+            drawn++;
         }
     }
 

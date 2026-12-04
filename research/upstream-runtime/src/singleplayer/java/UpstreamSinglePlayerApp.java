@@ -136,6 +136,12 @@ public final class UpstreamSinglePlayerApp {
     private byte[] positionLabel = new byte[0];
     private int[] positionCharacters = new int[0];
     private final IntSet reportedEnemies = new IntSet();
+    private Fi atlasFile;
+    private final VariantCHud variantCHud = new VariantCHud();
+    private final VariantCDeck variantCDeck = new VariantCDeck();
+    private boolean saveRequestedThisFrame;
+    private boolean deckToggleMapRequested;
+    private Fi activeSaveFile;
 
     interface AudioHooks {
         default Audio open() { return new MockAudio(); }
@@ -201,6 +207,7 @@ public final class UpstreamSinglePlayerApp {
         Fi saveFile = !editorRequested && !databaseRequested && !titleRequested && args.length >= 2
             ? new Fi(args[1]) : new Fi("/3ds/min3dstry/singleplayer-save.msav");
         Fi atlas = firstExisting("/romfs/sprites.aatls", "/3ds/min3dstry/sprites.aatls");
+        atlasFile = atlas;
         Fi mapDir = saveFile.parent() != null ? saveFile.parent() : new Fi("/3ds/min3dstry");
         var settings = UpstreamSinglePlayerSession.loadSettings(mapDir);
         // Upstream title services such as ServerGroup read these preferences before a world opens.
@@ -497,6 +504,8 @@ public final class UpstreamSinglePlayerApp {
         reportedEnemies.clear();
         loadedUnitGraphics.clear();
         loadedBulletGraphics.clear();
+        variantCHud.reset();
+        variantCDeck.reset();
     }
 
     private void reportWeather() {
@@ -512,7 +521,7 @@ public final class UpstreamSinglePlayerApp {
         int firstMap = saves.size();
         int count = firstMap + maps.size();
         int selected = 0, mode = 0, lastX = 0, lastY = 0, renderedRow = -1, renderedMode = -1;
-        MenuRows rows = null;
+        String[] captions = null;
         target.buildLabels(new byte[UpstreamTerrainRenderProbe.PALETTE_LABEL_COUNT]);
         System.out.println("UPSTREAM_CUSTOM_GAME_MENU maps=" + maps.size() + " saves=" + firstMap);
         // Consume the launcher's button edges before accepting menu input.
@@ -523,6 +532,28 @@ public final class UpstreamSinglePlayerApp {
             if (input < 0 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) {
                 if (input < 0) pickerExitRequested = true;
                 System.out.println("UPSTREAM_CUSTOM_GAME_CANCEL input=" + input);
+                return null;
+            }
+            int touch = UpstreamSinglePlayerInput.touch();
+            int pageFirst = (selected / 6) * 6;
+            int pageCount = Math.min(6, count - pageFirst);
+            int tappedRow = VariantCMenu.hitOption(touch, pageCount);
+            if (tappedRow >= 0) {
+                selected = pageFirst + tappedRow;
+                VariantCTheme.playClick();
+                return selected < firstMap ? new CustomGame(null, modes[mode], saves.get(selected).file())
+                    : new CustomGame(maps.get(selected - firstMap), modes[mode], null);
+            }
+            int tappedFooter = VariantCMenu.hitFooter(touch, 3);
+            if (tappedFooter == 0) {
+                VariantCTheme.playClick();
+                return selected < firstMap ? new CustomGame(null, modes[mode], saves.get(selected).file())
+                    : new CustomGame(maps.get(selected - firstMap), modes[mode], null);
+            } else if (tappedFooter == 1) {
+                mode = (mode + 1) % modes.length;
+                VariantCTheme.playClick();
+            } else if (tappedFooter == 2) {
+                VariantCTheme.playClick();
                 return null;
             }
             int x = (byte)input;
@@ -538,11 +569,25 @@ public final class UpstreamSinglePlayerApp {
                     : new CustomGame(maps.get(selected - firstMap), modes[mode], null);
             }
             if (selected != renderedRow || mode != renderedMode) {
-                rows = encodeMenuRows(customGameCaptions(maps, saves, selected, modes[mode]));
+                captions = customGameCaptions(maps, saves, selected, modes[mode]);
                 renderedRow = selected;
                 renderedMode = mode;
             }
-            drawMenuRows(rows);
+            int len = Math.max(0, captions.length - 1);
+            String[] opts = Arrays.copyOfRange(captions, 1, 1 + len);
+            for (int i = 0; i < opts.length; i++) {
+                if (opts[i].startsWith("> ") || opts[i].startsWith("  ")) opts[i] = opts[i].substring(2);
+            }
+            String[] headings = new String[]{
+                "Mode: " + modes[mode].name() + "   (Left/Right or Mode)",
+                "Slot " + (selected + 1) + " / " + count
+            };
+            String[] footer = new String[]{
+                Core.bundle.get("play"),
+                "Mode: " + modes[mode].name(),
+                Core.bundle.get("back")
+            };
+            VariantCMenu.drawScreen(target, atlasFile, false, captions[0], headings, opts, selected - pageFirst, footer);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
     }
@@ -831,33 +876,41 @@ public final class UpstreamSinglePlayerApp {
     }
 
     int chooseTitleRow(String title, int selected, String[] options, String... headings) {
-        int previousY = 0, drawn = -1;
-        MenuRows rows = null;
-        byte[] controls = ("A  " + Core.bundle.get("ok") + "\0B  " + Core.bundle.get("back") + "\0")
-            .getBytes(StandardCharsets.UTF_8);
+        int previousY = 0;
+        boolean showLogo = "Mindustry".equals(title);
+        String[] footer = new String[]{
+            "A  " + Core.bundle.get("ok"),
+            "B  " + Core.bundle.get("back")
+        };
         UpstreamSinglePlayerInput.poll();
         while (true) {
             long nextFrame = System.nanoTime() + FRAME_NS;
             int input = UpstreamSinglePlayerInput.poll();
             if (input < 0) return -2;
-            int touch = UpstreamTerrainRenderProbe.menuHelpAction(UpstreamSinglePlayerInput.touch(), 2);
-            if ((input & UpstreamSinglePlayerInput.B_PRESSED) != 0 || touch == 1) return -1;
+            int rawTouch = UpstreamSinglePlayerInput.touch();
+            int tappedRow = VariantCMenu.hitOption(rawTouch, options.length);
+            if (tappedRow >= 0) {
+                VariantCTheme.playClick();
+                return tappedRow;
+            }
+            int tappedFooter = VariantCMenu.hitFooter(rawTouch, footer.length);
+            if (tappedFooter == 0) {
+                VariantCTheme.playClick();
+                return selected;
+            }
+            if ((input & UpstreamSinglePlayerInput.B_PRESSED) != 0 || tappedFooter == 1) {
+                VariantCTheme.playClick();
+                return -1;
+            }
             int y = (byte)(input >> 8);
             if (y > 60 && previousY <= 20) selected = Math.floorMod(selected - 1, options.length);
             if (y < -60 && previousY >= -20) selected = (selected + 1) % options.length;
             previousY = y;
-            if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0 || touch == 0) return selected;
-            if (drawn != selected) {
-                var captions = new String[options.length + headings.length + 1];
-                captions[0] = title;
-                System.arraycopy(headings, 0, captions, 1, headings.length);
-                for (int i = 0; i < options.length; i++) {
-                    captions[i + headings.length + 1] = (selected == i ? "> " : "  ") + options[i];
-                }
-                rows = encodeMenuRows(captions);
-                drawn = selected;
+            if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
+                VariantCTheme.playClick();
+                return selected;
             }
-            drawMenuRows(rows, controls);
+            VariantCMenu.drawScreen(target, atlasFile, showLogo, title, headings, options, selected, footer);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
     }
@@ -904,7 +957,11 @@ public final class UpstreamSinglePlayerApp {
             }
         }
         int renderedRow = -1;
-        MenuRows rows = null;
+        String[] options = new String[0];
+        String[] headings = new String[0];
+        String[] footer = globeAvailable
+            ? new String[]{"A  " + Core.bundle.get("ok"), "X  " + Core.bundle.get("planet", "Planet Map"), "B  " + Core.bundle.get("back")}
+            : new String[]{"A  " + Core.bundle.get("ok"), "B  " + Core.bundle.get("back")};
         target.buildLabels(new byte[UpstreamTerrainRenderProbe.PALETTE_LABEL_COUNT]);
         if (pollCampaignInput() == -1) return null;
         while (true) {
@@ -921,21 +978,57 @@ public final class UpstreamSinglePlayerApp {
                 selected++;
             }
             lastAxis = axis;
+
+            int rawTouch = UpstreamSinglePlayerInput.touch();
+            int first = (selected / 6) * 6;
+            int countOnPage = Math.min(6, slots.size() - first);
+            int tappedRow = VariantCMenu.hitOption(rawTouch, countOnPage);
+            if (tappedRow >= 0) {
+                selected = first + tappedRow;
+                VariantCTheme.playClick();
+                var slot = slots.get(selected);
+                System.out.println("UPSTREAM_CAMPAIGN_SELECTED slot=" + slot.file.name() + " name=" + slot.sector.name());
+                return slot;
+            }
+            int tappedFooter = VariantCMenu.hitFooter(rawTouch, footer.length);
+            if (tappedFooter == 0) {
+                VariantCTheme.playClick();
+                var slot = slots.get(selected);
+                System.out.println("UPSTREAM_CAMPAIGN_SELECTED slot=" + slot.file.name() + " name=" + slot.sector.name());
+                return slot;
+            }
+            if ((globeAvailable && tappedFooter == 2) || (!globeAvailable && tappedFooter == 1)) {
+                VariantCTheme.playClick();
+                System.out.println("UPSTREAM_CAMPAIGN_CANCEL");
+                return null;
+            }
             if ((input & (1 << 17)) != 0) {
+                VariantCTheme.playClick();
                 var slot = slots.get(selected);
                 System.out.println("UPSTREAM_CAMPAIGN_SELECTED slot=" + slot.file.name() + " name=" + slot.sector.name());
                 return slot;
             }
             if (renderedRow != selected) {
-                var captions = campaignCaptions(slots, selected);
-                if (globeAvailable) {
-                    captions = Arrays.copyOf(captions, captions.length + 1);
-                    captions[captions.length - 1] = "X " + Core.bundle.get("planet", "Planet Map");
+                options = new String[countOnPage];
+                for (int i = 0; i < countOnPage; i++) {
+                    var slot = slots.get(first + i);
+                    var sector = slot.sector;
+                    String caption = sector.planet.localizedName + " / " + sector.name();
+                    if (slot.timestamp < 0) caption += " / " + Core.bundle.get("newgame");
+                    else if (slot.origin != null) caption += " / " + Core.bundle.get("sector.curlost");
+                    options[i] = caption;
                 }
-                rows = encodeMenuRows(captions);
+                var cur = slots.get(selected);
+                headings = new String[]{
+                    cur.sector.planet.localizedName + " / " + cur.sector.name(),
+                    cur.timestamp < 0 ? Core.bundle.get("newgame")
+                        : (cur.origin != null ? Core.bundle.get("sector.curlost") : Core.bundle.get("sectors.resume")),
+                    "Page " + ((selected / 6) + 1) + "/" + Math.max(1, (slots.size() + 5) / 6)
+                };
                 renderedRow = selected;
             }
-            if (globeAvailable && (input & UpstreamSinglePlayerInput.X_PRESSED) != 0) {
+            if (globeAvailable && ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0 || tappedFooter == 1)) {
+                VariantCTheme.playClick();
                 Sector from = slots.get(selected).sector;
                 var slot = chooseSectorOnGlobe(slots, from, atlas);
                 if (slot != null || pickerExitRequested) return slot;
@@ -949,7 +1042,8 @@ public final class UpstreamSinglePlayerApp {
                 renderedRow = -1;
                 continue;
             }
-            drawMenuRows(rows);
+            VariantCMenu.drawScreen(target, atlasFile, false, Core.bundle.get("campaign"),
+                headings, options, selected - first, footer);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
     }
@@ -1611,7 +1705,23 @@ public final class UpstreamSinglePlayerApp {
         return captions;
     }
 
+    private final VariantCDeck.Actions deckActions = new VariantCDeck.Actions() {
+        @Override public void onPause() { openPauseMenu(); }
+        @Override public void onWave() { triggerWaveFromInput(); }
+        @Override public void onSave() { saveRequestedThisFrame = true; }
+        @Override public void onToggleMap() { deckToggleMapRequested = true; }
+        @Override public boolean isMapOpen() { return minimapView.open(); }
+        @Override public boolean isOffline() { return true; }
+    };
+
+    private void triggerWaveFromInput() {
+        int wave = session.triggerWave();
+        int enemies = Groups.unit.count(u -> u.team == Vars.state.rules.waveTeam && !u.dead);
+        System.out.println("UPSTREAM_SP_WAVE wave=" + wave + " enemies=" + enemies);
+    }
+
     private boolean runMainLoop(Fi saveFile) throws IOException {
+        activeSaveFile = saveFile;
         var unit = session.ensurePlayerSpawn();
         UpstreamHudFixture.apply();
         lastCopper = session.coreCopper();
@@ -1647,9 +1757,17 @@ public final class UpstreamSinglePlayerApp {
             int direction = axis > 60 && pauseAxis <= 20 ? -1 : axis < -60 && pauseAxis >= -20 ? 1 : 0;
             pauseAxis = axis;
             if (pauseOpen) {
+                int pauseTap = VariantCMenu.hitPauseBottom(touch, pauseMenu, settingsOpen,
+                    hudSettingsRows().length, sessionHooks.canHost());
                 if (settingsOpen) {
                     if (direction != 0) settingsMenu.move(direction);
-                    if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
+                    boolean activateSetting = (input & UpstreamSinglePlayerInput.A_PRESSED) != 0;
+                    if (pauseTap >= 0) {
+                        settingsMenu.move(pauseTap - settingsMenu.selected());
+                        activateSetting = true;
+                        VariantCTheme.playClick();
+                    }
+                    if (activateSetting) {
                         if (settingsMenu.backSelected()) {
                             settingsOpen = false;
                         } else {
@@ -1668,8 +1786,8 @@ public final class UpstreamSinglePlayerApp {
                     }
                     moveInput.setZero();
                 } else {
-                    if (sessionHooks.canHost() && !pauseMenu.confirmingQuit()
-                            && (input & UpstreamSinglePlayerInput.R_PRESSED) != 0) {
+                    if (pauseTap == -3 || (sessionHooks.canHost() && !pauseMenu.confirmingQuit()
+                            && (input & UpstreamSinglePlayerInput.R_PRESSED) != 0)) {
                         try {
                             sessionHooks.toggleHosting();
                             closePauseMenu();
@@ -1682,7 +1800,7 @@ public final class UpstreamSinglePlayerApp {
                         accumulator = 0L;
                         continue;
                     }
-                    if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0 && !pauseMenu.confirmingQuit()) {
+                    if (pauseTap == -2 || ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0 && !pauseMenu.confirmingQuit())) {
                         if (!new UpstreamCoreDatabaseMenu(target).run()) return false;
                         previousTime = System.nanoTime();
                         accumulator = 0L;
@@ -1694,7 +1812,19 @@ public final class UpstreamSinglePlayerApp {
                             System.out.println("UPSTREAM_PAUSE_MENU selected=planetmap");
                         }
                     }
-                    if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
+                    boolean activatePause = (input & UpstreamSinglePlayerInput.A_PRESSED) != 0;
+                    if (pauseTap >= 0) {
+                        pauseMenu.move(pauseTap - pauseMenu.selected());
+                        activatePause = true;
+                        VariantCTheme.playClick();
+                    } else if (pauseTap == -4) {
+                        activatePause = true;
+                        VariantCTheme.playClick();
+                    } else if (pauseTap == -5) {
+                        if (pauseMenu.cancel() == UpstreamPauseMenu.Action.RESUME) closePauseMenu();
+                        VariantCTheme.playClick();
+                    }
+                    if (activatePause) {
                         var action = pauseMenu.activate();
                         if (action == UpstreamPauseMenu.Action.RESUME) {
                             closePauseMenu();
@@ -1779,15 +1909,26 @@ public final class UpstreamSinglePlayerApp {
                     moveInput.setZero();
                 }
             } else {
-                moveInput.set((byte)input / 127f, (byte)(input >>> 8) / 127f);
+                boolean catalogOrModal = variantCDeck.usesDpad(buildingControls);
+                if (catalogOrModal) {
+                    int axes = port.input.Arm11HidInput.axes();
+                    moveInput.set((byte)axes / 127f, (byte)(axes >> 8) / 127f);
+                } else {
+                    moveInput.set((byte)input / 127f, (byte)(input >>> 8) / 127f);
+                }
                 if (moveInput.len2() < DEAD_ZONE * DEAD_ZONE) {
                     moveInput.setZero();
                 } else {
                     moveInput.limit(1f);
                 }
+                saveRequestedThisFrame = false;
+                deckToggleMapRequested = false;
+                unit = session.ensurePlayerSpawn();
+                var gesture = variantCDeck.processInput(buildingControls, viewport, unit, minimapView.open(), deckActions);
+                if (gesture.toggleMap()) saveRequestedThisFrame = true;
+
                 boolean mapWasOpen = minimapView.open();
-                if ((input & UpstreamSinglePlayerInput.R_PRESSED) != 0
-                        && (mapWasOpen || !buildingControls.blocksWeaponInput())) {
+                if (deckToggleMapRequested && (mapWasOpen || !buildingControls.blocksWeaponInput())) {
                     if (mapWasOpen) {
                         minimapView.close();
                     } else {
@@ -1825,11 +1966,9 @@ public final class UpstreamSinglePlayerApp {
                         openPauseMenu();
                     }
                     if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) {
-                        int wave = session.triggerWave();
-                        int enemies = Groups.unit.count(u -> u.team == Vars.state.rules.waveTeam && !u.dead);
-                        System.out.println("UPSTREAM_SP_WAVE wave=" + wave + " enemies=" + enemies);
+                        triggerWaveFromInput();
                     }
-                    if ((input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) {
+                    if (saveRequestedThisFrame) {
                         session.save(saveFile);
                         if (unit != null) {
                             int shots = UpstreamOfflineWeaponInput.totalShots(unit);
@@ -1838,10 +1977,6 @@ public final class UpstreamSinglePlayerApp {
                     }
 
                     unit = session.ensurePlayerSpawn();
-                    if (unit != null) {
-                        buildingControls.update(unit, input, touch);
-                        unit = session.ensurePlayerSpawn();
-                    }
                     if (unit != null) {
                         boolean anchored = unit instanceof BlockUnitc;
                         boolean overlay = buildingControls.blocksWeaponInput();
@@ -1945,15 +2080,12 @@ public final class UpstreamSinglePlayerApp {
         if (buildingControls != null) {
             int zoom = buildingControls.consumeZoom();
             if (zoom != 0) {
-                viewport.zoomBy(zoom * UpstreamTerrainDrawProbe.ZOOM_STEP);
+                viewport.stepZoom(zoom);
                 System.out.println("UPSTREAM_CAMERA_ZOOM zoom=" + viewport.zoom()
                     + " span=" + viewport.width() + "x" + viewport.height());
             }
         }
-        float x = unit == null ? Vars.player.x() : unit.x();
-        float y = unit == null ? Vars.player.y() : unit.y();
-        viewport.moveTo(World.toTile(x) - viewport.width() / 2,
-                        World.toTile(y) - viewport.height() / 2);
+        variantCDeck.updateCamera(viewport, unit, pauseOpen || minimapView.open());
         Core.camera.width = viewport.width() * Vars.tilesize;
         Core.camera.height = viewport.height() * Vars.tilesize;
         Core.camera.position.set((viewport.left - 0.5f) * Vars.tilesize + Core.camera.width / 2f,
@@ -2040,54 +2172,34 @@ public final class UpstreamSinglePlayerApp {
         schematics.draw(viewport);
         port.render.UpstreamBuildingLights.end();
         if (!pauseOpen) assemblerInspection.drawSelection(buildingControls, Vars.player.team());
-        drawCoreItems();
-        drawPositionReadout();
-        float hudY = drawStatusHud();
+        target.uiBeginScreen(VariantCTheme.TOP_SCREEN, 0);
+        if (!pauseOpen && !minimapView.open()) {
+            variantCDeck.drawTopWorldCursor(target, buildingControls, viewport, controlled);
+        }
+        float hudY = variantCHud.drawTopStatus(target, null, frameSeconds, false);
+        hudY = variantCHud.drawObjectives(target, hudY, false);
         // Base Block.setBars order: health, power, items, then liquids.
         hudY = buildingBasicBars.drawHealth(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingPowerHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingBasicBars.drawItems(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingLiquidHud.draw(target, buildingControls, Vars.player.team(), hudY);
         hudY = buildingSpecificBars.draw(target, buildingControls, Vars.player.team(), hudY, frameSeconds);
-        hudY = assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
-        drawObjectives(hudY);
+        assemblerInspection.drawOutput(target, buildingControls, Vars.player.team(), hudY);
+        variantCHud.drawCoreItems(target, coreItemTracker);
+        variantCHud.drawPositionBadge(target);
         worldMessages.draw(target);
-        drawBossBar();
-        if (pauseOpen) drawPauseMenu();
-        else drawFullscreenMinimap();
-        var block = buildingControls.block();
-        var catalog = buildingControls.catalog();
-        var config = buildingControls.buildingConfig();
-        var inventory = buildingControls.inventory();
-        var commandMenu = orders.menu();
-        int shortcut = block == buildingControls.shortcut(0) ? 0 : block == buildingControls.shortcut(1) ? 1 : -1;
-        target.buildOverlay(buildingControls.cursorX() - viewport.left, buildingControls.cursorY() - viewport.bottom,
-            shortcut, buildingControls.rotation(), buildingControls.removing(), block.rotate,
-            catalog.isOpen() || config.isOpen() || inventory.isOpen() || commandMenu.isOpen() || schematics.isOpen(),
-            buildingControls.configuring(), buildingControls.selectingMine(), buildingControls.inventoryAction(),
-            orders.mode(), buildingControls.selectingControl(), schematics.active());
-        if (schematics.isOpen()) {
-            drawMenu(schematics.labels(), schematics.icons(), -1, schematics.previousPage(), schematics.nextPage(),
-                UpstreamTerrainRenderProbe.SCHEMATIC_CATALOG);
-        } else if (commandMenu.isOpen()) {
-            target.buildCatalogRows(commandMenu.labels(), commandMenu.icons(), orders.activeMenuRows(),
-                commandMenu.previous(), commandMenu.next(),
-                commandMenu.stances() ? UpstreamTerrainRenderProbe.STANCE_CATALOG : UpstreamTerrainRenderProbe.COMMAND_CATALOG);
-        } else if (catalog.isOpen()) {
-            drawMenu(catalog.labels(), catalog.iconIds(), catalog.selectedRow(block),
-                catalog.previousPage(), catalog.nextPage(), UpstreamTerrainRenderProbe.BLOCK_CATALOG);
-        } else if (config.isOpen()) {
-            drawMenu(config.labels(), config.iconIds(), config.selectedRow(),
-                config.previousPage(), config.nextPage(),
-                config.reconstructorCommands() ? UpstreamTerrainRenderProbe.COMMAND_CATALOG
-                    : config.unitPlans() ? UpstreamTerrainRenderProbe.UNIT_CATALOG
-                    : config.blockPlans() ? UpstreamTerrainRenderProbe.BLOCK_CATALOG
-                    : UpstreamTerrainRenderProbe.ITEM_CATALOG);
-        } else if (inventory.isOpen()) {
-            drawMenu(inventory.labels(), inventory.iconIds(), -1, inventory.previousPage(), inventory.nextPage(),
-                UpstreamTerrainRenderProbe.ITEM_CATALOG);
+        variantCHud.drawBossBar(target);
+        if (pauseOpen) {
+            variantCHud.drawPauseTopOverlay(target, pauseMenu, settingsMenu, settingsOpen,
+                hudSettingsRows(), sessionHooks.canHost(), sessionHooks.hosting());
         } else {
-            lastMenu = null;
+            drawFullscreenMinimap();
+        }
+        if (pauseOpen) {
+            VariantCMenu.drawPauseBottomDeck(target, pauseMenu, settingsMenu, settingsOpen,
+                hudSettingsRows(), sessionHooks.canHost(), sessionHooks.hosting());
+        } else {
+            variantCDeck.drawBottom(target, buildingControls, viewport, controlled, deckActions);
         }
     }
 
@@ -2345,67 +2457,86 @@ public final class UpstreamSinglePlayerApp {
         int selected = 0, lastY = 0, lastDirection = 0;
         long repeatAt = 0;
         boolean changed = false;
-        byte[] help = ("Left  -\0Right  +\0A  " + Core.bundle.get("ok") + "\0B  "
-            + Core.bundle.get("back") + "\0").getBytes(StandardCharsets.UTF_8);
-        MenuRows rows = null;
+        String title = UpstreamStockSettings.categoryName(category);
+        String[] footer = new String[]{"-  Left", "+  Right", "A  " + Core.bundle.get("ok"), "B  " + Core.bundle.get("back")};
+        String[] options = new String[0];
+        String[] headings = new String[0];
+        boolean dirty = true;
         UpstreamSinglePlayerInput.poll();
         while (true) {
             long started = System.nanoTime();
             int input = UpstreamSinglePlayerInput.poll();
-            if (input < 0 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) {
+            int rawTouch = UpstreamSinglePlayerInput.touch();
+            int page = selected / pageSize;
+            int start = page * pageSize, end = Math.min(start + pageSize, list.size);
+            int tappedRow = VariantCMenu.hitOption(rawTouch, end - start);
+            int tappedFooter = VariantCMenu.hitFooter(rawTouch, footer.length);
+            if (input < 0 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0 || tappedFooter == 3) {
                 if (changed) settings.manualSave();
+                if (tappedFooter == 3) VariantCTheme.playClick();
                 return input >= 0;
             }
             int y = (byte)(input >> 8);
             if (y > 60 && lastY <= 20) {
                 selected = Math.floorMod(selected - 1, list.size);
-                rows = null;
+                dirty = true;
             }
             if (y < -60 && lastY >= -20) {
                 selected = (selected + 1) % list.size;
-                rows = null;
+                dirty = true;
             }
             lastY = y;
+            if (tappedRow >= 0) {
+                selected = start + tappedRow;
+                dirty = true;
+                VariantCTheme.playClick();
+            }
             var entry = list.get(selected);
-            if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0
+            if (((input & UpstreamSinglePlayerInput.A_PRESSED) != 0 || tappedFooter == 2 || tappedRow >= 0)
                     && entry.kind() == UpstreamStockSettings.Kind.CHECK) {
                 UpstreamStockSettings.toggle(settings, entry);
                 changed = true;
-                rows = null;
+                dirty = true;
                 System.out.println("UPSTREAM_STOCK_SETTINGS_SET category=" + category
                     + " key=" + entry.key() + " kind=check");
             }
             int x = (byte)input;
             int direction = x < -60 ? -1 : x > 60 ? 1 : 0;
-            int delta = 0;
+            int delta = tappedFooter == 0 ? -1 : tappedFooter == 1 ? 1 : 0;
             if (direction != lastDirection) {
                 repeatAt = started + 350_000_000L;
-                delta = direction;
+                if (delta == 0) delta = direction;
             } else if (direction != 0 && started >= repeatAt) {
-                delta = direction;
+                if (delta == 0) delta = direction;
                 repeatAt = started + 65_000_000L;
             }
             lastDirection = direction;
             if (delta != 0 && entry.kind() == UpstreamStockSettings.Kind.SLIDER) {
                 UpstreamStockSettings.adjust(settings, entry, delta);
                 changed = true;
-                rows = null;
+                dirty = true;
+                if (tappedFooter == 0 || tappedFooter == 1) VariantCTheme.playClick();
                 System.out.println("UPSTREAM_STOCK_SETTINGS_SET category=" + category
                     + " key=" + entry.key() + " kind=slider");
             }
-            if (rows == null) {
-                int page = selected / pageSize;
-                int start = page * pageSize, end = Math.min(start + pageSize, list.size);
-                var captions = new String[1 + (end - start) + 1];
-                captions[0] = UpstreamStockSettings.categoryName(category);
+            if (dirty) {
+                page = selected / pageSize;
+                start = page * pageSize;
+                end = Math.min(start + pageSize, list.size);
+                options = new String[end - start];
                 for (int i = start; i < end; i++) {
-                    captions[1 + i - start] = (i == selected ? "> " : "  ")
-                        + UpstreamStockSettings.row(settings, list.get(i));
+                    options[i - start] = UpstreamStockSettings.row(settings, list.get(i));
                 }
-                captions[captions.length - 1] = Core.bundle.get("back");
-                rows = encodeMenuRows(captions);
+                headings = new String[]{
+                    title + "  (" + (selected + 1) + "/" + list.size + ")",
+                    UpstreamStockSettings.row(settings, list.get(selected)),
+                    list.get(selected).kind() == UpstreamStockSettings.Kind.CHECK
+                        ? "Tap row or press A to toggle"
+                        : "Left/Right or -/+ to adjust"
+                };
+                dirty = false;
             }
-            drawMenuRows(rows, help, 4);
+            VariantCMenu.drawScreen(target, atlasFile, false, title, headings, options, selected - start, footer);
             while (System.nanoTime() < started + FRAME_NS) Thread.yield();
         }
     }

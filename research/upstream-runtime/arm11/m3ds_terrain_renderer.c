@@ -110,15 +110,22 @@ static char palette_utf8[palette_label_count][4 * menu_label_glyphs + 1];
 static C2D_TextBuf catalog_buffer;
 enum { item_catalog, block_catalog, unit_catalog, command_catalog, stance_catalog, schematic_catalog, catalog_count };
 static const char *const catalog_names[] = { "item", "block", "unit", "command", "stance", "schematic" };
+enum { ui_icon_slots = 20 };
 static struct {
     C2D_SpriteSheet sheet;
     int32_t id, catalog;
+    uint32_t used;
     bool requested;
-} menu_icons[6];
+} menu_icons[ui_icon_slots];
+static uint32_t ui_icon_clock;
+static uint32_t ui_icon_frame_start;
 static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int32_t draws;
+static int32_t batch_draws;
 static int32_t world_blend = -1;
 static u32 world_fade;
+static int32_t active_screen;
+
 typedef struct {
     C3D_Tex texture;
     Tex3DS_SubTexture subtexture;
@@ -127,6 +134,9 @@ typedef struct {
 
 static MinimapTexture minimap_textures[2];
 static uint8_t minimap_pixels[128 * 128 * 4] __attribute__((aligned(8)));
+static C3D_Tex tactical_tex;
+static bool tactical_ready;
+static uint8_t tactical_pixels[128 * 64 * 4] __attribute__((aligned(8)));
 
 static unsigned raster_texel(unsigned x, unsigned y, unsigned row_width) {
     unsigned morton = 0;
@@ -221,9 +231,9 @@ int32_t m3ds_terrain_initialize(void) {
     if (sheet) return 1;
     m3ds_terrain_mount_assets();
     if (!romfs_ready) return -1;
-    gpu_ready = C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+    gpu_ready = C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 2);
     if (!gpu_ready) return -2;
-    renderer_ready = C2D_Init(2048);
+    renderer_ready = C2D_Init(4096);
     if (!renderer_ready) return -3;
     C2D_Prepare();
     target = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
@@ -245,6 +255,7 @@ int32_t m3ds_terrain_initialize(void) {
 }
 
 static void begin_world_scene(void) {
+    active_screen = 0;
     C2D_SceneBegin(target);
     // The top framebuffer stores screen X along its rotated Y axis.
     u32 x_margin = (u32)lroundf(fmaxf(0.0f, screen_left));
@@ -252,6 +263,18 @@ static void begin_world_scene(void) {
     C3D_SetScissor(GPU_SCISSOR_NORMAL, y_margin, x_margin, 240 - y_margin, 400 - x_margin);
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C2D_SetTintMode(C2D_TintMult);
+}
+
+static bool recycle_world_pass(void);
+
+static void flush_batch_if_needed(void) {
+    if (batch_draws < 1000) return;
+    if (active_screen == 0) {
+        recycle_world_pass();
+    } else {
+        C2D_Flush();
+        batch_draws = 0;
+    }
 }
 
 int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t height,
@@ -268,6 +291,7 @@ int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t 
     screen_left = 0.5f * (400.0f - world_width * scale);
     screen_bottom = 0.5f * (240.0f + world_height * scale);
     draws = 0;
+    batch_draws = 0;
     if (!perf_checked) {
         FILE *flag = fopen("sdmc:/3ds/min3dstry/frame-perf.txt", "rb");
         perf_enabled = flag != NULL;
@@ -290,6 +314,7 @@ int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t 
 #ifdef M3DS_STOCK_FONT
     m3ds_stock_text_begin();
 #endif
+    ui_icon_frame_start = ui_icon_clock;
 #ifdef M3DS_WORLD_ATLAS
     world_pass++;
 #endif
@@ -301,17 +326,28 @@ int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t 
 
 void m3ds_terrain_finish_terrain(void) {
     if (perf_enabled && frame_open) perf.terrain += svcGetSystemTick() - perf.terrain_start;
+    if (frame_open && batch_draws > 0) {
+        C2D_Flush();
+        batch_draws = 0;
+    }
 }
 
 #ifdef M3DS_WORLD_ATLAS
+static void set_world_blend(int32_t mode);
+
 static bool recycle_world_pass(void) {
     u64 start = perf_enabled ? svcGetSystemTick() : 0;
+    int32_t saved_blend = world_blend;
+    u32 saved_fade = world_fade;
     // Submit finished draws to the same render target without displaying a partial frame.
     const u32 transfer_flags = target->transferFlags;
+    const u32 pal_flags = palette ? palette->transferFlags : 0;
     C3D_RenderTargetDetachOutput(target);
+    if (palette) C3D_RenderTargetDetachOutput(palette);
     C3D_FrameEnd(0);
     frame_open = C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, transfer_flags);
+    if (palette) C3D_RenderTargetSetOutput(palette, GFX_BOTTOM, GFX_LEFT, pal_flags);
     if (perf_enabled) {
         perf.recycles++;
         perf.recycle_wait += svcGetSystemTick() - start;
@@ -321,7 +357,15 @@ static bool recycle_world_pass(void) {
     // FrameBegin waited for the previous command queue. Clear Citro2D's saved texture
     // pointer before freeing any sheet, then continue without clearing the framebuffer.
     C2D_Prepare();
+    batch_draws = 0;
+    world_blend = -1;
+    world_fade = 0;
     begin_world_scene();
+    if (saved_blend >= 0) set_world_blend(saved_blend);
+    if (saved_fade != 0) {
+        C2D_Fade(saved_fade);
+        world_fade = saved_fade;
+    }
     world_pass++;
     if (!reported_recycle) {
         static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE\n";
@@ -357,9 +401,9 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
         }
     }
     if (perf_enabled) perf.misses++;
-    // Each catalog row can load one 128×128 RGBA8 icon while the world cache stays resident.
+    // Reserve linear headroom for UI icons while the world cache stays resident.
     const size_t texture_bytes = WORLD_ATLAS_TILE * WORLD_ATLAS_TILE * 4;
-    const size_t menu_rows = sizeof(menu_icons) / sizeof(menu_icons[0]);
+    const size_t menu_rows = 6;
     if (vacant >= 0 && linearSpaceFree() >= texture_bytes * (menu_rows + 1)) {
         victim = vacant;
     } else if (victim < 0) {
@@ -447,10 +491,12 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
                 return 0;
             }
             fragments++;
+            batch_draws++;
             x = col_end;
         }
         y = row_end;
     }
+    flush_batch_if_needed();
     if (!reported_split && fragments > 1) {
         char record[112];
         int length = snprintf(record, sizeof(record), "UPSTREAM_WORLD_ATLAS page=%d rect=%d,%d+%dx%d fragments=%d\n",
@@ -466,6 +512,7 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
 static void set_world_blend(int32_t mode) {
     if (world_blend == mode) return;
     C2D_Flush();
+    batch_draws = 0;
     GPU_BLENDFACTOR source = mode == 2 ? GPU_ONE : GPU_SRC_ALPHA;
     GPU_BLENDFACTOR dest = mode == 2 ? GPU_ZERO : mode == 1 ? GPU_ONE : GPU_ONE_MINUS_SRC_ALPHA;
     C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, source, dest, GPU_ONE,
@@ -486,6 +533,7 @@ static void set_world_mix(u32 tint, u32 mix_color) {
     }
     if (fade == world_fade) return;
     C2D_Flush();
+    batch_draws = 0;
     C2D_Fade(fade);
     world_fade = fade;
 }
@@ -663,6 +711,8 @@ int32_t m3ds_terrain_draw(int32_t page, int32_t left, int32_t top, int32_t width
         image.subtex = &subtexture;
         if (!C2D_DrawImage(image, &params, &tint)) return 0;
         draws++;
+        batch_draws++;
+        flush_batch_if_needed();
         return 1;
     }
 #ifdef M3DS_WORLD_ATLAS
@@ -774,6 +824,8 @@ int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int3
         return 0;
     }
     draws++;
+    batch_draws += 2;
+    flush_batch_if_needed();
     return 1;
 }
 
@@ -1601,29 +1653,309 @@ static bool catalog_label(const char *text, float x, float y, float scale, float
     return false;
 }
 
-static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
-    if (id < 0) return false;
-    if (!menu_icons[row].requested || menu_icons[row].id != id || menu_icons[row].catalog != catalog) {
-        // FrameBegin completed the previous frame before any row texture can be replaced.
-        if (menu_icons[row].sheet) C2D_SpriteSheetFree(menu_icons[row].sheet);
-        menu_icons[row].id = id;
-        menu_icons[row].catalog = catalog;
-        menu_icons[row].requested = true;
-        char path[48];
-        snprintf(path, sizeof(path), "romfs:/catalog/%s-%ld.t3x", catalog_names[catalog], (long)id);
-        menu_icons[row].sheet = C2D_SpriteSheetLoad(path);
+static C2D_SpriteSheet get_catalog_icon(int32_t catalog, int32_t id) {
+    if (id < 0 || catalog < 0 || catalog >= catalog_count) return NULL;
+    int vacant = -1;
+    int victim = -1;
+    for (int i = 0; i < ui_icon_slots; i++) {
+        if (!menu_icons[i].requested) {
+            if (vacant < 0) vacant = i;
+            continue;
+        }
+        if (menu_icons[i].id == id && menu_icons[i].catalog == catalog) {
+            menu_icons[i].used = ++ui_icon_clock;
+            return menu_icons[i].sheet;
+        }
+        if (menu_icons[i].used <= ui_icon_frame_start
+                && (victim < 0 || menu_icons[i].used < menu_icons[victim].used)) {
+            victim = i;
+        }
     }
-    if (!menu_icons[row].sheet) return false;
-    C2D_Image image = C2D_SpriteSheetGetImage(menu_icons[row].sheet, 0);
+    int slot = vacant >= 0 ? vacant : victim;
+    if (slot < 0) return NULL;
+    if (menu_icons[slot].sheet) {
+        C2D_SpriteSheetFree(menu_icons[slot].sheet);
+        menu_icons[slot].sheet = NULL;
+    }
+    menu_icons[slot].id = id;
+    menu_icons[slot].catalog = catalog;
+    menu_icons[slot].requested = true;
+    menu_icons[slot].used = ++ui_icon_clock;
+    char path[48];
+    snprintf(path, sizeof(path), "romfs:/catalog/%s-%ld.t3x", catalog_names[catalog], (long)id);
+    menu_icons[slot].sheet = C2D_SpriteSheetLoad(path);
+    return menu_icons[slot].sheet;
+}
+
+static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
+    (void)row;
+    C2D_SpriteSheet icon_sheet = get_catalog_icon(catalog, id);
+    if (!icon_sheet) return false;
+    C2D_Image image = C2D_SpriteSheetGetImage(icon_sheet, 0);
     C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
-    float icon_scale = fminf(20.0f / image.subtex->width, 20.0f / image.subtex->height);
-    return C2D_DrawImageAt(image, 27 - image.subtex->width * icon_scale / 2,
+    float icon_scale = fminf(18.0f / image.subtex->width, 18.0f / image.subtex->height);
+    return C2D_DrawImageAt(image, 26 - image.subtex->width * icon_scale / 2,
         y + (23 - image.subtex->height * icon_scale) / 2, 0.5f, NULL, icon_scale, icon_scale);
 }
 
+static void ensure_bottom_palette(void) {
+    if (!palette_buffer) palette_buffer = C2D_TextBufNew(256);
+    if (!catalog_buffer) catalog_buffer = C2D_TextBufNew(512);
+    if (!palette) {
+        gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
+        gfxSetDoubleBuffering(GFX_BOTTOM, true);
+        palette = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+    }
+}
+
+void m3ds_ui_begin_screen(int32_t screen, int32_t clear_color) {
+    if (!frame_open) return;
+    if (screen != 0) ensure_bottom_palette();
+    C3D_RenderTarget *rt = screen == 0 ? target : palette;
+    if (!rt) return;
+    if (screen != 0 && perf_enabled && !perf.bottom_start) {
+        perf.bottom_start = svcGetSystemTick();
+    }
+    C2D_Flush();
+    batch_draws = 0;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    if (clear_color != 0) C2D_TargetClear(rt, (u32)clear_color);
+    active_screen = screen != 0 ? 1 : 0;
+    C2D_SceneBegin(rt);
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    C2D_SetTintMode(C2D_TintMult);
+}
+
+void m3ds_ui_rect(float x, float y, float w, float h, int32_t color) {
+    if (!frame_open || w <= 0.0f || h <= 0.0f) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_DrawRectSolid(x, y, 0.5f, w, h, (u32)color);
+    draws++;
+    batch_draws++;
+    flush_batch_if_needed();
+}
+
+void m3ds_ui_box(float x, float y, float w, float h, int32_t fill, int32_t border, int32_t accent_bar) {
+    if (!frame_open || w <= 0.0f || h <= 0.0f) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    if (fill != 0) C2D_DrawRectSolid(x, y, 0.5f, w, h, (u32)fill);
+    if (border != 0) {
+        C2D_DrawRectSolid(x, y, 0.5f, w, 1.0f, (u32)border);
+        C2D_DrawRectSolid(x, y + h - 1.0f, 0.5f, w, 1.0f, (u32)border);
+        C2D_DrawRectSolid(x, y, 0.5f, 1.0f, h, (u32)border);
+        C2D_DrawRectSolid(x + w - 1.0f, y, 0.5f, 1.0f, h, (u32)border);
+    }
+    if (accent_bar != 0) {
+        C2D_DrawRectSolid(x, y, 0.5f, 3.0f, h, (u32)accent_bar);
+    }
+    draws++;
+    batch_draws += 6;
+    flush_batch_if_needed();
+}
+
+void m3ds_ui_line(float x1, float y1, float x2, float y2, float thickness, int32_t color) {
+    if (!frame_open || (x1 == x2 && y1 == y2)) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_DrawLine(x1, y1, (u32)color, x2, y2, (u32)color, thickness, 0.5f);
+    draws++;
+    batch_draws++;
+    flush_batch_if_needed();
+}
+
+int32_t m3ds_ui_atlas_sprite(int32_t page, int32_t left, int32_t top, int32_t width, int32_t height,
+                             float x, float y, float draw_w, float draw_h, int32_t color) {
+    if (!frame_open || width <= 0 || height <= 0 || draw_w <= 0.0f || draw_h <= 0.0f) return 0;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_DrawParams params = {
+        .pos = { x, y, draw_w, draw_h },
+        .center = { 0.0f, 0.0f },
+        .depth = 0.5f,
+        .angle = 0.0f,
+    };
+    C2D_ImageTint tint;
+    C2D_PlainImageTint(&tint, (u32)color, 1.0f);
+    size_t count = sizeof(terrain_regions) / sizeof(terrain_regions[0]);
+    for (size_t i = 0; i < count; i++) {
+        const ArcAtlasRegion *region = &terrain_regions[i];
+        int offset_x = left - region->left;
+        int offset_y = top - region->top;
+        if (page != region->page || offset_x < 0 || offset_y < 0
+                || width > region->width - offset_x || height > region->height - offset_y) {
+            continue;
+        }
+        C2D_Image image = C2D_SpriteSheetGetImage(sheet, region->index);
+        const Tex3DS_SubTexture *parent = image.subtex;
+        Tex3DS_SubTexture subtexture = {.width = width, .height = height};
+        if (Tex3DS_SubTextureRotated(parent)) {
+            float dv = (parent->right - parent->left) / region->width;
+            float du = (parent->bottom - parent->top) / region->height;
+            subtexture.left = parent->left + offset_x * dv;
+            subtexture.right = parent->left + (offset_x + width) * dv;
+            subtexture.top = parent->top + offset_y * du;
+            subtexture.bottom = parent->top + (offset_y + height) * du;
+        } else {
+            float du = (parent->right - parent->left) / region->width;
+            float dv = (parent->bottom - parent->top) / region->height;
+            subtexture.left = parent->left + offset_x * du;
+            subtexture.right = parent->left + (offset_x + width) * du;
+            subtexture.top = parent->top + offset_y * dv;
+            subtexture.bottom = parent->top + (offset_y + height) * dv;
+        }
+        image.subtex = &subtexture;
+        if (!C2D_DrawImage(image, &params, &tint)) return 0;
+        draws++;
+        batch_draws++;
+        flush_batch_if_needed();
+        return 1;
+    }
+#ifdef M3DS_WORLD_ATLAS
+    return draw_world_region(page, left, top, width, height, &params, &tint);
+#else
+    return 0;
+#endif
+}
+
+int32_t m3ds_ui_catalog_icon(int32_t catalog, int32_t id, float x, float y, float size, int32_t tint_color) {
+    if (!frame_open || size <= 0.0f) return 0;
+    C2D_SpriteSheet icon_sheet = get_catalog_icon(catalog, id);
+    if (!icon_sheet) return 0;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_Image image = C2D_SpriteSheetGetImage(icon_sheet, 0);
+    C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
+    float icon_scale = fminf(size / image.subtex->width, size / image.subtex->height);
+    float draw_w = image.subtex->width * icon_scale;
+    float draw_h = image.subtex->height * icon_scale;
+    C2D_ImageTint tint;
+    C2D_PlainImageTint(&tint, (u32)tint_color, 1.0f);
+    if (!C2D_DrawImageAt(image, x + (size - draw_w) * 0.5f, y + (size - draw_h) * 0.5f,
+            0.5f, &tint, icon_scale, icon_scale)) return 0;
+    draws++;
+    batch_draws++;
+    flush_batch_if_needed();
+    return 1;
+}
+
+#ifdef M3DS_STOCK_FONT
+static void draw_ui_label_art(const int32_t *glyph, float x, float y, float width, float height) {
+    m3ds_ui_atlas_sprite(glyph[2], glyph[3], glyph[4], glyph[5], glyph[6], x, y, width, height, glyph[1]);
+}
+#endif
+
+int32_t m3ds_ui_text(const char *label, const int32_t *characters, int32_t count,
+                     float x, float y, float max_w, float scale_req, int32_t align, int32_t color) {
+    if (!frame_open || !catalog_buffer || (!label && (!characters || count <= 0))) return 0;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+#ifdef M3DS_STOCK_FONT
+    static int32_t ui_chars[M3DS_STOCK_TEXT_GLYPHS * M3DS_STOCK_TEXT_FIELDS];
+    int32_t used_count = 0;
+    if (characters && count > 0) {
+        used_count = count < M3DS_STOCK_TEXT_GLYPHS ? count : M3DS_STOCK_TEXT_GLYPHS;
+        for (int32_t i = 0; i < used_count; i++) {
+            const int32_t *src = characters + i * M3DS_STOCK_TEXT_FIELDS;
+            int32_t *dst = ui_chars + i * M3DS_STOCK_TEXT_FIELDS;
+            memcpy(dst, src, M3DS_STOCK_TEXT_FIELDS * sizeof(int32_t));
+            if (dst[1] == -1) dst[1] = color;
+        }
+    } else if (label) {
+        const char *p = label;
+        while (*p && used_count < M3DS_STOCK_TEXT_GLYPHS) {
+            uint32_t codepoint;
+            ssize_t bytes = decode_utf8(&codepoint, (const uint8_t *)p);
+            if (bytes <= 0) break;
+            int32_t *dst = ui_chars + used_count * M3DS_STOCK_TEXT_FIELDS;
+            dst[0] = (int32_t)codepoint;
+            dst[1] = color;
+            dst[2] = -1;
+            dst[3] = dst[4] = dst[5] = dst[6] = 0;
+            used_count++;
+            p += bytes;
+        }
+    }
+    if (used_count > 0 && m3ds_stock_text_layout(&stock_text, ui_chars, used_count, false)) {
+        float fit = scale_req;
+        if (max_w > 0.0f && stock_text.width > 0) {
+            fit = fminf(fit, max_w / (float)stock_text.width);
+        }
+        float draw_w = stock_text.width * fit;
+        float draw_x = align < 0 ? x : align > 0 ? x - draw_w : x - draw_w * 0.5f;
+        m3ds_stock_text_draw(&stock_text, draw_x, y, fit, fit, align, draw_ui_label_art);
+        draws++;
+        batch_draws += used_count;
+        flush_batch_if_needed();
+        return 1;
+    }
+#else
+    (void)characters;
+    (void)count;
+#endif
+    if (!label || !*label) return 0;
+    C2D_TextBufClear(catalog_buffer);
+    C2D_Text text;
+    if (!C2D_TextParse(&text, catalog_buffer, label)) return 0;
+    C2D_TextOptimize(&text);
+    // Stock font is 18px line height; C2D system font is 30px.
+    float sys_scale = scale_req * (18.0f / 30.0f);
+    if (max_w > 0.0f && text.width > 0.0f) {
+        sys_scale = fminf(sys_scale, max_w / text.width);
+    }
+    u32 c2d_align = align < 0 ? C2D_AlignLeft : align > 0 ? C2D_AlignRight : C2D_AlignCenter;
+    C2D_DrawText(&text, C2D_WithColor | c2d_align, x, y, 0.5f, sys_scale, sys_scale, (u32)color);
+    draws++;
+    batch_draws++;
+    flush_batch_if_needed();
+    return 1;
+}
+
+void m3ds_ui_tactical_upload(const uint8_t *pixels, int32_t cols, int32_t rows) {
+    if (!pixels || cols < 1 || cols > 128 || rows < 1 || rows > 64) return;
+    if (!tactical_ready) {
+        if (!C3D_TexInit(&tactical_tex, 128, 64, GPU_RGBA8)) return;
+        C3D_TexSetFilter(&tactical_tex, GPU_NEAREST, GPU_NEAREST);
+        C3D_TexSetWrap(&tactical_tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        tactical_ready = true;
+    }
+    memset(tactical_pixels, 0, sizeof(tactical_pixels));
+    for (int y = 0; y < rows; y++) {
+        for (int x = 0; x < cols; x++) {
+            const uint8_t *rgba = pixels + ((rows - 1 - y) * cols + x) * 4;
+            uint8_t *abgr = tactical_pixels + raster_texel(x, y, 128) * 4;
+            abgr[0] = rgba[3];
+            abgr[1] = rgba[2];
+            abgr[2] = rgba[1];
+            abgr[3] = rgba[0];
+        }
+    }
+    C3D_TexUpload(&tactical_tex, tactical_pixels);
+}
+
+void m3ds_ui_tactical_draw(float x, float y, float w, float h, int32_t cols, int32_t rows) {
+    if (!frame_open || !tactical_ready || cols < 1 || rows < 1 || w <= 0.0f || h <= 0.0f) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    Tex3DS_SubTexture sub = {
+        .width = (u16)cols, .height = (u16)rows,
+        .left = 0.0f, .top = 1.0f,
+        .right = (float)cols / 128.0f, .bottom = 1.0f - (float)rows / 64.0f,
+    };
+    C2D_Image image = { &tactical_tex, &sub };
+    C2D_ImageTint tint;
+    C2D_PlainImageTint(&tint, C2D_Color32(255, 255, 255, 255), 1.0f);
+    C2D_DrawImageAt(image, x, y, 0.5f, &tint, w / (float)cols, h / (float)rows);
+    batch_draws++;
+    flush_batch_if_needed();
+}
+
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {
-    C2D_DrawRectSolid(x + 2, y + 2, 0.5f, width - 4, 35, C2D_Color32(45, 52, 64, 255));
-    catalog_label(label, x + width / 2, y + 10, 0.42f, width - 6, color);
+    m3ds_ui_box(x + 1, y + 1, width - 2, 36, C2D_Color32(40, 48, 60, 255), C2D_Color32(68, 80, 96, 255), 0);
+    catalog_label(label, x + width / 2, y + 11, 0.42f, width - 6, color);
 }
 
 int32_t m3ds_terrain_schematic_prompt(char *text, int32_t capacity, const char *hint, int32_t mode) {
@@ -1659,19 +1991,16 @@ void m3ds_terrain_draw_menu_help(const char *labels, int32_t count) {
 
 int32_t m3ds_terrain_draw_chat_keyboard(const char *labels) {
     if (!frame_open || !palette) return 0;
-    if (perf_enabled) perf.bottom_start = svcGetSystemTick();
-    set_world_blend(0);
-    set_world_mix(0, 0);
-    C2D_TargetClear(palette, C2D_Color32(24, 27, 32, 255));
-    C2D_SceneBegin(palette);
-    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    m3ds_ui_begin_screen(1, C2D_Color32(18, 22, 28, 255));
     C2D_TextBufClear(catalog_buffer);
 
-    const u32 text = C2D_Color32(239, 241, 247, 255);
-    const u32 accent = C2D_Color32(250, 213, 107, 255);
-    catalog_label(labels, 160, 2, 0.42f, 306, accent);
+    const u32 text = C2D_Color32(240, 243, 246, 255);
+    const u32 accent = C2D_Color32(255, 211, 127, 255);
+    const u32 border = C2D_Color32(68, 80, 96, 255);
+    m3ds_ui_box(4, 2, 312, 31, C2D_Color32(28, 34, 43, 255), border, accent);
+    catalog_label(labels, 160, 4, 0.38f, 300, accent);
     labels += strlen(labels) + 1;
-    catalog_label(labels, 160, 18, 0.42f, 306, text);
+    catalog_label(labels, 160, 17, 0.44f, 300, text);
     labels += strlen(labels) + 1;
     for (int i = 0; i < 40; i++) {
         if (*labels && *labels != ' ') draw_chat_key(labels, (i % 10) * 32, 36 + (i / 10) * 39, 32, text);
@@ -1687,52 +2016,57 @@ int32_t m3ds_terrain_draw_chat_keyboard(const char *labels) {
 int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int32_t active_rows,
                                     int32_t previous, int32_t next, int32_t catalog) {
     if (catalog < 0 || catalog >= catalog_count) return 0;
+    if (active_screen != 1) m3ds_ui_begin_screen(1, C2D_Color32(18, 22, 28, 255));
     const bool categories = catalog == block_catalog;
-    const u32 panel = C2D_Color32(45, 52, 64, 255), text = C2D_Color32(239, 241, 247, 255);
-    const u32 selected_panel = C2D_Color32(85, 71, 52, 255), accent = C2D_Color32(250, 213, 107, 255);
+    const u32 panel = C2D_Color32(40, 48, 60, 255), text = C2D_Color32(240, 243, 246, 255);
+    const u32 border = C2D_Color32(68, 80, 96, 255);
+    const u32 selected_panel = C2D_Color32(78, 62, 34, 255), accent = C2D_Color32(255, 211, 127, 255);
     C2D_TextBufClear(catalog_buffer);
     bool stock_labels = true;
 #ifdef M3DS_STOCK_FONT
     const char *first_row = labels + strlen(labels) + 1;
 #endif
     if (categories) {
-        C2D_DrawRectSolid(8, 4, 0.5f, 54, 34, panel);
-        C2D_DrawRectSolid(258, 4, 0.5f, 54, 34, panel);
+        m3ds_ui_box(8, 4, 54, 34, panel, border, 0);
+        m3ds_ui_box(258, 4, 54, 34, panel, border, 0);
         stock_labels &= catalog_label("<", 35, 15, 0.55f, 50, text);
         stock_labels &= catalog_label(">", 285, 15, 0.55f, 50, text);
     }
     const bool schematics = catalog == schematic_catalog;
-    stock_labels &= catalog_label(labels, schematics ? 49 : 160, 15, 0.52f,
-                                  categories ? 190 : schematics ? 82 : 300, text);
+    if (!categories && !schematics) {
+        m3ds_ui_box(8, 4, 304, 34, C2D_Color32(28, 34, 43, 255), border, accent);
+    }
+    stock_labels &= catalog_label(labels, schematics ? 49 : 160, 14, 0.52f,
+                                  categories ? 190 : schematics ? 82 : 292, accent);
     int32_t visible_icons = 0;
     for (int row = 0; row < 6; row++) {
         labels += strlen(labels) + 1;
         if (!*labels) continue;
         float y = 44 + row * 25;
         bool active = (active_rows & (1 << row)) != 0;
-        C2D_DrawRectSolid(8, y, 0.5f, 304, 23, active ? selected_panel : panel);
+        m3ds_ui_box(8, y, 304, 23, active ? selected_panel : panel, active ? accent : border, active ? accent : 0);
         if (draw_menu_icon(row, icons[row], catalog, y)) visible_icons++;
         stock_labels &= catalog_label(labels, 177, y + 4, 0.50f, 254, active ? accent : text);
     }
     if (schematics) {
-        C2D_DrawRectSolid(96, 4, 0.5f, 48, 34, panel);
-        C2D_DrawRectSolid(152, 4, 0.5f, 64, 34, panel);
-        C2D_DrawRectSolid(224, 4, 0.5f, 88, 34, panel);
+        m3ds_ui_box(96, 4, 48, 34, panel, border, 0);
+        m3ds_ui_box(152, 4, 64, 34, panel, border, 0);
+        m3ds_ui_box(224, 4, 88, 34, panel, border, accent);
         labels += strlen(labels) + 1;
         stock_labels &= catalog_label(labels, 120, 15, 0.48f, 44, text);
         labels += strlen(labels) + 1;
         stock_labels &= catalog_label(labels, 184, 15, 0.52f, 58, text);
         labels += strlen(labels) + 1;
-        stock_labels &= catalog_label(labels, 268, 15, 0.52f, 82, text);
+        stock_labels &= catalog_label(labels, 268, 15, 0.52f, 82, accent);
     }
     if (previous) {
-        C2D_DrawRectSolid(8, 201, 0.5f, 88, 34, panel);
+        m3ds_ui_box(8, 201, 88, 34, panel, border, 0);
         stock_labels &= catalog_label("Prev page", 52, 212, 0.45f, 84, text);
     }
-    C2D_DrawRectSolid(104, 201, 0.5f, 112, 34, panel);
+    m3ds_ui_box(104, 201, 112, 34, panel, border, 0);
     stock_labels &= draw_palette_label(6, 160, 212, 0.45f, 84, text);
     if (next) {
-        C2D_DrawRectSolid(224, 201, 0.5f, 88, 34, panel);
+        m3ds_ui_box(224, 201, 88, 34, panel, border, 0);
         stock_labels &= catalog_label("Next page", 268, 212, 0.45f, 84, text);
     }
 #ifdef M3DS_STOCK_FONT
@@ -1766,6 +2100,10 @@ void m3ds_terrain_fini(void) {
             C3D_TexDelete(&map->texture);
             map->ready = false;
         }
+    }
+    if (tactical_ready) {
+        C3D_TexDelete(&tactical_tex);
+        tactical_ready = false;
     }
 #ifdef M3DS_STOCK_FONT
     m3ds_stock_text_close();

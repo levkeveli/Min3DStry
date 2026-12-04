@@ -14,6 +14,7 @@ typedef struct {
 
 const M3dsHidFrame *m3ds_hid_sample(void);
 int32_t m3ds_hid_poll(void);
+int32_t m3ds_hid_held(void);
 int32_t m3ds_hid_pressed(void);
 int32_t m3ds_hid_released(void);
 int32_t m3ds_hid_axes(void);

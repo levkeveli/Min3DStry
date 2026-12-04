@@ -24,6 +24,14 @@ final class UpstreamChatInput {
         return open;
     }
 
+    void openFromDeck() {
+        if (!open) {
+            open = true;
+            labels = null;
+            System.out.println("UPSTREAM_LIVE_CHAT_INPUT state=open");
+        }
+    }
+
     String update(int buttons, int touch) {
         if (!open) {
             if (requested(buttons)) {
