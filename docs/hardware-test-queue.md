@@ -20,7 +20,7 @@ Latest evidenced builds: New `a328c70` (2026-11-22, FPS PASS), New `de3e249`
 (2026-11-22), and Old `a4a9a96` (2026-11-22). Record the exact commit and ROM
 SHA-256 with every run.
 
-Latest emulator-verified build for the next hardware run: `162e0c8e`
+Previously staged emulator candidate: `162e0c8e`
 (2026-11-26), ROM SHA-256
 `e257051fd49f3955a1d0f1802fe44494dc9f7f1ddd7eb9e4e1e77330bf9afb7c`
 (17,304,616 bytes). The
@@ -40,6 +40,22 @@ The procedure and evidence schema are in
 `live-arm11` (or complete) and the remaining implementation gaps are closed.**
 The artifact below is staged for that point; it is not an active test request.
 
+### Native controls acceptance
+
+Use the merged native controls release build on a physical New Nintendo 3DS
+or New Nintendo 3DS XL. Record the model, system version, build commit, ROM
+SHA-256 and map or save checksum. Open the game through the normal launch path
+and check STATUS, WORLD and BUILD with buttons and a stylus. Verify the four
+world zoom stops, restored 0.25× zoom on relaunch, independent map and editor
+zoom, corner picks, and a staged build preserved across camera actions.
+
+Run the active factory under simultaneous combat waves, firing turrets and
+moving items for at least five minutes. Record sustained FPS, frame-time
+percentiles and peak memory at both 1× and 0.25×. The physical pass requires
+at least 24 FPS under that load. Capture the two screens and the raw device
+log. Repeat the gameplay checks in a session joined to an unmodified v160.8
+Java host and record which controls and audio were checked on the console.
+
 ## Software-complete residue
 
 These mechanics are complete on software evidence. Only the physical-console
@@ -50,9 +66,9 @@ merge:
 - `content-database-page`: open and exit the database on hardware.
 - `ndsp-mixer-ogg-streamer`: audible DSP output from the live mixer.
 - `live-ingame-sfx-music`: audible in-game DSP output.
-- `production-power-liquids`: physical New 3DS production/power/liquid run and
-  the Old 3DS XL AppMem footprint measurement (software evidence: host JVM,
-  TeaVM C `-O0`/`-O2`, Azahar New/Old).
+- `production-power-liquids`: physical New 3DS production/power/liquid run
+  and application-memory footprint (software evidence: host JVM, TeaVM C
+  `-O0`/`-O2` and Azahar).
 - `world-sprite-renderer`: physical New 3DS frame-time sample and visual check
   of the textured world/unit pass (software evidence: host atlas/region tests,
   Azahar `ATLAS loaded`, textured screenshots, parity).
