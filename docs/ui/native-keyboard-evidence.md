@@ -5,3 +5,16 @@ The linked gameplay view opens one keyboard for schematic search, names and meta
 D-pad moves between keys. A activates the focused key, B cancels, X changes case, Y switches symbols, and L/R move the caret. The stylus can activate every key and footer action. Multiline fields expose Enter, and the text viewport follows the caret through long values. Done stages a form field in its existing dialog and leaves its Apply action in control of the underlying change. Sending live chat uses the existing stock chat packet path.
 
 The unified Glacier host fixture verifies caret placement, uppercase stylus entry, button-only entry, masked text, cancellation and a logic program beyond the former system prompt limit. The live Session menu opens a bottom-screen Chat panel. Select All, Team or, when permitted by the server, Admin. Use Previous and Next to page through history and open any entry to read it. Compose opens the shared keyboard and Done sends the stock message. The host rule test covers the channel prefixes, canceled composition and returning from the history reader. Map-editor text fields are tracked in PR #954. New 3DS rendering and physical input remain to be verified.
+
+## New 3DS emulator capture
+
+The ARM11 build from a73571bdfa3aad12673696543845c04b6b6cb472 was replayed in
+Azahar 2126.2 in New 3DS mode. Its ROM SHA-256 is
+2e8a8b2fa635286462e65cb361ae58ec63d46bbf6d12fb0523bf70bbd30fa620.
+The replay opened Build → Schematics → Search, captured the bottom keyboard
+with the world still on top, and canceled with B. Open and close markers
+were observed at 162.60 and 172.58 emulator seconds. This capture covers
+the earlier in-game keyboard build. The title and full chat additions
+still need their own replay on the new revision.
+
+[Captured screens](evidence/new3ds-keyboard-a73571bd.png) · [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47385628726)
