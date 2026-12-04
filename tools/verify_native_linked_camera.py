@@ -170,6 +170,23 @@ def verify_small_world(args, azahar, config, log, app_data):
             shutil.copyfile(log, args.output / "azahar.log")
 
 
+def verify_inspect(proc, rpc, log, output, live):
+    inspect = r"UPSTREAM_NATIVE_INSPECT open=(\d+,\d+)"
+    opened = sp._wait_for_log(log, proc, inspect, 60)
+    first = re.search(inspect, opened).group(1)
+    capture(rpc, output / "inspect-button.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_DETAIL content=[a-z0-9-]+", 35)
+    capture(rpc, output / "inspect-stock-detail.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=\d+ y=\d+", 30)
+    capture(rpc, output / "inspect-actions.png", (49, 271), 6)
+    reopened = sp._wait_for_log(log, proc, rf"(?s){inspect}.*?{inspect}", 40)
+    if re.findall(inspect, reopened)[:2] != [first, first]:
+        raise AssertionError("Button and stylus Inspect must open the same tile")
+    capture(rpc, output / "inspect-stylus.png", (49, 271), 6)
+    print(f"[PASS] New 3DS {'stock-server' if live else 'offline'} Inspect at {first}: button, detail, Actions, touch",
+          flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -177,6 +194,7 @@ def main():
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
+    mode.add_argument("--inspect-only", action="store_true", help="Exercise both Inspect routes and read stock details")
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
     mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
@@ -229,6 +247,12 @@ def main():
                 130: (265, 12), 137: (45, 72), 144: (200, 123), 159: (200, 224),
                 166: (235, 74), 174: (160, 91), 182: (160, 91), 190: (160, 195),
                 197: (160, 142), 204: (160, 170), 211: (160, 116), 219: (160, 142)}
+    if args.inspect_only:
+        seconds = 155
+        buttons = {65: sp.KEY_X, 90: sp.KEY_B, 97: sp.KEY_B, 104: sp.KEY_RIGHT,
+                   114: sp.KEY_B, 122: sp.KEY_B, 140: sp.KEY_B}
+        taps = {56: (160, 120), 74: (160, 140), 82: (160, 62), 130: (60, 227)}
+        durations = {}
     if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},
@@ -263,6 +287,9 @@ def main():
                 wait_for(server_log, server, r"Min3DStry ARM11 has connected", 30)
             if args.pilot_camera_only:
                 verify_pilot_camera(proc, rpc, log, args.output, server is not None)
+                return
+            if args.inspect_only:
+                verify_inspect(proc, rpc, log, args.output, server is not None)
                 return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)
@@ -324,15 +351,7 @@ def main():
             stages = re.findall(r"UPSTREAM_NATIVE_CAMERA action=[^\r\n]* draft=([^\s]+)", camera_log)
             if len(stages) != 6 or stages[0] == "none" or len(set(stages)) != 1:
                 raise AssertionError(f"Camera actions changed the staged tiles: {stages}")
-            inspect = r"UPSTREAM_NATIVE_INSPECT open=\d+,\d+"
-            sp._wait_for_log(log, proc, inspect, 35)
-            capture(rpc, args.output / "inspect-button.png", (49, 271), 6)
-            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_DETAIL content=[a-z0-9-]+", 35)
-            capture(rpc, args.output / "inspect-stock-detail.png", (49, 271), 6)
-            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=\d+ y=\d+", 22)
-            capture(rpc, args.output / "inspect-actions.png", (49, 271), 6)
-            sp._wait_for_log(log, proc, rf"(?s){inspect}.*?{inspect}", 40)
-            capture(rpc, args.output / "inspect-stylus.png", (49, 271), 6)
+            verify_inspect(proc, rpc, log, args.output, server is not None)
             live = "true" if args.server else "false"
             paused = "false" if args.server else "true"
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=true live={live} paused={paused}", 30)
