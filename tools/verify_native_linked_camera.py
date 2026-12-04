@@ -36,7 +36,13 @@ def verify_pilot_camera(proc, rpc, log, output, live):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TOOL name=PILOT", 100)
     fire = "UPSTREAM_NATIVE_PILOT_FIRE live=true" if live else "UPSTREAM_SP_FIRE"
     sp._wait_for_log(log, proc, rf"(?s){fire} shooting=true.*?{fire} shooting=false", 55)
-    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 45)
+    pilot_and_panels = sp._wait_for_log(log, proc,
+        r"(?s)UPSTREAM_NATIVE_TOOL name=PILOT.*?UPSTREAM_LINKED_MAP open=true.*?"
+        r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5.*?UPSTREAM_LINKED_MAP open=false.*?"
+        r"UPSTREAM_NATIVE_SESSION open=true.*?UPSTREAM_NATIVE_SESSION open=false.*?"
+        r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 90)
+    if re.findall(rf"{fire} shooting=(true|false)", pilot_and_panels) != ["true", "false"]:
+        raise AssertionError("A shoulder press in the map or Session leaked into Pilot fire")
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT release=staged", 25)
 
     actions = (
@@ -66,7 +72,7 @@ def verify_pilot_camera(proc, rpc, log, output, live):
     if "UPSTREAM_TOUCH_PLAN " in history:
         raise AssertionError("Pilot or Camera committed a staged build")
     print(f"UPSTREAM_NATIVE_PILOT_CAMERA_REPLAY live={str(live).lower()} "
-          f"fire=started_stopped zoom=0.25,0.5,1,2 draft={stages[0]}", flush=True)
+          f"fire=started_stopped panels=isolated zoom=0.25,0.5,1,2 draft={stages[0]}", flush=True)
 
 
 def verify_zoom_persistence(args, azahar, config, log, server, server_log):
@@ -135,7 +141,7 @@ def main():
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
             155: (240, 192), 162: (33, 227), 170: (33, 227),
             190: (200, 224), 197: (60, 76), 207: (203, 124),
-            222: (200, 224), 228: (240, 76), 234: (200, 123),
+            228: (240, 76), 234: (200, 123),
             246: (200, 224), 252: (235, 74), 258: (160, 91),
             264: (160, 195), 270: (160, 142), 276: (160, 170),
             282: (160, 116), 288: (160, 142),
@@ -147,13 +153,14 @@ def main():
     seconds = 450
     if args.pilot_camera_only:
         delay = 0
-        seconds = 194
-        buttons = {116: sp.KEY_Y}
-        durations = {}
+        seconds = 238
+        buttons = {84: sp.KEY_SELECT, 90: 1 << 8, 96: (1 << 8) | sp.KEY_B,
+                   103: sp.KEY_START, 110: 1 << 8, 116: (1 << 8) | sp.KEY_B, 152: sp.KEY_Y}
+        durations = {90: 6, 110: 6}
         taps = {55: (160, 225), 62: (160, 225), 69: (80, 74), 76: (200, 112),
-                94: (265, 12), 101: (45, 72), 108: (200, 123), 124: (235, 74),
-                132: (160, 91), 140: (160, 91), 148: (160, 195), 155: (160, 142),
-                162: (160, 170), 169: (160, 116), 177: (160, 142)}
+                130: (265, 12), 137: (45, 72), 144: (200, 123), 159: (200, 224),
+                166: (235, 74), 174: (160, 91), 182: (160, 91), 190: (160, 195),
+                197: (160, 142), 204: (160, 170), 211: (160, 116), 219: (160, 142)}
     if not args.zoom_persistence_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},

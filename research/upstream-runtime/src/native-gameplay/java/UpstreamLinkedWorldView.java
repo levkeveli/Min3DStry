@@ -252,7 +252,7 @@ final class UpstreamLinkedWorldView {
             if ((result.pressed() & (1 << 11)) != 0) {
                 draft.interrupt(touching);
                 pilotContact.interrupt(touching);
-                tools = true;
+                showWorldTools();
             }
             if ((result.pressed() & (1 << 1)) != 0) {
                 draft.interrupt(touching);
@@ -266,7 +266,7 @@ final class UpstreamLinkedWorldView {
             }
         }
         boolean pilotTool = tab == GameplayTabs.WORLD && tool == UpstreamNativeDraftPlanner.Tool.PILOT;
-        if (!tools && (tab == GameplayTabs.STATUS || pilotTool)) {
+        if (!blocksGameplay() && (tab == GameplayTabs.STATUS || pilotTool)) {
             pilot = pilotInput(result, pilotTool);
         }
         return result;
@@ -356,7 +356,7 @@ final class UpstreamLinkedWorldView {
     }
 
     PilotCommand pilotCommand() {
-        return pilot;
+        return blocksGameplay() ? PilotCommand.IDLE : pilot;
     }
 
     private PilotCommand pilotInput(SelectGesture.Sample buttons, boolean stylusAim) {
@@ -401,18 +401,18 @@ final class UpstreamLinkedWorldView {
     private void worldFooter(int x) {
         if (tool == UpstreamNativeDraftPlanner.Tool.INSPECT) {
             if (x < 128 && cursorX >= 0) inspectMenu.show(cursorX, cursorY);
-            if (x >= 128 && x < 192) tools = true;
+            if (x >= 128 && x < 192) showWorldTools();
             return;
         }
         if (tool == UpstreamNativeDraftPlanner.Tool.PILOT) {
-            if (x >= 128 && x < 192) tools = true;
+            if (x >= 128 && x < 192) showWorldTools();
             if (x >= 256) selectTool(UpstreamNativeDraftPlanner.Tool.INSPECT);
             return;
         }
         switch (x / 64) {
             case 0 -> rotate(-1);
             case 1 -> rotate(1);
-            case 2 -> tools = true;
+            case 2 -> showWorldTools();
             case 3 -> {
                 if (draft.endpoints() == null && cursorX >= 0) anchor();
                 else primaryAction();
@@ -420,6 +420,12 @@ final class UpstreamLinkedWorldView {
             case 4 -> cancelPlacement();
             default -> {}
         }
+    }
+
+    private void showWorldTools() {
+        tools = true;
+        secondToolPage = false;
+        toolFocus = 0;
     }
 
     private void worldToolsInput(int pressed, int touch) {
