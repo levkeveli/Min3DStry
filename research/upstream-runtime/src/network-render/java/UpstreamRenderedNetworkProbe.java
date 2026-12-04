@@ -203,6 +203,7 @@ public final class UpstreamRenderedNetworkProbe {
         lastObjectives = null;
         chatLines.clear();
         nativeChat = null;
+        if (linkedView != null) linkedView.resetChat();
         chatFade = 0;
         return buildingControls;
     }
@@ -221,7 +222,7 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (action == UpstreamNativeSessionMenu.Action.RESPAWN) UpstreamPlayerControl.respawn();
         if (action == UpstreamNativeSessionMenu.Action.CHAT) {
-            linkedView.editChat(message -> nativeChat = message.trim());
+            linkedView.showChat(message -> nativeChat = message);
             return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         }
         if (nativeChat != null) {
@@ -560,6 +561,11 @@ public final class UpstreamRenderedNetworkProbe {
     private int latestDrawnChat;
 
     private void receiveChat(String message) {
+        if (linkedView != null) {
+            linkedView.receiveChat(message);
+            Sounds.uiChat.play();
+            return;
+        }
         byte[] text = (message + "\0").getBytes(StandardCharsets.UTF_8);
         int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(message)));
         chatLines.insert(0, new ChatLine(++chatSequence, text, characters));

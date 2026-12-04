@@ -86,6 +86,7 @@ public final class UpstreamNativeDraftReference {
         verifyNativeLogic();
         verifyNativeSchematics();
         verifyNativeKeyboard();
+        verifyNativeChat();
         verifyCommandSelectionBackend();
     }
 
@@ -1143,6 +1144,38 @@ public final class UpstreamNativeDraftReference {
         keyboard.input(0, touch(260, 222));
         require(accepted.get(1).equals(original + "\n"), "D-pad can add a line to a long program without truncating it");
         System.out.println("UPSTREAM_NATIVE_KEYBOARD touch=ok focus=ok cancel=ok masked=ok long=ok");
+    }
+
+    private static void verifyNativeChat() {
+        var keyboard = new UpstreamNativeTextEntry();
+        var nativeChat = new UpstreamNativeChat(keyboard::request);
+        var messages = new java.util.ArrayList<String>();
+        nativeChat.receive("[accent]Objective updated");
+        nativeChat.show(messages::add);
+        nativeChat.input(0, touch(160, 60), false);
+        nativeChat.input(0, touch(160, 86), false);
+        keyboard.input(0, touch(75, 80));
+        keyboard.input(0, touch(260, 224));
+        require(messages.equals(java.util.List.of("/t 3")), "Team chat uses the stock message prefix");
+        nativeChat.input(0, touch(160, 60), true);
+        nativeChat.input(0, touch(160, 86), true);
+        keyboard.input(0, touch(10, 80));
+        keyboard.input(1 << 1, -1);
+        require(messages.size() == 1, "Cancel never sends a draft");
+        nativeChat.input(0, touch(160, 86), true);
+        keyboard.input(0, touch(10, 80));
+        keyboard.input(0, touch(260, 224));
+        require(messages.equals(java.util.List.of("/t 3", "/a 1")), "Admin chat uses the stock prefix");
+        nativeChat.input(0, touch(160, 86), false);
+        keyboard.input(0, touch(10, 80));
+        keyboard.input(0, touch(260, 224));
+        require(messages.get(2).equals("1"), "A lost admin permission restores All");
+        nativeChat.input(0, touch(160, 112), false);
+        nativeChat.input(2, -1, false);
+        require(nativeChat.open(), "Closing a history entry returns to the chat panel");
+        nativeChat.input(2, -1, false);
+        require(!nativeChat.open(), "Back closes the chat panel");
+        System.out.println("UPSTREAM_NATIVE_CHAT channels=stock cancel=ok history=reachable");
     }
 
     private static void verifyCommandSelectionBackend() {

@@ -30,6 +30,7 @@ final class UpstreamLinkedWorldView {
     private final SelectGesture select = new SelectGesture();
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
+    private final UpstreamNativeChat chat = new UpstreamNativeChat(keyboard::request);
     private final UpstreamLinkedMap map;
     private final UpstreamWorldPings pings = new UpstreamWorldPings();
     private final UpstreamNativeStatusTab status = new UpstreamNativeStatusTab();
@@ -93,8 +94,17 @@ final class UpstreamLinkedWorldView {
         return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer) : null;
     }
 
-    void editChat(java.util.function.Consumer<String> send) {
-        keyboard.request("Chat", "", Vars.maxTextLength, false, send);
+    void showChat(java.util.function.Consumer<String> send) {
+        chat.show(send);
+    }
+
+    void receiveChat(String message) {
+        chat.receive(message);
+    }
+
+    void resetChat() {
+        chat.reset();
+        keyboard.dismiss();
     }
 
     void hostingOptions(boolean canHost, boolean hosting) {
@@ -165,6 +175,10 @@ final class UpstreamLinkedWorldView {
         if (panel) return result;
         if (keyboard.open()) {
             if (!changed) keyboard.input(result.pressed(), touch);
+            return result;
+        }
+        if (chat.open()) {
+            if (!changed) chat.input(result.pressed(), touch, Vars.player != null && Vars.player.admin());
             return result;
         }
         if (sessionMenu.open()) {
@@ -783,7 +797,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return keyboard.open() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
+        return keyboard.open() || chat.open() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
     }
 
     boolean blocksGameplay() {
@@ -816,6 +830,10 @@ final class UpstreamLinkedWorldView {
     void drawControls(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
         if (keyboard.open()) {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+            return;
+        }
+        if (chat.open()) {
+            chat.draw(target);
             return;
         }
         if (worldVisibleBelow() && drawn != null) pings.draw(0f, 192f / drawn.height(), worldLabel);
