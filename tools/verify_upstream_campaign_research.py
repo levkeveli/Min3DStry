@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import time
 from pathlib import Path
@@ -86,7 +87,7 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             if native_session:
                 verify_session_frames(model, planet, block, unlocked, name, output, prefix, proc, rpc, log)
                 if reload_sector:
-                    verify_sector_reload(output, prefix, proc, rpc, log)
+                    verify_sector_reload(output, prefix, proc, rpc, log, name)
                 return slot, settings
             if globe:
                 sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GLOBE_RESEARCH planet=serpulo\b", 200)
@@ -156,7 +157,7 @@ def verify_session_frames(model, planet, block, unlocked, name, output, prefix, 
     print(f"[PASS] {model} {planet} native Session research returned to gameplay", flush=True)
 
 
-def verify_sector_reload(output, prefix, proc, rpc, log):
+def verify_sector_reload(output, prefix, proc, rpc, log, slot):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD open=true campaign=true slots=1", 40)
     capture(rpc, output / f"{prefix}-load.png", (49, 271), 6)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=pending", 18)
@@ -164,9 +165,11 @@ def verify_sector_reload(output, prefix, proc, rpc, log):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=cancelled", 18)
     log_text = sp._wait_for_log(log, proc,
         r"(?s)UPSTREAM_NATIVE_LOAD confirm=cancelled.*?UPSTREAM_NATIVE_LOAD confirm=accepted"
-        r".*?UPSTREAM_PAUSE_MENU load=true picker=current", 40)
-    if log_text.count("UPSTREAM_PAUSE_MENU load=true") != 1:
-        raise AssertionError("Only the confirmed second attempt may reload the sector")
+        r".*?UPSTREAM_SP_LOADED source=campaign\b"
+        rf".*?UPSTREAM_PAUSE_MENU load=true picker=current[^\r\n]*file={re.escape(slot)}\b", 40)
+    loaded_maps = re.findall(r"UPSTREAM_SP_LOADED source=campaign map=([^\s]+)", log_text)
+    if len(loaded_maps) != 2 or loaded_maps[0] != loaded_maps[1] or log_text.count("UPSTREAM_PAUSE_MENU load=true") != 1:
+        raise AssertionError(f"Expected one reload of the active sector after confirmation: {loaded_maps}")
     print("[PASS] native Session cancelled the first load and reloaded the current sector after confirmation",
           flush=True)
 
