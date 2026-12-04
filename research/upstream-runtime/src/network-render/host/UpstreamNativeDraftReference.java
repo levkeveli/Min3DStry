@@ -40,7 +40,7 @@ import port.input.SelectGesture;
 
 public final class UpstreamNativeDraftReference {
     public static void main(String[] args) throws Exception {
-        UpstreamWorldLoadProbe.load(args, () -> Vars.indexer = new BlockIndexer());
+        UpstreamWorldLoadProbe.load(new String[]{args[0]}, () -> Vars.indexer = new BlockIndexer());
         var line = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.LINE,
             Blocks.conveyor, 1, new Endpoints(84, 25, 87, 25));
         require(line.size == 4, "line count");
@@ -78,6 +78,7 @@ public final class UpstreamNativeDraftReference {
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        if (args.length > 1) UpstreamNativeConfigurationManifest.write(java.nio.file.Path.of(args[1]));
         verifyLinkTarget();
         verifyInventory();
         verifyPayloads();
@@ -492,6 +493,36 @@ public final class UpstreamNativeDraftReference {
         require(config.open() && "Before".equals(message.config()), "Apply refuses a building that is no longer visible");
         config.input(0, touch(160, 110), message, null);
         require(!config.open() && "New text".equals(message.config()), "Apply uses the stock message callback");
+
+        tile.setBlock(Blocks.illuminator, Team.sharded);
+        var light = tile.build;
+        int previousColor = (Integer)light.config();
+        config.show(light);
+        config.input(1, -1, light, (title, original, limit, multiline, accepted) -> accepted.accept("nothex"));
+        config.input(0, touch(160, 110), light, null);
+        require(previousColor == (Integer)light.config() && config.open(), "Invalid hex preserves the stock light color");
+        config.input(0, touch(160, 85), light, (title, original, limit, multiline, accepted) -> accepted.accept("123456aa"));
+        require(previousColor == (Integer)light.config(), "Editing the color does not apply it");
+        config.input(0, touch(160, 110), light, null);
+        require(Integer.valueOf(0x123456aa).equals(light.config()) && !config.open(),
+            "Apply invokes the stock LightBuild RGBA callback");
+        System.out.println("UPSTREAM_NATIVE_LIGHT_CONFIG format=rgba stages=ok invalid=blocked");
+
+        tile.setBlock(Blocks.additiveReconstructor, Team.sharded);
+        var reconstructor = tile.build;
+        var originalCommand = mindustry.ai.UnitCommand.moveCommand;
+        reconstructor.configure(originalCommand);
+        require(UpstreamNativeBuildingConfig.unavailable(reconstructor) == null,
+            "The stock reconstructor exposes its output command");
+        config.show(reconstructor);
+        int resetIndex = Vars.content.unitCommands().size;
+        for (int i = 0; i < resetIndex / 3; i++) config.input(1 << 4, -1, reconstructor, null);
+        int resetRow = resetIndex % 3 + 1;
+        config.input(0, touch(160, 60 + 26 * resetRow), reconstructor, null);
+        require(reconstructor.config() == originalCommand, "Selecting reset leaves the stock command staged");
+        config.input(0, touch(160, 60 + 26 * (resetRow + 1)), reconstructor, null);
+        require(reconstructor.config() == null, "Apply invokes the stock command clear callback");
+        System.out.println("UPSTREAM_NATIVE_OUTPUT_COMMAND_RESET config=stock");
 
         tile.setBlock(Blocks.liquidSource, Team.sharded);
         var liquidSource = tile.build;
