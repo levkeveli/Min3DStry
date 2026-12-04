@@ -3,16 +3,18 @@ import mindustry.Vars;
 import mindustry.gen.Unit;
 import mindustry.world.modules.ItemModule;
 
-/** Live allied-core counts for the complete Status grid and the current stock build plan. */
+/** Live allied-core counts for the stocked Status grid and the current stock build plan. */
 final class UpstreamNativeResourceCounts {
     static final int noCore = -1, infinite = -2;
 
     private UpstreamNativeResourceCounts() {}
 
-    static void all(ItemModule items, boolean unlimited, IntSeq result) {
+    static void stocked(ItemModule items, IntSeq result) {
         result.clear();
+        if (items == null) return;
         for (var item : Vars.content.items()) {
-            result.add(item.id, count(items, unlimited, item.id));
+            int amount = items.get(item.id);
+            if (amount > 0) result.add(item.id, amount);
         }
     }
 

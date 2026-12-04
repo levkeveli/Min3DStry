@@ -1977,9 +1977,8 @@ void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, con
     if (!linked_pane()) return;
     linked_cell(8, 26, 304, 24, heading, false, true);
     if (count > 0) {
-        const int columns = count <= 30 ? (count + 3) / 4 : (count + 4) / 5;
-        const int rows = (count + columns - 1) / columns;
-        const float width = 304.0f / columns, height = 160.0f / rows;
+        const int columns = count <= 24 ? 6 : (count + 3) / 4;
+        const float width = 304.0f / columns, height = 40.0f;
         const u32 text = C2D_Color32(233, 236, 238, 255);
         for (int i = 0; i < count; i++) {
             float x = 8 + (i % columns) * width, y = 53 + (i / columns) * height;

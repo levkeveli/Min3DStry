@@ -14,7 +14,7 @@ from verify_upstream_live_net import stop, wait_for
 FIXTURE = (
     "const rules = Vars.state.rules, team = rules.defaultTeam, core = team.core(); "
     "rules.waves = false; rules.infiniteResources = false; rules.buildSpeedMultiplier = 0.003; "
-    "core.items.set(Items.copper, 500); core.items.set(Items.lead, 310); "
+    "core.items.clear(); core.items.set(Items.copper, 500); core.items.set(Items.lead, 310); "
     "core.items.set(Items.graphite, 125); "
     "for (let x = 3; x <= 8; x++) for (let y = -3; y <= 3; y++) { "
     "const tile = Vars.world.tile(core.tileX() + x, core.tileY() + y); "
@@ -86,14 +86,20 @@ def replay(args, fixture):
         sp._wait_for_log(log, emulator, r"UPSTREAM_SP_LOADED source=save map=Glacier", 130)
         sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_WORLD_READY", 100)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_STATUS resources=true", 75)
-        capture(rpc, args.output / "all-resources.png", (49, 273), 30)
+        grid_image = args.output / "stocked-resources.png"
+        capture(rpc, grid_image, (49, 273), 30)
+        stocked_cells = ((50, 296), (101, 296), (151, 296))
+        empty_cell = (202, 296)
+        pixels = sp.az.inspect_png(grid_image.read_bytes(), (*stocked_cells, empty_cell))["samples"]
+        if any(pixels[cell] != panel_fill for cell in stocked_cells) or pixels[empty_cell] == panel_fill:
+            raise AssertionError("Expected exactly three stocked resource cells in the fixture")
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 44)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT release=staged", 24)
         capture_hud(rpc, emulator, args.output / "construction-before.png", False, 6)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1", 30)
         capture_hud(rpc, emulator, args.output / "construction-active.png", True, 20)
         capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 70)
-        print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=captured hud=active_then_hidden")
+        print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=three-stocked hud=active_then_hidden")
     finally:
         if rpc is not None:
             rpc.close()

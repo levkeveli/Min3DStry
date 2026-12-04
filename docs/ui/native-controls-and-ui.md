@@ -147,13 +147,15 @@ At every zoom, D-pad still advances one tile. At 0.25x, a minimum-visible cursor
 
 ## 8. The three primary screens
 
-STATUS: show actual wave/timer, current mission and progress, core resource totals, player HP, carried resource stack, payload state and alerts. Resources has a complete paged/scrollable list; the overview may show a useful subset. Keep payload separate from resource cargo. Wave details expose Send next wave only when permitted. Links reach map, research, campaign, database/content information and team/player information. Urgent events use bottom alerts plus audio without changing tabs, stealing focus or destroying a gesture. Keep an alert history.
+STATUS: show actual wave/timer, current mission and progress, core resource totals, player HP, carried resource stack, payload state and alerts. Resources shows all stocked items at once. Keep payload separate from resource cargo. Wave details expose Send next wave only when permitted. Links reach map, research, campaign, database/content information and team/player information. Urgent events use bottom alerts plus audio without changing tabs, stealing focus or destroying a gesture. Keep an alert history.
 
 WORLD: show the world with a subtle grid, shared tile cursor, tool label, relevant costs/validity, zoom controls, Follow and contextual actions. Initial tool is Inspect. Y opens a focusable two-column palette: Inspect, Place last, Remove, Copy area, Command, Pilot, Camera, Plan queue. Additional placement/selection options use reachable pages. Place footer is five equal 64 x 24 cells: Rotate left, Rotate right, Tools, Place, Back. Other tools use clearly labelled equivalent footers. Active tool meaning must always be visible.
 
-STATUS Resources shows every stock item and its current allied core count in
-one bottom-screen grid. Use the original item sprites, including entries with
-a zero count. Distinguish a missing core from an empty inventory.
+STATUS Resources shows every item currently stocked in the allied core in one
+bottom-screen grid, with its stock sprite and exact count. Entries disappear when
+their count reaches zero. The heading distinguishes an empty core from a missing
+core. During construction, the current recipe can still show a zero for a
+required material.
 
 BUILD: use a paged 4 x 3 block grid, category controls, selected recipe name/cost/availability, details and local Blocks/Schematics/Favourites selectors. Within the 192-pixel body, a practical reference is 8-pixel side padding, about 7-pixel vertical padding, a 23-pixel category row, 3-pixel grid gaps, about 34-pixel-high cells, and a compact selected-item summary. Keep all controls inside the available height. D-pad reaches every local selector and page; L/R categories do not change the main tab. Show why content is locked/unavailable. Use actual content data rather than the screenshots' example subset.
 

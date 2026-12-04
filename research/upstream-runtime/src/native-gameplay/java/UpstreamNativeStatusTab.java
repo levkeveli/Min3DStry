@@ -36,9 +36,10 @@ final class UpstreamNativeStatusTab {
         if (resources) {
             var team = Vars.player.team();
             var core = team.core();
-            boolean unlimited = Vars.state.rules.isInfiniteResources(team);
-            UpstreamNativeResourceCounts.all(core == null ? null : core.items, unlimited, resourceCounts);
-            String heading = core == null && !unlimited ? "Resources  /  No allied core" : "Resources";
+            UpstreamNativeResourceCounts.stocked(core == null ? null : core.items, resourceCounts);
+            String heading = "Resources";
+            if (core == null) heading += "  /  No allied core";
+            else if (resourceCounts.isEmpty()) heading += "  /  Core empty";
             target.linkedResourceGrid(resourceCounts.items, resourceCounts.size / 2, heading, zoom);
             return;
         }

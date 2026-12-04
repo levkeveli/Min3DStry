@@ -294,13 +294,19 @@ public final class UpstreamNativeDraftReference {
         items.set(Items.lead, 802);
         items.set(Items.graphite, 95);
         var counts = new arc.struct.IntSeq();
-        UpstreamNativeResourceCounts.all(items, false, counts);
-        require(counts.size == Vars.content.items().size * 2, "Status includes every stock item with no paging");
-        require(resourceCount(counts, Items.copper.id) == 1207 && resourceCount(counts, Items.thorium.id) == 0,
-            "Status preserves exact counts including zero");
-        UpstreamNativeResourceCounts.all(null, false, counts);
-        require(resourceCount(counts, Items.lead.id) == UpstreamNativeResourceCounts.noCore,
-            "No core is distinguished from an empty inventory");
+        UpstreamNativeResourceCounts.stocked(items, counts);
+        require(counts.size == 6 && resourceCount(counts, Items.copper.id) == 1207
+            && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.graphite.id) == 95,
+            "Status shows only stocked items with exact counts");
+        items.set(Items.graphite, 0);
+        UpstreamNativeResourceCounts.stocked(items, counts);
+        require(counts.size == 4 && resourceCount(counts, Items.graphite.id) == Integer.MIN_VALUE,
+            "A depleted item disappears without leaving an empty slot");
+        UpstreamNativeResourceCounts.stocked(null, counts);
+        require(counts.isEmpty(), "A missing core yields no item entries");
+        UpstreamNativeResourceCounts.stocked(new mindustry.world.modules.ItemModule(), counts);
+        require(counts.isEmpty(), "An empty core yields no item entries");
+        items.set(Items.graphite, 95);
 
         var unit = UnitTypes.gamma.create(Team.sharded);
         var tile = Vars.world.tile(90, 29);
@@ -322,6 +328,9 @@ public final class UpstreamNativeDraftReference {
         items.remove(Items.copper, 11);
         UpstreamNativeResourceCounts.construction(unit, items, false, counts);
         require(resourceCount(counts, Items.copper.id) == 1196, "Changing stock inventory updates the amount");
+        items.set(Items.graphite, 0);
+        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        require(resourceCount(counts, Items.graphite.id) == 0, "An active recipe still identifies its missing material");
         unit.updateBuilding(false);
         UpstreamNativeResourceCounts.construction(unit, items, false, counts);
         require(counts.isEmpty(), "Paused builder hides the active HUD");
@@ -337,7 +346,7 @@ public final class UpstreamNativeDraftReference {
         UpstreamNativeResourceCounts.construction(unit, items, false, counts);
         require(counts.isEmpty(), "Cancellation also clears the HUD");
         System.out.println("UPSTREAM_NATIVE_RESOURCE_COUNTS items=" + Vars.content.items().size
-            + " all=ok live=stock required=3 finished=hidden canceled=hidden");
+            + " grid=positive-only live=stock required=3 finished=hidden canceled=hidden");
     }
 
     private static int resourceCount(arc.struct.IntSeq data, int item) {
