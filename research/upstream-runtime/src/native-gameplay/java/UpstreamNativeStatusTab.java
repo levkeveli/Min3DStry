@@ -1,3 +1,4 @@
+import arc.struct.IntSeq;
 import mindustry.Vars;
 import mindustry.gen.Payloadc;
 
@@ -8,7 +9,7 @@ import java.util.List;
 final class UpstreamNativeStatusTab {
     private static final int rowsPerPage = 6;
     private boolean resources;
-    private int page;
+    private final IntSeq resourceCounts = new IntSeq();
     private int overviewPage;
 
     void input(int pressed, int touch) {
@@ -28,19 +29,25 @@ final class UpstreamNativeStatusTab {
             if (x < 80) step = -1;
             else if (x >= 240) step = 1;
         }
-        if (resources) page = Math.max(0, page + step);
-        else overviewPage = Math.max(0, overviewPage + step);
+        if (!resources) overviewPage = Math.max(0, overviewPage + step);
     }
 
     void draw(UpstreamTerrainRenderProbe target, float zoom) {
-        List<String> rows = resources ? resourceRows() : overviewRows();
+        if (resources) {
+            var team = Vars.player.team();
+            var core = team.core();
+            boolean unlimited = Vars.state.rules.isInfiniteResources(team);
+            UpstreamNativeResourceCounts.all(core == null ? null : core.items, unlimited, resourceCounts);
+            String heading = core == null && !unlimited ? "Resources  /  No allied core" : "Resources";
+            target.linkedResourceGrid(resourceCounts.items, resourceCounts.size / 2, heading, zoom);
+            return;
+        }
+        List<String> rows = overviewRows();
         int pages = Math.max(1, (rows.size() + rowsPerPage - 1) / rowsPerPage);
-        page = resources ? Math.min(pages - 1, page) : page;
-        overviewPage = resources ? overviewPage : Math.min(pages - 1, overviewPage);
-        int shown = resources ? page : overviewPage;
-        int start = shown * rowsPerPage;
-        target.linkedStatusTab(rows.subList(start, Math.min(start + rowsPerPage, rows.size())), resources,
-            shown + 1, pages, zoom);
+        overviewPage = Math.min(pages - 1, overviewPage);
+        int start = overviewPage * rowsPerPage;
+        target.linkedStatusTab(rows.subList(start, Math.min(start + rowsPerPage, rows.size())),
+            overviewPage + 1, pages, zoom);
     }
 
     private List<String> overviewRows() {
@@ -59,19 +66,6 @@ final class UpstreamNativeStatusTab {
             rows.add("Payload  " + payload.payloads().size);
         } else {
             rows.add("Payload  empty");
-        }
-        return rows;
-    }
-
-    private List<String> resourceRows() {
-        var rows = new ArrayList<String>();
-        var core = Vars.player.team().core();
-        if (core == null) {
-            rows.add("No allied core");
-        } else {
-            for (var item : Vars.content.items()) {
-                rows.add(item.localizedName + "  " + core.items.get(item));
-            }
         }
         return rows;
     }

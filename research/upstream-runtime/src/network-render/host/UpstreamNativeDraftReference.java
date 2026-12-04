@@ -71,6 +71,7 @@ public final class UpstreamNativeDraftReference {
         verifySessionMenu();
         verifyLeftHandedStylus();
         verifyBuildDetails();
+        verifyResourceCounts();
         verifyPilot();
         verifyCameraMenu();
         verifyInspect();
@@ -285,6 +286,65 @@ public final class UpstreamNativeDraftReference {
 
     private static SelectGesture.Sample buildButtons(int pressed) {
         return new SelectGesture.Sample(pressed, pressed, 0, false, false);
+    }
+
+    private static void verifyResourceCounts() {
+        var items = new mindustry.world.modules.ItemModule();
+        items.set(Items.copper, 1207);
+        items.set(Items.lead, 802);
+        items.set(Items.graphite, 95);
+        var counts = new arc.struct.IntSeq();
+        UpstreamNativeResourceCounts.all(items, false, counts);
+        require(counts.size == Vars.content.items().size * 2, "Status includes every stock item with no paging");
+        require(resourceCount(counts, Items.copper.id) == 1207 && resourceCount(counts, Items.thorium.id) == 0,
+            "Status preserves exact counts including zero");
+        UpstreamNativeResourceCounts.all(null, false, counts);
+        require(resourceCount(counts, Items.lead.id) == UpstreamNativeResourceCounts.noCore,
+            "No core is distinguished from an empty inventory");
+
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        var tile = Vars.world.tile(90, 29);
+        var oldBlock = tile.block();
+        unit.set(tile.worldx(), tile.worldy());
+        var block = Vars.content.blocks().find(candidate -> candidate.requirements.length == 3
+            && java.util.Arrays.stream(candidate.requirements).allMatch(req ->
+                req.item == Items.copper || req.item == Items.lead || req.item == Items.graphite));
+        require(block != null, "The stock catalogue has a copper, lead and graphite recipe");
+        var plan = new BuildPlan(tile.x, tile.y, 0, block);
+        unit.updateBuilding(true);
+        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        require(counts.isEmpty(), "A preview off the queue never shows the top HUD");
+        unit.plans().add(plan);
+        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        require(counts.size == 6 && resourceCount(counts, Items.graphite.id) == 95
+            && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.copper.id) == 1207,
+            "Only the three required materials and live totals appear during construction");
+        items.remove(Items.copper, 11);
+        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        require(resourceCount(counts, Items.copper.id) == 1196, "Changing stock inventory updates the amount");
+        unit.updateBuilding(false);
+        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        require(counts.isEmpty(), "Paused builder hides the active HUD");
+        unit.updateBuilding(true);
+        tile.setBlock(block, Team.sharded);
+        try {
+            UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+            require(counts.isEmpty(), "Completing a tile hides the HUD before the stock queue is cleaned up");
+        } finally {
+            tile.setBlock(oldBlock);
+        }
+        unit.plans().clear();
+        UpstreamNativeResourceCounts.construction(unit, items, false, counts);
+        require(counts.isEmpty(), "Cancellation also clears the HUD");
+        System.out.println("UPSTREAM_NATIVE_RESOURCE_COUNTS items=" + Vars.content.items().size
+            + " all=ok live=stock required=3 finished=hidden canceled=hidden");
+    }
+
+    private static int resourceCount(arc.struct.IntSeq data, int item) {
+        for (int i = 0; i < data.size; i += 2) {
+            if (data.get(i) == item) return data.get(i + 1);
+        }
+        return Integer.MIN_VALUE;
     }
 
     private static void verifyPilot() {
