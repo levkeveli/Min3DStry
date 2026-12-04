@@ -1,6 +1,7 @@
 package mindustry.editor;
 
 import arc.files.Fi;
+import arc.math.geom.Bresenham2;
 import java.io.IOException;
 import mindustry.Vars;
 import mindustry.core.GameState.State;
@@ -9,6 +10,8 @@ import mindustry.world.Block;
 
 /** Platform boundary for the pinned editor. The 3DS viewport draws the world directly. */
 public final class Arm11MapEditor extends MapEditor {
+    private EditorTool tool;
+    private int startX, startY, endX, endY;
     public Arm11MapEditor() {
         renderer = new DirectViewport();
         Vars.editor = this;
@@ -16,12 +19,57 @@ public final class Arm11MapEditor extends MapEditor {
     }
 
     public boolean stroke(int x, int y, Block block, boolean erase) {
-        if (tile(x, y) == null) return false;
+        var brush = erase ? EditorTool.eraser : EditorTool.pencil;
+        int mode = brush.mode;
+        brush.mode = -1;
+        try {
+            beginStroke(brush, x, y, block);
+            return finishStroke(true);
+        } finally {
+            brush.mode = mode;
+        }
+    }
+
+    public void beginStroke(EditorTool brush, int x, int y, Block block) {
+        if (tool != null || tile(x, y) == null) return;
+        tool = brush;
         drawBlock = block;
-        (erase ? EditorTool.eraser : EditorTool.pencil).touched(x, y);
+        startX = endX = x;
+        startY = endY = y;
+        tool.touched(x, y);
+    }
+
+    public void moveStroke(int x, int y) {
+        if (tool == null || tile(x, y) == null || x == endX && y == endY) return;
+        if (tool.draggable) {
+            Bresenham2.line(endX, endY, x, y, (tx, ty) -> tool.touched(tx, ty));
+        }
+        endX = x;
+        endY = y;
+    }
+
+    public boolean finishStroke(boolean commitLine) {
+        if (tool == null) return false;
+        if (tool == EditorTool.line && commitLine) tool.touchedLine(startX, startY, endX, endY);
+        tool = null;
         boolean changed = ops() > 0;
         flushOp();
         return changed;
+    }
+
+    public Block pickedBlock() {
+        return drawBlock;
+    }
+
+    /** Reports the same tile path as the stock Line tool, without painting. */
+    public void previewLine(arc.func.Intc2 tile) {
+        if (tool != EditorTool.line) return;
+        int x = endX, y = endY;
+        if (tool.mode == 1) {
+            if (Math.abs(x - startX) > Math.abs(y - startY)) y = startY;
+            else x = startX;
+        }
+        Bresenham2.line(startX, startY, x, y, tile);
     }
 
     public void export(Fi file, String name) throws IOException {
