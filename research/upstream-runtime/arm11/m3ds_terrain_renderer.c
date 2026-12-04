@@ -1899,6 +1899,7 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
             linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
             linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
             linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
+            linked_cell(160, 132, 160, 40, "Inspect here", focus == 5, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
