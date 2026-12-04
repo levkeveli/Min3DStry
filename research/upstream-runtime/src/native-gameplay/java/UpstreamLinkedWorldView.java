@@ -123,6 +123,10 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.takeAction();
     }
 
+    boolean takeResearchChange() {
+        return sessionMenu.takeResearchChange();
+    }
+
     void sessionNotice(String text) {
         sessionMenu.notice(text);
     }

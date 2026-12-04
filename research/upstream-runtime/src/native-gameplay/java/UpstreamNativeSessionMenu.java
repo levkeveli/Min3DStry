@@ -21,6 +21,7 @@ final class UpstreamNativeSessionMenu {
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativeDatabase database;
     private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
+    private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private Action pending, confirming;
     private int selected, playerPage;
     private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingControls;
@@ -84,9 +85,14 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
+    boolean takeResearchChange() {
+        return research.takeChange();
+    }
+
     void closeSubmenus() {
         database.close();
         preferences.close();
+        research.close();
     }
 
     void close() {
@@ -103,6 +109,11 @@ final class UpstreamNativeSessionMenu {
         }
         if (preferences.open()) {
             preferences.input(pressed, touch);
+            return;
+        }
+        if (research.open()) {
+            research.input(pressed, touch);
+            if (research.takeDatabaseRequest()) database.show();
             return;
         }
         int x = touch & 0xffff, y = touch >>> 16;
@@ -180,6 +191,10 @@ final class UpstreamNativeSessionMenu {
                 showingControls = true;
                 controlFocus = 0;
             }
+            case RESEARCH -> {
+                var sector = mindustry.Vars.state.rules.sector;
+                if (sector != null) research.show(sector.planet.techTree);
+            }
             case SETTINGS -> preferences.show(arc.Core.settings);
             case DATABASE -> database.show();
             case PLAYERS -> {
@@ -202,6 +217,10 @@ final class UpstreamNativeSessionMenu {
         }
         if (preferences.open()) {
             preferences.draw(target);
+            return;
+        }
+        if (research.open()) {
+            research.draw(target);
             return;
         }
         if (showingControls) {
