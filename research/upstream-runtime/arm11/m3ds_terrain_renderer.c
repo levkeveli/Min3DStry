@@ -1861,7 +1861,8 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
     if (tools) {
         catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
         if (second_page) {
-            linked_cell(0, 52, 160, 40, "Pilot", true, true);
+            linked_cell(0, 52, 160, 40, "Pilot", focus == 0, true);
+            linked_cell(160, 52, 160, 40, "Camera", focus == 1, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
