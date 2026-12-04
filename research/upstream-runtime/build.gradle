@@ -422,6 +422,7 @@ if (usesContentSources) {
 }
 if (usesWorldSources) {
     sourceSets.main.java.srcDir('src/world/java')
+    sourceSets.main.java.srcDir('src/native-input/java')
 }
 if (usesTerrainRenderer) {
     sourceSets.main.java.srcDir('src/terrain/java')

@@ -101,6 +101,11 @@ static C2D_SpriteSheet sheet;
 static C2D_SpriteSheet weather_noise[2];
 static C3D_RenderTarget *target;
 static C3D_RenderTarget *palette;
+static C3D_RenderTarget *world_target;
+static bool linked_world, linked_bottom;
+// Citro2D allocates one shared 2048-object buffer for the frame. Leave room for the UI and glyphs.
+enum { world_geometry_limit = 1536 };
+static unsigned world_geometry;
 static C2D_TextBuf palette_buffer;
 enum { palette_label_count = 16 };
 static C2D_Text palette_labels[palette_label_count];
@@ -117,6 +122,7 @@ static struct {
     bool requested;
 } menu_icons[6];
 static float world_left, world_bottom, scale, screen_left, screen_bottom;
+static int clip_left, clip_top, clip_right, clip_bottom;
 static int32_t draws;
 static int32_t world_blend = -1;
 static u32 world_fade;
@@ -172,16 +178,23 @@ void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t h
 void m3ds_terrain_minimap_draw(float x, float y, float width, float height, int32_t fullscreen) {
     MinimapTexture *map = &minimap_textures[fullscreen != 0];
     if (!map->ready || !target || width <= 0.0f || height <= 0.0f) return;
-    // The build palette rebinds the bottom screen inside drawEntities().
-    // Rebind the world target before drawing the HUD minimap.
-    C2D_SceneBegin(target);
+    const bool bottom_map = fullscreen && linked_bottom;
+    C2D_SceneBegin(bottom_map ? palette : target);
     if (fullscreen) C2D_Flush();
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    if (bottom_map) {
+        C3D_SetScissor(GPU_SCISSOR_NORMAL, 24, 0, 216, 320);
+        x *= 0.8f;
+        y = 24.0f + y * 0.8f;
+        width *= 0.8f;
+        height *= 0.8f;
+    } else {
+        C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    }
     C2D_SetTintMode(C2D_TintMult);
     if (fullscreen) {
         // Match MinimapFragment's black backdrop outside the world rectangle.
-        C2D_DrawRectSolid(0, 0, 0.25f, 400, 240, C2D_Color32(0, 0, 0, 255));
+        C2D_DrawRectSolid(0, 0, 0.25f, bottom_map ? 320 : 400, 240, C2D_Color32(0, 0, 0, 255));
     } else {
         C2D_DrawRectSolid(x - 2.0f, y - 2.0f, 0.25f, width + 4.0f, height + 4.0f,
             C2D_Color32(24, 27, 32, 235));
@@ -246,29 +259,20 @@ int32_t m3ds_terrain_initialize(void) {
 }
 
 static void begin_world_scene(void) {
-    C2D_SceneBegin(target);
-    // The top framebuffer stores screen X along its rotated Y axis.
-    u32 x_margin = (u32)lroundf(fmaxf(0.0f, screen_left));
-    u32 y_margin = (u32)lroundf(fmaxf(0.0f, 240.0f - screen_bottom));
-    C3D_SetScissor(GPU_SCISSOR_NORMAL, y_margin, x_margin, 240 - y_margin, 400 - x_margin);
+    C2D_SceneBegin(world_target);
+    // Both screen framebuffers store logical X along their rotated Y axes.
+    C3D_SetScissor(GPU_SCISSOR_NORMAL, 240 - clip_bottom, clip_left, 240 - clip_top, clip_right);
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C2D_SetTintMode(C2D_TintMult);
 }
 
-int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t height,
-                           int32_t tile_size) {
+static int32_t begin_frame(int32_t perf_left, int32_t perf_bottom) {
     if (!sheet) {
         int32_t status = m3ds_terrain_initialize();
         if (status < 0) return status;
     }
-    world_left = (left - 0.5f) * tile_size;
-    world_bottom = (bottom - 0.5f) * tile_size;
-    float world_width = width * tile_size;
-    float world_height = height * tile_size;
-    scale = fminf(400.0f / world_width, 240.0f / world_height);
-    screen_left = 0.5f * (400.0f - world_width * scale);
-    screen_bottom = 0.5f * (240.0f + world_height * scale);
     draws = 0;
+    world_geometry = 0;
     if (!perf_checked) {
         FILE *flag = fopen("sdmc:/3ds/min3dstry/frame-perf.txt", "rb");
         perf_enabled = flag != NULL;
@@ -280,11 +284,11 @@ int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t 
     if (!frame_open) return -7;
     if (perf_enabled) {
         perf.begin_wait += svcGetSystemTick() - perf.start;
-        perf.left = left;
-        perf.bottom_tile = bottom;
+        perf.left = perf_left;
+        perf.bottom_tile = perf_bottom;
         if (!perf.frames) {
-            perf.first_left = left;
-            perf.first_bottom = bottom;
+            perf.first_left = perf_left;
+            perf.first_bottom = perf_bottom;
         }
         perf.bottom_start = 0;
     }
@@ -295,13 +299,67 @@ int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t 
     world_pass++;
 #endif
     C2D_TargetClear(target, C2D_Color32(24, 27, 32, 255));
+    world_target = target;
     begin_world_scene();
     if (perf_enabled) perf.terrain_start = svcGetSystemTick();
     return 1;
 }
 
+int32_t m3ds_terrain_begin(int32_t left, int32_t bottom, int32_t width, int32_t height,
+                           int32_t tile_size) {
+    linked_world = linked_bottom = false;
+    world_left = (left - 0.5f) * tile_size;
+    world_bottom = (bottom - 0.5f) * tile_size;
+    float world_width = width * tile_size;
+    float world_height = height * tile_size;
+    scale = fminf(400.0f / world_width, 240.0f / world_height);
+    screen_left = 0.5f * (400.0f - world_width * scale);
+    screen_bottom = 0.5f * (240.0f + world_height * scale);
+    clip_left = (int)lroundf(fmaxf(0.0f, screen_left));
+    clip_top = (int)lroundf(fmaxf(0.0f, 240.0f - screen_bottom));
+    clip_right = 400 - clip_left;
+    clip_bottom = 240 - clip_top;
+    return begin_frame(left, bottom);
+}
+
+int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float height, int32_t tile_size) {
+    if (width <= 0 || height <= 0 || tile_size <= 0) return -8;
+    linked_world = true;
+    linked_bottom = false;
+    world_left = left;
+    world_bottom = bottom;
+    screen_left = 0.0f;
+    screen_bottom = 240.0f;
+    scale = 400.0f / width;
+    clip_left = clip_top = 0;
+    clip_right = 400;
+    clip_bottom = 240;
+    // Round telemetry to tile coordinates. Rendering retains the fractional camera origin.
+    return begin_frame((int32_t)floorf(left / tile_size + 0.5f),
+        (int32_t)floorf(bottom / tile_size + 0.5f));
+}
+
+int32_t m3ds_terrain_linked_bottom(void) {
+    if (!linked_world || !frame_open || linked_bottom) return 0;
+    if (!palette) palette = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+    if (!palette) return 0;
+    // Citro2D flushes pending draws here but keeps the current frame's geometry buffers.
+    C2D_Flush();
+    if (perf_enabled) perf.bottom_start = svcGetSystemTick();
+    C2D_TargetClear(palette, C2D_Color32(21, 25, 29, 255));
+    world_target = palette;
+    screen_bottom = 216.0f;
+    scale *= 0.8f;
+    clip_top = 24;
+    clip_right = 320;
+    clip_bottom = 216;
+    linked_bottom = true;
+    begin_world_scene();
+    return 1;
+}
+
 void m3ds_terrain_finish_terrain(void) {
-    if (perf_enabled && frame_open) perf.terrain += svcGetSystemTick() - perf.terrain_start;
+    if (perf_enabled && frame_open && !linked_bottom) perf.terrain += svcGetSystemTick() - perf.terrain_start;
 }
 
 #ifdef M3DS_WORLD_ATLAS
@@ -309,26 +367,56 @@ static bool recycle_world_pass(void) {
     u64 start = perf_enabled ? svcGetSystemTick() : 0;
     // Submit finished draws to the same render target without displaying a partial frame.
     const u32 transfer_flags = target->transferFlags;
+    const u32 bottom_flags = linked_bottom ? palette->transferFlags : 0;
     C3D_RenderTargetDetachOutput(target);
+    if (linked_bottom) C3D_RenderTargetDetachOutput(palette);
     C3D_FrameEnd(0);
-    frame_open = C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    // A linked frame is presented once. Internal submissions need a queue wait, not another vblank.
+    frame_open = C3D_FrameBegin(linked_world ? 0 : C3D_FRAME_SYNCDRAW);
     C3D_RenderTargetSetOutput(target, GFX_TOP, GFX_LEFT, transfer_flags);
+    if (linked_bottom) C3D_RenderTargetSetOutput(palette, GFX_BOTTOM, GFX_LEFT, bottom_flags);
     if (perf_enabled) {
         perf.recycles++;
         perf.recycle_wait += svcGetSystemTick() - start;
     }
-    if (!frame_open) return false;
+    if (!frame_open) {
+        // Both outputs are attached again. Keep the last complete image and resume on the next frame.
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE_FAILED\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+        return false;
+    }
 
     // FrameBegin waited for the previous command queue. Clear Citro2D's saved texture
     // pointer before freeing any sheet, then continue without clearing the framebuffer.
     C2D_Prepare();
     begin_world_scene();
     world_pass++;
+    world_geometry = 0;
     if (!reported_recycle) {
         static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE\n";
         svcOutputDebugString(record, sizeof(record) - 1);
         reported_recycle = true;
     }
+    return true;
+}
+
+static bool reserve_geometry(unsigned objects) {
+    if (!frame_open) return false;
+    if (!linked_world) return true;
+    if (world_geometry + objects > world_geometry_limit) {
+        if (!recycle_world_pass()) return false;
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_LINKED_WORLD_BATCH buffer=retired\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+    }
+    world_geometry += objects;
     return true;
 }
 
@@ -430,6 +518,7 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
         for (int x = left; x < right;) {
             int tile_x = x / tile, col_end = (tile_x + 1) * tile;
             if (col_end > right) col_end = right;
+            if (!reserve_geometry(1)) return 0;
             C2D_SpriteSheet sheet = get_world_texture(page, tile_x, tile_y);
             if (!sheet) return 0;
             C2D_Image image = C2D_SpriteSheetGetImage(sheet, 0);
@@ -563,6 +652,7 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
             || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
             || left < 0 || top < 0 || width > world_atlas_sizes[page][0] - left
             || height > world_atlas_sizes[page][1] - top) return 0;
+    if (!reserve_geometry(8)) return 0;
     unsigned texture_width = 8, texture_height = 8;
     while (texture_width < (unsigned)width) texture_width *= 2;
     while (texture_height < (unsigned)height) texture_height *= 2;
@@ -643,6 +733,9 @@ int32_t m3ds_terrain_draw(int32_t page, int32_t left, int32_t top, int32_t width
                 || width > region->width - offset_x || height > region->height - offset_y) {
             continue;
         }
+#ifdef M3DS_WORLD_ATLAS
+        if (!reserve_geometry(1)) return 0;
+#endif
         C2D_Image image = C2D_SpriteSheetGetImage(sheet, region->index);
         const Tex3DS_SubTexture *parent = image.subtex;
         Tex3DS_SubTexture subtexture = {.width = width, .height = height};
@@ -736,6 +829,7 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
 #ifdef M3DS_WORLD_ATLAS
     if (!frame_open || id == 0 || width < 1 || width > canvas_texture_size
             || height < 1 || height > canvas_texture_size) return 0;
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -760,6 +854,9 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
 
 int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int32_t blend_mode) {
     if (!frame_open) return 0;
+#ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(2)) return 0;
+#endif
     set_world_blend(blend_mode);
     set_world_mix(0, 0);
     float x[4], y[4];
@@ -787,6 +884,9 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
     static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x"};
     static const unsigned sizes[] = {128, 256};
     if (!frame_open || (uint32_t)index >= sizeof(weather_noise) / sizeof(weather_noise[0])) return 0;
+#ifdef M3DS_WORLD_ATLAS
+    if (!reserve_geometry(1)) return 0;
+#endif
     if (!weather_noise[index]) {
         C2D_SpriteSheet loaded = C2D_SpriteSheetLoad(paths[index]);
         if (!loaded) return 0;
@@ -931,9 +1031,9 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
     if (status < 0) return 1;
     if (status == 0) return skip_unsupported_quad();
     if (!initialize_quad_shader()) return 0;
-    // The top-screen framebuffer stores the screen axes in reverse order.
+    // The screen framebuffer stores the screen axes in reverse order.
     C3D_Mtx projection;
-    Mtx_OrthoTilt(&projection, 0, target->frameBuf.height, target->frameBuf.width, 0, 1, -1, true);
+    Mtx_OrthoTilt(&projection, 0, world_target->frameBuf.height, world_target->frameBuf.width, 0, 1, -1, true);
     set_world_blend(blend_mode);
     set_world_mix(0, 0);
     static const int triangles[2][3] = {{0, 1, 2}, {2, 3, 0}};
@@ -986,7 +1086,7 @@ int32_t m3ds_terrain_draw_canvas_quad(int32_t id, int32_t revision, int32_t widt
     set_world_blend(blend_mode);
     set_world_mix(0, 0);
     C3D_Mtx projection;
-    Mtx_OrthoTilt(&projection, 0, target->frameBuf.height, target->frameBuf.width, 0, 1, -1, true);
+    Mtx_OrthoTilt(&projection, 0, world_target->frameBuf.height, world_target->frameBuf.width, 0, 1, -1, true);
     // Submit the source texels against the padded Citro3D texture dimensions.
     draw_quad_piece(tex, corners, 4, 0, 0, mix, &projection);
     static bool reported;
@@ -1019,7 +1119,7 @@ int32_t m3ds_terrain_draw_logic_display(int32_t id, int32_t revision, int32_t wi
     set_world_blend(blend_mode);
     set_world_mix(0, 0);
     C3D_Mtx projection;
-    Mtx_OrthoTilt(&projection, 0, target->frameBuf.height, target->frameBuf.width, 0, 1, -1, true);
+    Mtx_OrthoTilt(&projection, 0, world_target->frameBuf.height, world_target->frameBuf.width, 0, 1, -1, true);
     draw_quad_piece(tex, corners, 4, 0, 0, mix, &projection);
     draws++;
     return 1;
@@ -1033,6 +1133,11 @@ int32_t m3ds_terrain_draw_logic_display(int32_t id, int32_t revision, int32_t wi
 int32_t m3ds_terrain_end(void) {
     if (!frame_open) return 0;
     if (perf_enabled && perf.bottom_start) perf.bottom += svcGetSystemTick() - perf.bottom_start;
+    if (linked_bottom) {
+        // Re-mark the complete top image for display after any bottom atlas recycle.
+        C2D_Flush();
+        C3D_FrameDrawOn(target);
+    }
     C3D_FrameEnd(0);
     frame_open = false;
     if (perf_enabled) {
@@ -1605,6 +1710,56 @@ static bool catalog_label(const char *text, float x, float y, float scale, float
     C2D_TextOptimize(&label);
     C2D_DrawText(&label, C2D_WithColor | C2D_AlignCenter, x, y, 0.5f, scale, scale, color);
     return false;
+}
+
+void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size) {
+    if (!linked_bottom || !frame_open || !catalog_buffer) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_TextBufClear(catalog_buffer);
+    const u32 edge = C2D_Color32(71, 81, 90, 255);
+    const u32 control = C2D_Color32(38, 45, 52, 255);
+    const u32 text = C2D_Color32(233, 236, 238, 255);
+    const u32 accent = C2D_Color32(208, 170, 101, 255);
+    const float cursor_span = fmaxf(tile_size * scale, 5.0f);
+    const float cursor_left = screen_left + (cursor_x - world_left) * scale - cursor_span / 2;
+    const float cursor_top = screen_bottom - (cursor_y - world_bottom) * scale - cursor_span / 2;
+    C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, cursor_span, 1, accent);
+    C2D_DrawRectSolid(cursor_left, cursor_top + cursor_span - 1, 0.5f, cursor_span, 1, accent);
+    C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, 1, cursor_span, accent);
+    C2D_DrawRectSolid(cursor_left + cursor_span - 1, cursor_top, 0.5f, 1, cursor_span, accent);
+    C2D_DrawRectSolid(0, 192, 0.5f, 80, 24, edge);
+    C2D_DrawRectSolid(1, 193, 0.5f, 78, 22, follow ? accent : control);
+    catalog_label("Follow", 40, 198, 0.43f, 75, follow ? C2D_Color32(22, 26, 30, 255) : text);
+    C2D_DrawRectSolid(232, 192, 0.5f, 88, 24, edge);
+    C2D_DrawRectSolid(233, 193, 0.5f, 22, 22, control);
+    C2D_DrawRectSolid(256, 193, 0.5f, 40, 22, control);
+    C2D_DrawRectSolid(297, 193, 0.5f, 22, 22, control);
+    char factor[12];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    catalog_label("-", 244, 198, 0.43f, 20, text);
+    catalog_label(factor, 276, 198, 0.43f, 38, text);
+    catalog_label("+", 308, 198, 0.43f, 20, text);
+}
+
+void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
+    if (!linked_bottom || !frame_open || !catalog_buffer) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    const u32 accent = C2D_Color32(208, 170, 101, 255);
+    const float x = map_x * 0.8f, y = 24 + map_y * 0.8f;
+    C2D_DrawLine(x - 4, y, accent, x + 4, y, accent, 1, 0.5f);
+    C2D_DrawLine(x, y - 4, accent, x, y + 4, accent, 1, 0.5f);
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    C2D_TextBufClear(catalog_buffer);
+    const u32 control = C2D_Color32(38, 45, 52, 255);
+    const u32 text = C2D_Color32(233, 236, 238, 255);
+    C2D_DrawRectSolid(0, 216, 0.5f, 80, 24, control);
+    C2D_DrawRectSolid(240, 216, 0.5f, 80, 24, control);
+    catalog_label("View", 40, 222, 0.43f, 75, text);
+    catalog_label("Back", 280, 222, 0.43f, 75, text);
+    catalog_label("Map", 160, 6, 0.43f, 100, text);
 }
 
 static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {

@@ -119,6 +119,7 @@ PROCESSOR_EDITOR_EXACT = {
 
 SINGLEPLAYER_EXACT = {
     "research/upstream-runtime/src/singleplayer-custom-host/java/UpstreamStockMinimapReference.java",
+    "tools/verify_native_linked_camera.py",
     "tools/verify_upstream_singleplayer.py",
     "tools/verify_upstream_campaign_globe.py",
     "tools/UpstreamCampaignPlanetMeshes.java",

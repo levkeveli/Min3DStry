@@ -1634,6 +1634,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Replay linked world zoom and map offline and on stock Java
+        if: ${{ inputs.full_suite == true && !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'ground-zero' }}
+        run: |
+          rom=build/unified-smoke/upstream-probe.3dsx
+          root=build/offline-smoke/linked-camera
+          xvfb-run -a python3 tools/verify_native_linked_camera.py --rom "$rom" --output "$root/offline"
+          xvfb-run -a python3 tools/verify_native_linked_camera.py --rom "$rom" \
+            --server build/unified-smoke/server-release.jar --output "$root/live"
       - name: Replay the original full-world minimap, zoom, and pan
         if: ${{ inputs.full_suite == true && !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'ground-zero' }}
         run: |

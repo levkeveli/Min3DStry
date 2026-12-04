@@ -1,3 +1,5 @@
+import port.input.Arm11HidInput;
+import port.input.SelectGesture;
 import port.render.UpstreamCrackAtlas;
 import port.render.UpstreamFluidAtlas;
 import port.render.UpstreamLabelText;
@@ -79,6 +81,9 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamWeatherLayers weatherLayers = new UpstreamWeatherLayers();
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
+    private final Runnable drawLinkedWorld = () -> drawEntities(false);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
+    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -1632,6 +1637,22 @@ public final class UpstreamSinglePlayerApp {
             if (campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
                     && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) return true;
             int touch = UpstreamSinglePlayerInput.touch();
+            boolean linkedMapOwnsFrame = false;
+            if (linkedView != null) {
+                boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
+                linkedMapOwnsFrame = linkedView.mapOpen();
+                SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
+                linkedMapOwnsFrame |= linkedView.mapOpen();
+                input &= ~(UpstreamSinglePlayerInput.SAVE_PRESSED | (3 << 26));
+                if ((cameraInput.held() & SelectGesture.L) == 0) input &= ~UpstreamSinglePlayerInput.L_HELD;
+                if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
+                if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
+                if (!panel && !linkedMapOwnsFrame) {
+                    // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
+                    input = (input & ~0x1ffff) | (Arm11HidInput.axes() & 0xffff);
+                    touch = -1;
+                }
+            }
 
             var sector = Vars.state.rules.sector;
             int researchKeys = UpstreamSinglePlayerInput.L_HELD | UpstreamSinglePlayerInput.SAVE_PRESSED;
@@ -1646,7 +1667,10 @@ public final class UpstreamSinglePlayerApp {
             int axis = (byte)(input >> 8);
             int direction = axis > 60 && pauseAxis <= 20 ? -1 : axis < -60 && pauseAxis >= -20 ? 1 : 0;
             pauseAxis = axis;
-            if (pauseOpen) {
+            if (linkedMapOwnsFrame) {
+                moveInput.setZero();
+                if (unit != null) weaponInput.update(unit, moveInput, false, false);
+            } else if (pauseOpen) {
                 if (settingsOpen) {
                     if (direction != 0) settingsMenu.move(direction);
                     if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
@@ -1786,8 +1810,9 @@ public final class UpstreamSinglePlayerApp {
                     moveInput.limit(1f);
                 }
                 boolean mapWasOpen = minimapView.open();
-                if ((input & UpstreamSinglePlayerInput.R_PRESSED) != 0
-                        && (mapWasOpen || !buildingControls.blocksWeaponInput())) {
+                boolean toggleMap = linkedView == null && (input & UpstreamSinglePlayerInput.R_PRESSED) != 0
+                    && (mapWasOpen || !buildingControls.blocksWeaponInput());
+                if (toggleMap) {
                     if (mapWasOpen) {
                         minimapView.close();
                     } else {
@@ -1952,6 +1977,17 @@ public final class UpstreamSinglePlayerApp {
         }
         float x = unit == null ? Vars.player.x() : unit.x();
         float y = unit == null ? Vars.player.y() : unit.y();
+        if (linkedView != null && !pauseOpen && !minimapView.open() && !buildingControls.blocksWeaponInput()) {
+            var view = linkedView.view(x, y);
+            Core.camera.width = view.width();
+            Core.camera.height = view.height();
+            Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
+            advanceVisualState();
+            draws = 0;
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, !linkedView.mapOpen(), drawLinkedControls);
+            linkedView.frameDrawn();
+            return;
+        }
         viewport.moveTo(World.toTile(x) - viewport.width() / 2,
                         World.toTile(y) - viewport.height() / 2);
         Core.camera.width = viewport.width() * Vars.tilesize;
@@ -1998,6 +2034,10 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawEntities() {
+        drawEntities(true);
+    }
+
+    private void drawEntities(boolean showHud) {
         // Close a frame abandoned by a throw so the next frame starts clean.
         port.render.UpstreamBuildingLights.end();
         // Stock light accumulation spans the whole world pass, so unit and
@@ -2031,9 +2071,13 @@ public final class UpstreamSinglePlayerApp {
         } finally {
             Draw.sort(false);
         }
-        UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
+        if (showHud) UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
             worldLabel);
         if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
+        if (!showHud) {
+            port.render.UpstreamBuildingLights.end();
+            return;
+        }
         var orders = buildingControls.orders();
         orders.draw(viewport);
         var schematics = buildingControls.schematics();

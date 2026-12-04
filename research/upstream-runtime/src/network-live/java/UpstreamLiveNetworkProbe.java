@@ -130,6 +130,7 @@ public final class UpstreamLiveNetworkProbe {
     private final Mode mode;
     private final UpstreamPlayerIdentity identity;
     private final Consumer<Unit> frame;
+    private final InputRoute inputRoute;
     private final Supplier<UpstreamLiveBuildControls> building;
     private final Runnable reconnecting;
     private final Consumer<String> chat;
@@ -143,13 +144,20 @@ public final class UpstreamLiveNetworkProbe {
     private boolean loggedHiddenEntity;
     private long worldRequestTime;
 
+    record FrameInput(int buttons, int touch) {}
+
+    interface InputRoute {
+        FrameInput route(int input, int touch, long now);
+    }
+
     private UpstreamLiveNetworkProbe(Mode mode, Runnable deferredGraphics, Consumer<Unit> frame,
                                      Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                                      UpstreamChatInput chatInput, UpstreamPlayerIdentity identity, Consumer<Team> roundResult,
-                                     UpstreamServerAssets assets, Runnable reconnecting) {
+                                     UpstreamServerAssets assets, Runnable reconnecting, InputRoute inputRoute) {
         this.mode = mode;
         this.deferredGraphics = deferredGraphics;
         this.frame = frame;
+        this.inputRoute = inputRoute;
         this.building = building;
         this.chat = chat;
         this.chatInput = chatInput;
@@ -161,7 +169,7 @@ public final class UpstreamLiveNetworkProbe {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         var endpoint = endpointFile(args);
-        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null, null);
+        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null, null, null);
     }
 
     static Fi endpointFile(String[] args) {
@@ -171,7 +179,7 @@ public final class UpstreamLiveNetworkProbe {
     static ServerKick run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
                     Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                     UpstreamChatInput chatInput, Consumer<Team> roundResult, Runnable reconnecting,
-                    UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings)
+                    UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings, InputRoute inputRoute)
                     throws IOException, InterruptedException {
         String[] endpoint = address.trim().split("\\s+");
         if (endpoint.length < 2 || endpoint.length > 3) {
@@ -205,7 +213,7 @@ public final class UpstreamLiveNetworkProbe {
             var identity = UpstreamPlayerIdentity.load(directory, endpoint[0]);
             stage = "session";
             return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity,
-                roundResult, assets, reconnecting).run(host, port, app);
+                roundResult, assets, reconnecting, inputRoute).run(host, port, app);
         } catch (IOException | RuntimeException | LinkageError error) {
             Throwable cause = error;
             while (cause.getCause() != null) cause = cause.getCause();
@@ -628,13 +636,18 @@ public final class UpstreamLiveNetworkProbe {
             int input = Native.input();
             if (input < 0) return;
             int touch = Native.touch();
+            long now = System.nanoTime();
+            if (inputRoute != null && !awaitingWorld) {
+                var routed = inputRoute.route(input, touch, now);
+                input = routed.buttons();
+                touch = routed.touch();
+            }
             if (chatInput != null && (chatInput.open() || UpstreamChatInput.requested(input))) {
                 var message = chatInput.update(input, touch);
                 if (message != null) sendChat(message);
                 input = 0;
                 touch = -1;
             }
-            long now = System.nanoTime();
             if (frame == null && now - lastTcpSend >= TCP_KEEP_ALIVE_NS) {
                 keepAlive(1);
                 lastTcpSend = now;

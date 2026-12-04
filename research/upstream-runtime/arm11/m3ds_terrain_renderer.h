@@ -32,6 +32,10 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
                                        int32_t tint, int32_t mix, int32_t blend_mode);
 void m3ds_terrain_finish_terrain(void);
 int32_t m3ds_terrain_end(void);
+int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float height, int32_t tile_size);
+int32_t m3ds_terrain_linked_bottom(void);
+void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size);
+void m3ds_terrain_linked_map_controls(float map_x, float map_y);
 void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height, int32_t fullscreen);
 void m3ds_terrain_minimap_draw(float x, float y, float width, float height, int32_t fullscreen);
 int32_t m3ds_terrain_build_overlay(int32_t column, int32_t row, int32_t block, int32_t rotation,
