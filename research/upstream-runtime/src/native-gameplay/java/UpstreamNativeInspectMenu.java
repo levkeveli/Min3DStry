@@ -21,7 +21,7 @@ final class UpstreamNativeInspectMenu {
     private final UpstreamNativePossessionMenu possession = new UpstreamNativePossessionMenu();
     private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
-    private final BiFunction<String, Integer, String> editor;
+    private final UpstreamNativeTextEntry.Editor editor;
     private final UpstreamNativeLogicEditor logic;
     private Building linkSource;
     private boolean open, actions;
@@ -36,6 +36,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     UpstreamNativeInspectMenu(BiFunction<String, Integer, String> editor) {
+        this(UpstreamNativeTextEntry.immediate(editor));
+    }
+
+    UpstreamNativeInspectMenu(UpstreamNativeTextEntry.Editor editor) {
         this.editor = editor;
         logic = new UpstreamNativeLogicEditor(new Fi("/3ds/min3dstry/logic-clipboard.mlog"), editor);
     }

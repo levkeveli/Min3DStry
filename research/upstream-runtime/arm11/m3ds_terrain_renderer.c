@@ -1834,6 +1834,23 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
+void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
+    if (!linked_pane()) return;
+    C2D_DrawRectSolid(0, 0, 0.5f, 320, 240, C2D_Color32(24, 27, 32, 255));
+    linked_cell(8, 5, 304, 22, labels, false, true);
+    labels += strlen(labels) + 1;
+    linked_cell(8, 30, 304, 29, labels, false, fits != 0);
+    labels += strlen(labels) + 1;
+    for (int i = 0; i < 48; i++) {
+        bool footer = i >= 40;
+        int x = footer ? (i - 40) * 40 : (i % 10) * 32;
+        int y = footer ? 208 : 64 + (i / 10) * 36;
+        bool enabled = *labels && (i != 46 || fits);
+        linked_cell(x, y, footer ? 40 : 32, footer ? 32 : 36, labels, enabled && i == selected, enabled);
+        labels += strlen(labels) + 1;
+    }
+}
+
 void m3ds_terrain_linked_tabs(int32_t selected) {
     if (!linked_pane()) return;
     static const char *const labels[] = {"STATUS", "WORLD", "BUILD"};

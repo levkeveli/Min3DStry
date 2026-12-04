@@ -24,7 +24,7 @@ final class UpstreamNativeLogicEditor {
         "Move up", "Move down", "Delete");
 
     private final Fi clipboard;
-    private final BiFunction<String, Integer, String> editText;
+    private final UpstreamNativeTextEntry.Editor editText;
     private final Seq<LVar> variables = new Seq<>();
     private final List<String> valueRows = new ArrayList<>();
     private List<String> operandTokens = List.of();
@@ -37,6 +37,10 @@ final class UpstreamNativeLogicEditor {
     private boolean confirmFocused, pauseForEditor, targetVisible;
 
     UpstreamNativeLogicEditor(Fi clipboard, BiFunction<String, Integer, String> editText) {
+        this(clipboard, UpstreamNativeTextEntry.immediate(editText));
+    }
+
+    UpstreamNativeLogicEditor(Fi clipboard, UpstreamNativeTextEntry.Editor editText) {
         this.clipboard = clipboard;
         this.editText = editText;
     }
@@ -232,14 +236,8 @@ final class UpstreamNativeLogicEditor {
         switch (row) {
             case 0 -> apply(visible);
             case 1 -> setView(View.PROGRAM, 0);
-            case 2 -> {
-                if (pending.length() > UpstreamProcessorConfiguration.APPLET_CHARACTERS) {
-                    notice = "Long source. Use file import or instruction editing.";
-                    return;
-                }
-                String result = editText.apply(pending, UpstreamProcessorConfiguration.APPLET_CHARACTERS);
-                if (result != null) stageSource(result);
-            }
+            case 2 -> editText.request("Logic source", pending,
+                UpstreamProcessorConfiguration.MAX_SOURCE_BYTES, true, this::stageSource);
             case 3 -> importFile();
             case 4 -> {
                 if (clipboard.exists()) confirm(Confirmation.EXPORT);
@@ -297,8 +295,12 @@ final class UpstreamNativeLogicEditor {
     }
 
     private void editValue(int row) {
-        String result = editText.apply(valueRows.get(row), UpstreamProcessorConfiguration.APPLET_CHARACTERS);
-        if (result == null || result.equals(valueRows.get(row))) return;
+        editText.request("Logic operand", valueRows.get(row), UpstreamProcessorConfiguration.MAX_SOURCE_BYTES,
+            false, result -> stageValue(row, result));
+    }
+
+    private void stageValue(int row, String result) {
+        if (result.equals(valueRows.get(row))) return;
         var replacement = new ArrayList<>(valueRows);
         replacement.set(row, result);
         if (!program.replaceOperand(statement, operand, String.join("", replacement))) {

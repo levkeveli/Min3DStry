@@ -85,6 +85,7 @@ public final class UpstreamNativeDraftReference {
         verifyInspectDetails();
         verifyNativeLogic();
         verifyNativeSchematics();
+        verifyNativeKeyboard();
         verifyCommandSelectionBackend();
     }
 
@@ -417,9 +418,9 @@ public final class UpstreamNativeDraftReference {
         var message = tile.build;
         message.configure("Before");
         config.show(message);
-        config.input(1, -1, message, (original, limit) -> {
+        config.input(1, -1, message, (title, original, limit, multiline, accepted) -> {
             require(original.equals("Before") && limit == 400, "Message editor opens with the stock value and limit");
-            return "New text";
+            accepted.accept("New text");
         });
         require("Before".equals(message.config()), "The message editor stages without applying");
         config.input(0, touch(160, 110), null, null);
@@ -1114,6 +1115,34 @@ public final class UpstreamNativeDraftReference {
         library.input(1, -1);
         require(library.takePlacementEntry() && Vars.player.unit().plans().isEmpty(),
             "A opens World with the focused schematic preview and does not submit it");
+    }
+
+    private static void verifyNativeKeyboard() {
+        var keyboard = new UpstreamNativeTextEntry();
+        var accepted = new java.util.ArrayList<String>();
+        keyboard.show("Name", "ab", 12, false, false, accepted::add);
+        keyboard.input(1 << 9, -1);
+        keyboard.input(1 << 10, -1);
+        keyboard.input(0, touch(10, 108));
+        require(accepted.isEmpty() && keyboard.labels().get(1).equals("aQ|b"), "Stylus and caret stage an uppercase insertion");
+        keyboard.input(0, touch(260, 222));
+        require(accepted.equals(java.util.List.of("aQb")) && !keyboard.open(), "Done delivers the staged text once");
+
+        keyboard.show("Server password", "Secret7", 16, false, true, accepted::add);
+        require(keyboard.labels().get(1).equals("*******|"), "Password previews stay masked");
+        keyboard.input(0, touch(140, 220));
+        keyboard.input(2, -1);
+        require(accepted.size() == 1 && !keyboard.open(), "Cancel leaves the form value alone");
+
+        var original = "set result 0\n".repeat(200);
+        keyboard.show("Logic source", original, UpstreamProcessorConfiguration.MAX_SOURCE_BYTES, true, false, accepted::add);
+        keyboard.input(1 << 6, -1);
+        keyboard.input(1 << 4, -1);
+        keyboard.input(1 << 4, -1);
+        keyboard.input(1, -1);
+        keyboard.input(0, touch(260, 222));
+        require(accepted.get(1).equals(original + "\n"), "D-pad can add a line to a long program without truncating it");
+        System.out.println("UPSTREAM_NATIVE_KEYBOARD touch=ok focus=ok cancel=ok masked=ok long=ok");
     }
 
     private static void verifyCommandSelectionBackend() {
