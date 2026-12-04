@@ -2053,6 +2053,17 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
     }
 }
 
+static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
+                                int32_t next, uint32_t enabled_rows) {
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 80, 24, "Previous", false, previous);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, next);
+}
+
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
@@ -2064,13 +2075,21 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
         return;
     }
-    for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
-        rows += strlen(rows) + 1;
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+}
+
+void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
+                                  int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser) {
+    if (!linked_pane()) return;
+    if (browser) {
+        linked_cell(8, 27, 40, 24, "L <", false, true);
+        linked_cell(48, 27, 152, 24, heading, false, true);
+        linked_cell(200, 27, 40, 24, "> R", false, true);
+        linked_cell(240, 27, 72, 24, "X Search", false, true);
+    } else {
+        linked_cell(8, 27, 304, 24, heading, false, true);
     }
-    linked_cell(0, 216, 80, 24, "Previous", false, previous);
-    linked_cell(80, 216, 160, 24, "Back", false, true);
-    linked_cell(240, 216, 80, 24, "Next", false, next);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,

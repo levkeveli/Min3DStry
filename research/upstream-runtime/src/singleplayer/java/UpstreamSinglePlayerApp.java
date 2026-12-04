@@ -1714,10 +1714,8 @@ public final class UpstreamSinglePlayerApp {
                                 return true;
                             }
                         }
-                        case SETTINGS, DATABASE -> {
-                            boolean keep = sessionAction == UpstreamNativeSessionMenu.Action.SETTINGS
-                                ? chooseTitleSettings(Core.settings) : new UpstreamCoreDatabaseMenu(target).run();
-                            if (!keep) return false;
+                        case SETTINGS -> {
+                            if (!chooseTitleSettings(Core.settings)) return false;
                             previousTime = System.nanoTime();
                             accumulator = 0L;
                             continue;
