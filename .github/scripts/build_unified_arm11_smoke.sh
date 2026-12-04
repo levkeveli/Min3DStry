@@ -130,7 +130,7 @@ numa=()
 [[ -z "${M3DS_DOCKER_CPUSET_CPUS:-}" ]] || numa+=(--cpuset-cpus "$M3DS_DOCKER_CPUSET_CPUS")
 [[ -z "${M3DS_DOCKER_CPUSET_MEMS:-}" ]] || numa+=(--cpuset-mems "$M3DS_DOCKER_CPUSET_MEMS")
 docker run --rm "${numa[@]}" -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  -e M3DS_RELAX_POINTER_TYPES=1 "$M3DS_SMOKE_DEVKIT_IMAGE" \
+  -e M3DS_RELAX_POINTER_TYPES=1 -e M3DS_ARM11_OPT=-O2 "$M3DS_SMOKE_DEVKIT_IMAGE" \
   bash research/upstream-runtime/arm11/build.sh research/upstream-runtime/build/generated/teavm/c \
     build/smoke-arm11 --unified build/smoke-assets
 for face in right left top bottom front back; do
