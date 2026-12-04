@@ -1599,7 +1599,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.full_suite != true && '["ground-zero"]' || needs.changes.outputs.run_research_tree == 'true' && '["ground-zero","campaign","research"]' || '["ground-zero","campaign"]') }}
+        # Routine verification exercises Ground Zero. Campaign and research
+        # scenarios run when the extended suite is dispatched.
+        suite: ${{ fromJSON(inputs.full_suite == true && (needs.changes.outputs.run_research_tree == 'true' && '["ground-zero","campaign","research"]' || '["ground-zero","campaign"]') || '["ground-zero"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1740,6 +1742,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Routine verification uses core. Full dispatches fan out the longer replays.
         suite: ${{ fromJSON(inputs.full_suite == true && needs.changes.outputs.run_net == 'true' && '["session","discovery","buildings","host-audio"]' || (inputs.public_community_tls == true && '["core","discovery"]' || '["core"]')) }}
     steps:
       - uses: actions/checkout@v4

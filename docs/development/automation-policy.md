@@ -120,7 +120,9 @@ Azahar 2126.2 in New 3DS mode.
 Run `Upstream ARM11 smoke` manually with `full_suite=true` before a release or
 for targeted investigation. This adds the standalone JVM and generated-C
 diagnostics and the longer campaign, research, processor, discovery, building,
-and hosting replays. Replay evidence archives include the group name. Set
+and hosting replays. Replay evidence archives include the group name. The extended replays refresh
+feature evidence when dispatched. The routine run covers the core journeys
+listed above. Set
 `full_suite=false` to run the routine replays, or select a dedicated dispatch
 option for the processor, mod, or public directory checks.
 
@@ -165,7 +167,9 @@ hold. Moves from outside `site/`, changes to the dashboard generator, and
 maintainer holds follow the normal policy.
 
 The policy gate and `main-verify-alert.yml` both check the latest same-repo
-push or manual run for each heavy workflow. A previous first-parent commit
+push or manual run for each heavy workflow by workflow filename, using
+`main` commits. PR-head workflow runs and individual matrix job names are
+unused by this gate. A previous first-parent commit
 can supply the result only when its Git tree matches the current tree at
 every path outside `site/`. The lookup stops at the first difference. A
 missing, pending, cancelled or failed run blocks runtime PRs, as does
@@ -198,5 +202,6 @@ from the main verification hold, including any existing
 apply. The alert creates both verification labels and clears them once main
 is green.
 
-Separately, `pr-triage.yml` checks open PRs targeting `main` every six hours
-and moves PRs with more than seven days of inactivity to draft.
+Separately, `pr-triage.yml` checks open PRs targeting `main` every six hours.
+It can retry a failed legacy heavy PR run once per head SHA and moves PRs
+with more than seven days of inactivity to draft.
