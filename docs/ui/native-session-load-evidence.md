@@ -16,16 +16,32 @@ after confirmation in this replay, with Azahar still running.
 | Ground Zero | ![Ground Zero with the bottom Load Game picker](evidence/native-session-load/serpulo-picker.png) | ![Ground Zero reload confirmation with Back focused](evidence/native-session-load/serpulo-confirm.png) |
 | Onset | ![Onset with the bottom Load Game picker](evidence/native-session-load/erekir-picker.png) | ![Onset reload confirmation with Back focused](evidence/native-session-load/erekir-confirm.png) |
 
-The grouped JVM fixture separately covers listing, paging and confirming
-regular stock saves, including unavailable entries. The campaign replay
-does not exercise regular saves on New 3DS. Physical verification remains
-pending.
+## Named PC saves
 
-Run the replay with the stock Serpulo and Erekir campaign fixtures, a v160.8
+A separate replay on the same ROM started in Glacier with 17 copper, opened
+Load Game, canceled the first prompt, and confirmed loading the newest save,
+Caldera Test. The list showed the two valid named PC saves and the current
+quick save. The selected world reopened with 41 copper, and Session Save
+wrote back to Caldera Test. The original PC file became its backup. The other
+regular save, quick save and campaign file were unchanged. Stock v160.8
+reopened the new Caldera save and confirmed its survival rules and inventory.
+
+![The bottom-screen save picker shows the two named PC saves and the current quick save](evidence/native-session-load/named-save-list.png)
+
+The grouped JVM fixture also covers paging and unavailable entries.
+Physical New 3DS verification remains pending.
+
+Run the campaign replay with the stock Serpulo and Erekir campaign fixtures, a v160.8
 server JAR and the corresponding ARM11 ROM.
 
 ```sh
 python3 tools/verify_upstream_campaign_research.py \
   --native-session --reload-sector --rom <rom> --fixtures <fixture-directory> \
   --server <server-release.jar> --output-dir <directory>
+```
+
+Run the named-save replay with the original default map directory.
+
+```sh
+python3 tools/verify_stock_custom_save_slots.py   --native-session --rom <rom> --maps <default-map-directory>   --server <server-release.jar> --output <directory>
 ```
