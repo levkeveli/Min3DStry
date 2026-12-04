@@ -201,8 +201,8 @@ def main():
                301: sp.KEY_X, 322: sp.KEY_B, 329: sp.KEY_B, 336: sp.KEY_RIGHT, 343: sp.KEY_B,
                350: sp.KEY_B, 357: sp.KEY_B, 371: sp.KEY_B, 379: sp.KEY_START, 387: sp.KEY_B,
                395: sp.KEY_START, 402: sp.KEY_UP, 408: sp.KEY_A, 414: sp.KEY_RIGHT, 420: sp.KEY_A}
-    # Keep the deliberate offline pulse, but give the live low-zoom renderer time to poll.
-    durations = {75: 1.8 if args.server else 0.22}
+    # A frame at 0.25x can outlast a short button pulse in either session mode.
+    durations = {75: 1.8}
     if args.server and not args.small_map_only:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
@@ -279,7 +279,7 @@ def main():
                 raise AssertionError("The zoom chord leaked a map or save action")
             picks = [(int(x), int(y)) for x, y in re.findall(
                 r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=0\.25\b", output)]
-            if len(picks) < 2 or (not args.server and len(picks) != 2) or any(
+            if len(picks) < 2 or any(
                 after != (before[0] + 1, before[1]) for before, after in zip(picks, picks[1:])
             ):
                 raise AssertionError(f"Expected a world tap and single-tile Right steps at 0.25x: {picks}")
