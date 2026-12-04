@@ -141,7 +141,7 @@ def replay(args, model, azahar, config, log):
         original = re.search(r"floor=([\w-]+)", undo.split("action=undo x=75 y=125")[-1]).group(1)
         replacement = re.search(r"floor=([\w-]+)", redo.split("action=redo x=75 y=125")[-1]).group(1)
         if original == replacement:
-            raise AssertionError("The pencil left the stock Glacier floor unchanged")
+            raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
