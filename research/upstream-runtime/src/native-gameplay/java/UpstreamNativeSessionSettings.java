@@ -113,7 +113,11 @@ final class UpstreamNativeSessionSettings {
                 + ((pressed & r) != 0 ? 10 : 0) - ((pressed & l) != 0 ? 10 : 0);
             UpstreamStockSettings.adjust(settings, slider, steps);
         }
-        changed |= current != UpstreamStockSettings.number(settings, slider);
+        int amount = UpstreamStockSettings.number(settings, slider);
+        if (amount != current) {
+            changed = true;
+            System.out.println("UPSTREAM_NATIVE_SETTINGS key=" + slider.key() + " value=" + amount);
+        }
     }
 
     void draw(UpstreamTerrainRenderProbe target) {

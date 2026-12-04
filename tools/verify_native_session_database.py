@@ -29,7 +29,18 @@ def record_movie(args, movie):
         start + 47: (112, 117),  # r
         start + 52: (260, 225),  # Done
     }
-    write_movie(movie, "new3ds", live=bool(args.server), seconds=start + 95, taps=taps, buttons=buttons)
+    length = start + 95
+    if args.verify_settings:
+        buttons.update({start + 93: sp.KEY_START, start + 141: sp.KEY_B, start + 148: sp.KEY_B,
+                        start + 155: sp.KEY_B, start + 162: sp.KEY_B})
+        if args.server:
+            taps[start + 100] = (274, 225)  # Second live Session page
+        taps.update({start + 107: (160, 62 if args.server else 137),  # Settings
+                     start + 115: (160, 112),  # Sound
+                     start + 123: (160, 86),   # Music volume
+                     start + 132: (160, 98)})  # Half volume
+        length = start + 175
+    write_movie(movie, "new3ds", live=bool(args.server), seconds=length, taps=taps, buttons=buttons)
 
 
 def replay(args):
@@ -74,6 +85,13 @@ def replay(args):
         capture(rpc, args.output / "database-copper.png", (49, 271), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=false", 35)
         sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 25)
+        if args.verify_settings:
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SETTINGS open=true", 40)
+            capture(rpc, args.output / "session-settings.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SETTINGS key=musicvol value=50", 40)
+            capture(rpc, args.output / "session-settings-volume.png", (49, 271), 6)
+            sp._wait_for_log(log, proc,
+                rf"(?s)UPSTREAM_NATIVE_SETTINGS open=false.*?UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 38)
         if server is not None and server.poll() is not None:
             raise AssertionError("The stock server exited during the live database replay")
         print(f"UPSTREAM_NATIVE_DATABASE_REPLAY model=new3ds live={live} list=visible keyboard=visible copper=visible resumed=true")
@@ -101,6 +119,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Use the stock v160.8 PC server for a live Glacier replay")
     parser.add_argument("--java", default="java")
+    parser.add_argument("--verify-settings", action="store_true", help="Also exercise the native Session Settings editor")
     parser.add_argument("--port", type=int, default=16733)
     args = parser.parse_args()
     args.output.mkdir(parents=True)
