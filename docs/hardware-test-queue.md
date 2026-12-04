@@ -38,7 +38,7 @@ The procedure and evidence schema are in
 
 **No new New 3DS hardware testing is scheduled until every mechanics entry is
 `live-arm11` (or complete) and the remaining implementation gaps are closed.**
-The artifact below is staged for that point; it is not an active test request.
+The previously staged emulator candidate is a reference for the earlier hardware queue.
 
 ### Native controls acceptance
 
