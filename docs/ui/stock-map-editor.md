@@ -110,3 +110,10 @@ content ID 74. The first Undo and Redo still reported Crater Stone and the
 trace did not report applying the record at that tile. The diagnostic can
 now log the number of entries passed to the stock undo and redo loops and
 the decoded position of each applied record. Enable it with `--trace-undo`.
+
+The [expanded ARM11 trace](https://github.com/levkeveli/Min3DStry/actions/runs/47435126675)
+showed that the stock stack contained one entry and that the write recorded
+Ice at (75, 125). The read produced (0, 0) and value 4096150 when Undo consumed
+it. The handheld now stores each packed `TileOp` as a pair of 32-bit words.
+The original operation order, tile changes and undo/redo history remain in
+the stock implementation. The storage fix awaits a New 3DS replay.
