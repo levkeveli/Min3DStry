@@ -34,7 +34,7 @@ final class UpstreamMapEditorApp {
     private final Fi mapDirectory;
     private final Arm11MapEditor editor = new Arm11MapEditor();
     private final UpstreamNativeEditorSession session;
-    private final UpstreamNativeEditorTools tools = new UpstreamNativeEditorTools();
+    private final UpstreamNativeEditorTools tools = new UpstreamNativeEditorTools(editor);
     private final IntSeq linePreview = new IntSeq();
     private boolean stylusStroke, buttonLine;
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
@@ -133,7 +133,7 @@ final class UpstreamMapEditorApp {
             var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, previousPanel != panel, stylusStroke);
             previousPanel = panel;
             if (tools.open()) {
-                tools.input(pressed, touch);
+                tools.input(sample.pressed(), touch);
             } else if (session.open()) {
                 var action = session.input(pressed, touch);
                 switch (action) {

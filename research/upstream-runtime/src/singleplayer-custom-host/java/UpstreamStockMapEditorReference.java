@@ -3,6 +3,8 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
+import mindustry.game.Team;
+import port.input.SelectGesture;
 import mindustry.io.MapIO;
 
 /** Exercise the original editor and the output of its stock map writer. */
@@ -52,7 +54,7 @@ public final class UpstreamStockMapEditorReference {
     }
     private static void verifyNativeTools(Arm11MapEditor editor) {
         editor.beginEdit(32, 32);
-        var menu = new UpstreamNativeEditorTools();
+        var menu = new UpstreamNativeEditorTools(editor);
         menu.show();
         menu.input(1 << 7, -1);
         menu.input(1, -1);
@@ -122,8 +124,35 @@ public final class UpstreamStockMapEditorReference {
         if (menu.selected() != EditorTool.spray || menu.selected().mode != 0) {
             throw new AssertionError("Spray exposes its stock Replace mode");
         }
+        menu.show();
+        menu.input(SelectGesture.R, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(150, 54 + Team.crux.id * 26 + 4));
+        menu.input(1 << 7, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(150, 110));
+        menu.input(2, -1);
+        if (menu.open() || editor.drawTeam != Team.crux || editor.rotation != 2) {
+            throw new AssertionError("Controller and touch select a stock team and rotation");
+        }
+        editor.beginStroke(EditorTool.pencil, 16, 16, Blocks.conveyor);
+        if (!editor.finishStroke(true) || editor.tile(16, 16).team() != Team.crux
+            || editor.tile(16, 16).build.rotation != 2) {
+            throw new AssertionError("Stock Pencil uses the selected team and rotation");
+        }
+        editor.undo();
+        if (editor.tile(16, 16).block() != Blocks.air) {
+            throw new AssertionError("Rotated stock building participates in undo");
+        }
+        editor.redo();
+        var restored = editor.tile(16, 16);
+        if (restored.block() != Blocks.conveyor) {
+            throw new AssertionError("Stock redo restores the placed block: " + restored.block().name);
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_STOCK_REDO team=" + restored.team().name
+            + " rotation=" + restored.build.rotation);
         EditorTool.line.mode = EditorTool.eraser.mode = EditorTool.spray.mode = -1;
-        System.out.println("UPSTREAM_NATIVE_EDITOR_TOOLS chooser=touch,button line=stock pencil_drag=undo fill=stock picker=stock erase_ores=stock spray_mode=stock");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_TOOLS chooser=touch,button line=stock pencil_drag=undo fill=stock picker=stock erase_ores=stock spray_mode=stock team=stock rotation=stock");
     }
 
     private static void verifyNativeSession(Arm11MapEditor editor) {

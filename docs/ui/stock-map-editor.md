@@ -33,6 +33,7 @@ active tool, current block, zoom and labelled editor actions.
 | SELECT + L / R | Step the editor zoom down / up |
 | A / B | Apply the active tool / normal eraser or cancel a staged line |
 | ZL / Tools | Select a stock tool and mode |
+| R / Next in the tool selector | Open Paint options for stock team and rotation |
 | X / Y | Undo / redo |
 | START / Editor menu | Open the bottom-screen session |
 | Touch the canvas | Apply the stock tool, including drag strokes and line preview |
@@ -46,7 +47,9 @@ requires an unused filename.
 
 The JVM reference creates a new stock map, tests pencil, eraser, undo and
 redo, then opens the original Glacier, edits a tile and reopens the export.
-Use the usual pinned upstream runtime options with
+The host test also confirms that the stock Pencil applies the selected team
+and rotation. Redo of a newly placed conveyor restores its team and uses the
+stock default rotation. Use the usual pinned upstream runtime options with
 `runStockMapEditorJvm --args='<stock-map.msav> <new-export.msav>'`.
 
 The [devkitARM build](https://github.com/levkeveli/Min3DStry/actions/runs/45191797017)

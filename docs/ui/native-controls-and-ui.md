@@ -202,7 +202,9 @@ cursor with A or **Apply tool**. Pencil, Eraser and Spray interpolate between
 stylus samples and group each stroke into one undo step. Line previews its
 stock path while dragging, then applies on lift. For a controller line, press
 A to anchor, move the cursor, and press A again to apply. B cancels an anchored
-line. L/R select a block, X/Y undo and redo, and B otherwise uses the normal
+line. Within the tool selector, R or **Next** opens the paint options for
+the stock team and rotation. On the canvas, L/R select a block, X/Y undo and
+redo, and B otherwise uses the normal
 Eraser. Picker selects the stock block, floor or overlay under the cursor.
 
 ## 13. Input ownership, accessibility and state safety
