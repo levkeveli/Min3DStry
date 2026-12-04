@@ -1634,11 +1634,15 @@ jobs:
           compression-level: 0
 
   offline-smoke:
-    name: ARM11 smoke - offline and saves
+    name: ARM11 smoke - offline and saves (${{ matrix.suite }})
     needs: [changes, unified-build]
     if: needs.changes.outputs.run_save == 'true' || needs.changes.outputs.run_singleplayer == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.run_research_tree == 'true' && '["ground-zero","campaign","research"]' || '["ground-zero","campaign"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1650,6 +1654,7 @@ jobs:
       - id: offline-emulator
         run: bash .github/scripts/setup_smoke_azahar.sh
       - name: Ground Zero movement, mining, building, database and save/reload
+        if: matrix.suite == 'ground-zero'
         run: |
           for attempt in 1 2; do
             if xvfb-run -a python3 tools/verify_upstream_singleplayer.py \
@@ -1669,7 +1674,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Replay the original full-world minimap, zoom, and pan
-        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'ground-zero' }}
         run: |
           replay() {
             xvfb-run -a python3 tools/verify_stock_fullscreen_minimap.py \
@@ -1685,7 +1690,7 @@ jobs:
             sleep 2
           done
       - name: Recover Frozen Forest from its stock backup after primary truncation
-        if: needs.changes.outputs.run_campaign_resume == 'true'
+        if: matrix.suite == 'campaign' && needs.changes.outputs.run_campaign_resume == 'true'
         run: |
           fixtures="$RUNNER_TEMP/campaign-backup-fixtures"
           rom=build/unified-smoke/upstream-probe.3dsx
@@ -1694,14 +1699,14 @@ jobs:
           xvfb-run -a python3 tools/verify_upstream_campaign_resume.py --truncated-primary --model new3ds \
             --rom "$rom" --server "$server" --fixtures "$fixtures" --output-dir build/offline-smoke/campaign-backup
       - name: Replay campaign lighting, both stock globes, and The Onset launch
-        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.offline-emulator.outcome == 'success' && matrix.suite == 'campaign' }}
         run: >-
           xvfb-run -a python3 tools/verify_upstream_campaign_globe.py
           --rom build/unified-smoke/upstream-probe.3dsx
           --server build/unified-smoke/server-release.jar
           --output build/offline-smoke/campaign-globe
       - name: Replay stock research on Serpulo and Erekir
-        if: needs.changes.outputs.run_research_tree == 'true'
+        if: matrix.suite == 'research' && needs.changes.outputs.run_research_tree == 'true'
         run: |
           root=build/offline-smoke/campaign-research
           rom=build/unified-smoke/upstream-probe.3dsx
@@ -1713,7 +1718,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: arm11-offline-smoke-evidence
+          name: arm11-offline-smoke-evidence-${{ matrix.suite }}
           path: |
             build/offline-smoke/
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
@@ -1768,11 +1773,15 @@ jobs:
             ${{ runner.temp }}/smoke-data/azahar-emu/log/
 
   live-smoke:
-    name: ARM11 smoke - multiplayer and audio
+    name: ARM11 smoke - multiplayer and audio (${{ matrix.suite }})
     needs: [changes, unified-build]
     if: needs.changes.outputs.run_net == 'true' || needs.changes.outputs.run_audio == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.changes.outputs.run_net == 'true' && '["session","discovery","buildings","host-audio"]' || (inputs.public_community_tls == true && '["discovery","host-audio"]' || '["host-audio"]')) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1788,7 +1797,7 @@ jobs:
       - run: bash .github/scripts/setup_smoke_azahar.sh
         id: live-emulator
       - name: Stock server handshake, protocol mismatch, sessions and compression
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'session' && needs.changes.outputs.run_net == 'true'
         shell: bash
         run: |
           python3 tools/verify_upstream_net.py --server-jar build/unified-smoke/server-release.jar |
@@ -1797,7 +1806,7 @@ jobs:
           grep -F 'DECODE_PKT_OK ' "$RUNNER_TEMP/net-session.log"
           grep -F 'compression=1 ' "$RUNNER_TEMP/net-session.log"
       - name: Title-screen join, movement, wave state and leave on the stock v160.8 server
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'session' && needs.changes.outputs.run_net == 'true'
         run: |
           replay() {
             xvfb-run -a python3 tools/verify_upstream_live_net.py \
@@ -1812,7 +1821,7 @@ jobs:
             sleep 2
           done
       - name: Stream stock map assets to the client
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' && matrix.suite == 'host-audio' }}
         run: |
           bundle=$(mktemp -d "$RUNNER_TEMP/live-assets.XXXXXX")
           replay() {
@@ -1830,7 +1839,7 @@ jobs:
             sleep 2
           done
       - name: Join a saved PC server and verify the edited list in stock Java
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' && matrix.suite == 'discovery' }}
         run: |
           root="$RUNNER_TEMP/remote-servers-replay"
           mkdir -p "$root/classes" "$root/fixture"
@@ -1855,7 +1864,7 @@ jobs:
           java -cp "$root/classes:$jar" UpstreamSavedServersReference --check-fixture \
             build/unified-smoke/upstream-live-net/saved-servers 16686
       - name: Join a stock PC game from the recovered community directory
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' && matrix.suite == 'discovery' }}
         run: |
           root="$RUNNER_TEMP/community-directory-replay"
           mkdir -p "$root/classes" "$root/cache"
@@ -1880,7 +1889,7 @@ jobs:
           java -cp "$root/classes:$jar" UpstreamCommunityDirectoryReference --check-replay \
             build/unified-smoke/upstream-live-net/community-servers
       - name: Fetch the official community directory over New 3DS HTTPS
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.public_community_tls == true }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && inputs.public_community_tls == true && matrix.suite == 'discovery' }}
         run: |
           rom=build/unified-smoke/upstream-probe.3dsx
           xvfb-run -a python3 tools/verify_stock_community_tls.py \
@@ -1895,7 +1904,7 @@ jobs:
             --rom "$rom" --azahar "$AZAHAR_BIN" --output build/community-tls-smoke/mirror \
             --expected-endpoint 1
       - name: Replay the stock match result and rotate maps without reconnecting
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'host-audio' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_stock_live_rotation.py
           --server build/unified-smoke/server-release.jar
@@ -1903,14 +1912,14 @@ jobs:
           --terrain-atlas build/unified-smoke/sprites.aatls
           --azahar "$AZAHAR_BIN" --output build/unified-smoke/upstream-live-net/rotation
       - name: Stock silicon crafting snapshots and live building draw
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'buildings' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_stock_live_crafting.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/live-crafting
       - name: Draw all seven stock Erekir Constructor cargo blocks
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'session' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_upstream_live_net.py
           --server build/unified-smoke/server-release.jar
@@ -1918,28 +1927,28 @@ jobs:
           --terrain-atlas build/unified-smoke/sprites.aatls --azahar "$AZAHAR_BIN"
           --unified-boot --model new3ds --controls --carried-buildings --constructor-cargo
       - name: Stock heat and factory progress bars in both game modes
-        if: needs.changes.outputs.run_net == 'true'
+        if: matrix.suite == 'buildings' && needs.changes.outputs.run_net == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_stock_building_bars.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/building-bar-smoke
       - name: Inspect the original assembler plans in offline and stock Java sessions
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_net == 'true' && matrix.suite == 'buildings' }}
         run: >-
           xvfb-run -a python3 tools/verify_stock_assembler_inspection.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --azahar "$AZAHAR_BIN" --output build/assembler-inspection-smoke
       - name: Stock offline campaign audio
-        if: needs.changes.outputs.run_audio == 'true'
+        if: matrix.suite == 'host-audio' && needs.changes.outputs.run_audio == 'true'
         run: >-
           xvfb-run -a python3 tools/verify_offline_stock_audio.py
           --server build/unified-smoke/server-release.jar
           --rom build/unified-smoke/upstream-probe.3dsx
           --output build/audio-smoke --model new3ds
       - name: Join and play on the New 3DS host from stock Java
-        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_hosted_world == 'true' }}
+        if: ${{ !cancelled() && steps.live-emulator.outcome == 'success' && needs.changes.outputs.run_hosted_world == 'true' && matrix.suite == 'host-audio' }}
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/Mindustry.jar" \
             https://github.com/Anuken/Mindustry/releases/download/v160.8/Mindustry.jar
@@ -1952,7 +1961,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: arm11-live-smoke-evidence
+          name: arm11-live-smoke-evidence-${{ matrix.suite }}
           path: |
             build/audio-smoke/
             build/hosted-world-smoke/

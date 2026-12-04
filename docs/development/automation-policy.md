@@ -109,23 +109,28 @@ continues to select its own checks for the standalone runtime.
 ## ARM11 smoke scope
 
 The scope job selects checks from the changed paths on PRs and main pushes.
-Shared runtime changes run three smoke jobs. The unified build stages pinned
-v160.8 inputs, verifies packaged stock audio, and publishes one ROM with the
-matching server JAR and atlas metadata. The offline job replays Ground Zero
-and saves and reloads it. Campaign save or fixture changes also replay
-Frozen Forest from its stock backup and check that the replacement preserves
-that backup. The stock Java server reopens the resulting save. The multiplayer
-and audio job checks a stock-server session and replays stock campaign audio. Both replay jobs download the same
-ROM and use checksum-pinned Azahar 2126.2 in New 3DS mode on separate GitHub-hosted runners.
+The unified build stages pinned v160.8 inputs, verifies packaged stock audio,
+and publishes one ROM with the matching server JAR and atlas metadata.
+Offline replay jobs run Ground Zero and the minimap, campaign globe and save
+recovery, and research progression in parallel. Campaign save or fixture
+changes also replay Frozen Forest from its stock backup and verify the
+replacement preserves it. The stock Java server reopens the resulting save.
 
-Live audio changes select the multiplayer and audio job. Live graphics and
-client changes select both replay jobs. Narrow changes to standalone probes
+The multiplayer and audio jobs run the session, server discovery, building
+rendering, and hosting/audio replays in parallel. Audio-only changes run the
+hosting/audio group. Every replay job downloads the same ROM and uses
+checksum-pinned Azahar 2126.2 in New 3DS mode on a separate GitHub-hosted
+runner. Evidence archives include the group name. A failed group leaves the
+other groups running so they can still publish their evidence.
+
+Live audio changes select the multiplayer and audio replays. Live graphics and
+client changes select both replay families. Narrow changes to standalone probes
 still select their corresponding checks. Runtime Markdown updates alone
 skip the workflow's heavy jobs. Shared inputs, workflow edits, and unavailable
-change lists select both unified replay jobs. Manual dispatch defaults to
+change lists select both unified replay families. Manual dispatch defaults to
 `full_suite=true` and also runs the standalone matrix, including the
 independent JVM and generated-C reference comparisons. Set
-`full_suite=false` to run only the unified build and both replays.
+`full_suite=false` to run only the unified build and the scoped replay groups.
 
 The unified New 3DS multiplayer replay holds START for five emulated seconds
 after the movement inputs. It requires both the client leave marker and the
