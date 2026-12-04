@@ -136,8 +136,13 @@ def replay(args, model, azahar, config, log):
             if args.native_overview:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=0\.5\b", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP open=true factor=1\.0\b", 25)
-                capture(rpc, output / "editor-overview.png", (45, 460), 12)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5\b", 25)
+                overview_image = output / "editor-overview.png"
+                capture(rpc, overview_image, (45, 460), 12)
+                unused_footer = (200, 460)
+                colors = sp.az.inspect_png(overview_image.read_bytes(), (unused_footer,))
+                if colors["samples"][unused_footer] != (21, 25, 29):
+                    raise AssertionError("Expected the editor overview's empty middle footer")
                 sp._wait_for_log(log, emulator,
                     r"UPSTREAM_NATIVE_EDITOR_OVERVIEW view=\d+,\d+ canvasZoom=0\.5\b", 25)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)

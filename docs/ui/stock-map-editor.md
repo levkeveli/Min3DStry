@@ -79,7 +79,12 @@ any staged controller line. Use `--native-tools` to also choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
 Use `--native-overview` to replay independent zoom, View and Reset 1x in the
-same run. New 3DS emulator verification for the overview is pending.
+same run. The [New 3DS overview build](https://github.com/levkeveli/Min3DStry/actions/runs/47430352856)
+logged opening the overview at its independent 1× zoom while the canvas was
+at 0.5×. Zooming the overview changed it to 1.5×. View centred the canvas on
+(81, 128) at 0.5×, and Reset returned the canvas to 1×. The tested ROM's
+SHA-256 was `7749FFBFEA3E76B1A0A391F43EE3D340018A118809DB0C22CBA1099253B49339`.
+The grouped replay still fails on Undo as described below.
 
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
 used revision `0d3cb85510adbb9aa55916e094d2541b77f50c1a` and ROM SHA-256
