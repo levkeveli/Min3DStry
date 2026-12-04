@@ -59,9 +59,15 @@ final class UpstreamNativeSaveSlots {
             boolean tapped = touch >= 0 && y >= 110 && y < 150;
             if (cancel || tapped || (pressed & a) != 0) {
                 confirming = false;
-                if (cancel || (tapped ? x < 160 : !confirmFocus)) return null;
+                if (cancel || (tapped ? x < 160 : !confirmFocus)) {
+                    System.out.println("UPSTREAM_NATIVE_LOAD confirm=cancelled");
+                    return null;
+                }
                 var file = saves.get(selected).file();
-                if (valid(file)) return new Load(file, !campaign, campaign ? 0 : saves.size());
+                if (valid(file)) {
+                    System.out.println("UPSTREAM_NATIVE_LOAD confirm=accepted");
+                    return new Load(file, !campaign, campaign ? 0 : saves.size());
+                }
                 notice = "Save is unavailable";
             }
             return null;
@@ -89,6 +95,7 @@ final class UpstreamNativeSaveSlots {
         if (tapped) selected = row;
         if (tapped || (pressed & a) != 0) {
             confirming = true;
+            System.out.println("UPSTREAM_NATIVE_LOAD confirm=pending");
             confirmFocus = false;
             notice = "";
         }
