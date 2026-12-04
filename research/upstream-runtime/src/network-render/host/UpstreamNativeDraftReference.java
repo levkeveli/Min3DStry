@@ -2,7 +2,12 @@ import arc.Core;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
+import mindustry.content.Items;
+import mindustry.content.UnitTypes;
+import mindustry.entities.units.BuildPlan;
 import mindustry.game.Team;
+import mindustry.game.Teams.BlockPlan;
+import mindustry.gen.Player;
 import port.input.WorldDraftGesture.Endpoints;
 
 public final class UpstreamNativeDraftReference {
@@ -34,9 +39,108 @@ public final class UpstreamNativeDraftReference {
         require(removal.size == 1 && removal.first().breaking && removal.first().x == 86 && removal.first().y == 25,
             "one removal for the four cells of a multiblock");
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
+        verifyQueue();
+    }
+
+    private static void verifyQueue() {
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        Vars.player = Player.create();
+        Vars.player.team(Team.sharded);
+        Vars.player.unit(unit);
+        var queue = new UpstreamNativePlanQueue();
+        var plans = new arc.struct.Seq<BuildPlan>();
+        var earlier = new BuildPlan(79, 31, 2, Blocks.conveyor);
+        var completed = new BuildPlan(80, 31, 2, Blocks.conveyor);
+        var pending = new BuildPlan(81, 31, 2, Blocks.conveyor);
+
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && !unit.updateBuilding(), "Pause the builder");
+        unit.addBuild(earlier);
+        unit.addBuild(completed);
+        unit.addBuild(pending);
+        plans.add(completed, pending);
+        queue.remember(unit, plans);
+        require(unit.plans().size == 3 && !unit.updateBuilding()
+            && !UpstreamLiveNetworkProbe.builderActive(unit), "Pending plans do not resume a paused builder");
+        var pausedSnapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 6,
+            UpstreamLiveNetworkProbe.builderActive(unit));
+        require(!pausedSnapshot.building && pausedSnapshot.plans == unit.plans() && pausedSnapshot.plans.size == 3,
+            "Paused stock snapshot transmits pending plans without activating the server builder");
+        var payload = new java.io.ByteArrayOutputStream();
+        pausedSnapshot.write(new arc.util.io.Writes(new java.io.DataOutputStream(payload)));
+        byte[] bytes = payload.toByteArray();
+        var received = new mindustry.gen.ClientSnapshotCallPacket();
+        received.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))),
+            bytes.length);
+        received.handled();
+        require(!received.building && received.plans != null && received.plans.size == 3
+                && received.plans.first().x == earlier.x && received.plans.first().y == earlier.y,
+            "The stock wire serializer retains the paused queue and false building flag");
+        unit.plans().remove(completed, true);
+        Vars.world.tile(completed.x, completed.y).setBlock(Blocks.conveyor, Team.sharded);
+        require(queue.cancelLast(unit) == 1 && unit.plans().first() == earlier && unit.plans().size == 1
+                && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
+            "Cancel only pending identities in the last stroke and preserve completed work");
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderActive(unit),
+            "Resuming a builder sends the remaining plans");
+        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderActive(unit));
+        require(snapshot.building && snapshot.plans == unit.plans(), "Resume uses the stock snapshot queue");
+        queue.show();
+        queue.input(1, -1);
+        queue.input(1 << 20, touch(100, 222));
+        require(unit.plans().isEmpty(), "Cancel the selected pending plan by identity");
+        unit.addBuild(earlier);
+        unit.addBuild(pending);
+        queue.input(1 << 20, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        require(!unit.updateBuilding(), "Holding Pause does not toggle the builder again");
+        queue.input(1 << 20, touch(31, 222));
+        require(unit.updateBuilding(), "A new stylus press can resume the builder");
+        queue.input(1 << 20, touch(221, 222));
+        queue.input(1, -1);
+        require(unit.plans().size == 2, "Default confirmation keeps pending plans");
+        queue.input(1 << 20, touch(221, 222));
+        queue.input(1 << 20, touch(220, 121));
+        require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
+            "Cancel all only clears pending builder work");
+
+        unit.set(84 * Vars.tilesize, 30 * Vars.tilesize);
+        unit.add();
+        var sorter = Vars.world.tile(84, 32);
+        sorter.setFloor(Blocks.stone.asFloor());
+        sorter.setBlock(Blocks.sorter, Team.sharded, 2);
+        sorter.build.configureAny(Items.lead);
+        sorter.build.killed();
+        var ghosts = Team.sharded.data().plans;
+        require(sorter.block() == Blocks.air && !ghosts.isEmpty() && ghosts.first().block == Blocks.sorter && !ghosts.first().removed,
+            "The stock building-destruction event creates an active ghost");
+        var deleted = new BlockPlan(84, 33, (short)2, Blocks.conveyor, null);
+        deleted.removed = true;
+        ghosts.add(deleted);
+
+        var derelict = Vars.world.tile(86, 33);
+        derelict.setFloor(Blocks.stone.asFloor());
+        derelict.setBlock(Blocks.conveyor, Team.derelict, 2);
+        var rebuild = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 3, new Endpoints(83, 30, 86, 33));
+        require(rebuild.size == 2 && rebuild.first().block == Blocks.sorter
+            && rebuild.first().rotation == Blocks.sorter.planRotation(2) && rebuild.first().config == Items.lead
+            && rebuild.peek().x == derelict.x && rebuild.peek().y == derelict.y
+            && rebuild.peek().block == Blocks.conveyor && rebuild.peek().rotation == 2,
+            "Axis-aligned rebuild includes actual ghosts and stock derelict repair, excluding deleted ghosts: " + rebuild);
+
+        Vars.state.rules.derelictRepair = false;
+        require(UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 1, new Endpoints(86, 33, 83, 30)).size == 1, "The stock rules can disable derelict repairs");
+        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved "
+            + "snapshot=ok rebuild=stock-destruction,derelict removed-ghost=excluded");
     }
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static int touch(int x, int y) {
+        return x | (y << 16);
     }
 }

@@ -348,6 +348,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), resources ? 1 : 0, page, pages, zoom);
     }
 
+    void linkedPlanQueue(java.util.List<String> rows, String title, String notice, int rowFocus, int actionFocus,
+                         boolean paused, boolean builder, boolean confirming, boolean confirmFocused) {
+        byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
+        NativeTerrain.linkedPlanQueue(Address.ofData(labels), rows.size(), Address.ofData(heading),
+            Address.ofData(message), rowFocus, actionFocus, paused ? 1 : 0, builder ? 1 : 0,
+            confirming ? 1 : 0, confirmFocused ? 1 : 0);
+    }
+
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
                         int page, int pages, float zoom) {
         byte[] categoryLabel = text(category), nameLabel = text(name), costLabel = text(requirements);
@@ -524,6 +532,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_status_tab")
         static native void linkedStatusTab(Address rows, int count, int resources, int page, int pages, float zoom);
+
+        @Import(name = "m3ds_terrain_linked_plan_queue")
+        static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
+                                            int actionFocus, int paused, int builder, int confirming, int confirmFocused);
 
         @Import(name = "m3ds_terrain_linked_build_tab")
         static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,
