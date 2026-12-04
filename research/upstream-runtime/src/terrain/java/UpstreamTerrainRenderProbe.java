@@ -381,6 +381,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, zoom);
     }
 
+    void linkedAlert(String label, boolean showText) {
+        byte[] message = text(label);
+        NativeTerrain.linkedAlert(Address.ofData(message), showText ? 1 : 0);
+    }
+
     void linkedPlanQueue(java.util.List<String> rows, String title, String notice, int rowFocus, int actionFocus,
                          boolean paused, boolean builder, boolean confirming, boolean confirmFocused) {
         byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
@@ -602,6 +607,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_status_tab")
         static native void linkedStatusTab(Address rows, int count, int page, int pages, float zoom);
+
+        @Import(name = "m3ds_terrain_linked_alert")
+        static native void linkedAlert(Address message, int showText);
 
         @Import(name = "m3ds_terrain_linked_plan_queue")
         static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
