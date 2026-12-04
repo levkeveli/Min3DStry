@@ -15,11 +15,13 @@ public final class Arm11MapEditor extends MapEditor {
         Vars.state.set(State.menu);
     }
 
-    public void stroke(int x, int y, Block block, boolean erase) {
-        if (tile(x, y) == null) return;
+    public boolean stroke(int x, int y, Block block, boolean erase) {
+        if (tile(x, y) == null) return false;
         drawBlock = block;
         (erase ? EditorTool.eraser : EditorTool.pencil).touched(x, y);
+        boolean changed = ops() > 0;
         flushOp();
+        return changed;
     }
 
     public void export(Fi file, String name) throws IOException {
