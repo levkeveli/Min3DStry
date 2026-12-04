@@ -70,7 +70,7 @@ aims independently of Circle Pad movement, L boosts supported units, and R
 fires. Pilot also captures a valid world contact and aims through the drawn
 bottom projection until release. UI touches and changes of context keep that
 contact from firing. Stock multiplayer snapshots carry pointer, fire and
-boost state.
+boost state. See the [New 3DS Pilot replay](ui/native-pilot-evidence.md).
 
 - [Upstream source runtime & resource probes](../research/upstream-runtime/README.md): Pinned Mindustry v160.8 + Arc `7445105cd2` compiled with TeaVM C (`-Os` default with dead-string pruning in `arm11/prepare.py`, callsite compaction in `arm11/compact_callsites.py`, and `arm11/build.sh`) against `libctru` adapters and verified across JVM, host C, and Azahar `2126.2` Old/New 3DS modes.
 - [Offline single-player Ground Zero](gameplay/offline-singleplayer.md): Standalone ARM11 vertical slice (`singleplayer` / `singleplayer-sim`) combining `UpstreamSinglePlayerSession`, `UpstreamSinglePlayerApp`, `m3ds_input` HID/touch input, `groundZero.msav` loading, copper mining, block construction/deconstruction, wave spawning, and `.msav` Virtual SD save/reload (`44.44` MiB Old 3DS static subtotal; physical hardware and `>= 24 FPS` optimization pending `#43`).
