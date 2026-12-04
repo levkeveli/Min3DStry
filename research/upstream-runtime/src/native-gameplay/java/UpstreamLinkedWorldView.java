@@ -37,7 +37,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
-    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
+    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu(keyboard::request);
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
     private final UpstreamNativeSchematics schematics;
@@ -776,6 +776,7 @@ final class UpstreamLinkedWorldView {
             dropTarget = null;
             inspectMenu.reset();
             keyboard.dismiss();
+            sessionMenu.closeDatabase();
             schematics.reset();
             command.reset();
             camera.follow();

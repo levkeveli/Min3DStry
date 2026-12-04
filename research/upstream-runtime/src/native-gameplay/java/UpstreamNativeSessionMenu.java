@@ -18,12 +18,18 @@ final class UpstreamNativeSessionMenu {
 
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
+    private final UpstreamNativeDatabase database;
     private Action pending, confirming;
     private int selected, playerPage;
     private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers;
     private String notice = "";
 
+    UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
+        database = new UpstreamNativeDatabase(editor);
+    }
+
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
+        database.close();
         this.multiplayer = multiplayer;
         this.hosting = hosting;
         actions.clear();
@@ -32,6 +38,7 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.CHAT);
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
+            actions.add(Action.DATABASE);
             actions.add(Action.DISCONNECT);
         } else {
             actions.add(Action.SAVE);
@@ -67,13 +74,22 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
+    void closeDatabase() {
+        database.close();
+    }
+
     void close() {
+        database.close();
         confirming = pending = null;
         confirmFocus = showingPlayers = false;
         opened = false;
     }
 
     void input(int pressed, int touch) {
+        if (database.open()) {
+            database.input(pressed, touch);
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
         boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
         if (showingPlayers) {
@@ -131,6 +147,7 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case DATABASE -> database.show();
             case PLAYERS -> {
                 showingPlayers = true;
                 playerPage = 0;
@@ -145,6 +162,10 @@ final class UpstreamNativeSessionMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
+        if (database.open()) {
+            database.draw(target);
+            return;
+        }
         int start = selected / pageSize * pageSize;
         var labels = new ArrayList<String>(pageSize);
         int enabled = -1;
