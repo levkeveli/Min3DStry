@@ -104,16 +104,36 @@ public final class UpstreamNativeDraftReference {
         require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
             "Cancel all only clears pending builder work");
 
-        var broken = new BlockPlan(84, 32, (short)2, Blocks.sorter, Items.lead);
-        Team.sharded.data().plans.add(broken);
-        Team.sharded.data().plans.add(new BlockPlan(84, 33, (short)2, Blocks.conveyor, null));
+        unit.set(84 * Vars.tilesize, 30 * Vars.tilesize);
+        unit.add();
+        var sorter = Vars.world.tile(84, 32);
+        sorter.setFloor(Blocks.stone.asFloor());
+        sorter.setBlock(Blocks.sorter, Team.sharded, 2);
+        sorter.build.configureAny(Items.lead);
+        sorter.build.killed();
+        var ghosts = Team.sharded.data().plans;
+        require(sorter.block() == Blocks.air && !ghosts.isEmpty() && ghosts.first().block == Blocks.sorter && !ghosts.first().removed,
+            "The stock building-destruction event creates an active ghost");
+        var deleted = new BlockPlan(84, 33, (short)2, Blocks.conveyor, null);
+        deleted.removed = true;
+        ghosts.add(deleted);
+
+        var derelict = Vars.world.tile(86, 33);
+        derelict.setFloor(Blocks.stone.asFloor());
+        derelict.setBlock(Blocks.conveyor, Team.derelict, 2);
         var rebuild = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
-            null, 0, new Endpoints(83, 30, 85, 34));
+            null, 3, new Endpoints(83, 30, 86, 33));
         require(rebuild.size == 2 && rebuild.first().block == Blocks.sorter
             && rebuild.first().rotation == Blocks.sorter.planRotation(2) && rebuild.first().config == Items.lead
+            && rebuild.peek().x == derelict.x && rebuild.peek().y == derelict.y
             && rebuild.peek().block == Blocks.conveyor && rebuild.peek().rotation == 2,
-            "Rebuild the stock saved placements with config and stock rotation");
-        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved snapshot=ok rebuild=stock");
+            "Axis-aligned rebuild includes actual ghosts and stock derelict repair, excluding deleted ghosts: " + rebuild);
+
+        Vars.state.rules.derelictRepair = false;
+        require(UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 1, new Endpoints(86, 33, 83, 30)).size == 1, "The stock rules can disable derelict repairs");
+        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved "
+            + "snapshot=ok rebuild=stock-destruction,derelict removed-ghost=excluded");
     }
 
     private static void require(boolean condition, String message) {

@@ -161,7 +161,7 @@ Button single placement: select recipe -> D-pad target -> L/R rotate -> A place.
 
 Use actual build validation and queue operations for placement, replacement/upgrades, plan configuration and moving uncommitted plans. Remove previews eligible buildings with a removal symbol, colour and count before confirmation. Distinguish cancelling pending plans from deconstructing existing buildings.
 
-Plan queue includes pause/resume builder, select/cancel pending plans, cancel all pending plans and rebuild a destroyed area. Builder pause is independent of simulation pause. Adding plans while the builder is paused leaves it paused. Implement Cancel last pending stroke as a port convenience if the queue can identify still-pending plans reliably; never undo completed work or restore already spent resources. If part of a stroke completed, cancellation affects only its remaining pending plans and reports that accurately.
+Plan queue includes pause/resume builder, select/cancel pending plans, cancel all pending plans and rebuild a destroyed area. Builder pause is independent of simulation pause. Adding plans while the builder is paused leaves it paused. Implement Cancel last pending stroke as a port convenience if the queue can identify still-pending plans reliably; never undo completed work or restore already spent resources. If part of a stroke completed, cancellation affects only its remaining pending plans and reports that accurately. Rebuild area stages stock destroyed-building plans and eligible derelict structures with their original configuration and rotation. [New 3DS cross-play evidence for the plan queue](native-plan-queue-evidence.md).
 
 ## 10. Inspection, configuration, items and payloads
 

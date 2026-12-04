@@ -51,6 +51,24 @@ for(let x=core.tileX()+3;x<=core.tileX()+8;x++){
 return 'STOCK_LIVE_QUEUE_FIXTURE_READY';
 """
 
+REBUILD_SETUP = """
+const rules=Vars.state.rules, team=rules.defaultTeam;
+rules.ghostBlocks=true; rules.derelictRepair=true;
+const sorter=Vars.world.tile(85,25);
+sorter.setBlock(Blocks.sorter,team,0);
+sorter.build.configureAny(Items.lead);
+sorter.build.killed();
+Vars.world.tile(87,27).setBlock(Blocks.conveyor,Team.derelict,2);
+const ghosts=team.data().plans;
+let found=false;
+for(let i=0;i<ghosts.size;i++){
+    const plan=ghosts.get(i);
+    if(plan.x===85 && plan.y===25 && !plan.removed) found=true;
+}
+if(!found) throw 'Stock destruction did not create a ghost';
+return 'STOCK_LIVE_REBUILD_FIXTURE_READY';
+"""
+
 
 def assert_paused_snapshot(server, log, x, y, expected, marker):
     check = f"""
@@ -77,14 +95,19 @@ def replay_live(args):
     (app / "native-view.txt").touch()
     (app / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     movie = output / "live-paused-queue.ctm"
-    write_movie(movie, "new3ds", live=True, seconds=233,
-                buttons={0: sp.KEY_X, 85: sp.KEY_B, 114: sp.KEY_A, 156: sp.KEY_B,
-                         172: sp.KEY_A, 224: sp.KEY_START},
-                button_durations={0: 22, 224: 4},
-                taps={60: (160, 225), 68: (240, 192), 77: (32, 225),
-                      94: (265, 12), 101: (45, 72), 108: (240, 120),
-                      124: (160, 225), 132: (240, 192), 147: (160, 225),
-                      164: (240, 120), 182: (160, 225), 190: (240, 192), 201: (32, 225)})
+    taps = {60: (160, 225), 68: (240, 192), 77: (32, 225),
+            94: (265, 12), 101: (45, 72), 108: (240, 120),
+            124: (160, 225), 132: (240, 192), 147: (160, 225),
+            164: (240, 120), 182: (160, 225), 190: (240, 192), 201: (32, 225)}
+    buttons = {0: sp.KEY_X, 85: sp.KEY_B, 114: sp.KEY_A, 156: sp.KEY_B, 172: sp.KEY_A}
+    exit_at = 288 if args.rebuild else 224
+    buttons[exit_at] = sp.KEY_START
+    if args.rebuild:
+        buttons.update({217: sp.KEY_B, 260: sp.KEY_A})
+        # Consecutive two-second touch windows are one continuous drag across the rebuild area.
+        taps.update({228: (160, 225), 238: (80, 192), 248: (208, 136), 250: (272, 88)})
+    write_movie(movie, "new3ds", live=True, seconds=exit_at + 9, buttons=buttons, taps=taps,
+                button_durations={0: 22, exit_at: 4})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
@@ -97,6 +120,9 @@ def replay_live(args):
         server, stock_log = stock_session(args, output / "stock-server")
         stock_command(server, stock_log, "js (() => {" + " ".join(LIVE_SETUP.splitlines()) + "})()",
                       "STOCK_LIVE_QUEUE_FIXTURE_READY")
+        if args.rebuild:
+            stock_command(server, stock_log, "js (() => {" + " ".join(REBUILD_SETUP.splitlines()) + "})()",
+                          "STOCK_LIVE_REBUILD_FIXTURE_READY")
         config.parent.mkdir(parents=True, exist_ok=True)
         storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
@@ -129,6 +155,21 @@ def replay_live(args):
         time.sleep(3)
         stock_command(server, stock_log, "js (() => {" + " ".join(check.splitlines()) + "})()",
                       "STOCK_LIVE_QUEUE_BUILT_AFTER_RESUME")
+        if args.rebuild:
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=REBUILD plans=2", 110)
+            time.sleep(6)
+            check = """
+                const team=Vars.state.rules.defaultTeam;
+                const sorter=Vars.world.build(85,25), rebuilt=Vars.world.build(87,27);
+                if(sorter === null || sorter.block !== Blocks.sorter || sorter.team !== team ||
+                    sorter.config() !== Items.lead || rebuilt === null ||
+                    rebuilt.block !== Blocks.conveyor || rebuilt.team !== team || rebuilt.rotation !== 2)
+                    throw 'Stock world did not rebuild the sorter and repair the derelict conveyor';
+                return 'STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE';
+            """
+            stock_command(server, stock_log, "js (() => {" + " ".join(check.splitlines()) + "})()",
+                          "STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE")
+            print("STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE", flush=True)
         sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT", 65)
         print(f"STOCK_LIVE_QUEUE_REPLAY x={x} y={y} paused=retained cancel_last=removed resumed=constructed")
     finally:
@@ -156,7 +197,10 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--rebuild", action="store_true", help="Also rebuild a destroyed stock building and repair a derelict")
     args = parser.parse_args()
+    if args.rebuild and args.rom is None:
+        parser.error("--rebuild requires --rom")
     if args.rom is not None and args.output is None:
         parser.error("--rom requires --output")
     args.server = args.server.resolve()

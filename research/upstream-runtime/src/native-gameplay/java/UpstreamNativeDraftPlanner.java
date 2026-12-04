@@ -1,11 +1,14 @@
 import arc.math.Angles;
+import arc.math.geom.Point2;
 import arc.math.geom.Rect;
 import arc.struct.IntSet;
 import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.entities.units.BuildPlan;
+import mindustry.game.Team;
 import mindustry.input.Placement;
 import mindustry.world.Block;
+import mindustry.world.Build;
 import mindustry.world.Tile;
 import mindustry.world.blocks.distribution.ChainedBuilding;
 import port.input.WorldDraftGesture.Endpoints;
@@ -21,16 +24,7 @@ final class UpstreamNativeDraftPlanner {
         if (points == null) return plans;
         int x1 = points.startX(), y1 = points.startY(), x2 = points.endX(), y2 = points.endY();
         if (tool == Tool.REBUILD) {
-            if (Vars.player == null) return plans;
-            var area = Placement.normalizeArea(x1, y1, x2, y2, rotation, false, 0);
-            var selected = new Rect(area.x * Vars.tilesize, area.y * Vars.tilesize,
-                (area.x2 - area.x) * Vars.tilesize, (area.y2 - area.y) * Vars.tilesize);
-            var bounds = new Rect();
-            for (var plan : Vars.player.team().data().plans) {
-                if (!plan.removed && plan.block.bounds(plan.x, plan.y, bounds).overlaps(selected)) {
-                    plans.add(new BuildPlan(plan.x, plan.y, plan.rotation, plan.block, plan.config));
-                }
-            }
+            rebuildPlans(plans, x1, y1, x2, y2);
             return plans;
         }
         if (tool == Tool.REMOVE) {
@@ -91,6 +85,44 @@ final class UpstreamNativeDraftPlanner {
             previousBounds.set(bounds);
         }
         return plans;
+    }
+
+    private static void rebuildPlans(Seq<BuildPlan> plans, int x1, int y1, int x2, int y2) {
+        var player = Vars.player;
+        if (player == null) return;
+        var team = player.team();
+        var area = Placement.normalizeArea(x1, y1, x2, y2, 0, false, 0);
+        var selected = new Rect(area.x * Vars.tilesize, area.y * Vars.tilesize,
+            (area.x2 - area.x) * Vars.tilesize, (area.y2 - area.y) * Vars.tilesize);
+        var bounds = new Rect();
+        for (var plan : team.data().plans) {
+            // Stock destruction creates an unmarked ghost. Deleting it marks it removed.
+            if (!plan.removed && plan.block.bounds(plan.x, plan.y, bounds).overlaps(selected)) {
+                plans.add(new BuildPlan(plan.x, plan.y, plan.rotation, plan.block, plan.config));
+            }
+        }
+        if (player.dead() || Vars.state.rules.editor || !Vars.state.rules.derelictRepair || team == Team.derelict) return;
+
+        var repairCenters = new IntSet();
+        var repairs = new Seq<BuildPlan>();
+        for (int x = area.x; x <= area.x2; x++) {
+            for (int y = area.y; y <= area.y2; y++) {
+                var tile = Vars.world.tileBuilding(x, y);
+                if (tile == null || tile.build == null || tile.build.team != Team.derelict
+                    || repairCenters.contains(tile.pos())) continue;
+                var building = tile.build;
+                if (tile.block().unlockedNowHost() && Build.validPlace(tile.block(), team,
+                    tile.x, tile.y, building.rotation)) {
+                    repairCenters.add(tile.pos());
+                    repairs.add(new BuildPlan(tile.x, tile.y, building.rotation, tile.block(), building.config()));
+                }
+            }
+        }
+        if (!repairs.isEmpty()) {
+            // Stock InputHandler adds repairs last, replacing any queued ghost at the same tile.
+            plans.removeAll(plan -> repairCenters.contains(Point2.pack(plan.x, plan.y)));
+            plans.addAll(repairs);
+        }
     }
 
     private UpstreamNativeDraftPlanner() {}
