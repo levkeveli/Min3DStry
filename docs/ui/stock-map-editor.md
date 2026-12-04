@@ -86,6 +86,11 @@ at 0.5×. Zooming the overview changed it to 1.5×. View centred the canvas on
 SHA-256 was `7749FFBFEA3E76B1A0A391F43EE3D340018A118809DB0C22CBA1099253B49339`.
 The grouped replay still fails on Undo as described below.
 
+A focused replay on the same ROM opened the overview with a controller
+line staged. View kept the canvas at 0.5×. The next overview visit restored
+the map's 1.5× zoom and Back left the staged line intact. It applied once
+when A was pressed on the canvas, and the Reset control returned to 1×.
+
 ![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
 
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)

@@ -82,7 +82,7 @@ def replay(args, model, azahar, config, log):
         (root / "native-view.txt").touch()
         delay = 52 if args.native_tools else 0
         if args.native_overview:
-            delay += 47
+            delay += 65
         buttons = {0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X, 83: sp.KEY_Y,
                    95 + delay: sp.KEY_START, 128 + delay: sp.KEY_B, 143 + delay: sp.KEY_A}
         durations = {0: 24}
@@ -94,9 +94,11 @@ def replay(args, model, azahar, config, log):
             buttons.update({123: sp.KEY_A, 128: 1 << 4, 133: 1 << 6, 139: sp.KEY_A})
             durations.update({128: 0.8, 133: 0.34})
         if args.native_overview:
+            del buttons[139]  # Leave the controller line staged across both overview visits.
             buttons.update({143: sp.KEY_SELECT | (1 << 9), 151: sp.KEY_SELECT, 158: 1 << 8,
-                            165: 1 << 4, 172: sp.KEY_A})
-            taps[178] = (280, 12)
+                            165: 1 << 4, 172: sp.KEY_A, 179: sp.KEY_SELECT,
+                            186: sp.KEY_B, 193: sp.KEY_A})
+            taps[199] = (280, 12)
         write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps)
     else:
         write_input_replay(movie, model, [
@@ -125,6 +127,21 @@ def replay(args, model, azahar, config, log):
             redo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
             (output / "edited.png").write_bytes(rpc.screenshot())
+            if args.native_overview:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=0\.5\b", 85)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP open=true factor=1\.0\b", 25)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5\b", 25)
+                overview_image = output / "editor-overview.png"
+                capture(rpc, overview_image, (45, 460), 12, top_color_count=8)
+                unused_footer = (200, 460)
+                colors = sp.az.inspect_png(overview_image.read_bytes(), (unused_footer,))
+                if colors["samples"][unused_footer] != (21, 25, 29):
+                    raise AssertionError("Expected the editor overview's empty middle footer")
+                reopen = (r"(?s)UPSTREAM_NATIVE_EDITOR_OVERVIEW view=\d+,\d+ canvasZoom=0\.5\b.*?"
+                          r"UPSTREAM_LINKED_MAP open=true factor=1\.5\b.*?UPSTREAM_LINKED_MAP open=false factor=1\.5\b")
+                visit = sp._wait_for_log(log, emulator, reopen, 50)
+                if "UPSTREAM_EDITOR_STROKE action=line" in visit[:re.search(reopen, visit).end()]:
+                    raise AssertionError("The editor overview committed the staged line")
             if args.native_tools:
                 edited_line = r"UPSTREAM_EDITOR_STROKE action=line x=(\d+) y=(\d+) "
                 line_log = sp._wait_for_log(log, emulator, edited_line, 140)
@@ -134,17 +151,6 @@ def replay(args, model, azahar, config, log):
                     raise AssertionError(f"Expected a right-dominant diagonal gesture, cursor finished at {line_end}")
                 capture(rpc, output / "orthogonal-line.png", (50, 460))
             if args.native_overview:
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=0\.5\b", 35)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP open=true factor=1\.0\b", 25)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5\b", 25)
-                overview_image = output / "editor-overview.png"
-                capture(rpc, overview_image, (45, 460), 12, top_color_count=8)
-                unused_footer = (200, 460)
-                colors = sp.az.inspect_png(overview_image.read_bytes(), (unused_footer,))
-                if colors["samples"][unused_footer] != (21, 25, 29):
-                    raise AssertionError("Expected the editor overview's empty middle footer")
-                sp._wait_for_log(log, emulator,
-                    r"UPSTREAM_NATIVE_EDITOR_OVERVIEW view=\d+,\d+ canvasZoom=0\.5\b", 25)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
