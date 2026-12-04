@@ -8,7 +8,9 @@ import shutil
 import tempfile
 
 from campaign_settings_fixture import stock_console
+from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
+from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
 
 
@@ -17,6 +19,7 @@ def compare_stock(args, exported, x, y, original, replacement):
         directory = Path(temp)
         shutil.copyfile(args.map, directory / "original.msav")
         shutil.copyfile(exported, directory / "edited.msav")
+        author = " + '3'" if args.native_ui else ""
         script = f"""
             const Fi = Packages.arc.files.Fi, MapIO = Packages.mindustry.io.MapIO,
                   SaveIO = Packages.mindustry.io.SaveIO;
@@ -32,6 +35,7 @@ def compare_stock(args, exported, x, y, original, replacement):
             const edited = load('edited.msav');
             if (edited.width !== original.width || edited.height !== original.height ||
                 String(edited.name()) !== String(original.name()) ||
+                String(edited.tags.get("author", "")) !== String(original.tags.get("author", "")){author} ||
                 String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")) ||
                 String(Vars.world.tile({x},{y}).floor().name) !== '{replacement}')
                 throw 'Unexpected exported map';
@@ -48,15 +52,24 @@ def replay(args, model, azahar, config, log):
     source = root / "editor-map.msav"
     shutil.copyfile(args.map, source)
     movie = output / "editor.ctm"
-    write_input_replay(movie, model, [
-        (0, 24, (1 << 8) | (1 << 9)),
-        (44, 46, 1 << 8),
-        (53, 55, 1),
-        (69, 71, 1 << 10),
-        (83, 85, 1 << 11),
-        (95, 97, sp.KEY_SELECT),
-        (105, 107, sp.KEY_START),
-    ], 109, b"Min3DStry Map Editor")
+    if args.native_ui:
+        (root / "native-view.txt").touch()
+        write_movie(movie, model, seconds=174,
+                    buttons={0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X,
+                             83: sp.KEY_Y, 95: sp.KEY_START, 128: sp.KEY_B, 143: sp.KEY_A},
+                    button_durations={0: 24},
+                    taps={101: (160, 86), 106: (160, 112), 114: (75, 80), 121: (260, 224),
+                          136: (160, 190), 152: (160, 112), 164: (160, 190)})
+    else:
+        write_input_replay(movie, model, [
+            (0, 24, (1 << 8) | (1 << 9)),
+            (44, 46, 1 << 8),
+            (53, 55, 1),
+            (69, 71, 1 << 10),
+            (83, 85, 1 << 11),
+            (95, 97, sp.KEY_SELECT),
+            (105, 107, sp.KEY_START),
+        ], 109, b"Min3DStry Map Editor")
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
     try:
         config.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +86,15 @@ def replay(args, model, azahar, config, log):
             redo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
             (output / "edited.png").write_bytes(rpc.screenshot())
+            if args.native_ui:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
+                capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false", 30)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
+            if args.native_ui:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 35)
         finally:
             rpc.close()
             sp._stop_proc(emulator, azahar)
@@ -104,6 +125,7 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     args = parser.parse_args()
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     config, log = sp.az.resolve_azahar_paths(azahar)

@@ -343,6 +343,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
     }
 
+    void linkedEditorFooter(String caption, float zoom) {
+        byte[] text = text(caption);
+        NativeTerrain.linkedEditorFooter(Address.ofData(text), zoom);
+    }
+
     void linkedKeyboard(java.util.List<String> rows, int selected, boolean fits) {
         byte[] labels = text(String.join("\0", rows));
         NativeTerrain.linkedKeyboard(Address.ofData(labels), selected, fits ? 1 : 0);
@@ -570,6 +575,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_map_controls")
         static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
+
+        @Import(name = "m3ds_terrain_linked_editor_footer")
+        static native void linkedEditorFooter(Address caption, float zoom);
 
         @Import(name = "m3ds_terrain_linked_keyboard")
         static native void linkedKeyboard(Address labels, int selected, int fits);
