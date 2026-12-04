@@ -42,6 +42,16 @@ public final class Arm11MapEditor extends MapEditor {
             + " value=" + TileOp.value(op) + " floor=" + tile.floor().name + " id=" + tile.floorID());
     }
 
+    void traceHistoryEntries(String phase, int size) {
+        if (traceHistory) System.out.println("UPSTREAM_EDITOR_HISTORY " + phase + " entries=" + size);
+    }
+
+    void traceHistoryEntry(int index, long op) {
+        if (traceHistory) System.out.println("UPSTREAM_EDITOR_HISTORY apply index=" + index
+            + " x=" + TileOp.x(op) + " y=" + TileOp.y(op) + " type=" + TileOp.type(op)
+            + " value=" + TileOp.value(op));
+    }
+
     public boolean stroke(int x, int y, Block block, boolean erase) {
         var brush = erase ? EditorTool.eraser : EditorTool.pencil;
         int mode = brush.mode;
@@ -76,9 +86,10 @@ public final class Arm11MapEditor extends MapEditor {
         if (tool == null) return false;
         if (tool == EditorTool.line && commitLine) tool.touchedLine(startX, startY, endX, endY);
         tool = null;
-        boolean changed = ops() > 0;
+        int entries = ops();
+        traceHistoryEntries("flush", entries);
         flushOp();
-        return changed;
+        return entries > 0;
     }
 
     public Block pickedBlock() {
