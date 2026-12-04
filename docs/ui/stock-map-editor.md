@@ -82,10 +82,10 @@ canceling the discard prompt before exporting and then exiting.
 
 ![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
 
-The grouped native replay fails at Undo. On this build the painted tile
+The earlier grouped native replay failed at Undo. On that build the painted tile
 (75, 125) remains Crater Stone after Undo, although the grouped JVM test
-restores the original floor. Native undo/redo and physical verification remain
-open, along with map selection, remaining map-info forms, brush controls,
+restores the original floor. Physical verification remains open, along with
+map selection, remaining map-info forms, brush controls,
 resizing, generation and playtesting.
 
 The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
@@ -100,4 +100,10 @@ showed that the stock stack contained one entry and that the write recorded
 Ice at (75, 125). The read produced (0, 0) and value 4096150 when Undo consumed
 it. The handheld now stores each packed `TileOp` as a pair of 32-bit words.
 The original operation order, tile changes and undo/redo history remain in
-the stock implementation. The storage fix awaits a New 3DS replay.
+the stock implementation.
+
+The [combined editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47439143674)
+used revision `7b894c8f` with ROM SHA-256
+`E2E307689BDD4474EFDA6ABDE5FB345840E634928A8575361FA3F0988D750D93`.
+In New 3DS Azahar, Undo read Ice ID 74 at (75, 125) and restored the tile.
+Redo read Crater Stone ID 34 at the same position and restored the edit.
