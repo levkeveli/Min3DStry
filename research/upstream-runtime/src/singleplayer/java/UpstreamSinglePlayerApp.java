@@ -83,9 +83,10 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false,
+        UpstreamTerrainRenderProbe::editProcessorText);
     private boolean nativePauseOwned;
-    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
+    private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -1651,6 +1652,7 @@ public final class UpstreamSinglePlayerApp {
                 var sessionAction = linkedView.sessionAction();
                 if (sessionAction != null) {
                     switch (sessionAction) {
+                        case RESPAWN -> UpstreamPlayerControl.respawn();
                         case SAVE -> {
                             session.save(saveFile);
                             linkedView.sessionNotice("Saved " + saveFile.name());
@@ -2064,6 +2066,10 @@ public final class UpstreamSinglePlayerApp {
         } finally {
             Time.delta = oldDelta;
         }
+    }
+
+    private void drawLinkedControls() {
+        linkedView.drawControls(target, worldLabel);
     }
 
     private void drawEntities() {

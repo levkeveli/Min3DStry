@@ -50,11 +50,12 @@ def main():
     replay = args.output / "linked-camera.ctm"
     delay = 18 if args.server else 0
     buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9), 75: sp.KEY_RIGHT,
-               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 103: sp.KEY_B, 176: sp.KEY_B,
-               183: sp.KEY_Y, 215: sp.KEY_Y, 240: sp.KEY_Y,
-               294: sp.KEY_B, 302: sp.KEY_START, 310: sp.KEY_B, 318: sp.KEY_START,
-               325: sp.KEY_UP, 331: sp.KEY_A, 337: sp.KEY_RIGHT, 343: sp.KEY_A}
-    # Live rendering at 0.25x can miss the offline tap duration.
+               87: sp.KEY_SELECT, 94: sp.KEY_SELECT | (1 << 8), 176: sp.KEY_B,
+               183: sp.KEY_Y, 215: sp.KEY_Y, 240: sp.KEY_Y, 294: sp.KEY_B,
+               301: sp.KEY_X, 322: sp.KEY_B, 329: sp.KEY_B, 336: sp.KEY_RIGHT, 343: sp.KEY_B,
+               350: sp.KEY_B, 357: sp.KEY_B, 371: sp.KEY_B, 379: sp.KEY_START, 387: sp.KEY_B,
+               395: sp.KEY_START, 402: sp.KEY_UP, 408: sp.KEY_A, 414: sp.KEY_RIGHT, 420: sp.KEY_A}
+    # Keep the deliberate offline pulse, but give the live low-zoom renderer time to poll.
     durations = {75: 1.8 if args.server else 0.22}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
@@ -65,8 +66,13 @@ def main():
             222: (200, 224), 228: (240, 76), 234: (200, 123),
             246: (200, 224), 252: (235, 74), 258: (160, 91),
             264: (160, 195), 270: (160, 142), 276: (160, 170),
-            282: (160, 116), 288: (160, 142)}
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=352 + delay,
+            282: (160, 116), 288: (160, 142),
+            308: (160, 140), 315: (160, 62), 364: (60, 227)}
+    # Exercise map ping/options before returning to the existing camera and Inspect sequence.
+    buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
+    buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
+    taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=450 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -114,6 +120,9 @@ def main():
             capture(rpc, args.output / "world-0.5x-touch.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5", 65)
             capture(rpc, args.output / "bottom-map.png", (44, 461))
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_PING x=\d+ y=\d+", 34)
+            sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_OPTIONS open=true", 30)
+            capture(rpc, args.output / "map-options.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_RETURN worldFactor=0\.5\b", 40)
             capture(rpc, args.output / "world-0.5x-after-map.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=STATUS", 40)
@@ -148,6 +157,15 @@ def main():
             stages = re.findall(r"UPSTREAM_NATIVE_CAMERA action=[^\r\n]* draft=([^\s]+)", camera_log)
             if len(stages) != 6 or stages[0] == "none" or len(set(stages)) != 1:
                 raise AssertionError(f"Camera actions changed the staged tiles: {stages}")
+            inspect = r"UPSTREAM_NATIVE_INSPECT open=\d+,\d+"
+            sp._wait_for_log(log, proc, inspect, 35)
+            capture(rpc, args.output / "inspect-button.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_DETAIL content=[a-z0-9-]+", 35)
+            capture(rpc, args.output / "inspect-stock-detail.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=\d+ y=\d+", 22)
+            capture(rpc, args.output / "inspect-actions.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, rf"(?s){inspect}.*?{inspect}", 40)
+            capture(rpc, args.output / "inspect-stylus.png", (49, 271), 6)
             live = "true" if args.server else "false"
             paused = "false" if args.server else "true"
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=true live={live} paused={paused}", 30)

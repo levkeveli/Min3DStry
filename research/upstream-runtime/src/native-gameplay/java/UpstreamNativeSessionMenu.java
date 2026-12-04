@@ -7,7 +7,7 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        QUIT("Save and quit"), DISCONNECT("Disconnect");
+        RESPAWN("Respawn"), QUIT("Save and quit"), DISCONNECT("Disconnect");
 
         final String label;
 
@@ -31,6 +31,7 @@ final class UpstreamNativeSessionMenu {
         if (multiplayer) {
             actions.add(Action.CHAT);
             actions.add(Action.PLAYERS);
+            actions.add(Action.RESPAWN);
             actions.add(Action.DISCONNECT);
         } else {
             actions.add(Action.SAVE);
@@ -42,6 +43,7 @@ final class UpstreamNativeSessionMenu {
                 actions.add(Action.CAMPAIGN);
             }
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
+            actions.add(Action.RESPAWN);
             actions.add(Action.QUIT);
         }
         selected = 0;
@@ -121,7 +123,11 @@ final class UpstreamNativeSessionMenu {
     private void activate() {
         var action = actions.get(selected);
         switch (action) {
-            case QUIT, DISCONNECT -> {
+            case QUIT, DISCONNECT, RESPAWN -> {
+                if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
+                    notice = "No eligible core or dock";
+                    return;
+                }
                 confirming = action;
                 confirmFocus = false;
             }
@@ -141,6 +147,7 @@ final class UpstreamNativeSessionMenu {
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
         int start = selected / pageSize * pageSize;
         var labels = new ArrayList<String>(pageSize);
+        int enabled = -1;
         if (showingPlayers) {
             int index = 0;
             for (var player : mindustry.gen.Groups.player) {
@@ -149,7 +156,15 @@ final class UpstreamNativeSessionMenu {
                 labels.add(arc.util.Strings.stripColors(player.name));
             }
         } else {
-            for (int i = start; i < actions.size() && i < start + pageSize; i++) labels.add(actions.get(i).label);
+            for (int i = start; i < actions.size() && i < start + pageSize; i++) {
+                var action = actions.get(i);
+                if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
+                    enabled &= ~(1 << (i - start));
+                    labels.add("Respawn unavailable");
+                } else {
+                    labels.add(action.label);
+                }
+            }
         }
         String heading = showingPlayers ? "Players" : paused ? "Session paused"
             : multiplayer || hosting ? "Multiplayer is live" : "Session";
@@ -157,6 +172,6 @@ final class UpstreamNativeSessionMenu {
         boolean next = showingPlayers ? (playerPage + 1) * pageSize < mindustry.gen.Groups.player.size()
             : start + pageSize < actions.size();
         target.linkedSession(labels, heading, notice, showingPlayers ? -1 : selected - start,
-            previous, next, confirming == null ? "" : confirming.label + "?", confirmFocus);
+            previous, next, confirming == null ? "" : confirming.label + "?", confirmFocus, enabled);
     }
 }

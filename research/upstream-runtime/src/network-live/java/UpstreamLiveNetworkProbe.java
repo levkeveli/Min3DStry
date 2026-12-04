@@ -58,6 +58,11 @@ import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
 import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.PlayerDisconnectCallPacket;
+import mindustry.gen.PlayerSpawnCallPacket;
+import mindustry.gen.PayloadDroppedCallPacket;
+import mindustry.gen.PickedBuildPayloadCallPacket;
+import mindustry.gen.PickedUnitPayloadCallPacket;
+import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.KickCallPacket;
 import mindustry.gen.KickCallPacket2;
 import mindustry.gen.Mechc;
@@ -66,6 +71,7 @@ import mindustry.gen.Player;
 import mindustry.gen.RemoveMarkerCallPacket;
 import mindustry.gen.RemoveQueueBlockCallPacket;
 import mindustry.gen.RemoveTileCallPacket;
+import mindustry.gen.RotateBlockCallPacket;
 import mindustry.gen.RequestAssetsCallPacket;
 import mindustry.gen.RequestWorldCallPacket;
 import mindustry.gen.SendChatMessageCallPacket;
@@ -300,6 +306,11 @@ public final class UpstreamLiveNetworkProbe {
     static Packet entityLifecyclePacket(int id) {
         if (id == unsignedId(HiddenSnapshotCallPacket.class)) return new HiddenSnapshotCallPacket();
         if (id == unsignedId(PlayerDisconnectCallPacket.class)) return new PlayerDisconnectCallPacket();
+        if (id == unsignedId(PlayerSpawnCallPacket.class)) return new PlayerSpawnCallPacket();
+        if (id == unsignedId(PayloadDroppedCallPacket.class)) return new PayloadDroppedCallPacket();
+        if (id == unsignedId(PickedBuildPayloadCallPacket.class)) return new PickedBuildPayloadCallPacket();
+        if (id == unsignedId(PickedUnitPayloadCallPacket.class)) return new PickedUnitPayloadCallPacket();
+        if (id == unsignedId(UnitEnteredPayloadCallPacket.class)) return new UnitEnteredPayloadCallPacket();
         return null;
     }
 
@@ -904,6 +915,7 @@ public final class UpstreamLiveNetworkProbe {
         if (id == unsignedId(SetTeamCallPacket.class)) return new SetTeamCallPacket();
         if (id == unsignedId(SetTeamsCallPacket.class)) return new SetTeamsCallPacket();
         if (id == unsignedId(BuildHealthUpdateCallPacket.class)) return new BuildHealthUpdateCallPacket();
+        if (id == unsignedId(RotateBlockCallPacket.class)) return new RotateBlockCallPacket();
         if (id == unsignedId(BuildDestroyedCallPacket.class)) return new BuildDestroyedCallPacket();
         if (id == unsignedId(RemoveTileCallPacket.class)) return new RemoveTileCallPacket();
         return null;

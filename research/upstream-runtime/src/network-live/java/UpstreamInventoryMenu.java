@@ -76,38 +76,49 @@ final class UpstreamInventoryMenu {
             }
         } else if (y >= UpstreamBuildMenu.ROW_TOP && x >= 8 && x < 312) {
             int row = (y - UpstreamBuildMenu.ROW_TOP) / UpstreamBuildMenu.ROW_HEIGHT;
-            if (row < UpstreamBuildMenu.ROWS) withdraw(itemAt(row));
+            if (row < UpstreamBuildMenu.ROWS) withdraw(target, itemAt(row), Integer.MAX_VALUE);
         }
         refresh();
     }
 
-    private void withdraw(Item item) {
-        if (item == null || !canTransfer(target) || !target.canWithdraw()) return;
-        int amount = Math.min(target.items.get(item), player.unit().maxAccepted(item));
-        if (amount <= 0) return;
-        Call.requestItem(player, target, item, amount);
-        System.out.println("UPSTREAM_INVENTORY_WITHDRAW x=" + target.tileX() + " y=" + target.tileY()
-            + " item=" + item.name + " requested=" + amount);
+    static int withdrawalLimit(Building build, Item item) {
+        if (item == null || !canTransfer(build) || !build.block.isAccessible() || !build.canWithdraw()) return 0;
+        return Math.min(build.items.get(item), player.unit().maxAccepted(item));
     }
 
-    void deposit(Building build, long now) {
-        if (!canTransfer(build) || !build.allowDeposit()) return;
+    static int withdraw(Building build, Item item, int requested) {
+        int amount = Math.min(requested, withdrawalLimit(build, item));
+        if (amount <= 0) return 0;
+        Call.requestItem(player, build, item, amount);
+        System.out.println("UPSTREAM_INVENTORY_WITHDRAW x=" + build.tileX() + " y=" + build.tileY()
+            + " item=" + item.name + " requested=" + amount);
+        return amount;
+    }
+
+    String depositUnavailable(Building build, long now) {
+        if (!canTransfer(build) || !build.allowDeposit()) return "Select an accepting building in range";
         var unit = player.unit();
         var stack = unit.stack();
-        if (stack.amount <= 0 || build.acceptStack(stack.item, stack.amount, unit) <= 0) return;
+        if (stack.amount <= 0) return "No items carried";
+        if (build.acceptStack(stack.item, stack.amount, unit) <= 0) return "Building cannot accept these items";
         float cooldown = build.block.depositCooldown >= 0
             ? build.block.depositCooldown : Vars.state.rules.itemDepositCooldown;
-        if (hasDeposited && now - lastDeposit < cooldown * 1_000_000_000d) return;
-        var item = stack.item;
+        return hasDeposited && now - lastDeposit < cooldown * 1_000_000_000d ? "Deposit is cooling down" : null;
+    }
+
+    boolean deposit(Building build, long now) {
+        if (depositUnavailable(build, now) != null) return false;
+        var item = player.unit().item();
         Call.transferInventory(player, build);
         lastDeposit = now;
         hasDeposited = true;
         System.out.println("UPSTREAM_INVENTORY_DEPOSIT x=" + build.tileX() + " y=" + build.tileY()
             + " item=" + item.name);
+        return true;
     }
 
-    private static boolean valid(Building build) {
-        return build != null && build.isValid() && build.items != null && !player.dead()
+    static boolean valid(Building build) {
+        return build != null && build.isValid() && build.items != null && player != null && !player.dead()
             && Units.canInteract(player, build);
     }
 

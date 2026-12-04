@@ -2,6 +2,9 @@ import arc.Core;
 import arc.math.Mathf;
 import arc.util.Strings;
 import java.util.ArrayList;
+import java.util.List;
+import mindustry.core.UI;
+import mindustry.world.meta.Stats;
 import mindustry.Vars;
 import mindustry.ctype.UnlockableContent;
 import mindustry.gen.Iconc;
@@ -23,6 +26,66 @@ import mindustry.world.meta.StatUnit;
 
 final class UpstreamCoreDatabaseStats {
     private UpstreamCoreDatabaseStats() {}
+
+    static List<String> describe(UnlockableContent content) {
+        var lines = new ArrayList<String>();
+        var stats = content.computeStats();
+        boolean hasStats = !stats.toMap().isEmpty();
+        if (Vars.state.isGame() && Vars.state.data.isPatched(content)) {
+            wrap(lines, Core.bundle.get("database.patched"));
+        }
+        if (content.description != null) {
+            if (hasStats) lines.add(Core.bundle.get("category.purpose"));
+            wrap(lines, UI.formatIcons(content.displayDescription()));
+            if (hasStats && !stats.useCategories) lines.add(Core.bundle.get("category.general"));
+        }
+        addStats(lines, stats, content);
+        if (content.details != null) {
+            wrap(lines, content.unlocked() || !content.hideDetails ? UI.formatIcons(content.details)
+                : Iconc.lock + " " + Core.bundle.get("unlock.incampaign"));
+        }
+        if (content.credit != null) wrap(lines, Core.bundle.format("content.createdby", content.credit));
+        return lines;
+    }
+
+    private static void addStats(List<String> lines, Stats stats, UnlockableContent content) {
+        var categories = stats.toMap();
+        for (var category : categories.keys()) {
+            var entries = categories.get(category);
+            boolean categoryShown = false;
+            for (var stat : entries.keys()) {
+                var text = new StringBuilder();
+                for (var value : entries.get(stat)) {
+                    String label = value.handheldText();
+                    if (label == null) label = fallback(stat, content);
+                    if (label == null || label.isEmpty()) continue;
+                    if (text.length() > 0) text.append("  ");
+                    text.append(label);
+                }
+                if (text.length() == 0) continue;
+                if (stats.useCategories && !categoryShown) {
+                    lines.add(category.localized());
+                    categoryShown = true;
+                }
+                wrap(lines, stat.localized() + ": " + text);
+            }
+        }
+    }
+
+    private static void wrap(List<String> lines, String text) {
+        for (String paragraph : arc.util.Strings.stripColors(text).split("\n", -1)) {
+            var line = new StringBuilder();
+            for (String word : paragraph.split("\\s+")) {
+                if (line.length() > 0 && line.length() + word.length() + 1 > 38) {
+                    lines.add(line.toString());
+                    line.setLength(0);
+                }
+                if (line.length() > 0) line.append(' ');
+                line.append(word);
+            }
+            lines.add(line.toString());
+        }
+    }
 
     static String fallback(Stat stat, UnlockableContent content) {
         if (stat == Stat.output) return productionOutput(content);

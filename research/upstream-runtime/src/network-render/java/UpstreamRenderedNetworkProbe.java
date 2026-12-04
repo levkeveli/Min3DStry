@@ -72,8 +72,9 @@ public final class UpstreamRenderedNetworkProbe {
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
-    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true,
+        (text, limit) -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText(text, limit)));
+    private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
     private final IntSet goneEnemies = new IntSet();
@@ -216,6 +217,7 @@ public final class UpstreamRenderedNetworkProbe {
         if (action == UpstreamNativeSessionMenu.Action.DISCONNECT) {
             return new UpstreamLiveNetworkProbe.FrameInput(-1, -1);
         }
+        if (action == UpstreamNativeSessionMenu.Action.RESPAWN) UpstreamPlayerControl.respawn();
         if (action == UpstreamNativeSessionMenu.Action.CHAT) {
             return new UpstreamLiveNetworkProbe.FrameInput(1 << 22, -1);
         }
@@ -413,6 +415,10 @@ public final class UpstreamRenderedNetworkProbe {
         // TankComp advances the tread strip by distance on clients. Reuse HitboxComp's position history.
         tank.updateLastPosition();
         tank.treadTime(tank.treadTime() + tank.deltaLen());
+    }
+
+    private void drawLinkedControls() {
+        linkedView.drawControls(target, worldLabel);
     }
 
     private void drawEntities() {
