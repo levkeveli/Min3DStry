@@ -84,7 +84,8 @@ logged opening the overview at its independent 1× zoom while the canvas was
 at 0.5×. Zooming the overview changed it to 1.5×. View centred the canvas on
 (81, 128) at 0.5×, and Reset returned the canvas to 1×. The tested ROM's
 SHA-256 was `7749FFBFEA3E76B1A0A391F43EE3D340018A118809DB0C22CBA1099253B49339`.
-The grouped replay still fails on Undo as described below.
+That ROM still had the Undo regression described below. The combined editor
+ROM records the corrected native Undo and Redo.
 
 A focused replay on the same ROM opened the overview with a controller
 line staged. View kept the canvas at 0.5×. The next overview visit restored
@@ -103,11 +104,9 @@ canceling the discard prompt before exporting and then exiting.
 
 ![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
 
-The grouped native replay fails at Undo. On this build the painted tile
-(75, 125) remains Crater Stone after Undo, although the grouped JVM test
-restores the original floor. Native undo/redo and physical verification remain
-open, along with map selection, remaining map-info forms, brush controls,
-resizing, generation and playtesting.
+The earlier grouped native replay revealed that the painted tile (75, 125)
+remained Crater Stone after Undo, although the grouped JVM test restored the
+original floor.
 
 The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
 confirmed that ARM11 records the original Ice floor at (75, 125) with stock
@@ -121,7 +120,19 @@ showed that the stock stack contained one entry and that the write recorded
 Ice at (75, 125). The read produced (0, 0) and value 4096150 when Undo consumed
 it. The handheld now stores each packed `TileOp` as a pair of 32-bit words.
 The original operation order, tile changes and undo/redo history remain in
-the stock implementation. The storage fix awaits a New 3DS replay.
+the stock implementation.
+
+The [combined editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47439143674)
+used revision `7b894c8f` with ROM SHA-256
+`E2E307689BDD4474EFDA6ABDE5FB345840E634928A8575361FA3F0988D750D93`.
+In New 3DS Azahar, Undo read Ice ID 74 at (75, 125) and restored the tile.
+Redo read Crater Stone ID 34 at the same position and restored the edit.
+The same replay kept the staged line through two overview visits, returned
+to 1× with Reset, accepted a new author, and canceled an unsaved-changes
+discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
+and confirmed the author, the horizontal line from (75, 125) to (80, 125),
+and the original floor at the off-axis endpoint (80, 128). The input map
+remained unchanged. Physical verification remains pending.
 
 The editor Tools options also toggle Grid, Show Floor, Show Terrain and
 Show Blocks. Floor, terrain and placed buildings are independently visible
