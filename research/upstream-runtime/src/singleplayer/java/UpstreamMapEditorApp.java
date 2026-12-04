@@ -178,7 +178,7 @@ final class UpstreamMapEditorApp {
             if (!stylusStroke) camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
             drawn = camera.snapshot();
             viewport.drawLinked(drawn, null, renderWorld, !session.open() && !tools.open() && !overview.open(),
-                renderControls);
+                renderControls, editor.showFloor, editor.showTerrain);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
     }
@@ -318,6 +318,7 @@ final class UpstreamMapEditorApp {
         else if (tools.open()) tools.draw(target);
         else if (overview.open()) overview.draw(target);
         else {
+            if (tools.grid()) UpstreamNativeEditorGrid.draw(drawn, editor.width(), editor.height());
             linePreview.clear();
             editor.previewLine((tx, ty) -> {
                 int worldX = tx * Vars.tilesize, worldY = ty * Vars.tilesize;
@@ -398,6 +399,7 @@ final class UpstreamMapEditorApp {
     }
 
     private void drawMap() {
+        if (!editor.showBuildings) return;
         // EditorRenderer renders center tiles with the original full block icon and team overlay.
         for (int row = Math.max(0, viewport.bottom - Vars.maxBlockSize);
                 row < Math.min(editor.height(), viewport.bottom + viewport.height() + Vars.maxBlockSize);

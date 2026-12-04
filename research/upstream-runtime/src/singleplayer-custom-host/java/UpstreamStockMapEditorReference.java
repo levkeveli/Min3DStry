@@ -153,6 +153,22 @@ public final class UpstreamStockMapEditorReference {
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_STOCK_REDO team=" + restored.team().name
             + " rotation=" + restored.build.rotation);
+        menu.show();
+        menu.input(SelectGesture.R, -1);
+        menu.input(1 << 7, -1);
+        menu.input(1 << 7, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(150, 136));
+        menu.input(0, touch(150, 162));
+        menu.input(0, touch(150, 188));
+        if (!menu.grid() || editor.showFloor || editor.showTerrain || editor.showBuildings
+            || editor.ops() != 0 || editor.tile(16, 16).block() != Blocks.conveyor) {
+            throw new AssertionError("Grid and layer toggles change view state only");
+        }
+        for (int row = 2; row < 6; row++) menu.input(0, touch(150, 58 + row * 26));
+        if (menu.grid() || !editor.showFloor || !editor.showTerrain || !editor.showBuildings) {
+            throw new AssertionError("Toggling the display options again restores the original view");
+        }
         EditorTool.line.mode = EditorTool.eraser.mode = EditorTool.spray.mode = -1;
         System.out.println("UPSTREAM_NATIVE_EDITOR_TOOLS chooser=touch,button line=stock pencil_drag=undo fill=stock picker=stock erase_ores=stock spray_mode=stock team=stock rotation=stock");
     }

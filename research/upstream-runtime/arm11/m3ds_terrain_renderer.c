@@ -1804,8 +1804,9 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     const u32 fill = selected ? C2D_Color32(208, 170, 101, 255) : C2D_Color32(38, 45, 52, 255);
     const u32 text = selected ? C2D_Color32(22, 26, 30, 255)
         : enabled ? C2D_Color32(233, 236, 238, 255) : C2D_Color32(170, 180, 188, 255);
-    C2D_DrawRectSolid(x, y, 0.5f, w, h, edge);
-    C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill);
+    if (!C2D_DrawRectSolid(x, y, 0.5f, w, h, edge) ||
+        !C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill)) return;
+    draws++;
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 

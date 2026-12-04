@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 
 from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
@@ -68,6 +69,49 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
 
 
+def hidden_grid_matches(png, half_tile_pixels):
+    clear = (21, 25, 29)
+    top = (200, 120)
+    column_centres = (200, 301)
+    row_centres = (100, 360)
+    # Avoid the map-centre guides and tile cursor. A true grid repeats in both directions.
+    vertical = [tuple((200 + cell * half_tile_pixels + offset, 301) for offset in (-1, 0, 1))
+                for cell in (-5, -3, 3, 5)]
+    horizontal = [tuple((100, 360 + cell * half_tile_pixels + offset) for offset in (-1, 0, 1))
+                  for cell in (-5, -3, 3, 5)]
+    lines = vertical + horizontal
+    points = (top, column_centres, row_centres, *(point for line in lines for point in line))
+    info = sp.az.inspect_png(png, points)
+    pixels = info["samples"]
+    return (info["width"], info["height"]) == (400, 480) and info["top_distinct_colors"] == 1 and (
+        pixels[top] == (24, 27, 32) and pixels[column_centres] == clear and pixels[row_centres] == clear
+        and all(any(pixels[point] != clear for point in line) for line in lines)
+    )
+
+
+def capture_hidden_grid(rpc, output, half_tile_pixels):
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        png = rpc.screenshot(res_scale=1)
+        if hidden_grid_matches(png, half_tile_pixels):
+            output.write_bytes(png)
+            return
+        time.sleep(0.2)
+    raise AssertionError(f"Missing bottom-only grid with all map layers hidden: {half_tile_pixels * 2}px/tile")
+
+
+def verify_editor_display(emulator, rpc, log, output):
+    sp._wait_for_log(log, emulator,
+        r"(?s)UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=true terrain=true buildings=true.*?"
+        r"UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=false terrain=true buildings=true.*?"
+        r"UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=false terrain=false buildings=true.*?"
+        r"UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=false terrain=false buildings=false", 105)
+    capture_hidden_grid(rpc, output / "editor-grid-1x.png", 8)
+    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=2\.0\b", 25)
+    capture_hidden_grid(rpc, output / "editor-grid-2x.png", 16)
+    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 35)
+
+
 def replay(args, model, azahar, config, log):
     output = args.output / model
     sd = (output / "virtual-sd").resolve()
@@ -78,7 +122,14 @@ def replay(args, model, azahar, config, log):
     if args.trace_undo:
         (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
-    if args.native_ui:
+    if args.native_display:
+        (root / "native-view.txt").touch()
+        write_movie(movie, model, seconds=114,
+                    buttons={0: (1 << 8) | (1 << 9), 80: sp.KEY_B, 92: sp.KEY_SELECT | (1 << 8),
+                             101: sp.KEY_START}, button_durations={0: 24},
+                    taps={44: (160, 225), 50: (280, 225), 56: (150, 110),
+                          62: (150, 136), 68: (150, 162), 74: (150, 188), 108: (150, 190)})
+    elif args.native_ui:
         (root / "native-view.txt").touch()
         delay = 52 if args.native_tools else 0
         if args.native_overview:
@@ -122,6 +173,12 @@ def replay(args, model, azahar, config, log):
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
+            if args.native_display:
+                verify_editor_display(emulator, rpc, log, output)
+                if source.read_bytes() != args.map.read_bytes():
+                    raise AssertionError("Editor display options changed the source map")
+                print(f"[PASS] {model}: independent editor layers and bottom grid at 1x and 2x", flush=True)
+                return
             undo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor=([\w-]+)", 190)
             redo = sp._wait_for_log(log, emulator,
@@ -197,6 +254,7 @@ def main():
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
+    parser.add_argument("--native-display", action="store_true", help="Verify the editor grid and layers in a focused replay")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
