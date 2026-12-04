@@ -108,29 +108,21 @@ continues to select its own checks for the standalone runtime.
 
 ## ARM11 smoke scope
 
-The scope job selects checks from the changed paths on PRs and main pushes.
-The unified build stages pinned v160.8 inputs, verifies packaged stock audio,
-and publishes one ROM with the matching server JAR and atlas metadata.
-Offline replay jobs run Ground Zero and the minimap, campaign globe and save
-recovery, and research progression in parallel. Campaign save or fixture
-changes also replay Frozen Forest from its stock backup and verify the
-replacement preserves it. The stock Java server reopens the resulting save.
+On pushes to `main`, the scope job selects the routine replays from the changed
+paths. The unified build stages pinned v160.8 inputs, verifies packaged stock
+audio, and publishes one ROM with the matching server JAR and atlas metadata.
+The offline replay checks Ground Zero movement, mining, building, and
+save/reload. The live replay checks the stock server protocol and title-screen
+join when networking is in scope, and campaign audio when audio is in scope.
+Both groups can run concurrently, using the same ROM with checksum-pinned
+Azahar 2126.2 in New 3DS mode.
 
-The multiplayer and audio jobs run the session, server discovery, building
-rendering, and hosting/audio replays in parallel. Audio-only changes run the
-hosting/audio group. Every replay job downloads the same ROM and uses
-checksum-pinned Azahar 2126.2 in New 3DS mode on a separate GitHub-hosted
-runner. Evidence archives include the group name. A failed group leaves the
-other groups running so they can still publish their evidence.
-
-Live audio changes select the multiplayer and audio replays. Live graphics and
-client changes select both replay families. Narrow changes to standalone probes
-still select their corresponding checks. Runtime Markdown updates alone
-skip the workflow's heavy jobs. Shared inputs, workflow edits, and unavailable
-change lists select both unified replay families. Manual dispatch defaults to
-`full_suite=true` and also runs the standalone matrix, including the
-independent JVM and generated-C reference comparisons. Set
-`full_suite=false` to run only the unified build and the scoped replay groups.
+Run `Upstream ARM11 smoke` manually with `full_suite=true` before a release or
+for targeted investigation. This adds the standalone JVM and generated-C
+diagnostics and the longer campaign, research, processor, discovery, building,
+and hosting replays. Replay evidence archives include the group name. Set
+`full_suite=false` to run the routine replays, or select a dedicated dispatch
+option for the processor, mod, or public directory checks.
 
 The unified New 3DS multiplayer replay holds START for five emulated seconds
 after the movement inputs. It requires both the client leave marker and the
@@ -164,8 +156,8 @@ owns the required checks, AI review, and Pages deployment.
 ## Two-lane CI gating
 
 The fast lane requires `Bootstrap checks`, `PR policy gate`, and `AI review`.
-`3DS full build` and `Upstream ARM11 smoke` run on relevant PRs as non-required
-checks and on pushes to `main` that change files outside `site/`. Strict
+`3DS full build` and `Upstream ARM11 smoke` run on pushes to `main` that change files outside `site/` and can be
+dispatched manually. Strict
 branch protection requires PR branches to be up to date with `main` before
 merging. Same-repo PRs limited to static files under `site/` still require
 the fast lane and AI review, and can merge during a runtime verification
@@ -206,7 +198,5 @@ from the main verification hold, including any existing
 apply. The alert creates both verification labels and clears them once main
 is green.
 
-Separately, `pr-triage.yml` checks open PRs targeting `main` every six hours.
-It retries failed, timed-out, or startup-failed heavy PR workflows once per
-head SHA, using a comment to record the attempt. It moves PRs with more than
-seven days of inactivity to draft.
+Separately, `pr-triage.yml` checks open PRs targeting `main` every six hours
+and moves PRs with more than seven days of inactivity to draft.
