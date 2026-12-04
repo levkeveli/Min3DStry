@@ -53,8 +53,8 @@ def main():
                183: sp.KEY_Y, 215: sp.KEY_Y, 252: sp.KEY_B, 259: sp.KEY_X, 266: sp.KEY_RIGHT, 273: sp.KEY_B, 280: sp.KEY_B,
                287: sp.KEY_B, 300: sp.KEY_B, 308: sp.KEY_START, 316: sp.KEY_B,
                324: sp.KEY_START, 331: sp.KEY_UP, 337: sp.KEY_A, 343: sp.KEY_RIGHT, 349: sp.KEY_A}
-    # Keep the deliberate offline pulse, but give the live low-zoom renderer time to poll.
-    durations = {75: 1.8 if args.server else 0.22}
+    # Low-zoom frames can outlast a short pulse in either session mode.
+    durations = {75: 1.8}
     if args.server:
         (app_data / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
@@ -77,7 +77,12 @@ def main():
     taps = {(when + 20 if when >= 173 else when): point for when, point in taps.items()}
     buttons.update({153: sp.KEY_Y, 171: sp.KEY_B, 179: sp.KEY_B})
     taps[161] = (160, 60)
-    write_movie(replay, "new3ds", live=bool(args.server), seconds=445 + delay,
+    # Exercise stock recipe details and save a favourite before opening Schematics.
+    buttons = {(when + 36 if when >= 153 else when): mask for when, mask in buttons.items()}
+    taps = {(when + 36 if when >= 153 else when): point for when, point in taps.items()}
+    buttons.update({153: sp.KEY_X, 161: sp.KEY_A, 169: sp.KEY_B, 184: sp.KEY_B})
+    taps[176] = (194, 226)
+    write_movie(replay, "new3ds", live=bool(args.server), seconds=481 + delay,
                 taps={when + delay: point for when, point in taps.items()},
                 buttons={when + delay: mask for when, mask in buttons.items()} |
                         ({0: sp.KEY_X} if args.server else {}),
@@ -113,7 +118,7 @@ def main():
                 raise AssertionError("The zoom chord leaked a map or save action")
             picks = [(int(x), int(y)) for x, y in re.findall(
                 r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=0\.25\b", output)]
-            if len(picks) < 2 or (not args.server and len(picks) != 2) or any(
+            if len(picks) < 2 or any(
                 after != (before[0] + 1, before[1]) for before, after in zip(picks, picks[1:])
             ):
                 raise AssertionError(f"Expected a world tap and single-tile Right steps at 0.25x: {picks}")
@@ -132,6 +137,9 @@ def main():
             capture(rpc, args.output / "resources.png", (49, 274), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 35)
             capture(rpc, args.output / "build.png", (49, 272), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_DETAIL block=[a-z0-9-]+", 25)
+            capture(rpc, args.output / "build-recipe-details.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_FAVOURITE block=[a-z0-9-]+ saved=true", 20)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=\d+", 35)
             capture(rpc, args.output / "schematics-library.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 28)

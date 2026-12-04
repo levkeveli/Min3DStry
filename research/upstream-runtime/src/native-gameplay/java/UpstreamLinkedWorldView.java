@@ -211,6 +211,11 @@ final class UpstreamLinkedWorldView {
         if (changed) return result;
 
         int direction = result.zoomStep();
+        if (build.detailsOpen()) {
+            Block chosen = build.input(result, touch, 0);
+            if (chosen != null) selectRecipe(chosen);
+            return result;
+        }
         if (targetActive()) {
             targetInput(result, touch, seconds);
             return result;
@@ -256,13 +261,13 @@ final class UpstreamLinkedWorldView {
         } else if (tab == GameplayTabs.STATUS) {
             status.input(result.pressed(), touch);
         } else if (tab == GameplayTabs.BUILD) {
-            int tx = touch & 0xffff;
-            if ((result.pressed() & (1 << 11)) != 0 || (touch >= 0 && touch >>> 16 >= 216 && tx >= 80 && tx < 188)) {
+            if ((result.pressed() & (1 << 11)) != 0) {
                 schematics.showLibrary();
                 return result;
             }
-            Block block = build.input(result, touch);
-            if (block != null) selectRecipe(block);
+            Block block = build.input(result, touch, (byte)(Arm11HidInput.axes() >>> 24));
+            if (build.takeSchematicRequest()) schematics.showLibrary();
+            else if (block != null) selectRecipe(block);
         } else if (command.active() && drawn != null) {
             commandInput(result, touch, seconds, touching);
             return result;
@@ -777,6 +782,7 @@ final class UpstreamLinkedWorldView {
             inspectMenu.reset();
             keyboard.dismiss();
             schematics.reset();
+            build.closeDetails();
             command.reset();
             camera.follow();
             cursorX = cursorY = -1;
@@ -797,7 +803,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return keyboard.open() || chat.open() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
+        return keyboard.open() || chat.open() || build.detailsOpen() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
     }
 
     boolean blocksGameplay() {
@@ -823,6 +829,11 @@ final class UpstreamLinkedWorldView {
         }
         if (chat.open()) {
             chat.draw(target);
+            return;
+        }
+        if (build.detailsOpen()) {
+            build.drawDetails(target);
+            target.linkedTabs(-1);
             return;
         }
         if (worldVisibleBelow() && drawn != null) pings.draw(0f, 192f / drawn.height(), worldLabel);

@@ -1,6 +1,6 @@
 # Native action audit
 
-This audit traces the linked gameplay branch based on 1dd6ea20 with the Illuminator color change in this PR. The map editor rows trace its separate 8d96f9ed branch. The audit covers the native-view opt-in. Use the [controls specification](native-controls-and-ui.md) for the acceptance criteria.
+This audit traces the linked gameplay branch based on 1dd6ea20, the native configuration changes in dbc0aa9e, and the Build selector changes in this PR. The map editor rows trace its separate 8d96f9ed branch. The audit covers the native-view opt-in. Use the [controls specification](native-controls-and-ui.md) for the acceptance criteria.
 
 Host means the JVM fixture exercises the behavior against pinned v160.8 objects. Source means the native path exists and needs action-level verification. Earlier emulator runs apply to their recorded ROMs. There is no physical New 3DS evidence for this revision.
 
@@ -16,7 +16,8 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Pilot aim, fire and boost | pilotInput and stock weapons | C-stick, R, L | Aim and fire on the world, with L for boost | Weapon and boost depend on unit. Host stock weapon state. |
 | Mission and resource pages | UpstreamNativeStatusTab | D-pad and A | STATUS footer and rows | Real mission resources, cargo and core inventory. Source. |
 | Block catalogue and category | UpstreamNativeBuildTab | D-pad, L/R and A | BUILD category, page and content controls | Stock catalogue and lock reasons. Host tab routing, source grid paging. |
-| Choose block | UpstreamNativeBuildTab, selectRecipe | BUILD A on a recipe | Tap a catalogue cell | Entering World stages selection. Host staged planning. Expanded BUILD recipe detail and the X route remain open. |
+| Choose block and open details | UpstreamNativeBuildTab, selectRecipe | BUILD A chooses; X opens stock details | Focus a cell, then tap it again or tap Details | Entering World stages selection. Details show stock stats and separate recipe quantities. Host. |
+| Local Build selectors and favourites | UpstreamNativeBuildTab | D-pad from the grid to footer, then A | Blocks, Schematics or Favourites footer | Favourites are stored by stock block name. Focusing the list or toggling a favourite never submits a plan. Host. |
 | Single, line, area, diagonal placement | worldToolsInput, UpstreamNativeDraftPlanner, primaryAction | Choose tool, A to stage and confirm | Tools, drag or tap, labelled Place | Requires compatible recipe and builder. Host real BuildPlan and stock tile conditions. |
 | Removal and rebuild | primaryAction and plan queue | Tools, then A | Tools and confirm footer | Stock break permission and original rebuild records. Host. |
 | Rotate draft and cancel | rotate and cancelPlacement | L/R and B | World Place footer | Rotates applicable recipes. B clears the draft before leaving the tool. Source and host geometry. |
@@ -65,4 +66,4 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 
 ## Acceptance still open
 
-The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include Build favourites and detailed focus, custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.
+The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.
