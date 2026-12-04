@@ -78,8 +78,8 @@ The [New 3DS chooser replay](https://github.com/levkeveli/Min3DStry/actions/runs
 used revision `00e8c755` and ROM SHA-256
 `3F53AEF7ED690E277E039EF32B1D21904E3062CD6E1B443ADE41A6412B555F32`.
 Button navigation opened bundled Ancient Caldera and returned to the title.
-The SD browser opened `maps/imports/Glacier-SD.msav`, then Export wrote
-`maps/Edited-1.msav` and returned to the title again. Stock Java v160.8
+The SD browser opened `maps/imports/Glacier-SD.msav`. Export wrote
+`maps/Edited-1.msav`, and Exit editor returned to the title. Stock Java v160.8
 reopened the export with the changed floor and original metadata. The
 nested SD input remained byte-identical. Physical verification is pending.
 
