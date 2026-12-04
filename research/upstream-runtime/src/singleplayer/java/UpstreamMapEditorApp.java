@@ -38,6 +38,7 @@ final class UpstreamMapEditorApp {
     private final IntSeq linePreview = new IntSeq();
     private boolean stylusStroke, buttonLine;
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
+    private final UpstreamLinkedMap overview = UpstreamLinkedMap.editorOverview();
     private final SelectGesture select = new SelectGesture();
     private LinkedWorldCamera.View drawn;
     private final Runnable renderWorld = this::drawMap;
@@ -123,16 +124,35 @@ final class UpstreamMapEditorApp {
         Arm11HidInput.poll();
         int held;
         long lastFrame = System.nanoTime();
-        boolean previousPanel = false;
+        boolean previousPanel = false, previousOverview = false;
         while ((held = Arm11HidInput.poll()) >= 0) {
             long now = System.nanoTime();
             int pressed = Arm11HidInput.pressed();
             int pointer = Arm11HidInput.touch();
             int touch = (pressed & stylus) != 0 ? pointer : -1;
             boolean panel = session.open() || tools.open();
-            var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, previousPanel != panel, stylusStroke);
+            boolean overviewOpen = overview.open();
+            boolean changed = previousPanel != panel || previousOverview != overviewOpen;
+            var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, changed, stylusStroke);
             previousPanel = panel;
-            if (tools.open()) {
+            previousOverview = overviewOpen;
+            float seconds = Math.min(0.05f, (now - lastFrame) / 1_000_000_000f);
+            if (overviewOpen) {
+                if (sample.toggleMap()) overview.close();
+                else if (!changed) {
+                    var tile = overview.input(sample, touch, seconds, camera, Arm11HidInput.axes());
+                    if (tile != null) {
+                        if (!buttonLine) {
+                            x = tile.x();
+                            y = tile.y();
+                        }
+                        System.out.println("UPSTREAM_NATIVE_EDITOR_OVERVIEW view=" + tile.x() + "," + tile.y()
+                            + " canvasZoom=" + camera.zoom());
+                    }
+                }
+            } else if (!panel && !stylusStroke && sample.toggleMap()) {
+                overview.open(x * Vars.tilesize, y * Vars.tilesize);
+            } else if (tools.open()) {
                 tools.input(sample.pressed(), touch);
             } else if (session.open()) {
                 var action = session.input(pressed, touch);
@@ -151,13 +171,13 @@ final class UpstreamMapEditorApp {
                 endNativeStroke(false);
                 tools.show();
             } else {
-                float seconds = Math.min(0.05f, (now - lastFrame) / 1_000_000_000f);
                 applyNativeWorldInput(sample, touch, pointer, now, seconds);
             }
             lastFrame = now;
             if (!stylusStroke) camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
             drawn = camera.snapshot();
-            viewport.drawLinked(drawn, null, renderWorld, !session.open() && !tools.open(), renderControls);
+            viewport.drawLinked(drawn, null, renderWorld, !session.open() && !tools.open() && !overview.open(),
+                renderControls);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
     }
@@ -173,7 +193,8 @@ final class UpstreamMapEditorApp {
             if ((sample.held() & stylus) == 0) endNativeStroke(true);
             return;
         }
-        if (sample.zoomStep() != 0) camera.stepZoom(sample.zoomStep());
+        if (sample.zoomStep() != 0) zoomCanvas(sample.zoomStep());
+        if (cameraTouch(touch)) return;
         int axes = Arm11HidInput.axes();
         int sx = (byte)(axes >>> 16), sy = (byte)(axes >>> 24);
         if (sx * sx + sy * sy >= 24 * 24) {
@@ -222,9 +243,42 @@ final class UpstreamMapEditorApp {
         }
     }
 
+    private boolean cameraTouch(int touch) {
+        if (touch < 0) return false;
+        int tx = touch & 0xffff, ty = touch >>> 16;
+        if (ty < 24 && tx >= 248) {
+            camera.restoreZoom(1f);
+            reportEditorZoom();
+            return true;
+        }
+        if (ty >= 192 && ty < 216) {
+            if (tx < 80) {
+                camera.follow();
+                return true;
+            }
+            if (tx >= 232) {
+                if (tx < 256) zoomCanvas(-1);
+                else if (tx >= 296) zoomCanvas(1);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void zoomCanvas(int direction) {
+        camera.stepZoom(direction);
+        reportEditorZoom();
+    }
+
+    private void reportEditorZoom() {
+        System.out.println("UPSTREAM_NATIVE_EDITOR_CAMERA zoom=" + camera.zoom());
+    }
+
     private LinkedWorldCamera.TileTarget canvasTile(int touch) {
-        return drawn == null || touch < 0 ? null
-            : drawn.touchTile(touch & 0xffff, touch >>> 16, editor.width(), editor.height());
+        if (drawn == null || touch < 0) return null;
+        int tx = touch & 0xffff, ty = touch >>> 16;
+        if (ty >= 192 && (tx < 80 || tx >= 232)) return null;
+        return drawn.touchTile(tx, ty, editor.width(), editor.height());
     }
 
     private void beginNativeStroke() {
@@ -261,6 +315,7 @@ final class UpstreamMapEditorApp {
     private void drawNativeControls() {
         if (session.open()) session.draw(target);
         else if (tools.open()) tools.draw(target);
+        else if (overview.open()) overview.draw(target);
         else {
             linePreview.clear();
             editor.previewLine((tx, ty) -> {
@@ -278,8 +333,8 @@ final class UpstreamMapEditorApp {
             String detail = tools.caption() + " / " + palette.get(selected).localizedName;
             if (buttonLine) detail = "Line: set end / B cancels";
             target.linkedWorldControls(camera.zoom(), camera.following(), x * Vars.tilesize, y * Vars.tilesize,
-                Vars.tilesize, false);
-            target.linkedEditorFooter(session.caption(detail), camera.zoom());
+                Vars.tilesize);
+            target.linkedEditorFooter(session.caption(detail));
         }
     }
 

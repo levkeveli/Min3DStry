@@ -79,6 +79,8 @@ def replay(args, model, azahar, config, log):
     if args.native_ui:
         (root / "native-view.txt").touch()
         delay = 52 if args.native_tools else 0
+        if args.native_overview:
+            delay += 47
         buttons = {0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X, 83: sp.KEY_Y,
                    95 + delay: sp.KEY_START, 128 + delay: sp.KEY_B, 143 + delay: sp.KEY_A}
         durations = {0: 24}
@@ -89,6 +91,10 @@ def replay(args, model, azahar, config, log):
             taps.update({96: (160, 226), 106: (160, 86), 116: (160, 112)})
             buttons.update({123: sp.KEY_A, 128: 1 << 4, 133: 1 << 6, 139: sp.KEY_A})
             durations.update({128: 0.8, 133: 0.34})
+        if args.native_overview:
+            buttons.update({143: sp.KEY_SELECT | (1 << 9), 151: sp.KEY_SELECT, 158: 1 << 8,
+                            165: 1 << 4, 172: sp.KEY_A})
+            taps[178] = (280, 12)
         write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps)
     else:
         write_input_replay(movie, model, [
@@ -125,6 +131,14 @@ def replay(args, model, azahar, config, log):
                 if not 0 < line_end[1] - 125 < line_end[0] - 75:
                     raise AssertionError(f"Expected a right-dominant diagonal gesture, cursor finished at {line_end}")
                 capture(rpc, output / "orthogonal-line.png", (50, 460))
+            if args.native_overview:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=0\.5\b", 35)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP open=true factor=1\.0\b", 25)
+                capture(rpc, output / "editor-overview.png", (45, 460), 12)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5\b", 25)
+                sp._wait_for_log(log, emulator,
+                    r"UPSTREAM_NATIVE_EDITOR_OVERVIEW view=\d+,\d+ canvasZoom=0\.5\b", 25)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
                 capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
@@ -169,8 +183,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
+    parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
+    if args.native_overview:
+        args.native_tools = True
     if args.native_tools:
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)

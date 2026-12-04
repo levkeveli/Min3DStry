@@ -1731,7 +1731,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("+", 308, 198, 0.43f, 20, text);
 }
 
-void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping) {
+void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping, int32_t editor_overview) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1750,12 +1750,19 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pin
     C2D_TextBufClear(catalog_buffer);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
-    for (int i = 0; i < 4; i++) C2D_DrawRectSolid(i * 80, 216, 0.5f, 79, 24, control);
+    C2D_DrawRectSolid(0, 216, 0.5f, 79, 24, control);
+    C2D_DrawRectSolid(240, 216, 0.5f, 79, 24, control);
     catalog_label("View", 40, 222, 0.43f, 75, text);
-    catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
-    catalog_label("Options", 200, 222, 0.43f, 75, text);
     catalog_label("Back", 280, 222, 0.43f, 75, text);
-    catalog_label("Map", 160, 6, 0.43f, 100, text);
+    if (editor_overview) {
+        catalog_label("Editor overview", 160, 6, 0.43f, 190, text);
+    } else {
+        C2D_DrawRectSolid(80, 216, 0.5f, 79, 24, control);
+        C2D_DrawRectSolid(160, 216, 0.5f, 79, 24, control);
+        catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
+        catalog_label("Options", 200, 222, 0.43f, 75, text);
+        catalog_label("Map", 160, 6, 0.43f, 100, text);
+    }
 }
 
 static bool draw_menu_icon_at(int row, int32_t id, int32_t catalog, float x, float y, float size) {
@@ -1802,12 +1809,10 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
-void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
+void m3ds_terrain_linked_editor_footer(const char *caption) {
     if (!linked_pane()) return;
-    char factor[24];
-    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
-    linked_cell(0, 0, 264, 24, caption, false, true);
-    linked_cell(264, 0, 56, 24, factor, false, true);
+    linked_cell(0, 0, 248, 24, caption, false, true);
+    linked_cell(248, 0, 72, 24, "Reset 1x", false, true);
     linked_cell(0, 216, 108, 24, "Apply tool", false, true);
     linked_cell(108, 216, 108, 24, "Tools (ZL)", false, true);
     linked_cell(216, 216, 104, 24, "Editor menu", false, true);

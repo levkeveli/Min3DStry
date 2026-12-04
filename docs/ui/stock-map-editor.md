@@ -30,7 +30,11 @@ active tool, current block, zoom and labelled editor actions.
 | --- | --- |
 | D-pad / C-stick | Move the tile cursor / pan the camera |
 | L / R | Previous / next stock block |
-| SELECT + L / R | Step the editor zoom down / up |
+| SELECT + L / R, or on-screen minus / plus | Step the current editor view zoom down / up |
+| SELECT | Toggle the editor overview |
+| Editor overview View / A | Centre the editor camera on the selected tile in Free mode |
+| Editor overview Back / B | Return to the existing editor camera |
+| Follow / Reset 1x | Follow the editor cursor / restore 1x canvas magnification |
 | A / B | Apply the active tool / normal eraser or cancel a staged line |
 | ZL / Tools | Select a stock tool and mode |
 | R / Next in the tool selector | Open Paint options for stock team and rotation |
@@ -69,9 +73,12 @@ map, stock server JAR and Azahar to reproduce the result.
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
 The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. Use `--native-tools` to also choose the stock Line
+and stock Java readback. The editor overview retains its own zoom between
+visits. View changes the canvas centre and preserves its magnification and
+any staged controller line. Use `--native-tools` to also choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
-New 3DS emulator and physical input verification for these changes are pending.
+Use `--native-overview` to replay independent zoom, View and Reset 1x in the
+same run. New 3DS emulator and physical input verification for these changes are pending.
 Map selection, remaining map-info forms, brush controls, resizing, generation
 and playtesting remain open.
