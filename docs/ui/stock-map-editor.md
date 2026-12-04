@@ -58,6 +58,16 @@ cursor and preserves canvas zoom. Use `--native-resize` in the editor replay
 to resize Glacier and check the shifted edit with the stock Java map reader.
 Physical memory and performance at the upper size limit remain unverified.
 
+The [New 3DS resize replay](https://github.com/levkeveli/Min3DStry/actions/runs/47445247993)
+used revision `675e9c8f` and ROM SHA-256
+`475DAD547D03D0F0742763C4FB31DF03D69C57400A11DA8E2A89E511F9655FB4`.
+It grew Glacier from 150×250 to 160×250, applied a −2 tile X shift, and
+kept the canvas at 0.5×. Stock Java v160.8 reopened the export and found
+the edited Crater Stone at (78, 125), stone in newly added space, and the
+entered author. The input map remained byte-identical.
+
+![Glacier resized while the bottom screen shows its new dimensions](evidence/native-editor-tools/resized-glacier.png)
+
 The JVM reference creates a new stock map, tests pencil, eraser, undo and
 redo, then opens the original Glacier, edits a tile and reopens the export.
 The host test also confirms that the stock Pencil applies the selected team
