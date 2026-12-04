@@ -37,8 +37,9 @@ int32_t m3ds_terrain_linked_bottom(void);
 void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size);
 void m3ds_terrain_linked_map_controls(float map_x, float map_y);
 void m3ds_terrain_linked_tabs(int32_t selected);
-void m3ds_terrain_linked_world_footer(int32_t place, int32_t staged, int32_t valid, int32_t tools,
-                                      int32_t has_recipe, int32_t focus);
+void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
+                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint);
+void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count);
 void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t resources, int32_t page, int32_t pages,
                                     float zoom);
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
