@@ -23,18 +23,19 @@ The original handheld layout uses these controls.
 | START | Exit |
 
 The native layout uses the native-view.txt flag in the port data folder. The
-top screen draws the stock map and cursor. The bottom shows the linked map,
-current block, zoom and labelled editor actions.
+top screen draws the stock map. The bottom shows the linked map, cursor,
+active tool, current block, zoom and labelled editor actions.
 
 | Native control | Action |
 | --- | --- |
 | D-pad / C-stick | Move the tile cursor / pan the camera |
 | L / R | Previous / next stock block |
 | SELECT + L / R | Step the editor zoom down / up |
-| A / B | Pencil / eraser |
+| A / B | Apply the active tool / normal eraser or cancel a staged line |
+| ZL / Tools | Select a stock tool and mode |
 | X / Y | Undo / redo |
 | START / Editor menu | Open the bottom-screen session |
-| Tap a world tile | Paint at the projected tile |
+| Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
@@ -65,7 +66,9 @@ map, stock server JAR and Azahar to reproduce the result.
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
 The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. New 3DS emulator and physical input verification
-for the native session are pending. Map selection, remaining map-info forms,
-additional stock tools, brush controls, resizing, generation and playtesting
-remain open.
+and stock Java readback. Use `--native-tools` to also choose the stock Line
+tool and Orthogonal mode by touch, set the line endpoints with buttons, and
+check that the stock Java reader finds the orthogonal line in the export.
+New 3DS emulator and physical input verification for these changes are pending.
+Map selection, remaining map-info forms, brush controls, resizing, generation
+and playtesting remain open.

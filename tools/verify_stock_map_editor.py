@@ -14,12 +14,29 @@ from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
 
 
-def compare_stock(args, exported, x, y, original, replacement):
+def compare_stock(args, exported, x, y, original, replacement, line_end=None):
     with tempfile.TemporaryDirectory(prefix="m3ds-editor-readback-") as temp:
         directory = Path(temp)
         shutil.copyfile(args.map, directory / "original.msav")
         shutil.copyfile(exported, directory / "edited.msav")
         author = " + '3'" if args.native_ui else ""
+        line_before = line_after = ""
+        if line_end is not None:
+            end_x, end_y = line_end
+            line_before = f"""
+                const offAxisFloor = floorAt({end_x}, {end_y});
+                let changedBeyondCenter = false;
+                for (let tx = {x + 1}; tx <= {end_x}; tx++) {{
+                    if (floorAt(tx, {y}) !== '{replacement}') changedBeyondCenter = true;
+                }}
+                if (!changedBeyondCenter) throw 'Glacier fixture has no distinct floor along the line';
+            """
+            line_after = f"""
+                for (let tx = {x + 1}; tx <= {end_x}; tx++) {{
+                    if (floorAt(tx, {y}) !== '{replacement}') throw 'Missing orthogonal line tile ' + tx;
+                }}
+                if (floorAt({end_x}, {end_y}) !== offAxisFloor) throw 'Line painted the off-axis endpoint';
+            """
         script = f"""
             const Fi = Packages.arc.files.Fi, MapIO = Packages.mindustry.io.MapIO,
                   SaveIO = Packages.mindustry.io.SaveIO;
@@ -29,16 +46,23 @@ def compare_stock(args, exported, x, y, original, replacement):
                 SaveIO.load(map.file);
                 return map;
             }};
+            const floorAt = (x, y) => String(Vars.world.tile(x, y).floor().name);
             const original = load('original.msav');
             if (String(Vars.world.tile({x},{y}).floor().name) !== '{original}')
                 throw 'Unexpected original floor';
+            {line_before}
             const edited = load('edited.msav');
-            if (edited.width !== original.width || edited.height !== original.height ||
-                String(edited.name()) !== String(original.name()) ||
-                String(edited.tags.get("author", "")) !== String(original.tags.get("author", "")){author} ||
-                String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")) ||
-                String(Vars.world.tile({x},{y}).floor().name) !== '{replacement}')
-                throw 'Unexpected exported map';
+            if (edited.width !== original.width || edited.height !== original.height)
+                throw 'Unexpected exported map dimensions';
+            if (String(edited.name()) !== String(original.name()))
+                throw 'Unexpected exported name: ' + edited.name();
+            if (String(edited.tags.get("author", "")) !== String(original.tags.get("author", "")){author})
+                throw 'Unexpected exported author: ' + edited.tags.get("author", "");
+            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
+                throw 'Unexpected exported generation metadata';
+            if (floorAt({x}, {y}) !== '{replacement}')
+                throw 'Unexpected exported floor: ' + floorAt({x}, {y});
+            {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
@@ -54,12 +78,18 @@ def replay(args, model, azahar, config, log):
     movie = output / "editor.ctm"
     if args.native_ui:
         (root / "native-view.txt").touch()
-        write_movie(movie, model, seconds=174,
-                    buttons={0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X,
-                             83: sp.KEY_Y, 95: sp.KEY_START, 128: sp.KEY_B, 143: sp.KEY_A},
-                    button_durations={0: 24},
-                    taps={101: (160, 86), 106: (160, 112), 114: (75, 80), 121: (260, 224),
-                          136: (160, 190), 152: (160, 112), 164: (160, 190)})
+        delay = 52 if args.native_tools else 0
+        buttons = {0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X, 83: sp.KEY_Y,
+                   95 + delay: sp.KEY_START, 128 + delay: sp.KEY_B, 143 + delay: sp.KEY_A}
+        durations = {0: 24}
+        taps = {101 + delay: (160, 86), 106 + delay: (160, 112), 114 + delay: (75, 80),
+                121 + delay: (260, 224), 136 + delay: (160, 190), 152 + delay: (160, 112),
+                164 + delay: (160, 190)}
+        if args.native_tools:
+            taps.update({96: (160, 226), 106: (160, 86), 116: (160, 112)})
+            buttons.update({123: sp.KEY_A, 128: 1 << 4, 133: 1 << 6, 139: sp.KEY_A})
+            durations.update({128: 0.8, 133: 0.34})
+        write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps)
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -77,6 +107,7 @@ def replay(args, model, azahar, config, log):
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
                           encoding="utf-8")
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
+        line_end = None
         try:
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
@@ -86,6 +117,14 @@ def replay(args, model, azahar, config, log):
             redo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
             (output / "edited.png").write_bytes(rpc.screenshot())
+            if args.native_tools:
+                edited_line = r"UPSTREAM_EDITOR_STROKE action=line x=(\d+) y=(\d+) "
+                line_log = sp._wait_for_log(log, emulator, edited_line, 140)
+                match = re.search(edited_line, line_log)
+                line_end = tuple(int(value) for value in match.groups())
+                if not 0 < line_end[1] - 125 < line_end[0] - 75:
+                    raise AssertionError(f"Expected a right-dominant diagonal gesture, cursor finished at {line_end}")
+                capture(rpc, output / "orthogonal-line.png", (50, 460))
             if args.native_ui:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
                 capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
@@ -105,7 +144,10 @@ def replay(args, model, azahar, config, log):
             raise AssertionError("The pencil left the stock Glacier floor unchanged")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
-        compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement)
+        compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
+        if line_end is not None:
+            print(f"[PASS] {model}: stock export contains the orthogonal line from (75, 125) to "
+                  f"({line_end[0]}, 125) and preserves the off-axis endpoint {line_end}", flush=True)
         print(f"[PASS] {model}: stock Glacier floor {original} -> {replacement}, undo/redo and Java export",
               flush=True)
     finally:
@@ -126,9 +168,17 @@ def main():
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
+    parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
+    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
+    if args.native_tools:
+        args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
     for model in args.model or ("new3ds",):
         replay(args, model, azahar, config, log)
 
