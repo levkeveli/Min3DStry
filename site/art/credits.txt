@@ -1,0 +1,17 @@
+Mindustry sprites by Anuken and upstream contributors.
+Original source and preferred form for modification:
+https://github.com/Anuken/Mindustry/tree/v160.8/core/assets-raw/sprites
+License: LICENSE-Mindustry.txt (GPLv3).
+The standalone sprite files on this page are unchanged.
+
+The dual-screen images are Min3DStry gameplay captures from the New 3DS
+Azahar profile and depict original Mindustry v160.8 artwork and content.
+Glacier comes from Min3DStry performance candidate dc56ab9e.
+The other captures come from the repository evidence at 6fe52858:
+https://github.com/levkeveli/Min3DStry/tree/6fe52858/docs/rendering/evidence
+
+Darktech LDR font by Michał “Neoqueto” Nowak (2012).
+Unmodified copy bundled by Mindustry v160.8:
+https://github.com/Anuken/Mindustry/blob/v160.8/core/assets/fonts/tech.ttf
+License recorded in the font: Creative Commons Attribution-ShareAlike 3.0.
+https://creativecommons.org/licenses/by-sa/3.0/
