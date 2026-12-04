@@ -56,6 +56,7 @@ public final class UpstreamCampaignResearchReference {
             Events.on(ResearchEvent.class, event -> {
                 if (event.content == Blocks.conveyor) unlocks[0]++;
             });
+            verifyNativeCampaignReload(world);
             verifyNativePartialResearch(conveyor);
             if (conveyor.content.unlockedHost() || unlocks[0] != 0
                     || Core.settings.getInt("req-conveyor-copper") != 3
@@ -92,6 +93,20 @@ public final class UpstreamCampaignResearchReference {
         } finally {
             session.shutdown();
         }
+    }
+
+    private static void verifyNativeCampaignReload(Fi world) {
+        var panel = new UpstreamNativeSaveSlots();
+        panel.show(Vars.saveDirectory, world, true);
+        if (!panel.labels().equals(java.util.List.of("Reload current sector"))) {
+            throw new AssertionError("Campaign Load must offer the active stock sector only");
+        }
+        panel.input(1, -1);
+        var load = panel.input(0, 240 | (128 << 16));
+        if (load == null || load.picked() || !load.file().equals(world)) {
+            throw new AssertionError("Confirmed campaign reload did not select its original slot");
+        }
+        System.out.println("UPSTREAM_NATIVE_LOAD_CAMPAIGN slots=1 confirmed=campaign");
     }
 
     private static void verifyNativePartialResearch(TechNode conveyor) {
