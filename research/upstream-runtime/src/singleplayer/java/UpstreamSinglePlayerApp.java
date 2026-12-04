@@ -1714,12 +1714,6 @@ public final class UpstreamSinglePlayerApp {
                                 return true;
                             }
                         }
-                        case SETTINGS -> {
-                            if (!chooseTitleSettings(Core.settings)) return false;
-                            previousTime = System.nanoTime();
-                            accumulator = 0L;
-                            continue;
-                        }
                         case HOST, STOP_HOST -> {
                             try {
                                 sessionHooks.toggleHosting();

@@ -20,6 +20,7 @@ final class UpstreamNativeSessionMenu {
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativeDatabase database;
+    private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
     private Action pending, confirming;
     private int selected, playerPage;
     private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingControls;
@@ -31,7 +32,7 @@ final class UpstreamNativeSessionMenu {
     }
 
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
-        database.close();
+        closeSubmenus();
         this.multiplayer = multiplayer;
         this.hosting = hosting;
         actions.clear();
@@ -42,6 +43,7 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.RESPAWN);
             actions.add(Action.CONTROLS);
             actions.add(Action.DATABASE);
+            actions.add(Action.SETTINGS);
             actions.add(Action.DISCONNECT);
         } else {
             actions.add(Action.SAVE);
@@ -82,12 +84,13 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
-    void closeDatabase() {
+    void closeSubmenus() {
         database.close();
+        preferences.close();
     }
 
     void close() {
-        database.close();
+        closeSubmenus();
         confirming = pending = null;
         confirmFocus = showingPlayers = showingControls = false;
         opened = false;
@@ -96,6 +99,10 @@ final class UpstreamNativeSessionMenu {
     void input(int pressed, int touch) {
         if (database.open()) {
             database.input(pressed, touch);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.input(pressed, touch);
             return;
         }
         int x = touch & 0xffff, y = touch >>> 16;
@@ -173,6 +180,7 @@ final class UpstreamNativeSessionMenu {
                 showingControls = true;
                 controlFocus = 0;
             }
+            case SETTINGS -> preferences.show(arc.Core.settings);
             case DATABASE -> database.show();
             case PLAYERS -> {
                 showingPlayers = true;
@@ -190,6 +198,10 @@ final class UpstreamNativeSessionMenu {
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
         if (database.open()) {
             database.draw(target);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.draw(target);
             return;
         }
         if (showingControls) {

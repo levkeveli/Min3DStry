@@ -2104,6 +2104,19 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
     linked_session_rows(rows, count, selected, previous, next, enabled_rows);
 }
 
+void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, 304, 24, label, false, true);
+    catalog_label(display, 160, 61, 0.56f, 296, C2D_Color32(233, 236, 238, 255));
+    linked_cell(16, 84, 288, 28, NULL, false, true);
+    C2D_DrawRectSolid(17, 97, 0.5f, 286, 3, C2D_Color32(71, 81, 90, 255));
+    float marker = 17 + 286.0f * amount / range;
+    C2D_DrawRectSolid(marker - 3, 90, 0.5f, 6, 16, C2D_Color32(208, 170, 101, 255));
+    linked_cell(8, 128, 152, 30, "<  Decrease", false, amount > 0);
+    linked_cell(160, 128, 152, 30, "Increase  >", false, amount < range);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+}
+
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
                                    const char *requirements, int32_t page, int32_t pages, float zoom,
                                    int32_t category_focus, int32_t footer_focus, int32_t favourites) {
