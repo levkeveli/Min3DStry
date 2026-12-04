@@ -44,6 +44,7 @@ public final class UpstreamNativeDraftReference {
         verifyQueue();
         verifySessionMenu();
         verifyPilot();
+        verifyResourceCounts();
     }
 
     private static void verifyQueue() {
@@ -169,7 +170,6 @@ public final class UpstreamNativeDraftReference {
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
         System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
     }
-
     private static void verifyPilot() {
         var unit = UnitTypes.nova.create(Team.sharded);
         unit.set(648f, 208f);
@@ -190,4 +190,78 @@ public final class UpstreamNativeDraftReference {
         require(!Vars.player.boosting, "A unit without stock boost cannot boost");
         System.out.println("UPSTREAM_NATIVE_PILOT aim=stock stick=independent release=ok boost=stock snapshot=ok");
     }
+
+    private static void verifyResourceCounts() {
+        var items = new mindustry.world.modules.ItemModule();
+        items.set(Items.copper, 1207);
+        items.set(Items.lead, 802);
+        items.set(Items.graphite, 95);
+        var counts = new arc.struct.IntSeq();
+        UpstreamNativeResourceCounts.stocked(items, counts);
+        require(counts.size == 6 && resourceCount(counts, Items.copper.id) == 1207
+            && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.graphite.id) == 95,
+            "Status shows only stocked items with exact counts");
+        items.set(Items.graphite, 0);
+        UpstreamNativeResourceCounts.stocked(items, counts);
+        require(counts.size == 4 && resourceCount(counts, Items.graphite.id) == Integer.MIN_VALUE,
+            "A depleted item disappears without leaving an empty slot");
+        UpstreamNativeResourceCounts.stocked(null, counts);
+        require(counts.isEmpty(), "A missing core yields no item entries");
+        UpstreamNativeResourceCounts.stocked(new mindustry.world.modules.ItemModule(), counts);
+        require(counts.isEmpty(), "An empty core yields no item entries");
+        items.set(Items.graphite, 95);
+
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        var tile = Vars.world.tile(90, 29);
+        var oldBlock = tile.block();
+        unit.set(tile.worldx(), tile.worldy());
+        var block = Vars.content.blocks().find(candidate -> candidate.requirements.length == 3
+            && java.util.Arrays.stream(candidate.requirements).allMatch(req ->
+                req.item == Items.copper || req.item == Items.lead || req.item == Items.graphite));
+        require(block != null, "The stock catalogue has a copper, lead and graphite recipe");
+        var plan = new BuildPlan(tile.x, tile.y, 0, block);
+        unit.updateBuilding(true);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.isEmpty(), "A preview off the queue never shows the top HUD");
+        unit.plans().add(plan);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.size == 6 && resourceCount(counts, Items.graphite.id) == 95
+            && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.copper.id) == 1207,
+            "Only the three required materials and live totals appear during construction");
+        items.remove(Items.copper, 11);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(resourceCount(counts, Items.copper.id) == 1196, "Changing stock inventory updates the amount");
+        items.set(Items.graphite, 0);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.size == 4 && resourceCount(counts, Items.graphite.id) == Integer.MIN_VALUE,
+            "A depleted construction material disappears without leaving an empty slot");
+        UpstreamNativeResourceCounts.construction(unit, new mindustry.world.modules.ItemModule(), counts);
+        require(counts.isEmpty(), "With no stocked recipe materials the active HUD is hidden");
+        UpstreamNativeResourceCounts.construction(unit, null, counts);
+        require(counts.isEmpty(), "With no allied core the active HUD is hidden");
+        unit.updateBuilding(false);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.isEmpty(), "Paused builder hides the active HUD");
+        unit.updateBuilding(true);
+        tile.setBlock(block, Team.sharded);
+        try {
+            UpstreamNativeResourceCounts.construction(unit, items, counts);
+            require(counts.isEmpty(), "Completing a tile hides the HUD before the stock queue is cleaned up");
+        } finally {
+            tile.setBlock(oldBlock);
+        }
+        unit.plans().clear();
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.isEmpty(), "Cancellation also clears the HUD");
+        System.out.println("UPSTREAM_NATIVE_RESOURCE_COUNTS items=" + Vars.content.items().size
+            + " grid=positive-only construction=positive-only required=3 finished=hidden canceled=hidden");
+    }
+
+    private static int resourceCount(arc.struct.IntSeq data, int item) {
+        for (int i = 0; i < data.size; i += 2) {
+            if (data.get(i) == item) return data.get(i + 1);
+        }
+        return Integer.MIN_VALUE;
+    }
+
 }

@@ -74,6 +74,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
     private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
+    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
     private final IntSet goneEnemies = new IntSet();
@@ -342,7 +343,8 @@ public final class UpstreamRenderedNetworkProbe {
             Arm11Audio.updateCamera(centerX, centerY, view.width(), view.height());
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
+                linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }
