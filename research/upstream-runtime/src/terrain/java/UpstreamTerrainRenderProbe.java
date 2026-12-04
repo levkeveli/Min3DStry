@@ -18,7 +18,7 @@ import port.render.UpstreamCanvasTexture;
 import port.render.UpstreamLogicFramebuffer.RasterTexture;
 import port.render.WeatherNoiseTexture;
 
-public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProbe.TerrainTarget {
+public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProbe.TerrainTarget, UpstreamHudTarget {
     private static final float[] EMPTY_FLOATS = new float[0];
     private static final int[] EMPTY_INTS = new int[0];
     static final int PALETTE_LABEL_COUNT = 15;
@@ -252,26 +252,26 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             characters.length / 7, kind, opacity) != 0;
     }
 
-    void hudLabel(byte[] label, int[] characters, float x, float y, float width, float height) {
+    public void hudLabel(byte[] label, int[] characters, float x, float y, float width, float height) {
         NativeTerrain.hudLabel(Address.ofData(label), Address.ofData(characters), characters.length / 7,
             x, y, width, height);
     }
 
-    int hudSprite(TextureRegion region, int left, int top, int sourceWidth, int sourceHeight,
+    public int hudSprite(TextureRegion region, int left, int top, int sourceWidth, int sourceHeight,
                   float x, float y, float width, float height, int color) {
         return NativeTerrain.hudSprite(UpstreamTerrainDrawProbe.pageIndex(region), region.getX() + left,
             region.getY() + top, sourceWidth, sourceHeight, x, y, width, height, color);
     }
 
-    int hudPanel(float x, float y, float width, float height, int color) {
+    public int hudPanel(float x, float y, float width, float height, int color) {
         return NativeTerrain.hudPanel(x, y, width, height, color);
     }
 
-    void hudLine(float x1, float y1, float x2, float y2, float thickness, int color) {
+    public void hudLine(float x1, float y1, float x2, float y2, float thickness, int color) {
         NativeTerrain.hudLine(x1, y1, x2, y2, thickness, color);
     }
 
-    float drawObjectiveAt(byte[] label, int[] characters, TextureRegion icon, float x, float y) {
+    public float drawObjectiveAt(byte[] label, int[] characters, TextureRegion icon, float x, float y) {
         int page = icon == null ? -1 : UpstreamTerrainDrawProbe.pageIndex(icon);
         return NativeTerrain.drawObjectiveAt(Address.ofData(label), Address.ofData(characters), characters.length / 7, page,
             icon == null ? 0 : icon.getX(), icon == null ? 0 : icon.getY(),

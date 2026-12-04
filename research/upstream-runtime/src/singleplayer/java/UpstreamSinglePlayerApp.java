@@ -124,8 +124,7 @@ public final class UpstreamSinglePlayerApp {
     private Fi sourceMap;
     private final UpstreamSettingsMenu settingsMenu = new UpstreamSettingsMenu();
     private boolean settingsOpen;
-    private byte[][] statusLabels = new byte[0][];
-    private int[][] statusCharacters = new int[0][];
+    private final UpstreamHudDeck deck = new UpstreamHudDeck();
     private List<UpstreamObjectiveHud.Row> lastObjectives;
     private byte[][] objectiveLabels = new byte[0][];
     private int[][] objectiveCharacters = new int[0][];
@@ -593,16 +592,20 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawMenuRows(MenuRows rows, byte[] titleControls) {
-        drawMenuRows(rows, titleControls, 2);
+        drawMenuRows(rows, titleControls, 2, -1);
     }
 
     private void drawMenuRows(MenuRows rows, byte[] titleControls, int controlRows) {
+        drawMenuRows(rows, titleControls, controlRows, -1);
+    }
+
+    private void drawMenuRows(MenuRows rows, byte[] titleControls, int controlRows, int selected) {
         target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
         try {
-            float rowY = 6f;
-            for (int i = 0; i < rows.labels.length; i++) {
-                rowY = target.drawObjective(rows.labels[i], rows.characters[i], null, rowY);
-            }
+            // Variant B: framed, centered menu card on the top screen.
+            float cardW = 232f, cardX = (400f - cardW) / 2f;
+            float cardY = Math.max(4f, (240f - (30f + rows.labels.length * 24f + 6f)) / 2f);
+            UpstreamHudDeck.menuCard(target, rows.labels, rows.characters, selected, cardX, cardY, cardW);
             if (titleControls != null) target.drawMenuHelp(titleControls, controlRows);
         } finally {
             target.end();
@@ -857,7 +860,7 @@ public final class UpstreamSinglePlayerApp {
                 rows = encodeMenuRows(captions);
                 drawn = selected;
             }
-            drawMenuRows(rows, controls);
+            drawMenuRows(rows, controls, 2, headings.length + 1 + selected);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
     }
@@ -2124,29 +2127,15 @@ public final class UpstreamSinglePlayerApp {
             int fps = frameSeconds > 0f ? Math.round(1f / frameSeconds) : 0;
             rows.add(new UpstreamObjectiveHud.Row("FPS " + fps, "FPS " + fps, "none", null));
         }
-        if (!rows.equals(lastStatus)) {
-            statusLabels = new byte[rows.size()][];
-            statusCharacters = new int[rows.size()][];
-            for (int i = 0; i < rows.size(); i++) {
-                statusLabels[i] = (rows.get(i).text() + "\0").getBytes(StandardCharsets.UTF_8);
-                statusCharacters[i] = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(rows.get(i).markup())));
-            }
-            lastStatus = rows;
+        // Variant B "signal deck": top strip, unit card, framed status column.
+        String center = UpstreamNotification.current();
+        if (center == null) {
+            var objectives = UpstreamObjectiveHud.collect(Vars.state.rules);
+            center = objectives.isEmpty() ? null : objectives.get(0).text();
         }
-        float y = 4f;
-        int start = 0;
-        if (!rows.isEmpty() && UpstreamNotification.current() != null) {
-            y = target.drawObjective(statusLabels[0], statusCharacters[0], rows.get(0).icon(), y);
-            start = 1;
-        }
-        if (rows.size() > start) {
-            float panelHeight = (rows.size() - start) * 35f + 4f;
-            target.hudPanel(2f, y - 1f, 164f, panelHeight, 0xE0201B18);
-        }
-        for (int i = start; i < rows.size() && y < 240f; i++) {
-            y = target.drawObjectivePlain(statusLabels[i], statusCharacters[i], rows.get(i).icon(), y);
-        }
-        return y;
+        deck.topStrip(target, UpstreamHudDeck.stripWaveText(Vars.state.rules), center, UpstreamHudDeck.stripRightText());
+        deck.unitPanel(target, Vars.player == null ? null : Vars.player.unit());
+        return deck.statusColumn(target, rows, UpstreamHudDeck.COL_TOP);
     }
 
     private void drawFullscreenMinimap() {
@@ -2208,34 +2197,14 @@ public final class UpstreamSinglePlayerApp {
     private void drawCoreItems() {
         if (!Core.settings.getBool("coreitems", true)) return;
         var items = coreItemTracker.live();
-        float x = 168f;
-        float y = 4f;
-        int drawn = 0;
-        for (var entry : items) {
-            var item = entry.item();
-            if (item.uiIcon == null) item.loadIcon();
-            var icon = item.uiIcon != null && item.uiIcon.found() ? item.uiIcon : null;
-            String value = entry.formatted();
-            byte[] label = (value + "\0").getBytes(StandardCharsets.UTF_8);
-            int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(value));
-            float next = target.drawObjectiveAt(label, characters, icon, x, y);
-            if (next >= 240f) {
-                x += 56f;
-                if (x > 280f) break;
-                y = 4f;
-                next = target.drawObjectiveAt(label, characters, icon, x, y);
-            }
-            if (next >= 240f) break;
-            y = next;
-            drawn++;
-        }
-        int columns = items.isEmpty() ? 0 : (int) ((x - 168f) / 56f) + 1;
+        int drawn = Math.min(items.size(), 8);
         if (items.size() != lastCoreItemCount || drawn != lastCoreItemDrawn) {
             lastCoreItemCount = items.size();
             lastCoreItemDrawn = drawn;
             System.out.println("UPSTREAM_ITEM_ROWS items=" + items.size()
-                + " drawn=" + drawn + " columns=" + columns);
+                + " drawn=" + drawn + " columns=2");
         }
+        deck.corePanel(target, items);
     }
 
     private void openPauseMenu() {
@@ -2256,45 +2225,44 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawPauseMenu() {
-        drawPauseRow(Core.bundle.get(Vars.state.isPaused() ? "paused" : "menu"), 170f, 24f, false);
+        // Variant B: one centered deck card instead of scattered rows.
+        var captions = new java.util.ArrayList<String>();
+        captions.add(Core.bundle.get(Vars.state.isPaused() ? "paused" : "menu"));
         var sector = Vars.state.rules.sector;
         if (sector != null) {
-            drawPauseRow(sector.planet.localizedName + " / " + sector.name(), 160f, 48f, false);
-        }
-        if (sector != null) {
+            captions.add(sector.planet.localizedName + " / " + sector.name());
             var objectives = UpstreamObjectiveHud.collect(Vars.state.rules);
-            if (!objectives.isEmpty()) {
-                drawPauseRow(objectives.get(0).text(), 100f, 72f, false);
-            }
+            if (!objectives.isEmpty()) captions.add(objectives.get(0).text());
         }
+        int selected;
         if (settingsOpen) {
-            drawPauseRow(Core.bundle.get("settings"), 170f, 100f, false);
+            captions.add(Core.bundle.get("settings"));
             var rows = hudSettingsRows();
-            float y = 116f;
-            for (int i = 0; i < rows.length; i++) {
-                boolean selected = settingsMenu.selected() == i;
-                drawPauseRow((selected ? "> " : "  ") + rows[i], 92f, y, selected);
-                y += 18f;
-            }
-            return;
-        }
-        float y = 80f;
-        float rowHeight = pauseMenu.options() > 6 ? 18f : 24f;
-        for (int i = 0; i < pauseMenu.options(); i++) {
-            boolean selected = i == pauseMenu.selected();
-            String label = Core.bundle.get(pauseMenu.actionAt(i).labelKey);
-            drawPauseRow((selected ? "> " : "  ") + label, 170f, y, selected);
-            y += rowHeight;
-        }
-        if (pauseMenu.confirmingQuit()) {
-            drawPauseRow(Core.bundle.get("quit.confirm"), 40f, 210f, false);
+            for (int i = 0; i < rows.length; i++) captions.add(rows[i]);
+            selected = captions.size() - rows.length + settingsMenu.selected();
         } else {
-            drawPauseRow("Y  " + Core.bundle.get("database"), 44f, 210f, false);
+            for (int i = 0; i < pauseMenu.options(); i++) {
+                captions.add(Core.bundle.get(pauseMenu.actionAt(i).labelKey));
+            }
+            selected = captions.size() - pauseMenu.options() + pauseMenu.selected();
+        }
+        var menu = encodeMenuRows(captions.toArray(new String[0]));
+        UpstreamHudDeck.menuCard(target, menu.labels(), menu.characters(), selected, 84f, 12f, 232f);
+        if (pauseMenu.confirmingQuit()) {
+            pauseCardLabel(Core.bundle.get("quit.confirm"), 40f, 226f);
+        } else {
+            pauseCardLabel("Y  " + Core.bundle.get("database"), 44f, 226f);
             if (sessionHooks.canHost()) {
                 String action = Core.bundle.get(sessionHooks.hosting() ? "close" : "hostserver.mobile");
-                drawPauseRow("R  " + Strings.stripColors(action), 214f, 210f, false);
+                pauseCardLabel("R  " + Strings.stripColors(action), 214f, 226f);
             }
         }
+    }
+
+    private void pauseCardLabel(String text, float x, float y) {
+        byte[] label = (arc.util.Strings.stripColors(text) + "\0").getBytes(StandardCharsets.UTF_8);
+        int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(text)));
+        target.drawObjectiveAt(label, characters, null, x, y);
     }
 
     private void openHudSettings(Settings settings) {
@@ -2414,25 +2382,8 @@ public final class UpstreamSinglePlayerApp {
         return Core.bundle.get(label) + ": " + Core.bundle.get(enabled ? "on" : "off");
     }
 
-    private void drawPauseRow(String text, float x, float y, boolean selected) {
-        String markup = (selected ? "[accent]" : "[lightgray]") + text;
-        byte[] label = (arc.util.Strings.stripColors(text) + "\0").getBytes(StandardCharsets.UTF_8);
-        int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(markup)));
-        target.drawObjectiveAt(label, characters, null, x, y);
-    }
-
     private void drawBossBar() {
-        var boss = UpstreamBossHud.collect();
-        if (boss == null) return;
-        if (!boss.markup().equals(lastBossText)) {
-            bossLabel = (arc.util.Strings.stripColors(boss.markup()) + "\0").getBytes(StandardCharsets.UTF_8);
-            bossCharacters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(boss.markup())));
-            lastBossText = boss.markup();
-        }
-        float next = target.drawObjectiveAt(bossLabel, bossCharacters, null, 40f, 184f);
-        target.hudPanel(40f, next - 2f, 320f, 12f, 0xE0201B18);
-        float fill = 318f * boss.fraction();
-        if (fill > 0f) target.hudPanel(41f, next - 1f, fill, 10f, 0xE0D23C3C);
+        deck.bossBar(target, UpstreamBossHud.collect());
     }
 
     private void drawObjectives(float y) {
@@ -2448,7 +2399,7 @@ public final class UpstreamSinglePlayerApp {
         }
         for (int i = 0; i < rows.size() && y < 240f; i++) {
             var row = rows.get(i);
-            y = target.drawObjective(objectiveLabels[i], objectiveCharacters[i], row.icon(), y);
+            y = target.drawObjectiveAt(objectiveLabels[i], objectiveCharacters[i], row.icon(), UpstreamHudDeck.COL_X, y);
         }
     }
 

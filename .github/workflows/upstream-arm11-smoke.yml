@@ -1482,6 +1482,17 @@ jobs:
           grep -Fx 'UPSTREAM_DYNAMIC_LIGHT emitter=illuminator additive=ok buffer=ok idle=off warm=on' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_BUILDING_SHADOWS wall=ok' "$RUNNER_TEMP/building-layers.log"
           grep -Fx 'UPSTREAM_PALETTE_CATALOG categories=10 entries=139 pages=3 paging=ok' "$RUNNER_TEMP/building-layers.log"
+      - name: Verify the variant-B signal deck layout on the JVM
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime \
+            --no-daemon --console=plain \
+            "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" \
+            "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
+            "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runHudDeckJvm \
+            --args="$PWD/build/smoke-assets/bundles/bundle" \
+            | tee "$RUNNER_TEMP/hud-deck.log"
+          grep -E '^UPSTREAM_HUD_DECK_VARIANT_B ok ' "$RUNNER_TEMP/hud-deck.log"
       - name: Verify the stock light buffer and non-radial light paths on the JVM
         run: |
           set -o pipefail

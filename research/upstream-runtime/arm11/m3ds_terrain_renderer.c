@@ -1271,6 +1271,18 @@ int32_t m3ds_terrain_build_labels(const char *labels) {
     return 1;
 }
 
+// Variant B "signal deck": one framed touch button with an amber top edge
+// when active. Fill and geometry stay identical to the pixel-probed layout.
+static void deck_button(float x, float y, float w, float h, u32 fill, bool active, u32 accent) {
+    const u32 edge = C2D_Color32(65, 74, 88, 255);
+    C2D_DrawRectSolid(x, y, 0.5f, w, h, fill);
+    C2D_DrawRectSolid(x, y, 0.5f, w, 1, edge);
+    C2D_DrawRectSolid(x, y + h - 1, 0.5f, w, 1, edge);
+    C2D_DrawRectSolid(x, y, 0.5f, 1, h, edge);
+    C2D_DrawRectSolid(x + w - 1, y, 0.5f, 1, h, edge);
+    if (active) C2D_DrawRectSolid(x, y, 0.5f, w, 2, accent);
+}
+
 int32_t m3ds_terrain_build_overlay(int32_t column, int32_t row, int32_t block, int32_t rotation,
                                   int32_t removing, int32_t tile_size, int32_t rotatable, int32_t catalog_open,
                                   int32_t configuring, int32_t selecting_mine, int32_t inventory_action,
@@ -1279,6 +1291,8 @@ int32_t m3ds_terrain_build_overlay(int32_t column, int32_t row, int32_t block, i
     set_world_blend(0);
     set_world_mix(0, 0);
     u32 accent = removing ? C2D_Color32(241, 117, 97, 255) : C2D_Color32(250, 213, 107, 255);
+    u32 button = C2D_Color32(45, 52, 64, 255), active_fill = C2D_Color32(85, 71, 52, 255);
+    u32 text = C2D_Color32(239, 241, 247, 255);
     bool cursor = column >= 0 && column < 16 && row >= 0 && row < 12;
     if (cursor) {
         float size = tile_size * scale;
@@ -1300,45 +1314,40 @@ int32_t m3ds_terrain_build_overlay(int32_t column, int32_t row, int32_t block, i
     C2D_SceneBegin(palette);
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     if (catalog_open) return 1;
-    C2D_DrawRectSolid(2, 48, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
+    // Variant B: deck top edge plus framed touch buttons (same hit geometry).
+    C2D_DrawRectSolid(0, 0, 0.5f, 320, 2, C2D_Color32(65, 74, 88, 255));
+    deck_button(2, 48, 26, 31, button, block < 0 && !removing, accent);
     draw_palette_label(command_mode == 0 ? 4 : 11, 15, 57, 0.34f, 24,
-        block < 0 && !removing ? accent : C2D_Color32(239, 241, 247, 255));
-    C2D_DrawRectSolid(292, 48, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-    draw_palette_label(5, 305, 57, 0.30f, 24,
-        configuring ? accent : C2D_Color32(239, 241, 247, 255));
-    C2D_DrawRectSolid(292, 80, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-    draw_palette_label(7, 305, 89, 0.30f, 24,
-        selecting_mine ? accent : C2D_Color32(239, 241, 247, 255));
-    C2D_DrawRectSolid(2, 80, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
+        block < 0 && !removing ? accent : text);
+    deck_button(292, 48, 26, 31, button, configuring, accent);
+    draw_palette_label(5, 305, 57, 0.30f, 24, configuring ? accent : text);
+    deck_button(292, 80, 26, 31, button, selecting_mine, accent);
+    draw_palette_label(7, 305, 89, 0.30f, 24, selecting_mine ? accent : text);
+    deck_button(2, 80, 26, 31, button, inventory_action == 1, accent);
     draw_palette_label(command_mode == 0 ? 8 : 12, 15, 89, 0.30f, 24,
-        inventory_action == 1 ? accent : C2D_Color32(239, 241, 247, 255));
-    C2D_DrawRectSolid(2, 112, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-    draw_palette_label(9, 15, 121, 0.30f, 24,
-        inventory_action == 2 ? accent : C2D_Color32(239, 241, 247, 255));
-    C2D_DrawRectSolid(292, 112, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-    u32 command_color = C2D_Color32(239, 241, 247, 255);
+        inventory_action == 1 ? accent : text);
+    deck_button(2, 112, 26, 31, button, inventory_action == 2, accent);
+    draw_palette_label(9, 15, 121, 0.30f, 24, inventory_action == 2 ? accent : text);
+    deck_button(292, 112, 26, 31, button, command_mode != 0, accent);
+    u32 command_color = text;
     if (command_mode == 1) command_color = accent;
     if (command_mode == 2) command_color = C2D_Color32(241, 117, 97, 255);
     draw_palette_label(10, 305, 121, 0.30f, 24, command_color);
-    C2D_DrawRectSolid(292, 144, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-    draw_palette_label(13, 305, 153, 0.30f, 24,
-        selecting_control ? accent : C2D_Color32(239, 241, 247, 255));
+    deck_button(292, 144, 26, 31, button, selecting_control, accent);
+    draw_palette_label(13, 305, 153, 0.30f, 24, selecting_control ? accent : text);
     if (selecting_control) {
-        C2D_DrawRectSolid(292, 176, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-        draw_palette_label(14, 305, 185, 0.30f, 24, C2D_Color32(239, 241, 247, 255));
+        deck_button(292, 176, 26, 31, button, false, accent);
+        draw_palette_label(14, 305, 185, 0.30f, 24, text);
     }
     if (command_mode == 0 && !selecting_control) {
-        C2D_DrawRectSolid(2, 144, 0.5f, 26, 31, C2D_Color32(45, 52, 64, 255));
-        draw_palette_label(15, 15, 153, 0.30f, 24,
-            placing_schematic ? accent : C2D_Color32(239, 241, 247, 255));
+        deck_button(2, 144, 26, 31, button, placing_schematic, accent);
+        draw_palette_label(15, 15, 153, 0.30f, 24, placing_schematic ? accent : text);
     }
     for (int i = 0; i < 4; i++) {
         bool active = !selecting_mine && inventory_action == 0 && command_mode == 0 && !selecting_control && !placing_schematic
             && (removing ? i == 3 : i == block);
-        C2D_DrawRectSolid(i * 80 + 2, 4, 0.5f, 76, 39,
-            active ? C2D_Color32(85, 71, 52, 255) : C2D_Color32(45, 52, 64, 255));
-        draw_palette_label(i, i * 80 + 40, 16, 0.42f, 72,
-            active ? accent : C2D_Color32(239, 241, 247, 255));
+        deck_button(i * 80 + 2, 4, 76, 43, active ? active_fill : button, active, accent);
+        draw_palette_label(i, i * 80 + 40, 18, 0.42f, 72, active ? accent : text);
     }
     for (int x = 0; x <= 16; x++) {
         C2D_DrawRectSolid(32 + x * 16, 48, 0.5f, 1, 192, C2D_Color32(65, 74, 88, 255));
@@ -1346,6 +1355,11 @@ int32_t m3ds_terrain_build_overlay(int32_t column, int32_t row, int32_t block, i
     for (int y = 0; y < 12; y++) {
         C2D_DrawRectSolid(32, 48 + y * 16, 0.5f, 256, 1, C2D_Color32(65, 74, 88, 255));
     }
+    // Corner ticks mark the exact world-touch grid in the deck frame.
+    C2D_DrawRectSolid(31, 47, 0.5f, 4, 4, accent);
+    C2D_DrawRectSolid(287, 47, 0.5f, 4, 4, accent);
+    C2D_DrawRectSolid(31, 239, 0.5f, 4, 4, accent);
+    C2D_DrawRectSolid(287, 239, 0.5f, 4, 4, accent);
     if (cursor) {
         C2D_DrawRectSolid(33 + column * 16, 49 + (11 - row) * 16, 0.5f, 15, 15, accent);
     }
@@ -1651,7 +1665,9 @@ void m3ds_terrain_draw_menu_help(const char *labels, int32_t count) {
     C2D_TextBufClear(catalog_buffer);
     for (int32_t row = 0; row < count; row++) {
         float top = 60.0f + row * 30.0f;
-        C2D_DrawRectSolid(20, top, 0.5f, 280, 26, C2D_Color32(45, 52, 64, 255));
+        // Variant B: framed help buttons with the deck edge color.
+        deck_button(20, top, 280, 26, C2D_Color32(45, 52, 64, 255), false,
+            C2D_Color32(250, 213, 107, 255));
         catalog_label(labels, 160, top + 8, 0.50f, 264, C2D_Color32(239, 241, 247, 255));
         labels += strlen(labels) + 1;
     }
@@ -1696,8 +1712,8 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
     const char *first_row = labels + strlen(labels) + 1;
 #endif
     if (categories) {
-        C2D_DrawRectSolid(8, 4, 0.5f, 54, 34, panel);
-        C2D_DrawRectSolid(258, 4, 0.5f, 54, 34, panel);
+        deck_button(8, 4, 54, 34, panel, false, accent);
+        deck_button(258, 4, 54, 34, panel, false, accent);
         stock_labels &= catalog_label("<", 35, 15, 0.55f, 50, text);
         stock_labels &= catalog_label(">", 285, 15, 0.55f, 50, text);
     }
@@ -1710,14 +1726,16 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
         if (!*labels) continue;
         float y = 44 + row * 25;
         bool active = (active_rows & (1 << row)) != 0;
-        C2D_DrawRectSolid(8, y, 0.5f, 304, 23, active ? selected_panel : panel);
+        // Variant B: framed rows with an amber marker on the selected entry.
+        deck_button(8, y, 304, 23, active ? selected_panel : panel, false, accent);
+        if (active) C2D_DrawRectSolid(8, y, 0.5f, 3, 23, accent);
         if (draw_menu_icon(row, icons[row], catalog, y)) visible_icons++;
         stock_labels &= catalog_label(labels, 177, y + 4, 0.50f, 254, active ? accent : text);
     }
     if (schematics) {
-        C2D_DrawRectSolid(96, 4, 0.5f, 48, 34, panel);
-        C2D_DrawRectSolid(152, 4, 0.5f, 64, 34, panel);
-        C2D_DrawRectSolid(224, 4, 0.5f, 88, 34, panel);
+        deck_button(96, 4, 48, 34, panel, false, accent);
+        deck_button(152, 4, 64, 34, panel, false, accent);
+        deck_button(224, 4, 88, 34, panel, false, accent);
         labels += strlen(labels) + 1;
         stock_labels &= catalog_label(labels, 120, 15, 0.48f, 44, text);
         labels += strlen(labels) + 1;
@@ -1726,13 +1744,13 @@ int32_t m3ds_terrain_build_catalog(const char *labels, const int32_t *icons, int
         stock_labels &= catalog_label(labels, 268, 15, 0.52f, 82, text);
     }
     if (previous) {
-        C2D_DrawRectSolid(8, 201, 0.5f, 88, 34, panel);
+        deck_button(8, 201, 88, 34, panel, false, accent);
         stock_labels &= catalog_label("Prev page", 52, 212, 0.45f, 84, text);
     }
-    C2D_DrawRectSolid(104, 201, 0.5f, 112, 34, panel);
+    deck_button(104, 201, 112, 34, panel, false, accent);
     stock_labels &= draw_palette_label(6, 160, 212, 0.45f, 84, text);
     if (next) {
-        C2D_DrawRectSolid(224, 201, 0.5f, 88, 34, panel);
+        deck_button(224, 201, 88, 34, panel, false, accent);
         stock_labels &= catalog_label("Next page", 268, 212, 0.45f, 84, text);
     }
 #ifdef M3DS_STOCK_FONT
