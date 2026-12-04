@@ -68,22 +68,79 @@ Implementation files:
 
 ## Evidence
 
-Captured on Azahar `2126.2` New 3DS mode (`is_new_3ds=true`) with the unified
-ROM built from this branch. Screenshots are 400x480 dual-screen PNGs under
+Captured on Azahar `2126.2` New 3DS mode (`is_new_3ds=true`, AppImage
+SHA-256 `af037f8b775198f636b14bcfe63fb401b02246ebfefe1025bb905ce042556960`)
+with the unified ROM built from this branch at head `8a0ca69f`:
+
+- tested ROM: `build/variant-b-arm11/upstream-probe.3dsx` in worktree
+  `/home/levy/.t3/worktrees/3ds-mindustry/t3-22378926-e95c3ea6fb349ea2`
+- ROM SHA-256: `1ee714e339d33e5c48752cdb6c8eb9250d4b35158e5fd1f0405d4bcac7ec1212`
+
+Screenshots are 400x480 dual-screen PNGs under
 [evidence/hud-variant-b/](evidence/hud-variant-b/); per-scene RPC perf stats
 and frame timings are in
-[evidence/hud-variant-b/hud-variant-b-report.json](evidence/hud-variant-b/hud-variant-b-report.json).
+[evidence/hud-variant-b/hud-variant-b-report.json](evidence/hud-variant-b/hud-variant-b-report.json),
+with the raw `UPSTREAM_*` telemetry in
+[evidence/hud-variant-b/new3ds-frame-timings.log](evidence/hud-variant-b/new3ds-frame-timings.log).
 
-| Scene | Screenshot |
-| --- | --- |
-| Title | [new3ds-title.png](evidence/hud-variant-b/new3ds-title.png) |
-| Ground Zero idle | [new3ds-ground-zero-idle.png](evidence/hud-variant-b/new3ds-ground-zero-idle.png) |
-| Build catalog (selection) | [new3ds-build-catalog.png](evidence/hud-variant-b/new3ds-build-catalog.png) |
-| Build selected | [new3ds-build-selected.png](evidence/hud-variant-b/new3ds-build-selected.png) |
-| Pause menu | [new3ds-pause.png](evidence/hud-variant-b/new3ds-pause.png) |
-| Stock server join (v160.8 `server-release.jar`, Glacier) | [new3ds-server-join.png](evidence/hud-variant-b/new3ds-server-join.png) |
+| Scene | Screenshot | Azahar `game_fps` (avg) | frame ms (avg) |
+| --- | --- | --- | --- |
+| Title | [new3ds-title.png](evidence/hud-variant-b/new3ds-title.png) | 59.453 (56.63..62.28) | 16.82 |
+| Ground Zero idle | [new3ds-ground-zero-idle.png](evidence/hud-variant-b/new3ds-ground-zero-idle.png) | 8.877 (8.52..9.59) | 112.66 |
+| Build catalog open | [new3ds-build-catalog.png](evidence/hud-variant-b/new3ds-build-catalog.png) | sampled in report | — |
+| Build selected | [new3ds-build-selected.png](evidence/hud-variant-b/new3ds-build-selected.png) | sampled in report | — |
+| Pause menu | [new3ds-pause.png](evidence/hud-variant-b/new3ds-pause.png) | sampled in report | — |
+| Stock v160.8 server join (Glacier) | [new3ds-server-join.png](evidence/hud-variant-b/new3ds-server-join.png) | 5.052 | 197.93 |
 
-Exact commands, the tested ROM path and SHA-256, frame timings and the
-unverified cases are listed in the PR body of the "HUD comparison B" draft PR.
-Emulator FPS is not hardware FPS; the physical New 3DS 24 FPS target remains
-tracked separately in [docs/hardware-test-queue.md](../hardware-test-queue.md).
+Exact commands (run from the repo root of the branch worktree):
+
+```bash
+# TeaVM C generation + JVM host tests for the unified probe
+GRADLE_BIN=~/.gradle/wrapper/dists/gradle-9.3.1-bin/*/gradle-9.3.1/bin/gradle
+"$GRADLE_BIN" -p research/upstream-runtime --no-daemon --console=plain \
+  -PupstreamCheckout=/mnt/levyrdisk/min3ds-actions-arm11/upstream-cache/Mindustry-v160.8 \
+  -PreferenceJar=/mnt/levyrdisk/min3ds-actions-arm11/upstream-cache/server-release-v160.8.jar \
+  -ParcCheckout=/mnt/levyrdisk/min3ds-actions-arm11/upstream-cache/Arc-7445105c \
+  -Pprobe=unified runHudDeckJvm generateC
+
+# ARM11 ROM (devkitARM docker image pinned by sha256 in CI)
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+  -e M3DS_RELAX_POINTER_TYPES=1 devkitpro/devkitarm:latest \
+  bash research/upstream-runtime/arm11/build.sh \
+    research/upstream-runtime/build/generated/teavm/c \
+    build/variant-b-arm11 --unified build/smoke-assets
+sha256sum build/variant-b-arm11/upstream-probe.3dsx
+
+# Scene captures + frame timings (New 3DS Azahar 2126.2, RPC perf stats)
+AZAHAR_BIN=$PWD/build/azahar-extract/squashfs-root/AppRun \
+XDG_CONFIG_HOME=$PWD/build/azahar-config XDG_DATA_HOME=$PWD/build/azahar-data \
+xvfb-run -a python3 tools/verify_hud_variant_b.py \
+  --rom build/variant-b-arm11/upstream-probe.3dsx \
+  --server /mnt/levyrdisk/min3ds-actions-arm11/upstream-cache/server-release-v160.8.jar \
+  --output-dir build/hud-variant-b --timeout 240
+
+# Gameplay / save / protocol regression on the same ROM
+xvfb-run -a python3 tools/verify_upstream_singleplayer.py --rom build/variant-b-arm11/upstream-probe.3dsx \
+  --output-dir build/variant-b-sp --verify-database --model new3ds   # PASS
+xvfb-run -a python3 tools/verify_upstream_live_net.py --rom build/variant-b-arm11/upstream-probe.3dsx \
+  --server /mnt/levyrdisk/min3ds-actions-arm11/upstream-cache/server-release-v160.8.jar \
+  --azahar "$AZAHAR_BIN" --controls --controls-replay --unified-boot --model new3ds  # PASS
+
+./dev.sh test   # PASS (host + bootstrap checks)
+```
+
+Verification status: `./dev.sh test` passes; `runHudDeckJvm` prints
+`UPSTREAM_HUD_DECK_VARIANT_B ok ...`; the offline Ground Zero slice
+(movement, mining, conveyor build, pause/resume, wave, `.msav` save and
+reload) passes on this ROM, and the stock v160.8 server join with scripted
+D-pad/Circle-Pad controls, `runwave` and START disconnect passes
+(`UPSTREAM_LIVE_CONTROLS_STATE wave=2`). All six comparison scenes were
+captured in New 3DS Azahar mode.
+
+**Not verified:** physical New 3DS frame times and the 24 FPS hardware
+target (emulator `game_fps` above is not hardware FPS and this host is
+shared; the hardware queue in
+[docs/hardware-test-queue.md](../hardware-test-queue.md) remains the
+authoritative target), physical touch feel of the restyled deck, audio
+listening, and the variant-A/variant-C visual comparison itself (separate
+branches/PRs).

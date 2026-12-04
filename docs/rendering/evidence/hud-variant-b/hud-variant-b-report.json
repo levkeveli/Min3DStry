@@ -1,0 +1,156 @@
+{
+  "variant": "B",
+  "model": "new3ds",
+  "rom": "build/variant-b-arm11/upstream-probe.3dsx (worktree-local build output; see PR body for the full path)",
+  "rom_sha256": "1ee714e339d33e5c48752cdb6c8eb9250d4b35158e5fd1f0405d4bcac7ec1212",
+  "git_head": "8a0ca69f9b1fdf5e0123a5f7b2e1bd5679078409",
+  "scenes": {
+    "title": {
+      "png": "docs/rendering/evidence/hud-variant-b/new3ds-title.png",
+      "perf": {
+        "samples": [
+          {
+            "system_fps": 62.2762590931972,
+            "game_fps": 62.2762590931972,
+            "time_vblank_interval": 0.000464726,
+            "time_hle_svc": 5.23690909090909e-06,
+            "time_hle_ipc": 2.6956363636363635e-06,
+            "time_gpu": 0.00015011027272727272,
+            "time_swap": 4.404818181818182e-06,
+            "time_remaining": 0.00030227836363636365,
+            "emulation_speed": 1.0408684100494,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          },
+          {
+            "system_fps": 56.6294320600281,
+            "game_fps": 56.6294320600281,
+            "time_vblank_interval": 0.0004196465,
+            "time_hle_svc": 6.451199999999999e-06,
+            "time_hle_ipc": 3.1075999999999997e-06,
+            "time_gpu": 0.0001547998,
+            "time_swap": 4.7977e-06,
+            "time_remaining": 0.0002504902,
+            "emulation_speed": 0.9464873386216917,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          }
+        ],
+        "avg_game_fps": 59.453,
+        "avg_frame_ms": 16.82,
+        "min_game_fps": 56.6294320600281,
+        "max_game_fps": 62.2762590931972
+      },
+      "log_markers": []
+    },
+    "ground-zero-idle": {
+      "png": "docs/rendering/evidence/hud-variant-b/new3ds-ground-zero-idle.png",
+      "perf": {
+        "samples": [
+          {
+            "system_fps": 59.67353008095445,
+            "game_fps": 8.524790011564923,
+            "time_vblank_interval": 0.0018589517857142857,
+            "time_hle_svc": 3.603607142857143e-06,
+            "time_hle_ipc": 4.193285714285714e-06,
+            "time_gpu": 4.978467857142857e-05,
+            "time_swap": 8.573285714285715e-06,
+            "time_remaining": 0.0017927969285714287,
+            "emulation_speed": 0.9973642009955467,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          },
+          {
+            "system_fps": 60.72703143543518,
+            "game_fps": 9.588478647700292,
+            "time_vblank_interval": 0.001858127754385965,
+            "time_hle_svc": 5.029333333333334e-06,
+            "time_hle_ipc": 4.639140350877193e-06,
+            "time_gpu": 5.542743859649123e-05,
+            "time_swap": 1.0799543859649123e-05,
+            "time_remaining": 0.0017822322982456139,
+            "emulation_speed": 1.006498342103034,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          },
+          {
+            "system_fps": 59.61460399776663,
+            "game_fps": 8.516371999680947,
+            "time_vblank_interval": 0.0018861753392857142,
+            "time_hle_svc": 5.371928571428571e-06,
+            "time_hle_ipc": 3.329839285714286e-06,
+            "time_gpu": 9.361173214285715e-05,
+            "time_swap": 6.569946428571429e-06,
+            "time_remaining": 0.0017772918928571429,
+            "emulation_speed": 0.9963793293816721,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          }
+        ],
+        "avg_game_fps": 8.877,
+        "avg_frame_ms": 112.656,
+        "min_game_fps": 8.516371999680947,
+        "max_game_fps": 9.588478647700292
+      }
+    },
+    "build-catalog": {
+      "png": "docs/rendering/evidence/hud-variant-b/new3ds-build-catalog.png"
+    },
+    "build-selected": {
+      "png": "docs/rendering/evidence/hud-variant-b/new3ds-build-selected.png"
+    },
+    "pause": {
+      "png": "docs/rendering/evidence/hud-variant-b/new3ds-pause.png"
+    },
+    "server-join": {
+      "png": "docs/rendering/evidence/hud-variant-b/new3ds-server-join.png",
+      "perf": {
+        "samples": [
+          {
+            "system_fps": 55.57326069120032,
+            "game_fps": 0.0,
+            "time_vblank_interval": 0.0004250639090909091,
+            "time_hle_svc": 2.3596363636363637e-06,
+            "time_hle_ipc": 1.8771e-05,
+            "time_gpu": 5.31100909090909e-05,
+            "time_swap": 5.489909090909091e-06,
+            "time_remaining": 0.00034533327272727275,
+            "emulation_speed": 0.9288312707342888,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          },
+          {
+            "system_fps": 60.68039439566193,
+            "game_fps": 0.0,
+            "time_vblank_interval": 0.0005714980833333333,
+            "time_hle_svc": 3.882666666666667e-06,
+            "time_hle_ipc": 2.669308333333333e-05,
+            "time_gpu": 0.0,
+            "time_swap": 9.699083333333333e-06,
+            "time_remaining": 0.00053122325,
+            "emulation_speed": 1.0141969418304946,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          },
+          {
+            "system_fps": 60.628617207508036,
+            "game_fps": 5.052384767292336,
+            "time_vblank_interval": 0.0004683045,
+            "time_hle_svc": 3.83275e-06,
+            "time_hle_ipc": 1.7063916666666668e-05,
+            "time_gpu": 5.014383333333333e-05,
+            "time_swap": 5.147416666666667e-06,
+            "time_remaining": 0.0003921165833333333,
+            "emulation_speed": 0.928880939466696,
+            "artic_transmitted": 0.0,
+            "artic_events": 0
+          }
+        ],
+        "avg_game_fps": 5.052,
+        "avg_frame_ms": 197.926,
+        "min_game_fps": 5.052384767292336,
+        "max_game_fps": 5.052384767292336
+      }
+    }
+  }
+}

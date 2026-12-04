@@ -278,7 +278,11 @@ def run_server_join_scene(rom: Path, server_jar: Path, azahar_bin: str, config: 
                           out: Path, timeout: float, port: int) -> dict[str, Any]:
     endpoint = virtual_sd(log) / "3ds/min3dstry/server-endpoint.txt"
     endpoint.parent.mkdir(parents=True, exist_ok=True)
-    endpoint.write_text(f"127.0.0.1:{port}\n", encoding="utf-8")
+    # Stock endpoint file format: "<host> <port>" on one line (see verify_upstream_live_net.py).
+    endpoint.write_text(f"127.0.0.1 {port}\n", encoding="ascii")
+    startup = endpoint.with_name("startup.txt")
+    if startup.exists():
+        startup.unlink()
     server_log = out / "new3ds-server.log"
     server = start_stock_server(server_jar, port, server_log)
     ctm = out / "new3ds-join.ctm"
@@ -316,6 +320,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=180.0)
     parser.add_argument("--port", type=int, default=16569)
     parser.add_argument("--skip-join", action="store_true", help="skip the stock server join scene")
+    parser.add_argument("--only-join", action="store_true", help="capture only the stock server join scene")
     args = parser.parse_args()
 
     rom = args.rom.resolve()
@@ -339,8 +344,9 @@ def main() -> int:
         "git_head": head,
         "scenes": {},
     }
-    scenes = run_offline_scenes(rom, azahar_bin, config_path, log_path, out, args.timeout)
-    report["scenes"].update(scenes)
+    if not args.only_join:
+        scenes = run_offline_scenes(rom, azahar_bin, config_path, log_path, out, args.timeout)
+        report["scenes"].update(scenes)
     if not args.skip_join and args.server:
         scene = run_server_join_scene(rom, args.server.resolve(), azahar_bin, config_path, log_path,
                                       out, args.timeout, args.port)

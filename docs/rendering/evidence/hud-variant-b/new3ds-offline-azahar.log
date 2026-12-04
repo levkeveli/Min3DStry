@@ -1,0 +1,226 @@
+[   0.168275] Input <Info> input_common/udp/client.cpp:StartCommunication:206: Starting communication with UDP input server on 127.0.0.1:26760
+[   0.180461] Frontend <Info> citra_qt/citra_qt.cpp:GMainWindow:462: Azahar Version: 2126.2 | HEAD-219d743
+[   0.180484] Frontend <Info> citra_qt/citra_qt.cpp:GMainWindow:467: Build Variant: N/A
+[   0.180485] Frontend <Info> citra_qt/citra_qt.cpp:GMainWindow:482: Host CPU: Intel(R) Core(TM) i7-14700K | AVX2 | FMA
+[   0.180501] Frontend <Info> citra_qt/citra_qt.cpp:GMainWindow:484: Host OS: Nobara Linux 44
+[   0.180507] Frontend <Info> citra_qt/citra_qt.cpp:GMainWindow:487: Host RAM: 46.79 GiB
+[   0.180508] Frontend <Info> citra_qt/citra_qt.cpp:GMainWindow:488: Host Swap: 40.00 GiB
+[   0.204695] Frontend <Info> citra_qt/citra_qt.cpp:BootGame:1495: Azahar starting...
+[   0.204763] Config <Info> common/settings.cpp:LogSettings:88: Azahar Configuration:
+[   0.204765] Config <Info> common/settings.cpp:operator():85: Core_UseCpuJit: true
+[   0.204767] Config <Info> common/settings.cpp:operator():85: Core_CPUClockPercentage: 100
+[   0.204768] Config <Info> common/settings.cpp:operator():85: Controller_UseArticController: false
+[   0.204769] Config <Info> common/settings.cpp:operator():85: Renderer_UseGLES: false
+[   0.204770] Config <Info> common/settings.cpp:operator():85: Renderer_GraphicsAPI: Vulkan
+[   0.204771] Config <Info> common/settings.cpp:operator():85: Renderer_AsyncShaders: false
+[   0.204772] Config <Info> common/settings.cpp:operator():85: Renderer_AsyncPresentation: true
+[   0.204773] Config <Info> common/settings.cpp:operator():85: Renderer_SpirvShaderGen: true
+[   0.204774] Config <Info> common/settings.cpp:operator():85: Renderer_DisableSpirvOptimizer: true
+[   0.204775] Config <Info> common/settings.cpp:operator():85: Renderer_Debug: false
+[   0.204776] Config <Info> common/settings.cpp:operator():85: Renderer_PicaDebugging: false
+[   0.204776] Config <Info> common/settings.cpp:operator():85: Renderer_UseHwShader: true
+[   0.204777] Config <Info> common/settings.cpp:operator():85: Renderer_ShadersAccurateMul: true
+[   0.204778] Config <Info> common/settings.cpp:operator():85: Renderer_UseShaderJit: true
+[   0.204779] Config <Info> common/settings.cpp:operator():85: Renderer_UseResolutionFactor: 1
+[   0.204780] Config <Info> common/settings.cpp:operator():85: Renderer_UseIntegerScaling: false
+[   0.204782] Config <Info> common/settings.cpp:operator():85: Renderer_FrameLimit: 100
+[   0.204783] Config <Info> common/settings.cpp:operator():85: Renderer_VSyncNew: true
+[   0.204784] Config <Info> common/settings.cpp:operator():85: Renderer_SkipDuplicateFrames: false
+[   0.204785] Config <Info> common/settings.cpp:operator():85: Renderer_PostProcessingShader: None (builtin)
+[   0.204786] Config <Info> common/settings.cpp:operator():85: Renderer_FilterMode: true
+[   0.204787] Config <Info> common/settings.cpp:operator():85: Renderer_TextureFilter: None
+[   0.204788] Config <Info> common/settings.cpp:operator():85: Renderer_TextureSampling: GameControlled
+[   0.204789] Config <Info> common/settings.cpp:operator():85: Renderer_DelayGameRenderThreadUs: 0
+[   0.204790] Config <Info> common/settings.cpp:operator():85: Renderer_Simulate3DSGPUTimings: false
+[   0.204791] Config <Info> common/settings.cpp:operator():85: Renderer_DisableRightEyeRender: false
+[   0.204792] Config <Info> common/settings.cpp:operator():85: Stereoscopy_Render3d: 0
+[   0.204794] Config <Info> common/settings.cpp:operator():85: Stereoscopy_Factor3d: 0
+[   0.204795] Config <Info> common/settings.cpp:operator():85: Stereoscopy_Swap_Eyes: false
+[   0.204796] Config <Info> common/settings.cpp:operator():85: Stereoscopy_Render_3d_to_which_display: 0
+[   0.204797] Config <Info> common/settings.cpp:operator():85: Stereoscopy_MonoRenderOption: 0
+[   0.204798] Config <Info> common/settings.cpp:operator():85: Layout_LayoutOption: 0
+[   0.204799] Config <Info> common/settings.cpp:operator():85: Layout_PortraitLayoutOption: 0
+[   0.204800] Config <Info> common/settings.cpp:operator():85: Layout_SecondaryDisplayLayout: 4
+[   0.204805] Config <Info> common/settings.cpp:operator():85: Layout_SwapScreen: false
+[   0.204812] Config <Info> common/settings.cpp:operator():85: Layout_UprightScreen: false
+[   0.204813] Config <Info> common/settings.cpp:operator():85: Layout_ScreenGap: 0
+[   0.204815] Config <Info> common/settings.cpp:operator():85: Layout_LargeScreenProportion: 4
+[   0.204816] Config <Info> common/settings.cpp:operator():85: Layout_SmallScreenPosition: 2
+[   0.204817] Config <Info> common/settings.cpp:operator():85: Utility_DumpTextures: false
+[   0.204818] Config <Info> common/settings.cpp:operator():85: Utility_CustomTextures: false
+[   0.204819] Config <Info> common/settings.cpp:operator():85: Utility_PreloadTextures: false
+[   0.204820] Config <Info> common/settings.cpp:operator():85: Utility_AsyncCustomLoading: true
+[   0.204820] Config <Info> common/settings.cpp:operator():85: Utility_UseDiskShaderCache: true
+[   0.204822] Config <Info> common/settings.cpp:operator():85: Audio_Emulation: HLE
+[   0.204823] Config <Info> common/settings.cpp:operator():85: Audio_OutputType: 0
+[   0.204823] Config <Info> common/settings.cpp:operator():85: Audio_OutputDevice: Auto
+[   0.204824] Config <Info> common/settings.cpp:operator():85: Audio_InputType: 0
+[   0.204825] Config <Info> common/settings.cpp:operator():85: Audio_InputDevice: Auto
+[   0.204826] Config <Info> common/settings.cpp:operator():85: Audio_EnableAudioStretching: true
+[   0.204827] Config <Info> common/settings.cpp:operator():85: Audio_EnableRealtime: false
+[   0.204828] Config <Info> common/settings.cpp:operator():85: Camera_OuterRightName: blank
+[   0.204829] Config <Info> common/settings.cpp:operator():85: Camera_OuterRightConfig: 
+[   0.204830] Config <Info> common/settings.cpp:operator():85: Camera_OuterRightFlip: 0
+[   0.204831] Config <Info> common/settings.cpp:operator():85: Camera_InnerName: blank
+[   0.204832] Config <Info> common/settings.cpp:operator():85: Camera_InnerConfig: 
+[   0.204833] Config <Info> common/settings.cpp:operator():85: Camera_InnerFlip: 0
+[   0.204834] Config <Info> common/settings.cpp:operator():85: Camera_OuterLeftName: blank
+[   0.204835] Config <Info> common/settings.cpp:operator():85: Camera_OuterLeftConfig: 
+[   0.204835] Config <Info> common/settings.cpp:operator():85: Camera_OuterLeftFlip: 0
+[   0.204836] Config <Info> common/settings.cpp:operator():85: DataStorage_UseVirtualSd: true
+[   0.204837] Config <Info> common/settings.cpp:operator():85: DataStorage_UseCustomStorage: false
+[   0.204838] Config <Info> common/settings.cpp:operator():85: System_IsNew3ds: true
+[   0.204839] Config <Info> common/settings.cpp:operator():85: System_LLEApplets: true
+[   0.204840] Config <Info> common/settings.cpp:operator():85: System_RegionValue: -1
+[   0.204841] Config <Info> common/settings.cpp:operator():85: System_PluginLoader: false
+[   0.204842] Config <Info> common/settings.cpp:operator():85: System_PluginLoaderAllowed: true
+[   0.204843] Config <Info> common/settings.cpp:operator():85: System_ApplyRegionFreePatch: true
+[   0.204844] Config <Info> common/settings.cpp:operator():85: Debugging_DelayStartForLLEModules: true
+[   0.204845] Config <Info> common/settings.cpp:operator():85: Debugging_UseGdbstub: false
+[   0.204846] Config <Info> common/settings.cpp:operator():85: Debugging_GdbstubPort: 24689
+[   0.204847] Config <Info> common/settings.cpp:operator():85: Debugging_InstantDebugLog: true
+[   0.204847] Config <Info> common/settings.cpp:operator():85: Debugging_ToggleUniqueDataConsoleType: false
+[   0.204848] Config <Info> common/settings.cpp:operator():85: Debugging_EnableExceptionHandler: false
+[   0.274868] Audio.Sink <Info> audio_core/cubeb_sink.cpp:StateCallback:136: Cubeb Audio Stream Started
+[   0.277151] Service.HTTP <Error> core/hle/service/http/http_c.cpp:DecryptClCertA:2282: ClCertA file missing, using default
+[   0.304133] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_KHR_swapchain
+[   0.304142] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_KHR_image_format_list
+[   0.304146] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_shader_stencil_export
+[   0.304150] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_external_memory_host
+[   0.304151] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_tooling_info
+[   0.304152] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_KHR_timeline_semaphore
+[   0.304154] Render.Vulkan <Warning> video_core/renderer_vulkan/vk_instance.cpp:operator():440: Extension VK_KHR_portability_subset unavailable.
+[   0.304155] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_extended_dynamic_state
+[   0.304156] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_custom_border_color
+[   0.304157] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_index_type_uint8
+[   0.304158] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_fragment_shader_interlock
+[   0.304159] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:operator():431: Enabling extension: VK_EXT_pipeline_creation_cache_control
+[   0.304160] Render.Vulkan <Warning> video_core/renderer_vulkan/vk_instance.cpp:operator():440: Extension VK_KHR_fragment_shader_barycentric unavailable.
+[   0.305303] Render.Vulkan <Warning> video_core/renderer_vulkan/vk_instance.cpp:CreateFormatTable:303: Format B8G8R8Unorm unsupported, falling back unconditionally to R8G8B8A8Unorm
+[   0.305320] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:CollectToolingInfo:692: VK_DRIVER: Intel open-source Mesa driver 26.2.6
+[   0.305321] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:CollectToolingInfo:693: VK_DEVICE: Intel(R) Arc(tm) A770 Graphics (DG2)
+[   0.305322] Render.Vulkan <Info> video_core/renderer_vulkan/vk_instance.cpp:CollectToolingInfo:694: VK_VERSION: 1.4.354
+[   0.305465] Render.Vulkan <Warning> video_core/renderer_vulkan/renderer_vulkan.cpp:IsLowRefreshRate:97: Detected refresh rate lower than the emulated 3DS screen: 0hz. FIFO will be disabled
+[   0.306586] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Stream buffer with size 128 KiB (flags { DeviceLocal | HostVisible | HostCoherent })
+[   0.357967] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Upload buffer with size 524288 KiB (flags { HostVisible | HostCoherent | HostCached })
+[   0.358003] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Download buffer with size 16384 KiB (flags { HostVisible | HostCoherent | HostCached })
+[   0.358138] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Stream buffer with size 65536 KiB (flags { DeviceLocal | HostVisible | HostCoherent })
+[   0.358164] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Stream buffer with size 8192 KiB (flags { DeviceLocal | HostVisible | HostCoherent })
+[   0.358183] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Stream buffer with size 2048 KiB (flags { DeviceLocal | HostVisible | HostCoherent })
+[   0.358206] Render.Vulkan <Info> video_core/renderer_vulkan/vk_stream_buffer.cpp:CreateBuffers:240: Created Stream buffer with size 2048 KiB (flags { DeviceLocal | HostVisible | HostCoherent })
+[   0.360167] Render.Vulkan <Warning> video_core/renderer_vulkan/renderer_vulkan.cpp:IsLowRefreshRate:97: Detected refresh rate lower than the emulated 3DS screen: 0hz. FIFO will be disabled
+[   0.361997] RPC_Server <Info> core/rpc/rpc_server.cpp:RPCServer:32: Starting RPC server (synchronous).
+[   0.362159] RPC_Server <Info> core/rpc/rpc_server.cpp:HandleRequestsLoop:422: Request handler started.
+[   0.386607] Service.FS <Warning> core/file_sys/archive_selfncch.cpp:Register:255: Could not read program id when registering with SelfNCCH, this might be a 3dsx file
+[   0.393545] Core <Error> core/core.cpp:Load:518: Failed to find title id for ROM (Error 0)
+[   0.393553] Core.Cheats <Info> core/cheats/cheats.cpp:LoadCheatFile:92: Attempting to load cheats file: /home/levy/.t3/worktrees/3ds-mindustry/t3-22378926-e95c3ea6fb349ea2/build/azahar-data/azahar-emu/cheats/0000000000000000.txt
+[   0.393559] Core.Cheats <Info> core/cheats/gateway_cheat.cpp:LoadFile:491: GatewayCheat::LoadFile failed, file doesn't exist: /home/levy/.t3/worktrees/3ds-mindustry/t3-22378926-e95c3ea6fb349ea2/build/azahar-data/azahar-emu/cheats/0000000000000000.txt
+[   0.394204] Render.Vulkan <Info> video_core/renderer_vulkan/vk_pipeline_cache.cpp:LoadDriverPipelineDiskCache:262: Loading pipeline cache for title_id=0000000000000000 with size 202 KB
+[   0.394671] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitVSCache:585: Loading VS disk shader cache for title 0000000000000000
+[   0.394846] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitFSCache:896: Loading FS disk shader cache for title 0000000000000000
+[   0.395240] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitGSCache:1113: Loading GS disk shader cache for title 0000000000000000
+[   0.395279] Render.Vulkan <Info> video_core/renderer_vulkan/vk_shader_disk_cache.cpp:InitPLCache:1332: Loading PL disk shader cache for title 0000000000000000
+[   0.399389] Service.CAM <Info> citra_qt/camera/qt_multimedia_camera.cpp:ResumeCameras:50: Resuming all cameras
+[   0.403481] Frontend <Info> common/linux/gamemode.cpp:StartGamemode:17: Started gamemode
+[   0.422671] Service.SRV <Warning> core/hle/service/sm/srv.cpp:RegisterClient:64: (STUBBED) called. Caller PID=11
+[   0.445561] Service.APT <Warning> core/hle/service/apt/apt.cpp:NotifyToWait:362: (STUBBED) app_id=768
+[   0.445998] Service <Error> core/hle/service/service.cpp:ReportUnimplementedFunction:170: unknown / unimplemented function 'ConfigureNew3DSCPU': port='ptm:sysm' cmd_buf={[0]=0x8180040 (0x0818, 1, 0), [1]=0x0}
+[   0.446123] Service.APT <Warning> core/hle/service/apt/apt.cpp:AppletUtility:735: (STUBBED) called command=0X00000007, input_size=0X00000004, output_size=0X00000001
+[   0.446186] Service.APT <Warning> core/hle/service/apt/apt.cpp:AppletUtility:735: (STUBBED) called command=0X00000004, input_size=0X00000001, output_size=0X00000001
+[   0.533013] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MEMORY appHeap=75427840 linearHeap=9437184 stack=524288
+
+[   0.533589] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MEMORY managedLimit=33554432
+
+[   0.935908] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_BOOT mode=offline
+
+[   0.953902] Service.FS <Error> ./core/file_sys/archive_backend.h:GetOpenDelayNs:221: Delay generator was not initalized. Using default
+[   1.400390] Service.FS <Error> core/file_sys/archive_sdmc.cpp:CreateFile:247: /home/levy/.t3/worktrees/3ds-mindustry/t3-22378926-e95c3ea6fb349ea2/build/azahar-data/azahar-emu/sdmc/3ds/min3dstry/settings_backup.bin already exists
+[   2.161601] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_LOCALE system=1 bundle=en router=Router copper=Copper
+
+[   2.169261] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_OPEN sounds=205 clips=194 pcmBytes=0 state=fallback_no_dsp rc=0xd880a7fa
+
+[  14.563139] Service.FS <Error> core/file_sys/archive_sdmc.cpp:CreateFile:247: /home/levy/.t3/worktrees/3ds-mindustry/t3-22378926-e95c3ea6fb349ea2/build/azahar-data/azahar-emu/sdmc/3ds/min3dstry/settings.bin already exists
+[  25.477763] Service.FS <Error> core/file_sys/archive_sdmc.cpp:CreateFile:247: /home/levy/.t3/worktrees/3ds-mindustry/t3-22378926-e95c3ea6fb349ea2/build/azahar-data/azahar-emu/sdmc/3ds/min3dstry/settings.bin already exists
+[  29.584421] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_LOADED source=map map=Ground_Zero size=256x256 wave=1 copper=0
+
+[  29.584719] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_GRAPHICS atlas
+
+[  31.980426] Service.FS <Warning> core/file_sys/archive_ncch.cpp:OpenFile:187: Shared Font file missing. Loading open source replacement from memory
+[  33.059925] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_GLYPH_ATLAS memory=linear
+
+[  33.060609] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_FONT source=v160.8
+
+[  33.060737] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_GRAPHICS ready
+
+[  33.085904] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MINIMAP size=64 hash=b8af4d7baafa46fc cell=32,13
+
+[  33.118943] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_READY unit=272 x=1032.0 y=440.0 copper=0 wave=1
+
+[  33.122057] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_CONTROL_FOCUS target=alpha
+
+[  33.122876] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_GRAPHICS labels
+
+[  33.125734] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_BUILD_SHORTCUTS primary=conveyor secondary=copper-wall
+
+[  33.266849] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_ATLAS page=0 rect=2766,2010+96x96 fragments=4
+
+[  33.308184] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_UNIT_ART type=alpha
+
+[  33.652714] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MINIMAP size=64 hash=1b268b9ead8a8cf9 map=Ground Zero
+
+[  33.654836] Render.Vulkan <Info> video_core/renderer_vulkan/vk_resource_pool.cpp:Allocate:173: Run out of pools, creating new one!
+[  33.655380] Render.Vulkan <Info> video_core/renderer_vulkan/vk_resource_pool.cpp:Allocate:173: Run out of pools, creating new one!
+[  33.656331] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_FRAME unit=272 left=121 bottom=49 sprites=1 wave=1
+
+[  34.854858] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_INLINE_GLYPH code=63684
+
+[  35.825547] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=9
+
+[  36.176366] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=13
+
+[  36.176418] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=1
+
+[  36.477136] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=10
+
+[  36.610949] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=4
+
+[  36.694393] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=5
+
+[  36.694511] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=7
+
+[  36.828021] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=8
+
+[  36.911645] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=15
+
+[  36.911736] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=0
+
+[  37.045475] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=2
+
+[  37.045494] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=3
+
+[  46.911621] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_CATALOG_PAGE category=distribution page=1 pages=3 entries=15
+
+[  47.425258] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=6
+
+[  47.559014] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 catalog=block
+
+[  52.808375] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_CATALOG_SELECTED conveyor
+
+[  64.341556] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_PAUSE paused=true
+
+[  64.341854] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_PAUSE_MENU open=true selected=0 options=5
+
+[  67.616855] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_PAUSE paused=false
+
+[  67.616989] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_PAUSE_MENU open=false
+
+[  87.458821] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_SP_EXIT
+
+[  87.459010] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_CLOSE requests=0 started=0 dropped=0
+
+[  87.459031] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_CACHE loads=0 hits=0 evictions=0 pcmBytes=0
+
+[  87.459231] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_MUSIC_CLOSE track=-1 decoderOpen=0
+
+[  95.579074] Service.CAM <Info> citra_qt/camera/qt_multimedia_camera.cpp:PauseCameras:40: Pausing all cameras
+[  95.580834] Frontend <Info> common/linux/gamemode.cpp:StopGamemode:27: Stopped gamemode
