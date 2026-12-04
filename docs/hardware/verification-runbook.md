@@ -40,6 +40,28 @@ Previous Original 3DS results are historical evidence.
 
 Emulator output is **not** hardware evidence. `./dev.sh emu-test` stays the fast pre-flight.
 
+## Linked gameplay frame cadence
+
+Use the playable ARM11 ROM from the verified main revision. Enable the linked
+view and its cadence sampler with empty `sd:/3ds/min3dstry/native-view.txt`
+and `sd:/3ds/min3dstry/linked-frame-perf.txt` files. Use the device capture and
+provenance steps below. Keep `frame-perf.txt` disabled unless the renderer
+breakdown is also needed.
+
+Play a stock match in the World tab with continuously moving items, active
+turrets and many enemies. Keep both world views visible. Capture a sustained
+workload at 1x and 0.25x. `UPSTREAM_LINKED_PERF` reports 120 wall-clock frame
+intervals from one zoom and game mode, including simulation and display
+waits. `fps_milli` is frames per second times 1,000. `p95_us` and `max_us`
+are frame intervals in microseconds. The record also reports minimum free
+linear bytes and stock workload counts at the end of the window. The counts
+cover the whole map. Record the high-load activity around the measured
+camera separately.
+
+Compare the worst sustained window with the 24 FPS target and report p95 and
+maximum intervals. Captures from Azahar measure emulator pacing. Only physical
+New 3DS and New 3DS XL captures count toward the hardware acceptance target.
+
 ## 1. Build and record provenance
 
 Use a build from a merged `main` commit (CI `3DS full build` artifact, or a local `./dev.sh build`).

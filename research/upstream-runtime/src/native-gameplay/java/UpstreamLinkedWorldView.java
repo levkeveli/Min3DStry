@@ -3,9 +3,13 @@ import arc.files.Fi;
 import arc.math.Mathf;
 import mindustry.Vars;
 import mindustry.entities.units.BuildPlan;
+import mindustry.gen.Groups;
 import mindustry.gen.Unit;
 import mindustry.world.Block;
 import mindustry.world.Tiles;
+import mindustry.world.blocks.defense.turrets.Turret;
+import mindustry.world.blocks.distribution.Conveyor.ConveyorBuild;
+import mindustry.world.blocks.distribution.Duct.DuctBuild;
 import port.input.Arm11HidInput;
 import port.input.GameplayTabs;
 import port.input.LinkedWorldCamera;
@@ -31,6 +35,7 @@ final class UpstreamLinkedWorldView {
     private boolean restored;
     private boolean previousPanel;
     private boolean previousMap;
+    private final UpstreamLinkedFramePacing framePacing = framePacing();
     private boolean reportedFrame;
     private float presentedZoom;
     private boolean requireNeutralStick;
@@ -47,7 +52,13 @@ final class UpstreamLinkedWorldView {
         return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView() : null;
     }
 
+    private static UpstreamLinkedFramePacing framePacing() {
+        var flag = new Fi("/3ds/min3dstry/linked-frame-perf.txt");
+        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedFramePacing() : null;
+    }
+
     SelectGesture.Sample input(boolean panel, int touch, long now) {
+        if (panel && framePacing != null) framePacing.reset();
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
         GameplayTabs next = panel || mapOpen || tools ? tab : tab.navigate(pressed, touch);
@@ -262,6 +273,7 @@ final class UpstreamLinkedWorldView {
         restore();
         if (worldTiles != Vars.world.tiles) {
             worldTiles = Vars.world.tiles;
+            if (framePacing != null) framePacing.reset();
             if (map.open()) map.close();
             camera.follow();
             cursorX = cursorY = -1;
@@ -325,6 +337,31 @@ final class UpstreamLinkedWorldView {
             presentedZoom = camera.zoom();
             System.out.println("UPSTREAM_LINKED_WORLD_PRESENT factor=" + presentedZoom);
         }
+        if (framePacing != null) sampleFramePacing();
+    }
+
+    private void sampleFramePacing() {
+        if (!worldVisibleBelow() || !Vars.state.isGame() || Vars.state.isPaused() || Vars.state.gameOver) {
+            framePacing.reset();
+            return;
+        }
+        String mode = Vars.net.client() ? "client" : Vars.net.server() ? "host" : "offline";
+        var sample = framePacing.frame(zoom(), mode, System.nanoTime(), UpstreamTerrainRenderProbe.linearFreeBytes());
+        if (sample == null) return;
+
+        int turrets = 0, loadedBelts = 0;
+        for (var building : Groups.build) {
+            if (building.block instanceof Turret) turrets++;
+            if ((building instanceof ConveyorBuild conveyor && conveyor.len > 0)
+                    || (building instanceof DuctBuild duct && duct.current != null)) loadedBelts++;
+        }
+        System.out.println("UPSTREAM_LINKED_PERF mode=" + mode + " zoom=" + zoom()
+            + " frames=" + UpstreamLinkedFramePacing.windowSize + " fps_milli=" + sample.fpsMilli()
+            + " elapsed_us=" + sample.elapsedNanos() / 1000 + " p95_us=" + sample.p95Nanos() / 1000
+            + " max_us=" + sample.maxNanos() / 1000 + " min_linear_free=" + sample.minLinearBytes()
+            + " camera=" + (int)drawn.left() + "," + (int)drawn.bottom()
+            + " wave=" + Vars.state.wave + " enemies=" + Vars.state.enemies + " units=" + Groups.unit.size()
+            + " buildings=" + Groups.build.size() + " turrets=" + turrets + " loaded_belts=" + loadedBelts);
     }
 
     private void restore() {

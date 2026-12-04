@@ -321,6 +321,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         }
     }
 
+    static int linearFreeBytes() {
+        return NativeTerrain.linearFreeBytes();
+    }
+
     void linkedWorldControls(float zoom, boolean following, float cursorX, float cursorY, int size) {
         NativeTerrain.linkedWorldControls(zoom, following ? 1 : 0, cursorX, cursorY, size);
     }
@@ -500,6 +504,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_bottom")
         static native int linkedBottom();
+
+        @Import(name = "m3ds_terrain_linear_free_bytes")
+        static native int linearFreeBytes();
 
         @Import(name = "m3ds_terrain_linked_world_controls")
         static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize);

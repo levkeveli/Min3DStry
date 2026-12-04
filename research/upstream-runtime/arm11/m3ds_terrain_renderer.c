@@ -358,6 +358,10 @@ int32_t m3ds_terrain_linked_bottom(void) {
     return 1;
 }
 
+int32_t m3ds_terrain_linear_free_bytes(void) {
+    return (int32_t)linearSpaceFree();
+}
+
 void m3ds_terrain_finish_terrain(void) {
     if (perf_enabled && frame_open && !linked_bottom) perf.terrain += svcGetSystemTick() - perf.terrain_start;
 }
