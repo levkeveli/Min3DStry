@@ -4,11 +4,17 @@ https://github.com/Anuken/Mindustry/tree/v160.8/core/assets-raw/sprites
 License: LICENSE-Mindustry.txt (GPLv3).
 The standalone sprite files on this page are unchanged.
 
-The dual-screen images are Min3DStry gameplay captures from the New 3DS
-Azahar profile and depict original Mindustry v160.8 artwork and content.
-Glacier comes from Min3DStry performance candidate dc56ab9e.
-The other captures come from the repository evidence at 6fe52858:
-https://github.com/levkeveli/Min3DStry/tree/6fe52858/docs/rendering/evidence
+The dual-screen images are New 3DS Azahar captures of original
+Mindustry v160.8 artwork and content in Min3DStry.
+
+Ground Zero, Erekir, research, and processor captures come from main 1824f00:
+https://github.com/levkeveli/Min3DStry/actions/runs/47328949662
+Offline artifact: https://github.com/levkeveli/Min3DStry/actions/runs/47328949662/artifacts/15842399299
+Processor artifact: https://github.com/levkeveli/Min3DStry/actions/runs/47328949662/artifacts/15840364842
+
+Native UI preview shows the opt-in linked camera from draft PR #908, e211f95:
+https://github.com/levkeveli/Min3DStry/pull/908
+https://github.com/levkeveli/Min3DStry/actions/runs/46708094112/artifacts/15565566603
 
 Darktech LDR font by Michał “Neoqueto” Nowak (2012).
 Unmodified copy bundled by Mindustry v160.8:

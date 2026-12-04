@@ -1,8 +1,9 @@
 const scenes = {
-  glacier: ['Glacier · New 3DS Azahar', 'Glacier gameplay on the top screen and the touch build palette below'],
-  gameplay: ['Ground Zero · New 3DS Azahar', 'Ground Zero gameplay with the stock top-screen status HUD'],
-  research: ['Campaign research · New 3DS Azahar', 'The stock Mindustry research tree on the handheld'],
-  logic: ['Processor editor · New 3DS Azahar', 'The stock processor variable description and editor']
+  gameplay: ['Ground Zero · main 1824f00', 'Ground Zero gameplay on the top screen and the touch build palette below'],
+  campaign: ['Erekir campaign · main 1824f00', 'The stock Erekir campaign globe and sector controls'],
+  research: ['Campaign research · main 1824f00', 'The stock Serpulo research tree on the handheld'],
+  logic: ['Processor editor · main 1824f00', 'The processor workspace with stock instruction editing controls'],
+  'native-ui': ['Native UI preview · draft PR #908', 'Work-in-progress native UI with Status, World, and Build tabs and a linked bottom-screen map']
 };
 
 const screen = document.querySelector('#scene');
