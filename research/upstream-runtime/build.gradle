@@ -1308,6 +1308,15 @@ tasks.register('prepareUpstreamProbe') {
             stagedEditorTile.setText(
                 editorTile.replace(shadowUpdate, 'if(renderer != null) renderer.blocks.updateShadowTile(this);'),
                 'UTF-8')
+            def stagedDrawOperation = sourceDir.get().file('mindustry/editor/DrawOperation.java').asFile
+            def drawOperation = stagedDrawOperation.getText('UTF-8')
+            def historyApply = 'setTile(editor.tile(TileOp.x(l), TileOp.y(l)), TileOp.type(l), TileOp.value(l));'
+            if (drawOperation.count(historyApply) != 1) {
+                throw new GradleException('Pinned editor history apply changed')
+            }
+            stagedDrawOperation.setText(drawOperation.replace(historyApply, """if(editor instanceof Arm11MapEditor arm) arm.traceHistory("before", l);
+        ${historyApply}
+        if(editor instanceof Arm11MapEditor arm) arm.traceHistory("after", l);"""), 'UTF-8')
         }
         if (usesLiveAudio) {
             def sound = new String(providers.exec {

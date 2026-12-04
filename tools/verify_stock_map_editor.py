@@ -75,6 +75,8 @@ def replay(args, model, azahar, config, log):
     root.mkdir(parents=True)
     source = root / "editor-map.msav"
     shutil.copyfile(args.map, source)
+    if args.trace_undo:
+        (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
     if args.native_ui:
         (root / "native-view.txt").touch()
@@ -155,7 +157,7 @@ def replay(args, model, azahar, config, log):
         original = re.search(r"floor=([\w-]+)", undo.split("action=undo x=75 y=125")[-1]).group(1)
         replacement = re.search(r"floor=([\w-]+)", redo.split("action=redo x=75 y=125")[-1]).group(1)
         if original == replacement:
-            raise AssertionError("The pencil left the stock Glacier floor unchanged")
+            raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
@@ -184,6 +186,7 @@ def main():
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
+    parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     if args.native_overview:

@@ -79,6 +79,20 @@ any staged controller line. Use `--native-tools` to also choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
 Use `--native-overview` to replay independent zoom, View and Reset 1x in the
-same run. New 3DS emulator and physical input verification for these changes are pending.
-Map selection, remaining map-info forms, brush controls, resizing, generation
-and playtesting remain open.
+same run. New 3DS emulator verification for the overview is pending.
+
+The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
+used revision `0d3cb85510adbb9aa55916e094d2541b77f50c1a` and ROM SHA-256
+`ee6ff91fa105a214502bbae9ad73e5e4fa963b8737a11add7f11561441ae349c`. The
+stock Java v160.8 reader reopened the edited Glacier map with the line
+painted from (75, 125) to (80, 125), the off-axis endpoint unchanged,
+and the entered author preserved. The native session also logged
+canceling the discard prompt before exporting and then exiting.
+
+![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
+
+The grouped native replay fails at Undo. On this build the painted tile
+(75, 125) remains Crater Stone after Undo, although the grouped JVM test
+restores the original floor. Native undo/redo and physical verification remain
+open, along with map selection, remaining map-info forms, brush controls,
+resizing, generation and playtesting.

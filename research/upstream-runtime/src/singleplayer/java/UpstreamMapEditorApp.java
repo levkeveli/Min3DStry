@@ -66,6 +66,7 @@ final class UpstreamMapEditorApp {
         else editor.beginEdit(200, 200);
         x = editor.width() / 2;
         y = editor.height() / 2;
+        if (mapDirectory.parent().child("editor-undo-diagnostics.txt").exists()) editor.traceHistoryAt(x, y);
         System.out.println("UPSTREAM_EDITOR_OPEN source=" + (source.exists() ? source.name() : "new")
             + " width=" + editor.width() + " height=" + editor.height());
     }

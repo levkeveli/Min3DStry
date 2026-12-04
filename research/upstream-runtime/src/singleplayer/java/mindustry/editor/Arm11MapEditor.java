@@ -5,6 +5,7 @@ import arc.math.geom.Bresenham2;
 import java.io.IOException;
 import mindustry.Vars;
 import mindustry.core.GameState.State;
+import mindustry.gen.TileOp;
 import mindustry.io.MapIO;
 import mindustry.world.Block;
 
@@ -12,10 +13,33 @@ import mindustry.world.Block;
 public final class Arm11MapEditor extends MapEditor {
     private EditorTool tool;
     private int startX, startY, endX, endY;
+    private boolean traceHistory;
+    private int historyX, historyY;
     public Arm11MapEditor() {
         renderer = new DirectViewport();
         Vars.editor = this;
         Vars.state.set(State.menu);
+    }
+
+    public void traceHistoryAt(int x, int y) {
+        traceHistory = true;
+        historyX = x;
+        historyY = y;
+        System.out.println("UPSTREAM_EDITOR_HISTORY initial x=" + x + " y=" + y
+            + " floor=" + tile(x, y).floor().name + " id=" + tile(x, y).floorID());
+    }
+
+    @Override
+    public void addTileOp(long op) {
+        super.addTileOp(op);
+        traceHistory("record", op);
+    }
+
+    void traceHistory(String phase, long op) {
+        if (!traceHistory || TileOp.x(op) != historyX || TileOp.y(op) != historyY) return;
+        var tile = tile(historyX, historyY);
+        System.out.println("UPSTREAM_EDITOR_HISTORY " + phase + " type=" + TileOp.type(op)
+            + " value=" + TileOp.value(op) + " floor=" + tile.floor().name + " id=" + tile.floorID());
     }
 
     public boolean stroke(int x, int y, Block block, boolean erase) {
