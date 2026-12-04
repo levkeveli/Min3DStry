@@ -187,6 +187,10 @@ public final class UpstreamNativeDraftReference {
         require(!Vars.player.shooting && !Vars.player.boosting, "Releasing stops fire and boost");
         weapons.updatePilot(unit, new PilotCommand(0, 1, null, false, false));
         require(unit.aimX() == unit.x() && unit.aimY() > unit.y(), "C-stick direction sets an independent aim");
+        weapons.updatePilot(unit, new PilotCommand(0, 1, null, false, true));
+        require(Vars.player.boosting, "Directional aim preserves stock Pilot boost");
+        weapons.update(unit, new arc.math.geom.Vec2(), false, false);
+        require(!Vars.player.boosting, "Returning to the legacy weapon route releases Pilot boost");
         var dagger = UnitTypes.dagger.create(Team.sharded);
         weapons.updatePilot(dagger, new PilotCommand(0, 0, null, false, true));
         require(!Vars.player.boosting, "A unit without stock boost cannot boost");
