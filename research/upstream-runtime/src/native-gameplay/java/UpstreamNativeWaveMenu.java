@@ -1,4 +1,5 @@
 import arc.Core;
+import arc.util.Strings;
 import java.util.List;
 import mindustry.Vars;
 import mindustry.gen.Call;
@@ -52,9 +53,11 @@ final class UpstreamNativeWaveMenu {
         var state = Vars.state;
         var rules = state.rules;
         if (!rules.waves) return List.of("Waves disabled");
-        return UpstreamStatusRows.texts(Core.bundle, true, state.isCampaign(), false,
+        var rows = UpstreamStatusRows.texts(Core.bundle, true, state.isCampaign(), false,
             rules.waveTimer, rules.waveTimer && Vars.logic.isWaitingWave(), state.wave, rules.winWave,
             state.enemies, 0, Math.max(0, (int)(state.wavetime / 60f)));
+        rows.replaceAll(Strings::stripColors);
+        return rows;
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
