@@ -1310,18 +1310,28 @@ tasks.register('prepareUpstreamProbe') {
                 'UTF-8')
             def stagedDrawOperation = sourceDir.get().file('mindustry/editor/DrawOperation.java').asFile
             def drawOperation = stagedDrawOperation.getText('UTF-8')
+            def historyStorage = 'private LongSeq array = new LongSeq();'
+            def historyAdd = 'array.add(op);'
             def historyRead = 'long l = array.get(i);'
+            def historyEncode = 'TileOp.get(TileOp.x(l), TileOp.y(l), TileOp.type(l), getTile(editor.tile(TileOp.x(l), TileOp.y(l)), TileOp.type(l)))'
+            def historyWrite = "array.set(i, ${historyEncode});".toString()
             def historyApply = 'setTile(editor.tile(TileOp.x(l), TileOp.y(l)), TileOp.type(l), TileOp.value(l));'
-            if ([historyRead, historyApply].any { drawOperation.count(it) != 1 }) {
+            if ([historyStorage, historyAdd, historyRead, historyWrite, historyApply].any { drawOperation.count(it) != 1 }
+                || drawOperation.count('array.size') != 4) {
                 throw new GradleException('Pinned editor history changed')
             }
+            drawOperation = drawOperation.replace(historyStorage, 'private final Arm11EditorHistory array = new Arm11EditorHistory();')
+                .replace('array.size', 'array.size()')
+                .replace(historyAdd, 'array.add((int)op, (int)(op >>> 32));')
+                .replace(historyWrite, """long inverse = ${historyEncode};
+        array.set(i, (int)inverse, (int)(inverse >>> 32));""")
             ['undo', 'redo'].each { phase ->
                 def step = "public void ${phase}(){".toString()
                 if (drawOperation.count(step) != 1) throw new GradleException("Pinned editor ${phase} changed")
-                drawOperation = drawOperation.replace(step, step + "\n        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntries(\"${phase}\", array.size);")
+                drawOperation = drawOperation.replace(step, step + "\n        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntries(\"${phase}\", array.size());")
             }
-            stagedDrawOperation.setText(drawOperation.replace(historyRead, """${historyRead}
-        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntry(i, l);""").replace(historyApply, """if(editor instanceof Arm11MapEditor arm) arm.traceHistory("before", l);
+            stagedDrawOperation.setText(drawOperation.replace(historyRead, '''long l = ((long)array.high(i) << 32) | Integer.toUnsignedLong(array.low(i));
+        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntry(i, l);''').replace(historyApply, """if(editor instanceof Arm11MapEditor arm) arm.traceHistory("before", l);
         ${historyApply}
         if(editor instanceof Arm11MapEditor arm) arm.traceHistory("after", l);"""), 'UTF-8')
         }
