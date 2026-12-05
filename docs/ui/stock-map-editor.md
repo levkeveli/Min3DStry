@@ -47,6 +47,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Map waves | Edit and apply stock enemy spawn groups |
 | Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
 | Map metadata → Next → Map objectives | Author the stock objective graph |
+| Map metadata → Next → Generation filters | Edit the stock generation filter pipeline |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -130,6 +131,25 @@ reopened the exported Glacier map and verified the fields, marker, and
 prerequisite. Use `--native-objectives` to reproduce.
 
 ![The Map objectives editor before adding the two goals](evidence/native-editor-tools/map-objectives.png)
+
+Generation filters exposes the stock filter list, numeric options, content
+choices, mirror axis, and generation logic. Use Move, Duplicate, or Remove
+to change the order. The preview samples the staged terrain on the bottom
+screen, and Randomize preview tries new seeds. Apply writes the ordered
+stock filter metadata. Playtest then runs the full stock generator in its
+private world and restores the authored map on return. Import and Export
+transfer the stock JSON list in
+`/3ds/min3dstry/generation-clipboard.json`.
+
+The [New 3DS generation replay](https://github.com/levkeveli/Min3DStry/actions/runs/47513977466)
+used revision `8a574c1d7ca211cc109f9772d148ea4d4fb01fd4` and ROM SHA-256
+`887C4C8AB1C84313D023BA84FF497542F104DFCCCB44880E28B173A8748C6C3E`.
+It added, previewed and applied the stock Mirror filter on Glacier.
+Unmodified Mindustry v160.8 reopened the export and verified the filter
+type, Rotate setting, neutral seed, and authored tile edit. The input map
+remained byte-identical. Use `--native-generation` to reproduce.
+
+![Generation preview of a staged Mirror filter on the bottom screen](evidence/native-editor-tools/generation-preview.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

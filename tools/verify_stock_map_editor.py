@@ -57,6 +57,15 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 || item.amount !== 2 || !item.parents.contains(timer, true))
                 throw 'Stock readback missed the objective fields, point marker, or dependency';
         """ if args.native_objectives else ""
+        check_generation = """
+            const filters = Vars.maps.readFilters(edited.tags.get("genfilters", ""));
+            if (filters.size !== 1 || String(filters.first().getClass().getSimpleName()) !== 'MirrorFilter'
+                || !filters.first().rotate || filters.first().seed !== 0)
+                throw 'Stock readback missed the authored generation filter';
+        """ if args.native_generation else """
+            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
+                throw 'Unexpected exported generation metadata';
+        """
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -96,8 +105,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported name: ' + edited.name();
             if (String(edited.tags.get("author", "")) !== String(original.tags.get("author", "")){author})
                 throw 'Unexpected exported author: ' + edited.tags.get("author", "");
-            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
-                throw 'Unexpected exported generation metadata';
+            {check_generation}
             if (floorAt({edited_x}, {y}) !== '{replacement}')
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
@@ -192,6 +200,15 @@ def replay(args, model, azahar, config, log):
                          215: (160, 86), 221: (160, 138), 233: (160, 86), 257: (160, 58),
                          275: (160, 190), 288: (160, 112), 300: (160, 190)})
             delay += 136
+        if args.native_generation:
+            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
+            buttons.update({128: 1 << 4, 170: 1 << 4, 191: sp.KEY_B, 212: sp.KEY_B, 219: sp.KEY_B,
+                            233: sp.KEY_B, 240: sp.KEY_B, 254: sp.KEY_A})
+            taps.update({135: (160, 112), 142: (160, 112), 149: (160, 112), 156: (240, 125),
+                         163: (160, 86), 177: (160, 138), 184: (160, 86), 198: (160, 112),
+                         205: (160, 164), 226: (160, 58), 247: (160, 190), 262: (160, 112),
+                         274: (160, 190)})
+            delay += 110
         write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps,
                     circle=circle)
     else:
@@ -281,6 +298,10 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_OPEN count=0", 45)
                     capture(rpc, output / "map-objectives.png", (49, 271), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_APPLIED count=2", 155)
+                if args.native_generation:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_PREVIEW filters=1", 135)
+                    capture(rpc, output / "generation-preview.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_APPLIED count=1", 55)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -339,6 +360,7 @@ def main():
     parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
     parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
     parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
+    parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
@@ -353,10 +375,13 @@ def main():
     if args.native_objectives and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
                                    or args.native_waves or args.native_rules):
         parser.error("--native-objectives uses a separate editor replay")
+    if args.native_generation and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                   or args.native_waves or args.native_rules or args.native_objectives):
+        parser.error("--native-generation uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
     if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
-            or args.native_rules or args.native_objectives):
+            or args.native_rules or args.native_objectives or args.native_generation):
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
