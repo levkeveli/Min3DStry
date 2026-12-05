@@ -10,7 +10,7 @@ import time
 import verify_upstream_singleplayer as sp
 from verify_native_linked_camera import capture
 from verify_stock_inventory_transfer import stock_session
-from verify_upstream_factory_plans import write_movie
+from verify_upstream_factory_plans import start_server, stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
 
 
@@ -36,7 +36,61 @@ def record_movie(args, movie):
     }
     if args.title:
         del taps[start + 7]
-    write_movie(movie, "new3ds", live=bool(args.server), seconds=start + 95, taps=taps, buttons=buttons)
+    length = start + 95
+    if args.status_server:
+        taps[length] = (55, 12)  # Status
+        buttons.update({length + 8: sp.KEY_X, length + 16: sp.KEY_A,
+                        length + 25: sp.KEY_B, length + 32: sp.KEY_Y, length + 46: sp.KEY_B})
+        length += 55
+    write_movie(movie, "new3ds", live=bool(args.server), seconds=length, taps=taps, buttons=buttons)
+
+
+def create_status_save(args):
+    """Use the stock server to seed a manual-wave match with a future guardian."""
+    work = args.output / "status-fixture"
+    work.mkdir()
+    args_for_server = argparse.Namespace(server=args.status_server, java=args.java, port=args.port)
+    log = work / "server.log"
+    server = start_server(args_for_server, work, log)
+    try:
+        wait_for(log, server, r"Server loaded\.", 30)
+        stock_command(server, log, f"config port {args.port}\nhost Glacier survival",
+                      rf"Opened a server on port {args.port}\.")
+        script = (
+            "js (() => { const rules = Vars.state.rules; Vars.state.wave = 1; "
+            "rules.waves = true; rules.waveSending = true; rules.waveTimer = false; rules.spawns.clear(); "
+            "const guardian = new Packages.mindustry.game.SpawnGroup(UnitTypes.dagger); "
+            "guardian.begin = 5; guardian.end = 5; guardian.unitAmount = 1; guardian.effect = StatusEffects.boss; "
+            "rules.spawns.add(guardian); return 'NATIVE_STATUS_FIXTURE_READY'; })()"
+        )
+        stock_command(server, log, script, "NATIVE_STATUS_FIXTURE_READY")
+        stock_command(server, log, "save native-status", r"Saved to .*native-status\.msav")
+    finally:
+        stop(server)
+    return work / "config/saves/native-status.msav"
+
+
+def verify_status_panels(rpc, proc, log, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WAVES open=true", 36)
+    capture(rpc, output / "status-waves.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WAVES sent=true live=false", 25)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_ALERT Guardian approaching in 5 waves\.", 15)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WAVES open=false", 22)
+    # The fixture yields just one alert. The first history row is filled and the next is absent.
+    sample_points = ((50, 297), (50, 323))
+    row_fill = (38, 45, 52)
+    deadline = time.monotonic() + 18
+    while time.monotonic() < deadline and proc.poll() is None:
+        screenshot = rpc.screenshot(res_scale=1)
+        info = sp.az.inspect_png(screenshot, sample_points)
+        if (info["width"], info["height"]) != (400, 480):
+            raise AssertionError("Expected native stacked New 3DS screens")
+        if info["samples"][sample_points[0]] == row_fill and info["samples"][sample_points[1]] != row_fill:
+            (output / "status-alerts.png").write_bytes(screenshot)
+            print("UPSTREAM_NATIVE_STATUS_REPLAY model=new3ds wave=sent guardian=history", flush=True)
+            return
+        time.sleep(0.2)
+    raise AssertionError("The bottom alert history did not show the guardian warning")
 
 
 def replay(args):
@@ -46,6 +100,8 @@ def replay(args):
     app = sd / "3ds/min3dstry"
     app.mkdir(parents=True, exist_ok=True)
     (app / "native-view.txt").touch()
+    if args.status_server:
+        shutil.copyfile(create_status_save(args), app / "singleplayer-save.msav")
     if args.server:
         (app / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     movie = args.output / "session-database.ctm"
@@ -92,6 +148,8 @@ def replay(args):
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 25)
         else:
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 25)
+        if args.status_server:
+            verify_status_panels(rpc, proc, log, args.output)
         if server is not None and server.poll() is not None:
             raise AssertionError("The stock server exited during the live database replay")
         print(f"UPSTREAM_NATIVE_DATABASE_REPLAY model=new3ds live={live} title={args.title} "
@@ -120,6 +178,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--server", type=Path, help="Use the stock v160.8 PC server for a live Glacier replay")
+    mode.add_argument("--status-server", type=Path, help="Use the stock server to create an offline Waves/Alerts fixture")
     mode.add_argument("--title", action="store_true", help="Open the native database from the title screen")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16733)
