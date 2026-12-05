@@ -73,6 +73,27 @@ The replay checks the timing records at 1× and 0.25× and checks that the
 sampler excludes the Map and Status views. The optional stock server runs
 the same pre-flight in live client mode.
 
+### Repeatable high-load fixture
+
+Generate a separate Glacier save with the unmodified v160.8 server.
+
+```sh
+python3 tools/prepare_linked_load_fixture.py \
+  --server server-release.jar --output hardware-linked-load
+```
+
+The generator lays out stocked conveyor lanes, copper-fed Duos and recurring
+Dagger waves around the core. It uses stock rules to limit damage and the
+spawn drop-zone radius so the workload remains active across measurements.
+The stock server reopens the save and checks concurrent combat and moving
+items after two more waves. The observed readback had 113 enemies, 539
+loaded conveyors, 15 Duos and four active Duo projectiles on wave 3.
+
+Use the generated `linked-load.msav` as a separate test save. Start following
+the core area from the same fixture for each zoom and record the save hash
+printed by the generator. Log the physical console model, camera, and
+workload counts with the measured timing windows.
+
 ### Emulator pre-flight
 
 The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47522039429)
