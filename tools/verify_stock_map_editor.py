@@ -159,8 +159,12 @@ def replay(args, model, azahar, config, log):
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
-    source = root / "maps/imports/Glacier-SD.msav" if args.native_ui or args.native_picker else root / "editor-map.msav"
-    source.parent.mkdir(parents=True, exist_ok=True)
+    if args.native_ui or args.native_picker:
+        source = root / "maps/imports/Glacier-SD.msav"
+        source.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        sp.az.stage_legacy_controls(sd)
+        source = root / "editor-map.msav"
     shutil.copyfile(args.map, source)
     if args.trace_undo:
         (root / "editor-undo-diagnostics.txt").touch()
