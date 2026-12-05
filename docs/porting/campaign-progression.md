@@ -742,6 +742,15 @@ serializing the new world, so the replay now allows more time.
 Pass `--frame-perf` to the Accelerator replay to collect the native renderer
 counters leading into the flight.
 
+For a hosted launch, the host now sends stock Arc keepalives and empty
+entity snapshots during generation. The empty snapshots refresh the stock
+client's snapshot timer without changing any entities. The host queues
+the original world reset immediately before the replacement stream, so
+the stock loading timer starts once data is ready. A Windows loopback
+test verified that the keepalive follows earlier TCP frames, the heartbeat
+goes to the registered UDP endpoint and inbound packets remain available
+for the game thread. End-to-end native verification of this change is pending.
+
 | Charge | Liftoff |
 | --- | --- |
 | ![Stock pad and charge rings](evidence/native-accelerator/charge.png) | ![Core Nucleus and launch effects](evidence/native-accelerator/liftoff.png) |

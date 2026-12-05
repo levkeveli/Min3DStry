@@ -127,6 +127,10 @@ def execute(args):
                 raise AssertionError("The destination world did not draw after landing")
             time.sleep(0.2)
         if desktop is not None:
+            if "UPSTREAM_HOST_TRANSITION keepalive=started" not in flight_log:
+                raise AssertionError("The hosted replay did not start the transition keepalive")
+            if "UPSTREAM_HOST_TRANSITION world=ready" not in flight_log:
+                raise AssertionError("The host did not announce the world after preparing the replacement stream")
             desktop.wait(timeout=55)
             if (desktop.returncode != 0 or "STOCK_DESKTOP_ACCELERATOR_ARRIVAL" not in
                     desktop_log.read_text(encoding="utf-8", errors="replace")):

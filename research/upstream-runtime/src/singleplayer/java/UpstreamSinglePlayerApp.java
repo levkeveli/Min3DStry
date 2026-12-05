@@ -170,6 +170,8 @@ public final class UpstreamSinglePlayerApp {
     interface SessionHooks {
         default void open() throws IOException {}
         default void tick() {}
+        default void beginWorldTransition() {}
+        default void endWorldTransition() {}
         default void close() {}
         default boolean canHost() { return false; }
         default boolean hosting() { return false; }
@@ -374,7 +376,12 @@ public final class UpstreamSinglePlayerApp {
                 drawCampaignRows(Strings.stripColors(Core.bundle.get("loading")),
                     List.of(Strings.stripColors(destination.name())),
                     -1, false, false);
-                saveFile = session.landAccelerator(flight.request.source(), destination, flight.cargo);
+                sessionHooks.beginWorldTransition();
+                try {
+                    saveFile = session.landAccelerator(flight.request.source(), destination, flight.cargo);
+                } finally {
+                    sessionHooks.endWorldTransition();
+                }
                 campaignSlot = saveFile;
                 resetWorldInput();
                 previousVisualFrame = 0;
