@@ -45,6 +45,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
 | Map metadata → Map waves | Edit and apply stock enemy spawn groups |
+| Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -83,6 +84,28 @@ are available by touch. Import and Export transfer stock wave JSON through
 `/3ds/min3dstry/waves-clipboard.json`. Import stages the replacement, so
 the authored map keeps its current waves until Apply. Export asks before
 overwriting the transfer file.
+
+Map rules opens the stock settings in sections. A or a touch toggles a
+switch or opens a numeric field in the shared keyboard. Disabled rules
+follow the prerequisites shown by the stock rules dialog. Apply rules
+updates the map. Back asks before discarding a changed draft. Building and
+Units include stock content lists and whitelist switches. Building also
+edits the starting items. Teams includes player and enemy team selection
+and per-team settings. Environment includes weather, ambient light,
+planet rules, map bounds, and the stock ambient and dark music lists.
+Enter comma-separated track names, or clear a list to restore its default
+music. Apply rules saves the music lists with the other map rules.
+The remaining stock selectors are tracked in
+[#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
+
+The [New 3DS rules replay](https://github.com/levkeveli/Min3DStry/actions/runs/47512110686)
+used revision `be82c1a7` and ROM SHA-256
+`80273C73651DD77376D339A0F604845A2672706FDE25E05E971192D369D5E338`.
+The replay enabled fog and set Malis as the enemy team. Unmodified
+Mindustry v160.8 reopened the edited Glacier map and verified those rules
+and the original spawn groups. Use `--native-rules` to reproduce.
+
+![Map rules open on the New 3DS bottom screen](evidence/native-editor-tools/map-rules.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
