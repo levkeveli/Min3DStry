@@ -1840,6 +1840,17 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
+void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
+    if (!linked_pane()) return;
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(0, 0, 264, 24, caption, false, true);
+    linked_cell(264, 0, 56, 24, factor, false, true);
+    linked_cell(0, 216, 108, 24, "Paint", false, true);
+    linked_cell(108, 216, 108, 24, "Erase", false, true);
+    linked_cell(216, 216, 104, 24, "Editor menu", false, true);
+}
+
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
     if (linked_bottom) {
         if (!linked_pane()) return;
