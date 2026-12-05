@@ -57,6 +57,7 @@ final class UpstreamNativeEditorRules {
             changed = discard = discardFocused = false;
             notice = "";
             show(Section.INDEX, 0);
+            System.out.println("UPSTREAM_NATIVE_EDITOR_RULES_OPEN");
             return true;
         } catch (RuntimeException invalid) {
             close();
@@ -78,6 +79,7 @@ final class UpstreamNativeEditorRules {
             Vars.state.rules = draft;
             editor.tags.put("rules", serialized);
             edited.run();
+            System.out.println("UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=" + draft.fog + " waveTeam=" + draft.waveTeam.name);
         }
         close();
     }

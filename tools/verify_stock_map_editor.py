@@ -36,6 +36,17 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             checkGroups(edited.rules().spawns);
             checkGroups(Vars.maps.readWaves(Fi.get('waves-clipboard.json').readString('UTF-8')));
         """ if args.native_waves else ""
+        check_rules = """
+            const rules = edited.rules();
+            if (rules.fog === initialFog || String(rules.waveTeam.name) !== 'malis')
+                throw 'Unexpected authored fog or enemy team';
+            if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups)
+                throw 'Editing fog and teams changed stock wave groups';
+        """ if args.native_rules else ""
+        initial_rules = """
+            const initialFog = original.rules().fog;
+            const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
+        """ if args.native_rules else ""
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -64,6 +75,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             }};
             const floorAt = (x, y) => String(Vars.world.tile(x, y).floor().name);
             const original = load('original.msav');
+            {initial_rules}
             if (String(Vars.world.tile({x},{y}).floor().name) !== '{original}')
                 throw 'Unexpected original floor';
             {line_before}
@@ -80,6 +92,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
             {check_waves}
+            {check_rules}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -150,6 +163,14 @@ def replay(args, model, azahar, config, log):
                          253: (240, 125), 267: (160, 58), 282: (160, 190), 298: (160, 112),
                          310: (160, 190)})
             delay += 146
+        if args.native_rules:
+            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
+            buttons.update({128: 1 << 4, 135: sp.KEY_A, 156: sp.KEY_B, 163: 1 << 4,
+                            170: sp.KEY_A, 191: sp.KEY_B, 198: 1 << 5, 212: sp.KEY_B,
+                            219: sp.KEY_B, 233: sp.KEY_A})
+            taps.update({142: (160, 190), 149: (160, 58), 177: (160, 86), 184: (160, 138),
+                         205: (160, 58), 226: (160, 190), 242: (160, 112), 254: (160, 190)})
+            delay += 90
         write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps,
                     circle=circle)
     else:
@@ -224,6 +245,10 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 140)
                     capture(rpc, output / "wave-graph.png", (160, 357), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
+                if args.native_rules:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
+                    capture(rpc, output / "map-rules.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis", 100)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -273,6 +298,7 @@ def main():
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
+    parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
@@ -282,9 +308,11 @@ def main():
         parser.error("--native-playtest uses a separate editor replay")
     if args.native_waves and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest):
         parser.error("--native-waves uses a separate editor replay")
+    if args.native_rules and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_waves):
+        parser.error("--native-rules uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves:
+    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves or args.native_rules:
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
