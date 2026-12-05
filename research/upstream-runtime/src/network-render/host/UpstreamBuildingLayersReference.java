@@ -101,6 +101,8 @@ import mindustry.world.blocks.production.Drill.DrillBuild;
 import mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild;
 import mindustry.world.blocks.production.WallCrafter.WallCrafterBuild;
 import mindustry.world.blocks.storage.CoreBlock;
+import mindustry.world.blocks.campaign.Accelerator;
+import mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild;
 import mindustry.world.blocks.logic.CanvasBlock;
 import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicBlock;
@@ -311,6 +313,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         if (args.length >= 4) verifyRoundTitles();
         target.verifyArcOrder();
         target.verifyTexturedLine();
+        target.verifyAcceleratorTakeoff(viewport);
         target.verifyTeamPingDrawing();
         target.verifyFactory(viewport);
         target.verifyRemoteBuildPreview();
@@ -2155,6 +2158,40 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
     private void requireRegion(TextureRegion region) {
         if (sprites.stream().noneMatch(sprite -> matchesRegion(sprite, region))) {
             throw new AssertionError("Missing stock region at " + region.getX() + "," + region.getY() + ": " + sprites);
+        }
+    }
+
+    private void verifyAcceleratorTakeoff(UpstreamTerrainDrawProbe.Viewport viewport) {
+        var block = (Accelerator)Blocks.interplanetaryAccelerator;
+        var building = (AcceleratorBuild)block.newBuilding();
+        building.team = Team.sharded;
+        building.x = viewport.width() * Vars.tilesize / 2f;
+        building.y = viewport.height() * Vars.tilesize / 2f;
+        var shadow = Core.atlas.find("circle-shadow");
+        if (!block.selectArrowRegion.found() || !block.launchBlock.region.found() || !shadow.found()) {
+            throw new AssertionError("Packaged atlas is missing stock Accelerator flight assets");
+        }
+        try {
+            sprites.clear();
+            float charge = block.chargeDuration * 0.8f;
+            viewport.draw(() -> building.drawHandheldLaunch(charge, building.handheldLaunchZoom(charge)));
+            requireRegion(block.selectArrowRegion);
+            if (sprites.stream().anyMatch(sprite -> matchesRegion(sprite, block.launchBlock.region))) {
+                throw new AssertionError("The stock core must only appear during flight");
+            }
+            sprites.clear();
+            float flight = block.chargeDuration + block.launchDuration / 2f;
+            viewport.draw(() -> building.drawHandheldLaunch(flight, building.handheldLaunchZoom(flight)));
+            requireRegion(shadow);
+            requireRegion(block.launchBlock.region);
+            if (building.handheldLaunchZoom(0) != 1f || building.handheldLaunchZoom(charge) <= 1f
+                    || building.handheldLaunchZoom(flight) >= 1f) {
+                throw new AssertionError("The stock camera must move inward during charge and outward in flight");
+            }
+            System.out.println("UPSTREAM_ACCELERATOR_VISUALS charge=stock core=stock camera=stock");
+        } finally {
+            sprites.clear();
+            solidQuads.clear();
         }
     }
 

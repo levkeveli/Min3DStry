@@ -95,7 +95,7 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
-    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
+    private final Runnable drawLinkedTopOverlay = this::drawLinkedTopOverlay;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -302,6 +302,10 @@ public final class UpstreamSinglePlayerApp {
                 try {
                     playWorld(atlas, loadRequested ? null : mapFile, saveFile, customSave, custom, campaign);
                 } finally {
+                    if (acceleratorFlight != null) {
+                        acceleratorFlight.close();
+                        acceleratorFlight = null;
+                    }
                     sessionHooks.close();
                 }
                 if (!titleRequested || !returnToTitleRequested) return;
@@ -363,6 +367,7 @@ public final class UpstreamSinglePlayerApp {
             }
             if (acceleratorFlight != null) {
                 var flight = acceleratorFlight;
+                flight.close();
                 acceleratorFlight = null;
                 campaignSlot = null;
                 Sector destination = flight.destination();
@@ -2425,13 +2430,14 @@ public final class UpstreamSinglePlayerApp {
         float y = unit == null ? Vars.player.y() : unit.y();
         if (linkedView != null && !pauseOpen && !minimapView.open() && !buildingControls.blocksWeaponInput()) {
             var view = linkedView.view(x, y);
+            if (acceleratorFlight != null) view = acceleratorFlight.view(view, linkedView.zoom());
             Core.camera.width = view.width();
             Core.camera.height = view.height();
             Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
-                linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawLinkedTopOverlay,
+                acceleratorFlight == null && linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }
@@ -2490,6 +2496,18 @@ public final class UpstreamSinglePlayerApp {
         }
     }
 
+    private void drawLinkedTopOverlay() {
+        if (acceleratorFlight == null) {
+            linkedView.drawConstructionResources(target);
+        } else {
+            int alpha = Math.round(acceleratorFlight.fade() * 255f);
+            if (alpha != 0) {
+                target.hudPanel(0f, 0f, LinkedWorldCamera.TOP_WIDTH, LinkedWorldCamera.TOP_HEIGHT,
+                    (alpha << 24) | 0x00ffffff);
+            }
+        }
+    }
+
     private void drawEntities() {
         drawEntities(true);
     }
@@ -2524,6 +2542,10 @@ public final class UpstreamSinglePlayerApp {
                         || y < viewport.bottom || y >= viewport.bottom + viewport.height()) continue;
                 loadBulletGraphics(bullet.type());
                 bullet.draw();
+            }
+            if (acceleratorFlight != null) {
+                UpstreamClientEffects.draw(viewport);
+                acceleratorFlight.draw();
             }
         } finally {
             Draw.sort(false);

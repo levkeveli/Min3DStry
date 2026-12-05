@@ -46,7 +46,15 @@ def execute(args):
         sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_INSPECT open={source_x},{source_y}\b", 95)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_INSPECT_ACTIONS", 20)
         sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_DEPARTURE planet=serpulo sector=170 cargo=7", 72)
-        (args.output / "takeoff.png").write_bytes(rpc.screenshot(res_scale=1))
+        if args.verify_visuals:
+            for phase in ("charge", "liftoff"):
+                sp._wait_for_log(log, emulator, "UPSTREAM_ACCELERATOR_" + phase.upper(), 30)
+                png = rpc.screenshot(res_scale=1)
+                if sp.az.inspect_png(png)["top_distinct_colors"] < 8:
+                    raise AssertionError(f"The top-screen {phase} view did not render")
+                (args.output / f"{phase}.png").write_bytes(png)
+        else:
+            (args.output / "takeoff.png").write_bytes(rpc.screenshot(res_scale=1))
         arrival = sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_ARRIVAL planet=\w+ sector=\d+", 350)
         planet, sector_id = re.findall(r"UPSTREAM_ACCELERATOR_ARRIVAL planet=(\w+) sector=(\d+)", arrival)[-1]
         if arrival.count("UPSTREAM_ACCELERATOR_DEPARTURE ") != 1 or (planet, sector_id) == ("serpulo", "170"):
@@ -98,6 +106,7 @@ def main():
     parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--azahar")
     parser.add_argument("--java", default="java")
+    parser.add_argument("--verify-visuals", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     verify_stock(args, *execute(args))

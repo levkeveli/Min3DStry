@@ -117,3 +117,169 @@
                  if(Mathf.chanceDelta(lightningLaunchChance * Interp.pow3In.apply(chargeFout))){
                      float a = Mathf.random(360f);
                      lightningSound.at(this, 1f + Mathf.range(0.1f), lightningSoundVolume);
+@@ -447,61 +466,92 @@
+
+             float fout = 1f - fin;
+             float scl = Scl.scl(4f) / cameraScl;
+-            float pfin = Interp.pow3Out.apply(fin), pf = Interp.pow2In.apply(fout);
+-
+-            //draw particles
++            drawLaunchParticles(fin, scl);
++
++            if(rawTime >= chargeDuration){
++                drawLanding(fin, x, y);
++            }
++
++            Draw.color();
++            Draw.mixcol(Color.white, Interp.pow5In.apply(fout));
++
++            //accent tint indicating that the core was just constructed
++            if(renderer.isLaunching()){
++                float f = Mathf.clamp(1f - fout * 12f);
++                if(f > 0.001f){
++                    Draw.mixcol(Pal.accent, f);
++                }
++            }
++
++            //draw clouds
++            if(state.rules.cloudColor.a > 0.0001f){
++                float scaling = CoreBlock.cloudScaling;
++                float sscl = Math.max(1f + Mathf.clamp(fin + CoreBlock.cfinOffset) * CoreBlock.cfinScl, 0f) * cameraScl;
++
++                Tmp.tr1.set(clouds);
++                Tmp.tr1.set(
++                (Core.camera.position.x - Core.camera.width/2f * sscl) / scaling,
++                (Core.camera.position.y - Core.camera.height/2f * sscl) / scaling,
++                (Core.camera.position.x + Core.camera.width/2f * sscl) / scaling,
++                (Core.camera.position.y + Core.camera.height/2f * sscl) / scaling);
++
++                Tmp.tr1.scroll(10f * cloudSeed, 10f * cloudSeed);
++
++                Draw.alpha(Mathf.sample(CoreBlock.cloudAlphas, fin + CoreBlock.calphaFinOffset) * CoreBlock.cloudAlpha);
++                Draw.mixcol(state.rules.cloudColor, state.rules.cloudColor.a);
++                Draw.rect(Tmp.tr1, Core.camera.position.x, Core.camera.position.y, Core.camera.width, Core.camera.height);
++                Draw.reset();
++            }
++        }
++
++        @Override
++        public void drawLaunchGlobalZ(){
++            float rawFin = renderer.getLandTimeIn();
++
++            float chargeFin = 1f - Mathf.clamp((1f - rawFin) / (chargeDuration / (launchDuration + chargeDuration)));
++            float fin = 1f - Mathf.clamp((1f - rawFin) - (chargeDuration / (launchDuration + chargeDuration))) / (1f - (chargeDuration / (launchDuration + chargeDuration)));
++            float fout = 1f - fin;
++            float chargeFout = 1f - chargeFin;
++
++            drawLaunchRings(chargeFout, fout);
++        }
++
++        /** Relative display magnification for frontends that own their viewports. */
++        public float handheldLaunchZoom(float elapsed){
++            if(elapsed < chargeDuration){
++                return chargeZoomInterp.apply(landZoomTo, chargeZoomTo, elapsed / chargeDuration) / landZoomTo;
++            }
++            return landZoomInterp.apply(landZoomFrom, landZoomTo, handheldFlightFin(elapsed)) / landZoomTo;
++        }
++
++        /** Reuse the stock charge rings, streaks and flying core in a frontend-owned world pass. */
++        public void drawHandheldLaunch(float elapsed, float magnification){
++            float fin = handheldFlightFin(elapsed);
++            float scale = 1f / magnification;
++            Draw.z(Layer.flyingUnit + 1f);
++            if(elapsed >= chargeDuration){
++                drawLaunchParticles(fin, scale);
++                drawLandingCore(fin, x, y, scale, true);
++            }
++            drawLaunchRings(Mathf.clamp(elapsed / chargeDuration), 1f - fin);
++            Draw.reset();
++        }
++
++        private float handheldFlightFin(float elapsed){
++            return 1f - Mathf.clamp((elapsed - chargeDuration) / launchDuration);
++        }
++
++        private void drawLaunchParticles(float fin, float scl){
++            float pfin = Interp.pow3Out.apply(fin), pf = Interp.pow2In.apply(1f - fin);
+             Draw.color(Pal.lightTrail);
+             Angles.randLenVectors(1, pfin, 100, 800f * scl * pfin, (ax, ay, ffin, ffout) -> {
+                 Lines.stroke(scl * ffin * pf * 3f);
+                 Lines.lineAngle(x + ax, y + ay, Mathf.angle(ax, ay), (ffin * 20 + 1f) * scl);
+             });
+             Draw.color();
+-
+-            if(rawTime >= chargeDuration){
+-                drawLanding(fin, x, y);
+-            }
+-
+-            Draw.color();
+-            Draw.mixcol(Color.white, Interp.pow5In.apply(fout));
+-
+-            //accent tint indicating that the core was just constructed
+-            if(renderer.isLaunching()){
+-                float f = Mathf.clamp(1f - fout * 12f);
+-                if(f > 0.001f){
+-                    Draw.mixcol(Pal.accent, f);
+-                }
+-            }
+-
+-            //draw clouds
+-            if(state.rules.cloudColor.a > 0.0001f){
+-                float scaling = CoreBlock.cloudScaling;
+-                float sscl = Math.max(1f + Mathf.clamp(fin + CoreBlock.cfinOffset) * CoreBlock.cfinScl, 0f) * cameraScl;
+-
+-                Tmp.tr1.set(clouds);
+-                Tmp.tr1.set(
+-                (Core.camera.position.x - Core.camera.width/2f * sscl) / scaling,
+-                (Core.camera.position.y - Core.camera.height/2f * sscl) / scaling,
+-                (Core.camera.position.x + Core.camera.width/2f * sscl) / scaling,
+-                (Core.camera.position.y + Core.camera.height/2f * sscl) / scaling);
+-
+-                Tmp.tr1.scroll(10f * cloudSeed, 10f * cloudSeed);
+-
+-                Draw.alpha(Mathf.sample(CoreBlock.cloudAlphas, fin + CoreBlock.calphaFinOffset) * CoreBlock.cloudAlpha);
+-                Draw.mixcol(state.rules.cloudColor, state.rules.cloudColor.a);
+-                Draw.rect(Tmp.tr1, Core.camera.position.x, Core.camera.position.y, Core.camera.width, Core.camera.height);
+-                Draw.reset();
+-            }
+-        }
+-
+-        @Override
+-        public void drawLaunchGlobalZ(){
+-            float rawFin = renderer.getLandTimeIn();
+-
+-            float chargeFin = 1f - Mathf.clamp((1f - rawFin) / (chargeDuration / (launchDuration + chargeDuration)));
+-            float fin = 1f - Mathf.clamp((1f - rawFin) - (chargeDuration / (launchDuration + chargeDuration))) / (1f - (chargeDuration / (launchDuration + chargeDuration)));
+-            float fout = 1f - fin;
+-            float chargeFout = 1f - chargeFin;
+-
++        }
++
++        private void drawLaunchRings(float chargeFout, float fout){
+             //fade out rings during launch.
+             chargeFout = Mathf.clamp(chargeFout - fout * 2f);
+
+@@ -557,9 +607,12 @@
+
+         protected void drawLanding(float fin, float x, float y){
+             float rawTime = launchDuration() - renderer.getLandTime();
++            float scl = rawTime < chargeDuration ? 1f : Scl.scl(4f) / renderer.getDisplayScale();
++            drawLandingCore(fin, x, y, scl, renderer.isLaunching());
++        }
++
++        private void drawLandingCore(float fin, float x, float y, float scl, boolean launching){
+             float fout = 1f - fin;
+-
+-            float scl = rawTime < chargeDuration ? 1f : Scl.scl(4f) / renderer.getDisplayScale();
+             float shake = 0f;
+             float s = launchBlock.region.width * launchBlock.region.scl() * scl * 3.6f * Interp.pow2Out.apply(fout);
+             float rotation = Interp.pow2In.apply(fout) * 135f;
+@@ -570,7 +623,7 @@
+             float thrusterSize = Mathf.sample(CoreBlock.thrusterSizes, fin);
+
+             //when launching, thrusters stay out the entire time.
+-            if(renderer.isLaunching()){
++            if(launching){
+                 Interp i = Interp.pow2Out;
+                 thrusterFrame = i.apply(Mathf.clamp(fout*13f));
+                 thrusterSize = i.apply(Mathf.clamp(fout*9f));

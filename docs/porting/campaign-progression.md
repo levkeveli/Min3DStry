@@ -718,9 +718,15 @@ prepared core and power once, runs the charge effects, and saves the source
 sector before loading the destination. A local host uses the stock world
 reload to send the destination to connected clients.
 
-The campaign JVM reference also checks that the confirmed flight stays in
-its origin through the stock transition tick. The launch camera, New 3DS
-visual replay, and hosted transition replay remain tracked in
+The top screen follows the Accelerator with the stock charge and takeoff
+camera curves, charge rings, flying core and final fade. The 3DS camera
+stops at 0.25× during the zoom-out and preserves the chosen World zoom for
+play. The drawing reference records the original arrow, shadow and core atlas
+regions. The campaign JVM reference also checks that the confirmed flight
+stays in its origin through the stock transition tick.
+
+Stock launch clouds, New 3DS visual verification, and hosted transition
+verification remain tracked in
 [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 
 ## Remaining campaign verification
