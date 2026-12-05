@@ -24,3 +24,7 @@ Edit metadata stages the name, description and tags. Apply writes them to the or
 Choose Import .msch file or press Y while browsing the library to open the SD-card picker. Export .msch file is in the saved schematic details. The picker starts in the port's data folder, allows navigation to the SD root, and lists folders and files with the original extension. Save as opens the system keyboard. Selecting an existing file asks before overwriting it. Success or cancellation returns to the prior library or details view.
 
 The host fixture also tests staged metadata, cancellation, directory traversal, extension filtering, overwrite and delete confirmations, and reading the exported .msch with the pinned stock parser. The full acceptance requirements remain in the [native controls specification](native-controls-and-ui.md).
+
+The native SD import creates the schematic library on the first successful
+import. The stock JVM fixture starts with the library directory absent and
+reopens the first imported file with the original schematic reader.
