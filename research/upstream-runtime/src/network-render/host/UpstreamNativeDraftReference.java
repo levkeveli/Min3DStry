@@ -789,12 +789,14 @@ public final class UpstreamNativeDraftReference {
             menu.input(0, touch(280, 225));
             menu.input(0, touch(160, 60));
             require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
-            menu.input(1 << 6, -1);
-            menu.input(1, -1);
-            require(!menu.controls().leftHanded(), "Up wraps from the preset to Restore defaults");
-            menu.input(1 << 7, -1);
             menu.input(1, -1);
             require(menu.controls().leftHanded(), "A selects the left-handed preset");
+            for (int i = 0; i < 3; i++) menu.input(1 << 7, -1);
+            menu.input(1, -1);
+            require(!menu.controls().leftHanded(), "Restore defaults is reachable with the D-pad");
+            for (int i = 0; i < 2; i++) menu.input(1 << 7, -1);
+            menu.input(1, -1);
+            require(menu.controls().leftHanded(), "Down wraps through Button bindings to the preset");
             menu.input(0, touch(160, 86));
             menu.input(0, touch(160, 112));
             require(menu.controls().stickDeadZone() == 0.12f && menu.controls().repeatInterval() == 80_000_000L,
