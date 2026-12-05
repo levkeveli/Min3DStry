@@ -17,7 +17,7 @@ were observed at 162.60 and 172.58 emulator seconds. The same offline replay
 completed the camera and map sequence, all three tabs, staged placement,
 plan queue pause and resume, Pilot, Inspect and session actions. This
 capture and replay cover the earlier in-game keyboard build. The title
-address replay is still pending.
+address uses a separate replay.
 
 [Captured screens](evidence/new3ds-keyboard-a73571bd.png) · [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47385628726)
 
@@ -56,4 +56,24 @@ received the reply and disconnected cleanly. The client logged one send.
 ```sh
 python3 tools/verify_native_session_menu.py --native-chat \
   --rom upstream-probe.3dsx --server server-release.jar --output chat-evidence
+```
+
+## Address entry from the title screen
+
+The [New 3DS ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47527090736)
+used revision `3f3d772ded7acc0ffb97fe8d925d76e92647695a` and ROM SHA-256
+`3918A54133A77534FB37C19C47A8565EAB9E2AE6BD57D42BA9683180D818A514`.
+The lower keyboard rejected an empty address, canceled back to the
+browser, and accepted a tapped IPv4 address with an explicit TCP port.
+The unmodified v160.8 server confirmed the connection and the linked World
+rendered. The original replay reached its disconnect deadline before the
+scripted confirmation. Its updated schedule gives that action time to run.
+
+| Title address keyboard | Connected to stock PC |
+| --- | --- |
+| ![Title address keyboard with an empty upper screen](evidence/native-title-address/keyboard.png) | ![Linked World in the stock server session](evidence/native-title-address/connected.png) |
+
+```sh
+python3 tools/verify_native_session_menu.py --native-title-address \
+  --rom upstream-probe.3dsx --server server-release.jar --output title-address-evidence
 ```
