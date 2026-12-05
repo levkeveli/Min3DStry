@@ -153,7 +153,13 @@ def replay_players(args):
     def verify_input(log, proc, rpc, output):
         server, server_log = backend
         first = r"UPSTREAM_NATIVE_PLAYER_VOTE_REASON"
-        sp._wait_for_log(log, proc, first, 100)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=true", 75)
+        # Capture the sorted roster and the selected peer before opening the vote editor.
+        time.sleep(9)
+        (output / "native-players-roster.png").write_bytes(rpc.screenshot(res_scale=1))
+        time.sleep(8)
+        (output / "native-players-actions.png").write_bytes(rpc.screenshot(res_scale=1))
+        sp._wait_for_log(log, proc, first, 40)
         sp._wait_for_log(log, proc, rf"(?s){first}.*?UPSTREAM_NATIVE_SESSION open=false", 40)
         stock_command(server, server_log,
             'js (() => { const p=Groups.player.find(boolf(v=>String(v.name)==="Min3DStry ARM11")); '
@@ -174,8 +180,9 @@ def replay_players(args):
         if "/votekick" in trace:
             raise AssertionError("The canceled vote reason must not reach the server")
 
-    taps = {62: (160, 117), 70: (160, 66), 77: (160, 92), 132: (160, 117),
-            140: (160, 92), 148: (160, 141), 166: (160, 92), 182: (160, 92),
+    # Stock spawns the fixture peers, so "View player" precedes moderation actions.
+    taps = {62: (160, 117), 70: (160, 92), 77: (160, 118), 132: (160, 117),
+            140: (160, 92), 148: (160, 169), 166: (160, 118), 182: (160, 118),
             189: (242, 125), 239: (242, 125)}
     buttons = {0: sp.KEY_X, 55: sp.KEY_START, 84: sp.KEY_B, 91: sp.KEY_B, 98: sp.KEY_B,
                105: sp.KEY_B, 125: sp.KEY_START, 158: sp.KEY_B, 174: sp.KEY_B, 196: sp.KEY_B,
