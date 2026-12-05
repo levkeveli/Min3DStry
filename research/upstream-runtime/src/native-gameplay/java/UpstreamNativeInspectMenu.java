@@ -10,6 +10,7 @@ import mindustry.gen.Unit;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
+import mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
@@ -21,6 +22,7 @@ final class UpstreamNativeInspectMenu {
     private final UpstreamNativePossessionMenu possession = new UpstreamNativePossessionMenu();
     private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
+    private final UpstreamNativeAcceleratorMenu accelerator = new UpstreamNativeAcceleratorMenu();
     private final UpstreamNativeTextEntry.Editor editor;
     private final UpstreamNativeLogicEditor logic;
     private Building linkSource;
@@ -58,6 +60,10 @@ final class UpstreamNativeInspectMenu {
         return payload.takeDropTarget();
     }
 
+    UpstreamNativeAcceleratorMenu.Request takeAcceleratorRequest() {
+        return accelerator.takeRequest();
+    }
+
     void reset() {
         logic.close();
         details.close();
@@ -65,6 +71,7 @@ final class UpstreamNativeInspectMenu {
         inventory.close();
         payload.close();
         possession.close();
+        accelerator.close();
         linkSource = null;
         open = false;
     }
@@ -79,6 +86,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     Recipe input(int pressed, int touch, boolean staged, long now) {
+        if (accelerator.open()) {
+            accelerator.input(pressed, touch, visibleBuilding(Vars.world.tile(tileX, tileY)));
+            return null;
+        }
         if (logic.open()) {
             var visible = visibleBuilding(Vars.world.tile(tileX, tileY));
             logic.input(pressed, touch, visible instanceof LogicBuild processor ? processor : null);
@@ -145,7 +156,8 @@ final class UpstreamNativeInspectMenu {
         if (actions) {
             var building = visibleBuilding(tile);
             if (focus == configureRow) {
-                if (building instanceof LogicBuild processor) logic.show(processor);
+                if (building instanceof AcceleratorBuild launcher) accelerator.show(launcher);
+                else if (building instanceof LogicBuild processor) logic.show(processor);
                 else configuration.show(building);
             } else if (focus == linkRow) {
                 if (UpstreamNativeLinkTarget.sourceUnavailable(building) == null) linkSource = building;
@@ -237,6 +249,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean staged, long now) {
+        if (accelerator.open()) {
+            accelerator.draw(target);
+            return;
+        }
         if (logic.open()) {
             var visible = visibleBuilding(Vars.world.tile(tileX, tileY));
             logic.draw(target, visible instanceof LogicBuild processor ? processor : null);
@@ -295,21 +311,29 @@ final class UpstreamNativeInspectMenu {
     private void drawActions(UpstreamTerrainRenderProbe target, Building building) {
         String unavailable = rotationUnavailable(building);
         boolean enabled = unavailable == null;
-        String configUnavailable = building instanceof LogicBuild processor
-            ? (UpstreamNativeLogicEditor.available(processor) ? null : "Processor configuration unavailable")
-            : UpstreamNativeBuildingConfig.unavailable(building);
+        String configUnavailable = configurationUnavailable(building);
         String linkUnavailable = UpstreamNativeLinkTarget.sourceUnavailable(building);
         int enabledRows = enabled ? (1 << configureRow) - 1 : (1 << rotateLeftRow) - 1;
         if (configUnavailable == null) enabledRows |= 1 << configureRow;
         if (linkUnavailable == null) enabledRows |= 1 << linkRow;
         boolean inventoryAvailable = UpstreamNativeInventory.available(building);
         if (inventoryAvailable) enabledRows |= 1 << inventoryRow;
+        String configure = building instanceof AcceleratorBuild ? "Launch" : "Configure";
         target.linkedSession(List.of(
             enabled ? "Rotation: " + building.rotation * 90 + " degrees" : unavailable,
-            "Rotate left", "Rotate right", configUnavailable == null ? "Configure" : configUnavailable,
+            "Rotate left", "Rotate right", configUnavailable == null ? configure : configUnavailable,
             linkUnavailable == null ? "Link" : linkUnavailable,
             inventoryAvailable ? "Inventory" : "No accessible inventory"),
             building == null ? "Inspect  /  Actions" : "Actions  /  " + building.block.localizedName,
             "", focus, true, true, "", false, enabledRows);
+    }
+
+    private static String configurationUnavailable(Building building) {
+        if (building instanceof AcceleratorBuild launcher) {
+            return UpstreamNativeAcceleratorMenu.sourceAvailable(launcher) ? null : "Launch unavailable";
+        }
+        return building instanceof LogicBuild processor
+            ? (UpstreamNativeLogicEditor.available(processor) ? null : "Processor configuration unavailable")
+            : UpstreamNativeBuildingConfig.unavailable(building);
     }
 }
