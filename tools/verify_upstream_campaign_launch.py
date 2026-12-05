@@ -95,12 +95,16 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
     if native_picker:
         buttons = {0: 1 << 8, 60: sp.KEY_START, 68: sp.KEY_RIGHT, 75: sp.KEY_A,
                    96: sp.KEY_B, 103: sp.KEY_B, 115: sp.KEY_START, 123: sp.KEY_RIGHT, 131: sp.KEY_A,
-                   142: sp.KEY_DOWN, 150: sp.KEY_A, 560: sp.KEY_START, 569: sp.KEY_UP, 576: sp.KEY_A}
-        taps = {82: (160, 112), 89: (160, 118), 218: (160, 64), 226: (160, 64), 584: (242, 125)}
+                   204: sp.KEY_DOWN, 212: sp.KEY_A, 622: sp.KEY_START, 631: sp.KEY_UP, 638: sp.KEY_A}
+        # Cancel the destructive action on Ground Zero, then confirm abandonment
+        # on the separate Erekir fixture and return to Serpulo to launch.
+        taps = {82: (160, 112), 89: (160, 118), 140: (160, 64), 147: (160, 91),
+                154: (160, 112), 161: (160, 118), 168: (160, 64), 175: (160, 64), 182: (160, 64),
+                280: (160, 64), 288: (160, 64), 646: (242, 125)}
         if manual_cargo:
-            taps.update({159: (160, 144), 170: (160, 169), 180: (160, 92), 190: (160, 64), 208: (160, 64)})
-            buttons[200] = sp.KEY_B
-        write_movie(replay, model, taps=taps, buttons=buttons, seconds=604, button_durations={0: 24})
+            taps.update({221: (160, 144), 232: (160, 169), 242: (160, 92), 252: (160, 64), 270: (160, 64)})
+            buttons[262] = sp.KEY_B
+        write_movie(replay, model, taps=taps, buttons=buttons, seconds=666, button_durations={0: 24})
     else:
         write_replay(replay, model, planet, manual_cargo, row)
     staged_saves = []
@@ -137,6 +141,7 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                 canceled = sp._wait_for_log(log, proc, rf"(?s){opened}.*?{inspect}.*?{confirm}.*?{resumed}.*?{opened}", 175)
                 if "UPSTREAM_NATIVE_CAMPAIGN_ABANDON " in canceled:
                     raise AssertionError("Canceling abandonment damaged the origin")
+                sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_CAMPAIGN_ABANDON planet=erekir sector=10 current=false", 75)
                 chosen = rf"UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector={sector_id}\b"
                 sp._wait_for_log(log, proc, chosen, 60)
                 time.sleep(1)
@@ -260,7 +265,7 @@ def check_stock(java: str, server: Path, save: Path, settings: Path, planet: str
 
 def check_numbered_stock(java: str, server: Path, output: Path, model: str, departure: Path,
                          manual_cargo: bool = False, in_game: bool = False,
-                         destination: tuple[int, int] | None = None) -> None:
+                         destination: tuple[int, int] | None = None, native_picker: bool = False) -> None:
     cargo, remaining = (8, 15) if manual_cargo else (23, 0)
     sector_id, size = destination or tuple(int(value) for value in (departure / "destination.txt").read_text().split())
     with tempfile.TemporaryDirectory(prefix="m3ds-stock-numbered-readback-") as temp:
@@ -279,8 +284,15 @@ def check_numbered_stock(java: str, server: Path, output: Path, model: str, depa
                 throw new Error("Expected the selected upstream custom schematic");
             }
         """ if custom_expected else ""
+        abandon_check = """
+            const retired = Packages.mindustry.content.Planets.erekir.sectors.get(10);
+            retired.loadInfo();
+            if (retired.info.hasCore || retired.info.items.total !== 0 || !retired.info.production.isEmpty())
+                throw new Error("Confirmed inactive abandonment did not persist in stock settings");
+        """ if native_picker else ""
         script = f"""
             {custom_check}
+            {abandon_check}
             const sectors = Packages.mindustry.content.Planets.serpulo.sectors;
             const items = Packages.mindustry.content.Items;
             const from = sectors.get(170), to = sectors.get({sector_id});
@@ -368,7 +380,8 @@ def main() -> int:
                                  args.departure, args.manual_cargo, args.in_game, args.native_sector_picker)
             if args.server:
                 check_numbered_stock(args.java, args.server, args.output_dir, model,
-                                     args.departure, args.manual_cargo, args.in_game, destination)
+                                     args.departure, args.manual_cargo, args.in_game, destination,
+                                     args.native_sector_picker)
             continue
         for planet in (args.planet,) if args.planet else STARTERS:
             verify(model, planet, args.rom, azahar, config, log, args.output_dir)
