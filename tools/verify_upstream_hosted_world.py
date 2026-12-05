@@ -82,20 +82,21 @@ def stage_native_host(args, root, movie):
     stock_console(args.java, args.stock_jar, fixture, " ".join(script.splitlines()), "STOCK_NATIVE_HOST_SAVE_READY")
     shutil.copyfile(fixture / "native-host.msav", root / "singleplayer-save.msav")
     # Load through the ordinary title and choose Host game from the linked Session panel.
-    buttons = {23: sp.KEY_A, 53: sp.KEY_A, 95: sp.KEY_START, 275: sp.KEY_START,
-               298: sp.KEY_START, 313: sp.KEY_B, 338: sp.KEY_START}
-    taps = {31: (160, 144), 103: (160, 190), 283: (160, 166),
-            304: (280, 227), 309: (160, 60), 319: (160, 60), 325: (240, 128),
-            346: (160, 190)}
-    write_movie(movie, "new3ds", seconds=390, buttons=buttons, taps=taps)
+    stop_at = 275 if args.desktop_jar else 165
+    buttons = {23: sp.KEY_A, 53: sp.KEY_A, 95: sp.KEY_START, stop_at: sp.KEY_START,
+               stop_at + 23: sp.KEY_START, stop_at + 38: sp.KEY_B, stop_at + 63: sp.KEY_START}
+    taps = {31: (160, 144), 103: (160, 190), stop_at + 8: (160, 166),
+            stop_at + 29: (280, 227), stop_at + 34: (160, 60), stop_at + 44: (160, 60),
+            stop_at + 50: (240, 128), stop_at + 71: (160, 190)}
+    write_movie(movie, "new3ds", seconds=stop_at + 115, buttons=buttons, taps=taps)
 
 
-def verify_host_restart(log, proc, classpath, output):
+def verify_host_restart(java, log, proc, classpath, output):
     ready = r"UPSTREAM_HOST_READY version=160\.8 port=6567 .*?tiles=256x256\b"
     result = sp._wait_for_log(log, proc, rf"(?s){ready}.*?UPSTREAM_NATIVE_RESPAWN_REQUEST.*?{ready}", 355)
     if result.count("UPSTREAM_NATIVE_RESPAWN_REQUEST") != 1:
         raise AssertionError("The canceled Respawn must stay local, followed by exactly one confirmed request")
-    restarted = join_stock_world(args.java, classpath, output, "restart")
+    restarted = join_stock_world(java, classpath, output, "restart")
     sp._wait_for_log(log, proc, rf"(?s){ready}.*?{ready}.*?{HOST_PEER_LEFT}", 30)
     print(f"UPSTREAM_HOSTED_WORLD_RESTART model=new3ds respawn=confirmed stock-bytes={restarted}")
 
@@ -165,7 +166,7 @@ def verify(args):
                 desktop_classpath = f"{classes}{os.pathsep}{args.desktop_jar.resolve()}"
                 play_stock_desktop(args.java, desktop_classpath, output, log, proc, rpc)
             if args.native_map:
-                verify_host_restart(log, proc, classpath, output)
+                verify_host_restart(args.java, log, proc, classpath, output)
         finally:
             rpc.close()
             sp._stop_proc(proc, emulator)
