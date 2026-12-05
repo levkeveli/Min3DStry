@@ -23,18 +23,20 @@ The original handheld layout uses these controls.
 | START | Exit |
 
 The native layout uses the native-view.txt flag in the port data folder. The
-top screen draws the stock map and cursor. The bottom shows the linked map,
-current block, zoom and labelled editor actions.
+top screen draws the stock map. The bottom shows the linked map, cursor,
+active tool, current block, zoom and labelled editor actions.
 
 | Native control | Action |
 | --- | --- |
 | D-pad / C-stick | Move the tile cursor / pan the camera |
 | L / R | Previous / next stock block |
 | SELECT + L / R | Step the editor zoom down / up |
-| A / B | Pencil / eraser |
+| A / B | Apply the active tool / normal eraser or cancel a staged line |
+| ZL / Tools | Select a stock tool and mode |
+| R / Next in the tool selector | Open Paint options for stock team and rotation |
 | X / Y | Undo / redo |
 | START / Editor menu | Open the bottom-screen session |
-| Tap a world tile | Paint at the projected tile |
+| Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
@@ -45,7 +47,9 @@ requires an unused filename.
 
 The JVM reference creates a new stock map, tests pencil, eraser, undo and
 redo, then opens the original Glacier, edits a tile and reopens the export.
-Use the usual pinned upstream runtime options with
+The host test also confirms that the stock Pencil applies the selected team
+and rotation. Redo of a newly placed conveyor restores its team and uses the
+stock default rotation. Use the usual pinned upstream runtime options with
 `runStockMapEditorJvm --args='<stock-map.msav> <new-export.msav>'`.
 
 The [devkitARM build](https://github.com/levkeveli/Min3DStry/actions/runs/45191797017)
@@ -81,3 +85,43 @@ The export SHA-256 was
 
 Pass `--native-ui` to the replay script to exercise this path. Physical input
 verification and the remaining editor workflows are tracked separately.
+
+## Native tools and history
+
+Use `--native-tools` to choose the stock Line
+tool and Orthogonal mode by touch, set the line endpoints with buttons, and
+check that the stock Java reader finds the orthogonal line in the export.
+The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
+used revision `0d3cb85510adbb9aa55916e094d2541b77f50c1a` and ROM SHA-256
+`ee6ff91fa105a214502bbae9ad73e5e4fa963b8737a11add7f11561441ae349c`. The
+stock Java v160.8 reader reopened the edited Glacier map with the line
+painted from (75, 125) to (80, 125), the off-axis endpoint unchanged,
+and the entered author preserved. The native session also logged
+canceling the discard prompt before exporting and then exiting.
+
+![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
+
+The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
+confirmed that ARM11 records the original Ice floor at (75, 125) with stock
+content ID 74. The first Undo and Redo still reported Crater Stone and the
+trace did not report applying the record at that tile. The diagnostic can
+now log the number of entries passed to the stock undo and redo loops and
+the decoded position of each applied record. Enable it with `--trace-undo`.
+
+The [expanded ARM11 trace](https://github.com/levkeveli/Min3DStry/actions/runs/47435126675)
+showed that the stock stack contained one entry and that the write recorded
+Ice at (75, 125). The read produced (0, 0) and value 4096150 when Undo consumed
+it. The handheld now stores each packed `TileOp` as a pair of 32-bit words.
+The original operation order, tile changes and undo/redo history remain in
+the stock implementation.
+
+The [combined editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47439143674)
+used revision `7b894c8f` with ROM SHA-256
+`E2E307689BDD4474EFDA6ABDE5FB345840E634928A8575361FA3F0988D750D93`.
+In New 3DS Azahar, Undo read Ice ID 74 at (75, 125) and restored the tile.
+Redo read Crater Stone ID 34 at the same position and restored the edit.
+
+The grouped JVM editor reference also passed on main at `d73a0171`
+with these changes applied. It exercised the stock modes, pencil drag
+and undo, and reopened the exported Glacier map at its original 150×250
+dimensions.

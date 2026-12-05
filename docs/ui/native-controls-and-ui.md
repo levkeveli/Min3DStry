@@ -223,6 +223,18 @@ Bottom display options include power connections, ranges/status and other suppor
 
 EDITOR, if included: retain every supported tool and operation: pencil, line, eraser, fill, spray, picker, alternate tool modes, brush size, team, block/floor/overlay palette, rotation, grid/layers, real editor Undo/Redo, map metadata/rules/waves/objectives, supported resizing/generation, save/import/export and playtest. Reuse tile cursor, pan, zoom, focusable forms and keyboard. Treat it as its own editing context with unsaved-change handling, not an escape route into gameplay. Its preview is world content; its UI stays below.
 
+Open the editor tool selector with **Tools** or ZL. Choose a stock tool and its
+alternate mode using touch or the D-pad and A. The active tool, mode and block
+are named above the canvas. Draw with the stylus or apply the tool at the shared
+cursor with A or **Apply tool**. Pencil, Eraser and Spray interpolate between
+stylus samples and group each stroke into one undo step. Line previews its
+stock path while dragging, then applies on lift. For a controller line, press
+A to anchor, move the cursor, and press A again to apply. B cancels an anchored
+line. Within the tool selector, R or **Next** opens the paint options for
+the stock team and rotation. On the canvas, L/R select a block, X/Y undo and
+redo, and B otherwise uses the normal
+Eraser. Picker selects the stock block, floor or overlay under the cursor.
+
 ## 13. Input ownership, accessibility and state safety
 
 Use one authoritative input/state model with main tab, active tool, modal stack, focus, selection/draft, camera mode, zoom, capture owner and modifier consumption. Route each event once: active modal first; then applicable global modifier/navigation; then current tool/screen. The touch target that receives a press owns that gesture through release/cancel.
