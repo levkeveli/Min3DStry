@@ -23,3 +23,17 @@ python3 tools/verify_stock_command_orders.py --native-live \
 ```
 
 ![Two Daggers selected with the Command destination on the New 3DS bottom screen](evidence/native-command/live-command-destination.png)
+
+## Offline control group saves
+
+The Groups panel exposes all ten stock unit groups. Create a group from the
+current selection and recall it by row using D-pad and A or the stylus. A
+new map or connection clears the old selection. Reloading an offline save
+restores its original `controlGroups` tag. The existing factory component
+of a selection remains available within the current session.
+
+The JVM replay saved Group 10, recalled the original unit after restoring
+the stock tag, moved the unit to Group 1 with distinct groups enabled, and
+confirmed that a new world started empty. The stock Custom Game reader
+also reopened Group 10 and the same unit ID from the newly written .msav.
+The integrated ARM11 group-save replay remains pending.
