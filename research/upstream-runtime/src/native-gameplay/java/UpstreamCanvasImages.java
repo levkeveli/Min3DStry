@@ -5,8 +5,8 @@ import arc.files.Fi;
 import arc.graphics.Pixmap;
 import org.teavm.interop.Address;
 import org.teavm.interop.Import;
-import org.teavm.interop.Include;
 import org.teavm.interop.PlatformMarker;
+import org.teavm.interop.c.Include;
 
 /** Supplies the JPEG decoding normally provided by Arc's JNI image backend. */
 final class UpstreamCanvasImages {
@@ -60,7 +60,7 @@ final class UpstreamCanvasImages {
         return false;
     }
 
-    @Include("m3ds_canvas_jpeg.h")
+    @Include(value = "m3ds_canvas_jpeg.h", isSystem = true)
     private static final class NativeJpeg {
         @Import(name = "m3ds_canvas_jpeg_dimensions")
         static native int dimensions(Address bytes, int length, Address size);
