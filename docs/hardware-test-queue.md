@@ -54,6 +54,12 @@ moving items for at least five minutes. Record sustained FPS, frame-time
 percentiles and peak memory at both 1× and 0.25×. The physical pass requires
 at least 24 FPS under that load. Capture the two screens and the raw device
 log. Use the [stock Glacier load fixture and cadence recorder](hardware/verification-runbook.md#repeatable-high-load-fixture).
+Copy the archived `linked-load.msav` to
+`sd:/3ds/min3dstry/saves/linked-load.msav`. From the native title, open
+**Play → Load Game** and select **linked-load**. This keeps the workload
+in its own save slot. Start each magnification from a fresh copy of the
+archived fixture and save each completed run's
+`sd:/3ds/min3dstry/linked-frame-perf.log` separately.
 Reopen the same fixture and use the same camera route at both magnifications.
 Record the slowest completed window, p95 frame interval, minimum free linear
 memory and the active combat and belt counts.
