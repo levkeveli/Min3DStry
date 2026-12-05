@@ -129,6 +129,14 @@ line staged. View kept the canvas at 0.5×. The next overview visit restored
 the map's 1.5× zoom and Back left the staged line intact. It applied once
 when A was pressed on the canvas, and the Reset control returned to 1×.
 
+The [combined chooser and editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+also imported Glacier through the nested SD picker before entering the
+overview. View kept the canvas at 0.5× and centered it at (82, 128).
+The next visit retained 1.5× overview zoom. One A press applied the
+staged line, and Reset returned the canvas to 1×. Stock Java reopened
+the export and verified the orthogonal line from (75, 125) to (81, 125)
+and the unchanged off-axis tile at (81, 128).
+
 ![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
 
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
@@ -167,6 +175,12 @@ and confirmed the author, the horizontal line from (75, 125) to (80, 125),
 and the original floor at the off-axis endpoint (80, 128). The input map
 remained unchanged. Physical verification remains pending.
 
+The grouped JVM editor reference also passed on main at `d73a0171`
+with these changes applied. It exercised the stock modes, pencil drag
+and undo, independent overview zoom, and a staged line surviving overview
+navigation. It reopened the exported Glacier map at its original 150×250
+dimensions.
+
 ## World Processors
 
 Use Map metadata → World processors to search or add a processor and open
@@ -199,3 +213,7 @@ verified the name, icon code, and exact program bytes.
 
 Run the editor verifier with `--native-world-processors` to reproduce the
 native icon and export checks.
+
+The grouped JVM reference passed again on the updated editor chooser
+and overview stack. It verified stock tile placement, icon selection,
+program edits with preserved links, confirmed deletion and map export.

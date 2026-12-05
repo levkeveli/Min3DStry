@@ -2087,21 +2087,11 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
     }
 }
 
-static void linked_session(const char *rows, int32_t count, const char *title, const char *notice,
-                                 int32_t selected, int32_t previous, int32_t next,
-                           const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows,
-                           const int32_t *icons) {
+static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
+                                int32_t next, uint32_t enabled_rows, const int32_t *icons) {
 #ifndef M3DS_CAMPAIGN_PLANET_MARKERS
     (void)icons;
 #endif
-    if (!linked_pane()) return;
-    linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
-    if (confirmation[0]) {
-        linked_cell(8, 62, 304, 30, confirmation, false, true);
-        linked_cell(0, 110, 160, 40, "Back", !confirm_focused, true);
-        linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
-        return;
-    }
     for (int32_t i = 0; i < count; i++) {
         const float y = 54 + 26 * i;
         const bool active = i == selected, enabled = ((enabled_rows >> i) & 1u) != 0;
@@ -2121,6 +2111,35 @@ static void linked_session(const char *rows, int32_t count, const char *title, c
     linked_cell(0, 216, 80, 24, "Previous", false, previous);
     linked_cell(80, 216, 160, 24, "Back", false, true);
     linked_cell(240, 216, 80, 24, "Next", false, next);
+}
+
+static void linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+                           int32_t selected, int32_t previous, int32_t next,
+                           const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows,
+                           const int32_t *icons) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
+    if (confirmation[0]) {
+        linked_cell(8, 62, 304, 30, confirmation, false, true);
+        linked_cell(0, 110, 160, 40, "Back", !confirm_focused, true);
+        linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
+        return;
+    }
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows, icons);
+}
+
+void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
+                                  int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser) {
+    if (!linked_pane()) return;
+    if (browser) {
+        linked_cell(8, 27, 40, 24, "L <", false, true);
+        linked_cell(48, 27, 152, 24, heading, false, true);
+        linked_cell(200, 27, 40, 24, "> R", false, true);
+        linked_cell(240, 27, 72, 24, "X Search", false, true);
+    } else {
+        linked_cell(8, 27, 304, 24, heading, false, true);
+    }
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows, NULL);
 }
 
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
