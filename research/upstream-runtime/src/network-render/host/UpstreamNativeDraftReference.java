@@ -535,6 +535,7 @@ public final class UpstreamNativeDraftReference {
             }
             require(accelerator.power.graph.getBatteryStored() == block.powerBufferRequirement,
                 "The fixture uses the full stock battery requirement");
+            verifyAcceleratorSelection(block, accelerator);
             var cargo = accelerator.consumeLaunchResources();
             require(cargo != null && cargo.get(Items.coal) == 7 && cargo.total == 7
                 && accelerator.items.total() == 0 && accelerator.progress == 0f
@@ -546,6 +547,48 @@ public final class UpstreamNativeDraftReference {
             Vars.state.rules.sector = originalSector;
             tile.setBlock(Blocks.air);
         }
+    }
+    private static void verifyAcceleratorSelection(mindustry.world.blocks.campaign.Accelerator block,
+                                                   mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild accelerator) {
+        var originalCandidates = block.launchCandidates;
+        var origin = Vars.state.rules.sector;
+        var destination = Planets.erekir.getStartSector();
+        var oldNetwork = Vars.net;
+        try {
+            block.launchCandidates = arc.struct.Seq.with(Planets.erekir);
+            var menu = new UpstreamNativeAcceleratorMenu();
+            menu.show(accelerator);
+            require(menu.open(), "The stock charged accelerator opens the destination picker");
+            menu.input(1, -1, accelerator);
+            menu.input(2, -1, accelerator);
+            require(menu.open() && menu.takeRequest() == null && accelerator.items.get(Items.coal) == 7,
+                "B dismisses launch confirmation without consuming cargo");
+
+            menu.input(1, -1, accelerator);
+            Vars.state.rules.sector = destination;
+            menu.input(0, touch(240, 125), accelerator);
+            require(menu.open() && menu.takeRequest() == null, "A campaign transition invalidates the staged launch");
+            Vars.state.rules.sector = origin;
+            menu.input(1, -1, accelerator);
+            menu.input(0, touch(240, 125), accelerator);
+            var request = menu.takeRequest();
+            require(!menu.open() && request != null && request.destination() == destination
+                && request.available(accelerator) && menu.takeRequest() == null,
+                "Touch confirms the sole stock launch candidate's start sector once");
+
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            require(!request.available(accelerator), "Joined clients cannot confirm a saved accelerator request");
+            menu.show(accelerator);
+            require(!menu.open(), "Joined clients cannot open the accelerator picker");
+        } finally {
+            Vars.net = oldNetwork;
+            Vars.state.rules.sector = origin;
+            block.launchCandidates = originalCandidates;
+        }
+        System.out.println("UPSTREAM_ACCELERATOR_DESTINATION stock=true cancel=ok stale=blocked client=blocked");
     }
     private static void verifyLaunchPadDestination() {
         var tile = Vars.world.tile(100, 30);

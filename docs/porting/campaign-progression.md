@@ -698,7 +698,14 @@ and destination preparation used by the original launch dialog. The grouped
 JVM fixture tests an uncharged accelerator, the stock 1,000,000-unit
 battery requirement, surplus cargo transfer and reset after consumption.
 
-The native destination picker, confirmation, launch animation and sector
+The destination picker follows the stock planet candidates, base and
+shield exclusions, tutorial-sector restriction, and procedural landing
+rules. Host input checks cover explicit touch confirmation, controller
+cancel, a stale source sector, and select/confirm restrictions for joined
+clients. A confirmed request leaves cargo untouched until the runtime
+accepts it.
+
+Connecting the picker to Inspect and driving the timed launch and sector
 transition are tracked in [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 
 ## Remaining campaign verification
