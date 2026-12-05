@@ -7,10 +7,14 @@ import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.entities.units.BuildPlan;
 import mindustry.gen.Building;
+import mindustry.gen.Groups;
 import mindustry.gen.Unit;
 import mindustry.world.Block;
 import mindustry.world.Build;
 import mindustry.world.Tiles;
+import mindustry.world.blocks.defense.turrets.Turret;
+import mindustry.world.blocks.distribution.Conveyor.ConveyorBuild;
+import mindustry.world.blocks.distribution.Duct.DuctBuild;
 import port.input.Arm11HidInput;
 import port.input.GameplayTabs;
 import port.input.LinkedWorldCamera;
@@ -40,7 +44,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
-    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
+    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu(keyboard::request);
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
     private final UpstreamNativeSchematics schematics;
@@ -52,6 +56,7 @@ final class UpstreamLinkedWorldView {
     private final boolean multiplayer;
     private boolean canHost, hosting;
     private final IntSeq preview = new IntSeq();
+    private final IntSeq constructionResources = new IntSeq();
     private WorldDraftGesture.Endpoints previewEndpoints;
     private UpstreamNativeDraftPlanner.Tool previewTool;
     private Block previewRecipe;
@@ -70,6 +75,8 @@ final class UpstreamLinkedWorldView {
     private boolean restored;
     private boolean previousPanel;
     private boolean previousMap;
+    private final UpstreamLinkedFramePacing framePacing = new UpstreamLinkedFramePacing();
+    private final UpstreamLinkedFrameLog frameLog = new UpstreamLinkedFrameLog(new Fi("/3ds/min3dstry"));
     private boolean reportedFrame;
     private float presentedZoom;
     private boolean requireNeutralStick;
@@ -85,6 +92,7 @@ final class UpstreamLinkedWorldView {
 
     private UpstreamLinkedWorldView(boolean multiplayer) {
         this.multiplayer = multiplayer;
+        sessionMenu.frameLog(frameLog);
         UpstreamNativeTextEntry.Editor editor = keyboard::request;
         map = new UpstreamLinkedMap(editor);
         inspectMenu = new UpstreamNativeInspectMenu(editor);
@@ -118,6 +126,10 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.open();
     }
 
+    boolean leftHandedControls() {
+        return sessionMenu.controls().leftHanded();
+    }
+
     UpstreamNativeSessionMenu.Action sessionAction() {
         return sessionMenu.takeAction();
     }
@@ -127,6 +139,7 @@ final class UpstreamLinkedWorldView {
     }
 
     SelectGesture.Sample input(boolean panel, int touch, long now) {
+        if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
@@ -151,7 +164,7 @@ final class UpstreamLinkedWorldView {
         if (modalChanged) requireNeutralPad = true;
         recipeOpenedWorld = false;
         setTab(next);
-        movement = handedness.route(held, pressed, sessionMenu.controls().leftHanded()
+        movement = handedness.route(held, pressed, leftHandedControls()
             && !panel && !localPanel && !mapOpen && tab == GameplayTabs.WORLD);
         var result = select.update(movement.held(), movement.pressed(), Arm11HidInput.released(),
             !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured() || schematics.captured() || command.captured());
@@ -313,7 +326,7 @@ final class UpstreamLinkedWorldView {
             if ((result.pressed() & (1 << 11)) != 0) {
                 draft.interrupt(touching);
                 pilotContact.interrupt(touching);
-                tools = true;
+                showWorldTools();
             }
             if ((result.pressed() & (1 << 1)) != 0) {
                 draft.interrupt(touching);
@@ -327,7 +340,7 @@ final class UpstreamLinkedWorldView {
             }
         }
         boolean pilotTool = tab == GameplayTabs.WORLD && tool == UpstreamNativeDraftPlanner.Tool.PILOT;
-        if (!tools && (tab == GameplayTabs.STATUS || pilotTool)) {
+        if (!blocksGameplay() && (tab == GameplayTabs.STATUS || pilotTool)) {
             pilot = pilotInput(result, pilotTool);
         }
         return result;
@@ -502,8 +515,11 @@ final class UpstreamLinkedWorldView {
             case CORE -> UpstreamNativeCameraMenu.centreOnCore(camera);
             case FACTOR -> {}
         }
+        var endpoints = draft.endpoints();
+        String staged = endpoints == null ? "none"
+            : endpoints.startX() + "," + endpoints.startY() + "-" + endpoints.endX() + "," + endpoints.endY();
         System.out.println("UPSTREAM_NATIVE_CAMERA action=" + action + " factor=" + camera.zoom()
-            + " follow=" + camera.following());
+            + " follow=" + camera.following() + " draft=" + staged);
     }
 
     private void changeZoom(int direction) {
@@ -523,7 +539,7 @@ final class UpstreamLinkedWorldView {
     }
 
     PilotCommand pilotCommand() {
-        return pilot;
+        return blocksGameplay() ? PilotCommand.IDLE : pilot;
     }
 
     private PilotCommand pilotInput(SelectGesture.Sample buttons, boolean stylusAim) {
@@ -568,18 +584,18 @@ final class UpstreamLinkedWorldView {
     private void worldFooter(int x) {
         if (tool == UpstreamNativeDraftPlanner.Tool.INSPECT) {
             if (x < 128 && cursorX >= 0) inspectMenu.show(cursorX, cursorY);
-            if (x >= 128 && x < 192) tools = true;
+            if (x >= 128 && x < 192) showWorldTools();
             return;
         }
         if (tool == UpstreamNativeDraftPlanner.Tool.PILOT) {
-            if (x >= 128 && x < 192) tools = true;
+            if (x >= 128 && x < 192) showWorldTools();
             if (x >= 256) selectTool(UpstreamNativeDraftPlanner.Tool.INSPECT);
             return;
         }
         switch (x / 64) {
             case 0 -> rotate(-1);
             case 1 -> rotate(1);
-            case 2 -> tools = true;
+            case 2 -> showWorldTools();
             case 3 -> {
                 if (draft.endpoints() == null && cursorX >= 0) anchor();
                 else primaryAction();
@@ -587,6 +603,12 @@ final class UpstreamLinkedWorldView {
             case 4 -> cancelPlacement();
             default -> {}
         }
+    }
+
+    private void showWorldTools() {
+        tools = true;
+        secondToolPage = false;
+        toolFocus = 0;
     }
 
     private void worldToolsInput(int pressed, int touch) {
@@ -630,7 +652,7 @@ final class UpstreamLinkedWorldView {
             command.enter();
             tools = false;
         } else if (secondToolPage && selected == 5) {
-            if (cursorX >= 0) {
+            if (cursorX >= 0 && cursorY >= 0) {
                 inspectMenu.show(cursorX, cursorY);
                 tools = false;
             }
@@ -771,11 +793,13 @@ final class UpstreamLinkedWorldView {
         UpstreamWorldPings.advance(elapsed);
         if (worldTiles != Vars.world.tiles) {
             worldTiles = Vars.world.tiles;
+            framePacing.reset();
             if (map.open()) map.close();
             link.close();
             dropTarget = null;
             inspectMenu.reset();
             keyboard.dismiss();
+            sessionMenu.closeDatabase();
             schematics.reset();
             command.reset();
             camera.follow();
@@ -814,6 +838,17 @@ final class UpstreamLinkedWorldView {
 
     boolean worldVisibleBelow() {
         return tab == GameplayTabs.WORLD && (targetActive() || !blocksGameplay());
+    }
+
+    void drawConstructionResources(UpstreamTerrainRenderProbe target) {
+        if (Vars.player == null) return;
+        var team = Vars.player.team();
+        var core = team.core();
+        UpstreamNativeResourceCounts.construction(Vars.player.unit(), core == null ? null : core.items,
+            constructionResources);
+        if (constructionResources.size != 0) {
+            target.linkedConstructionResources(constructionResources.items, constructionResources.size / 2);
+        }
     }
 
     void drawControls(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
@@ -953,6 +988,31 @@ final class UpstreamLinkedWorldView {
             presentedZoom = camera.zoom();
             System.out.println("UPSTREAM_LINKED_WORLD_PRESENT factor=" + presentedZoom);
         }
+        if (frameLog.enabled()) sampleFramePacing();
+    }
+
+    private void sampleFramePacing() {
+        if (!worldVisibleBelow() || !Vars.state.isGame() || Vars.state.isPaused() || Vars.state.gameOver) {
+            framePacing.reset();
+            return;
+        }
+        String mode = Vars.net.client() ? "client" : Vars.net.server() ? "host" : "offline";
+        var sample = framePacing.frame(zoom(), mode, System.nanoTime(), UpstreamTerrainRenderProbe.linearFreeBytes());
+        if (sample == null) return;
+
+        int turrets = 0, loadedBelts = 0;
+        for (var building : Groups.build) {
+            if (building.block instanceof Turret) turrets++;
+            if ((building instanceof ConveyorBuild conveyor && conveyor.len > 0)
+                    || (building instanceof DuctBuild duct && duct.current != null)) loadedBelts++;
+        }
+        frameLog.append("UPSTREAM_LINKED_PERF mode=" + mode + " zoom=" + zoom()
+            + " frames=" + UpstreamLinkedFramePacing.windowSize + " fps_milli=" + sample.fpsMilli()
+            + " elapsed_us=" + sample.elapsedNanos() / 1000 + " p95_us=" + sample.p95Nanos() / 1000
+            + " max_us=" + sample.maxNanos() / 1000 + " min_linear_free=" + sample.minLinearBytes()
+            + " camera=" + (int)drawn.left() + "," + (int)drawn.bottom()
+            + " wave=" + Vars.state.wave + " enemies=" + Vars.state.enemies + " units=" + Groups.unit.size()
+            + " buildings=" + Groups.build.size() + " turrets=" + turrets + " loaded_belts=" + loadedBelts);
     }
 
     private void restore() {

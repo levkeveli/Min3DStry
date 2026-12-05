@@ -7,7 +7,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | --- | --- | --- |
 | additive-reconstructor | UnitCommand | Output unit command |
 | additive-reconstructor | void | Reset output command |
-| advanced-launch-pad | Stock configuration action | No native Configure form |
+| advanced-launch-pad | Stock configuration action | Campaign export destination |
 | air-factory | Integer | Factory production plan |
 | air-factory | UnitCommand | Output unit command |
 | air-factory | UnitType | Equivalent factory plan via stock index |
@@ -33,9 +33,9 @@ Routes identify native source dispatch. See the action audit for verification st
 | ground-factory | UnitCommand | Output unit command |
 | ground-factory | UnitType | Equivalent factory plan via stock index |
 | ground-factory | void | Reset output command |
-| hyper-processor | Character | Privileged processor icon tag has no native field |
+| hyper-processor | Character | Ignored by stock callback for non-privileged blocks |
 | hyper-processor | Integer | Logic link target |
-| hyper-processor | String | Privileged processor tag has no native field |
+| hyper-processor | String | Ignored by stock callback for non-privileged blocks |
 | hyper-processor | byte[] | Logic editor Apply |
 | illuminator | Integer | Light color |
 | interplanetary-accelerator | Stock configuration action | No native Configure form |
@@ -50,12 +50,12 @@ Routes identify native source dispatch. See the action audit for verification st
 | large-constructor | void | Clear selection where listed |
 | large-payload-mass-driver | Integer | Link target |
 | large-payload-mass-driver | Point2 | Placement offset, Link target edits one connection |
-| launch-pad | Stock configuration action | No native Configure form |
+| launch-pad | Stock configuration action | Campaign export destination |
 | liquid-source | Liquid | Liquid selection |
 | liquid-source | void | Clear selection where listed |
-| logic-processor | Character | Privileged processor icon tag has no native field |
+| logic-processor | Character | Ignored by stock callback for non-privileged blocks |
 | logic-processor | Integer | Logic link target |
-| logic-processor | String | Privileged processor tag has no native field |
+| logic-processor | String | Ignored by stock callback for non-privileged blocks |
 | logic-processor | byte[] | Logic editor Apply |
 | mass-driver | Integer | Link target |
 | mass-driver | Point2 | Placement offset, Link target edits one connection |
@@ -66,9 +66,9 @@ Routes identify native source dispatch. See the action audit for verification st
 | mech-refabricator | UnitCommand | Output unit command |
 | mech-refabricator | void | Reset output command |
 | message | String | Message text |
-| micro-processor | Character | Privileged processor icon tag has no native field |
+| micro-processor | Character | Ignored by stock callback for non-privileged blocks |
 | micro-processor | Integer | Logic link target |
-| micro-processor | String | Privileged processor tag has no native field |
+| micro-processor | String | Ignored by stock callback for non-privileged blocks |
 | micro-processor | byte[] | Logic editor Apply |
 | multiplicative-reconstructor | UnitCommand | Output unit command |
 | multiplicative-reconstructor | void | Reset output command |
@@ -127,8 +127,8 @@ Routes identify native source dispatch. See the action audit for verification st
 | unloader | Item | Item selection |
 | unloader | void | Clear selection where listed |
 | world-message | String | Message text |
-| world-processor | Character | Privileged processor icon tag has no native field |
+| world-processor | Character | Privileged processor icon has no live field |
 | world-processor | Integer | Logic link target |
-| world-processor | String | Privileged processor tag has no native field |
+| world-processor | String | World processor name |
 | world-processor | byte[] | Logic editor Apply |
 | world-switch | Boolean | Switch |

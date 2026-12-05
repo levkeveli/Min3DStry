@@ -11,6 +11,7 @@ import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.type.UnitType;
 import mindustry.world.Block;
+import mindustry.world.blocks.campaign.LaunchPad;
 import mindustry.world.blocks.defense.TargetDummy;
 import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.MessageBlock;
@@ -42,7 +43,10 @@ final class UpstreamNativeConfigurationManifest {
                 fields.add(new Field(input.getSimpleName(), route(block, input)));
             }
             fields.sort(Comparator.comparing(Field::type));
-            if (fields.isEmpty()) fields.add(new Field("Stock configuration action", "No native Configure form"));
+            if (fields.isEmpty()) {
+                String route = block instanceof LaunchPad ? "Campaign export destination" : "No native Configure form";
+                fields.add(new Field("Stock configuration action", route));
+            }
             for (var field : fields) {
                 lines.add("| " + block.name + " | " + field.type() + " | " + field.route() + " |");
                 count++;
@@ -57,8 +61,13 @@ final class UpstreamNativeConfigurationManifest {
         if (block instanceof LogicBlock) {
             if (input == byte[].class) return "Logic editor Apply";
             if (input == Integer.class) return "Logic link target";
-            if (input == String.class) return "Privileged processor tag has no native field";
-            if (input == Character.class) return "Privileged processor icon tag has no native field";
+            if (input == String.class) {
+                return block.privileged ? "World processor name" : "Ignored by stock callback for non-privileged blocks";
+            }
+            if (input == Character.class) {
+                return block.privileged ? "Privileged processor icon has no live field"
+                    : "Ignored by stock callback for non-privileged blocks";
+            }
         }
         if (UpstreamNativeLinkTarget.supportsLink(block)) {
             if (input == Integer.class) return "Link target";
