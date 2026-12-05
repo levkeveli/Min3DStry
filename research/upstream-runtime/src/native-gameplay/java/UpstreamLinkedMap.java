@@ -15,11 +15,15 @@ final class UpstreamLinkedMap {
     private final UpstreamMinimapView map = new UpstreamMinimapView();
     private int x, y;
     private final FloatSeq pingMarkers = new FloatSeq();
-    private final BiFunction<String, Integer, String> editor;
+    private final UpstreamNativeTextEntry.Editor editor;
     private int refresh, optionFocus;
     private boolean options;
 
     UpstreamLinkedMap(BiFunction<String, Integer, String> editor) {
+        this(UpstreamNativeTextEntry.immediate(editor));
+    }
+
+    UpstreamLinkedMap(UpstreamNativeTextEntry.Editor editor) {
         this.editor = editor;
     }
 

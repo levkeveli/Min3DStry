@@ -79,7 +79,7 @@ def verify_native_commands(log, proc, rpc, output):
 def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
            verify_input=verify_commands, read_stock=read_stock_orders, prepare_server=None, prepare_sd=None,
            button_durations=None, circle=None, offline_ready=r"UPSTREAM_SP_READY .*x=648\.0 y=208\.0",
-           movie_seconds=102, live_ready=r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1"):
+           movie_seconds=102, live_ready=r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1", verify_join=None):
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     profile = getattr(args, "portable_profile", None)
     if profile is None:
@@ -91,7 +91,8 @@ def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
     sd = (output / "sdmc").resolve()
     save = sd / "3ds/min3dstry/singleplayer-save.msav"
     save.parent.mkdir(parents=True, exist_ok=True)
-    sp.stage_direct_startup(sd)
+    if verify_join is None:
+        sp.stage_direct_startup(sd)
     shutil.copyfile(fixture, save)
     if prepare_sd is not None:
         prepare_sd(save.parent)
@@ -100,7 +101,7 @@ def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
         buttons = {0: sp.KEY_X, 94: sp.KEY_START} if live else {84: sp.KEY_SELECT, 94: sp.KEY_START}
     write_movie(movie, model, live=live, taps=taps, buttons=buttons, seconds=movie_seconds,
                 button_durations=button_durations, circle=circle)
-    if live:
+    if live and verify_join is None:
         (save.parent / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     isolated = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
     server = None
@@ -115,6 +116,8 @@ def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
         proc, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         try:
             if live:
+                if verify_join is not None:
+                    verify_join(log, proc, rpc, output)
                 sp._wait_for_log(log, proc, live_ready, 130)
                 wait_for(server_log, server, r"Min3DStry ARM11 has connected", 20)
             else:

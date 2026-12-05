@@ -70,10 +70,10 @@ public final class UpstreamRenderedNetworkProbe {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private UpstreamLiveBuildControls buildingControls;
     private final UpstreamChatInput chatInput = new UpstreamChatInput();
+    private String nativeChat;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true,
-        (text, limit) -> UpstreamLiveNetworkProbe.whileKeepingAlive(() -> UpstreamTerrainRenderProbe.editProcessorText(text, limit)));
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
     private final IntSet reportedConveyors = new IntSet();
@@ -202,6 +202,8 @@ public final class UpstreamRenderedNetworkProbe {
         lastStatus = null;
         lastObjectives = null;
         chatLines.clear();
+        nativeChat = null;
+        if (linkedView != null) linkedView.resetChat();
         chatFade = 0;
         return buildingControls;
     }
@@ -220,7 +222,13 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (action == UpstreamNativeSessionMenu.Action.RESPAWN) UpstreamPlayerControl.respawn();
         if (action == UpstreamNativeSessionMenu.Action.CHAT) {
-            return new UpstreamLiveNetworkProbe.FrameInput(1 << 22, -1);
+            linkedView.showChat(message -> nativeChat = message);
+            return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
+        }
+        if (nativeChat != null) {
+            var message = nativeChat;
+            nativeChat = null;
+            return new UpstreamLiveNetworkProbe.FrameInput(0, -1, PilotCommand.IDLE, message.isEmpty() ? null : message);
         }
         if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);
@@ -554,6 +562,11 @@ public final class UpstreamRenderedNetworkProbe {
     private int latestDrawnChat;
 
     private void receiveChat(String message) {
+        if (linkedView != null) {
+            linkedView.receiveChat(message);
+            Sounds.uiChat.play();
+            return;
+        }
         byte[] text = (message + "\0").getBytes(StandardCharsets.UTF_8);
         int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(message)));
         chatLines.insert(0, new ChatLine(++chatSequence, text, characters));

@@ -151,7 +151,11 @@ public final class UpstreamLiveNetworkProbe {
     private boolean loggedHiddenEntity;
     private long worldRequestTime;
 
-    record FrameInput(int buttons, int touch, PilotCommand pilot) {
+    record FrameInput(int buttons, int touch, PilotCommand pilot, String chat) {
+        FrameInput(int buttons, int touch, PilotCommand pilot) {
+            this(buttons, touch, pilot, null);
+        }
+
         FrameInput(int buttons, int touch) {
             this(buttons, touch, PilotCommand.IDLE);
         }
@@ -661,6 +665,7 @@ public final class UpstreamLiveNetworkProbe {
                 if (input < 0) return;
                 touch = routed.touch();
                 pilot = routed.pilot();
+                if (routed.chat() != null) sendChat(routed.chat());
             }
             if (chatInput != null && (chatInput.open() || UpstreamChatInput.requested(input))) {
                 var message = chatInput.update(input, touch);
