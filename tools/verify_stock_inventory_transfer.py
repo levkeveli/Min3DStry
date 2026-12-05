@@ -42,6 +42,27 @@ TAPS = {
 }
 
 
+def write_inventory_movie(movie, model, live, native):
+    if not native:
+        buttons = {0: sp.KEY_X, 93: sp.KEY_START} if live else {84: sp.KEY_SELECT, 93: sp.KEY_START}
+        write_movie(movie, model, live=live, taps=TAPS, buttons=buttons, seconds=100)
+        return
+
+    # World at 1x follows the player at tile (81, 26). Each logical bottom tile is 16 pixels.
+    taps = {
+        80: (80, 152), 87: (60, 225), 94: (280, 225), 101: (160, 190),
+        117: (160, 86), 125: (160, 164), 154: (240, 120), 168: (280, 225), 175: (160, 190),
+    }
+    buttons = {133: sp.KEY_B, 140: sp.KEY_B, 147: sp.KEY_B, 161: sp.KEY_X, 184: sp.KEY_A,
+               195: sp.KEY_B, 202: sp.KEY_B, 209: sp.KEY_B, 217: sp.KEY_START}
+    if live:
+        buttons[0] = sp.KEY_X
+        taps.update({224: (280, 225), 231: (160, 112), 239: (240, 130)})
+    else:
+        taps[224] = (160, 86)
+    write_movie(movie, model, live=live, taps=taps, buttons=buttons, seconds=251)
+
+
 def stock_session(args, output, fixture=None):
     output.mkdir(parents=True)
     saves = output / "config/saves"
@@ -83,11 +104,12 @@ def replay(args, model, fixture, live):
     sd = (output / "sdmc").resolve()
     save = sd / "3ds/min3dstry/singleplayer-save.msav"
     save.parent.mkdir(parents=True)
-    sp.stage_direct_startup(sd, legacy_controls=True)
+    sp.stage_direct_startup(sd, legacy_controls=not args.native_ui)
+    if args.native_ui:
+        save.with_name("native-view.txt").touch()
     shutil.copyfile(fixture, save)
     movie = output / "inventory.ctm"
-    buttons = {0: sp.KEY_X, 93: sp.KEY_START} if live else {84: sp.KEY_SELECT, 93: sp.KEY_START}
-    write_movie(movie, model, live=live, taps=TAPS, buttons=buttons, seconds=100)
+    write_inventory_movie(movie, model, live, args.native_ui)
     if live:
         (save.parent / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     isolated = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
@@ -100,14 +122,20 @@ def replay(args, model, fixture, live):
             server, server_log = stock_session(args, output / "live-server", fixture)
         proc, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         try:
-            if live:
-                sp._wait_for_log(log, proc, r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1", 130)
-                wait_for(server_log, server, r"Min3DStry ARM11 has connected", 20)
+            if args.native_ui:
+                sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY", 130)
+                sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=76 y=24\b", 120)
+                sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INVENTORY_OPEN", 25)
+                (output / "inventory-menu.png").write_bytes(rpc.screenshot(res_scale=1))
             else:
-                sp._wait_for_log(log, proc, r"UPSTREAM_SP_READY .*x=648\.0 y=208\.0", 120)
-            sp._wait_for_log(log, proc, r"UPSTREAM_INVENTORY_OPEN x=76 y=24\b", 120)
-            sp._wait_for_log(log, proc, r"UPSTREAM_MENU_FONT source=v160.8 catalog=item\b", 15)
-            (output / "inventory-menu.png").write_bytes(capture_factory_menu(rpc))
+                if live:
+                    sp._wait_for_log(log, proc, r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1", 130)
+                    wait_for(server_log, server, r"Min3DStry ARM11 has connected", 20)
+                else:
+                    sp._wait_for_log(log, proc, r"UPSTREAM_SP_READY .*x=648\.0 y=208\.0", 120)
+                sp._wait_for_log(log, proc, r"UPSTREAM_INVENTORY_OPEN x=76 y=24\b", 120)
+                sp._wait_for_log(log, proc, r"UPSTREAM_MENU_FONT source=v160.8 catalog=item\b", 15)
+                (output / "inventory-menu.png").write_bytes(capture_factory_menu(rpc))
             sp._wait_for_log(log, proc, r"UPSTREAM_INVENTORY_WITHDRAW x=76 y=24 item=copper requested=[1-9][0-9]*\b", 55)
             sp._wait_for_log(log, proc, r"UPSTREAM_INVENTORY_DEPOSIT x=86 y=26 item=copper\b", 80)
             if live:
@@ -116,7 +144,8 @@ def replay(args, model, fixture, live):
                 sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT\b", 60)
             else:
                 sp._wait_for_log(log, proc, r"UPSTREAM_SP_SAVED ", 70)
-                sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 50)
+                if not args.native_ui:
+                    sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 50)
         finally:
             rpc.close()
             sp._stop_proc(proc, azahar)
@@ -151,6 +180,7 @@ def main():
     parser.add_argument("--model", choices=("new3ds",), action="append")
     parser.add_argument("--port", type=int, default=16608)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--native-ui", action="store_true", help="Transfer the stock cargo through the native bottom-screen Inspect route")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     fixture = args.fixture or create_fixture(args, args.output / "stock-fixture")

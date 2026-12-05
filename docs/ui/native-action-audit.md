@@ -54,7 +54,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Logic file import/export | UpstreamNativeLogicEditor and UpstreamNativeFilePicker | Focus Import or Export, navigate folders with D-pad and A | Import or Export, folders, file and confirmation rows | New 3DS Azahar browsed a nested SD folder, imported a draft and exported its exact bytes on confirmed overwrite. Stock Java recorded one Apply, preserved the processor name and observed a clean disconnect. Host coverage includes invalid input and cancellation. [Logic files](https://github.com/levkeveli/Min3DStry/pull/980). |
 | Paint and configure Canvas or Large Canvas | UpstreamNativeCanvasEditor and the stock CanvasBuild packed pixel config | Inspect, Actions, Configure, then D-pad and A | Configure, palette, paint, and Apply | New 3DS Azahar edited both sizes. Stock Java reopened the edited save and verified the expected pixel data. Apply rejects a replaced target or externally changed configuration. [Canvas evidence](https://github.com/levkeveli/Min3DStry/pull/1000). |
 | Canvas SD image import and export | UpstreamNativeCanvasEditor and UpstreamNativeFilePicker | Canvas Import or Export, D-pad and A | Import or Export, file rows and overwrite confirmation | New 3DS Azahar imported JPEG to Large Canvas and exported the resulting 24×24 PNG. Host checks cover palette mapping and rejecting malformed JPEG. [Canvas file evidence](https://github.com/levkeveli/Min3DStry/pull/1000). |
-| Transfer, drop or discard items | UpstreamNativeInventory | Inspect Actions, Inventory, select and confirm | Inventory and labelled rows | Stock inventory and cooldown, discard requires confirmation. Host. |
+| Transfer, drop or discard items | UpstreamNativeInventory | Inspect Actions, Inventory, select and confirm | Inventory and labelled rows | Stock inventory and cooldown apply. Discard requires confirmation. The New 3DS Azahar replay withdrew from a stock Container and deposited into a Duo. Stock Java reopened the save and checked both amounts. [Inventory replay](#inventory-replay). |
 | Pick up, place or enter payload | UpstreamNativePayloadMenu | Inspect Actions, More, Payloads | Inspect Actions, More, Payloads and world target | Stock carrying, range, valid target and capacity. Host. |
 | Take or leave control, respawn | UpstreamNativePossessionMenu | Inspect Actions, More, possession actions | More, then labelled control or respawn row | Stock team and entity eligibility. Host. |
 | Ping or ping text | UpstreamNativePing | Map X or Inspect More | Map or Inspect ping row | Shared keyboard for text, stock ping packet and visibility. Host. |
@@ -109,6 +109,21 @@ plan index 0 and cleared its output command. [Replay and stock readback log](evi
 | Editor block, floor, overlay and brush selection | UpstreamNativeEditorTools and stock MapEditor brush radii | ZL, R twice for Paint, D-pad and A; L/R page the palette | Tools, Next twice, Block or Brush rows, then a labelled entry | The host verified the selected radius paints nine tiles and one undo restores them all. The integrated New 3DS replay is pending. [Editor palette task](https://github.com/levkeveli/Min3DStry/issues/442). |
 
 ## Acceptance still open
+
+### Inventory replay
+
+The [ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47566031340)
+used revision `060d8c33da639d05bdfa9b11d0ed555992d1464f` and ROM SHA-256
+`e7d0e42a7bc4d7258c489991569a5e1c531ad6f329cdf347b29bd7e6412d3782`.
+New 3DS Azahar opened Inventory through the lower-screen Inspect actions.
+The stylus withdrew 70 copper from the Container at (76, 24), and the A
+button transferred stock-compatible ammo to the Duo at (86, 26). Stock
+Java v160.8 reopened the offline save and verified the source lost exactly
+70 copper, the Lead stayed intact, and the Duo held the expected ammo.
+Use `tools/verify_stock_inventory_transfer.py --native-ui` for the offline
+replay. Add `--live` to check a stock server and its authoritative stack.
+
+![Stock Container inventory on the New 3DS bottom display](evidence/native-inspect/inventory-transfer.png)
 
 ### Target Dummy replay
 
