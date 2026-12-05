@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+import re
 import time
 
 from verify_stock_inventory_transfer import stock_session
@@ -13,7 +14,7 @@ from verify_upstream_live_net import stop
 
 STAGE = """
     const rules = Vars.state.rules, team = rules.defaultTeam, enemy = rules.waveTeam;
-    rules.teams.get(enemy).unitDamageMultiplier = 0.05;
+    rules.teams.get(enemy).unitDamageMultiplier = 0.02;
     rules.teams.get(team).blockHealthMultiplier = 30;
     rules.dropZoneRadius = 16;
     rules.waitEnemies = false;
@@ -59,8 +60,8 @@ STAGE = """
     Vars.spawner.reset();
     rules.waves = true;
     rules.waveTimer = true;
-    rules.waveSpacing = 480;
-    Vars.state.wavetime = 480;
+    rules.waveSpacing = 1500;
+    Vars.state.wavetime = 1500;
     return "STOCK_LINKED_LOAD_STAGED";
 """
 
@@ -78,26 +79,48 @@ CHECK = """
     }
     const enemies = Groups.unit.count(boolf(unit => unit.team === rules.waveTeam && unit.type === UnitTypes.dagger));
     if (belts < 400 || turrets !== 15 || enemies < 24 || !rules.waves || !rules.waveTimer ||
-        rules.spawns.size !== 4 || rules.waveSpacing !== 480 || rules.waitEnemies)
+        rules.spawns.size !== 4 || rules.waveSpacing !== 1500 || rules.waitEnemies)
         throw new Error("Stock fixture state differs: belts=" + belts + " turrets=" + turrets + " enemies=" + enemies);
     return "STOCK_LINKED_LOAD_REOPENED belts=" + belts + " turrets=" + turrets + " enemies=" + enemies;
 """
 
-SUSTAINED = """
+SAMPLE = """
     const rules = Vars.state.rules;
     const enemies = Groups.unit.count(boolf(unit => unit.team === rules.waveTeam));
     const belts = Groups.build.count(boolf(build => build.block === Blocks.conveyor && build.len > 0));
     const turrets = Groups.build.count(boolf(build => build.block === Blocks.duo));
     const shots = Groups.bullet.count(boolf(b => b.owner !== null && b.owner.block === Blocks.duo));
-    if (Vars.state.wave < 2 || enemies < 24 || belts < 400 || turrets !== 15 || shots === 0)
-        throw new Error("Fixture lost load: wave=" + Vars.state.wave + " enemies=" + enemies
-            + " belts=" + belts + " turrets=" + turrets + " shots=" + shots);
-    return "STOCK_LINKED_LOAD_SUSTAINED wave=" + Vars.state.wave + " enemies=" + enemies
+    if (belts < 400 || turrets !== 15 || !rules.defaultTeam.core() || Vars.state.gameOver)
+        throw new Error("Fixture lost the factory or defence: wave=" + Vars.state.wave
+            + " enemies=" + enemies + " belts=" + belts + " turrets=" + turrets);
+    return "STOCK_LINKED_LOAD_SAMPLE __SAMPLE__ wave=" + Vars.state.wave + " enemies=" + enemies
         + " belts=" + belts + " turrets=" + turrets + " shots=" + shots;
 """
 
+
 def run_script(server, log, script, expected):
     stock_command(server, log, "js (() => { " + " ".join(script.splitlines()) + " })()", expected)
+
+
+def verify_sustained_load(server, log):
+    start = time.monotonic()
+    wave = 0
+    for minute in range(1, 6):
+        active = 0
+        for sample in range((minute - 1) * 12 + 1, minute * 12 + 1):
+            time.sleep(max(0.0, start + sample * 5 - time.monotonic()))
+            marker = f"STOCK_LINKED_LOAD_SAMPLE {sample} "
+            pattern = marker + r"wave=(\d+) enemies=(\d+) belts=(\d+) turrets=(\d+) shots=(\d+)"
+            run_script(server, log, SAMPLE.replace("__SAMPLE__", str(sample)), pattern)
+            telemetry = re.search(pattern, log.read_text(encoding="utf-8"))
+            wave, enemies, _, _, shots = map(int, telemetry.groups())
+            if enemies >= 20 and shots > 0:
+                active += 1
+        if active == 0:
+            raise AssertionError(f"Minute {minute} had no sampled window with concurrent enemies and turret fire")
+        print(f"STOCK_LINKED_LOAD_MINUTE minute={minute} wave={wave} active_samples={active}/12", flush=True)
+    if wave < 3:
+        raise AssertionError("The fixture did not advance through recurring stock waves")
 
 
 def main():
@@ -120,9 +143,7 @@ def main():
     server, log = stock_session(args, args.output / "reopen", save)
     try:
         run_script(server, log, CHECK, r"STOCK_LINKED_LOAD_REOPENED")
-        # Allow two later stock waves to run, then check concurrent combat and item flow.
-        time.sleep(18)
-        run_script(server, log, SUSTAINED, r"STOCK_LINKED_LOAD_SUSTAINED")
+        verify_sustained_load(server, log)
     finally:
         stop(server)
     result = args.output / "linked-load.msav"
