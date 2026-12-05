@@ -52,6 +52,7 @@ final class UpstreamLinkedMap {
     void open(float playerX, float playerY) {
         options = false;
         centre(playerX, playerY);
+        // The editor overview uploads once per visit, including after map edits.
         refresh = 0;
         System.out.println("UPSTREAM_LINKED_MAP open=true factor=" + map.zoom());
     }

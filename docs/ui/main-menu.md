@@ -18,6 +18,113 @@ save. The [multiplayer replay](https://github.com/levkeveli/Min3DStry/actions/ru
 retained the stock German locale and joined and left an unmodified v160.8
 Java server from the title's Join Game route.
 
+## Native title navigation
+
+In the linked native layout, use the bottom-screen rows to choose a title
+action. Move focus with the D-pad and press A, or tap a row to open it
+directly. L/R and the footer page through longer menus. B returns to the
+previous menu and keeps its selection.
+
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47528346141)
+used runtime revision `5956f20c` and ROM SHA-256
+`b1ad823e9d92f9dd130669669b904ba2d4cd59eb8314bf04c06ff6f0e440c9ed`.
+It opened Play by button, tapped Join while Campaign was focused, and
+opened Address once by button and once by touch. The lower-screen keyboard
+rejected a blank address, canceled back to Join, and connected to the
+unmodified v160.8 Java server with the entered IP and TCP port. The World
+view rendered and the client and server recorded a clean disconnect.
+
+![Title actions on the New 3DS lower screen](evidence/native-title-navigation/title-menu.png)
+
+To open this layout manually with the ROM from the replay, place an empty
+`native-view.txt` in `sd:/3ds/min3dstry/` and start the ROM from Homebrew
+Launcher. The replay creates the marker in its isolated SD profile.
+
+```sh
+python3 tools/verify_native_session_menu.py --native-title-navigation \
+  --rom upstream-probe.3dsx --server server-release.jar --output title-evidence
+```
+
+### Default startup verification
+
+The unified build selects the native layout on ordinary startup. To replay
+startup with a virtual SD containing no layout flags, run the offline
+title and native tabs workflow and the stock server join workflow.
+Give each run a fresh output directory.
+
+```sh
+python3 tools/verify_native_session_menu.py --native-default-offline \
+  --rom upstream-probe.3dsx --server server-release.jar --output native-default-offline
+python3 tools/verify_native_session_menu.py --native-title-navigation --default-layout \
+  --rom upstream-probe.3dsx --server server-release.jar --output native-default-live
+```
+
+The [New 3DS Azahar check](https://github.com/levkeveli/Min3DStry/actions/runs/47533593892)
+used runtime revision `b6b0ead8` and ROM SHA-256
+`31ab052eaa815dbbee15d504d6c7c40a3db54f3abd1bdeb4796c9cc7504a9d09`.
+With neither layout marker present, a clean virtual SD profile opened
+the lower-screen title. The offline replay loaded a stock Glacier save,
+visited Status, World and Build, paused and resumed from Session, then
+saved and quit. Stock Java reopened the resulting save and verified the
+map, allied core and copper. The live replay entered a numeric address
+from the title, joined an unmodified v160.8 server, rendered the linked
+World view and disconnected cleanly.
+
+The [combined editor and Session build](https://github.com/levkeveli/Min3DStry/actions/runs/47549881839)
+at runtime revision `c66b72e7` repeated the marker-free offline and stock-server
+flows on New 3DS Azahar. Its ROM SHA-256 was
+`b4b1bce5b409537280f1f05998ea2bb502a57d5cdbc50d909d10d7192777f1ab`.
+The title also opened the editor, where the replay changed a World Processor's
+name, icon and program, exported a new map, and returned to the title. Stock
+v160.8 reopened the exported map with the same name, icon and exact program
+bytes. The replay now writes the program fixture without host newline conversion.
+
+That build also hosted Ground Zero through **Play → Load Game → START →
+Host Game** on a virtual SD with neither layout marker. The stock Java client
+joined, rejoined, received the live core snapshot and got its chat echo. The
+unmodified graphical v160.8 client mined copper and built the conveyor at
+tile (125, 50). The New 3DS host drew the same conveyor and recorded the
+client's disconnect. [Hosted replay telemetry](evidence/native-default-startup/hosted-stock.txt).
+
+```bash
+python3 tools/verify_upstream_hosted_world.py --rom upstream-probe.3dsx \
+  --stock-jar server-release.jar --desktop-jar Mindustry.jar \
+  --native-map groundZero.msav --output native-default-host
+```
+
+| Native Session before hosting | Linked World after the PC player built a conveyor |
+| --- | --- |
+| ![Host Game in the bottom Session menu](evidence/native-default-startup/default-host-session.png) | ![The PC player's conveyor in both linked world views](evidence/native-default-startup/default-host-world.png) |
+
+The [integrated startup build](https://github.com/levkeveli/Min3DStry/actions/runs/47559187098)
+at runtime revision `0088127ee39a4894f130cb6a812c89c449dcb39b` repeated both marker-free
+replays on New 3DS Azahar with the merged Controls changes and focus-reset code.
+Stock Java reopened the offline save. The live replay rejected an empty address,
+canceled an entry, then joined and disconnected from unmodified v160.8. The
+Build capture below is from this ROM, SHA-256
+`a91643dc1e57671965e27e22dad8ec561dc859861576a2679c2ad2fd30cebbd7`.
+
+The [startup-only ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47563203309)
+used runtime revision `453e6a48c2259f4a4fb6d6b7bf362fc5903a8c5c` and ROM SHA-256
+`371851630b3de84cfa136af091976f9ee59e99f3d843a4cef6d878da65f396db`.
+Both marker-free replays passed on New 3DS Azahar. The offline run visited
+all three tabs, paused, resumed and saved. Stock Java independently
+reopened the Glacier save. The live run rejected an empty address,
+canceled and re-entered it, joined the stock server and disconnected cleanly.
+The offline Session and live World captures below are from this ROM. The
+Build capture is from the earlier integrated ROM listed above.
+
+The same startup-only ROM also opened the local Host Game and Stop hosting
+actions. The replay canceled the first Respawn, confirmed the second, and
+recorded exactly one stock respawn request. After hosting again, stock
+v160.8 joined the restarted Ground Zero match, loaded the world and live
+core snapshot, and received its chat echo.
+[Hosted restart telemetry](evidence/native-default-startup/hosted-restart.txt).
+
+| Offline Build | Offline Session | Live World |
+| --- | --- | --- |
+| ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock

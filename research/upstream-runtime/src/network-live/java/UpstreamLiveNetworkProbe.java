@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
@@ -127,6 +128,15 @@ import org.teavm.interop.Import;
 import org.teavm.interop.c.Include;
 
 public final class UpstreamLiveNetworkProbe {
+    // Packed input from m3ds_net_bridge.c. The offline adapter has a different layout.
+    static final int DPAD_ACTIVE = 1 << 16, A_PRESSED = 1 << 17, R_PRESSED = 1 << 18, B_PRESSED = 1 << 19;
+    static final int X_HELD = 1 << 20, L_HELD = 1 << 21, Y_PRESSED = 1 << 22;
+
+    static int linkedWorldInput(int input, int axes, boolean leftHanded) {
+        int linkedControls = 0xffff | DPAD_ACTIVE | A_PRESSED | R_PRESSED | B_PRESSED | Y_PRESSED;
+        if (leftHanded) linkedControls |= X_HELD;
+        return (input & ~linkedControls) | axes;
+    }
     private static final int ACCEPTED = 0, REJECTED = 1, TIMEOUT = -2;
     static final int BUILD = 160;
     // Match Arc's pinned TcpConnection and UdpConnection default intervals.
@@ -214,6 +224,7 @@ public final class UpstreamLiveNetworkProbe {
             Vars.mods = new Mods();
             Vars.universe = new Universe();
             Vars.pathfinder = new Pathfinder();
+            Vars.schematicDirectory = directory.child("schematics");
             Vars.assetCacheDirectory = directory.child("assetCache");
             var assets = new UpstreamServerAssets(Vars.assetCacheDirectory);
             Vars.assetCache = assets.cache;
@@ -393,7 +404,21 @@ public final class UpstreamLiveNetworkProbe {
                                  DataBundleLoader worldBundles) throws IOException {
         // The ARM11 renderer runs with Vars.headless, which skips the stock bundle loader in DataManager.
         worldBundles.unload();
-        NetworkIO.loadWorld(new InflaterInputStream(stream));
+        var inflater = new Inflater();
+        try {
+            var decoded = new InflaterInputStream(stream, inflater) {
+                // The stock loader closes its input after reading the last world field.
+                @Override
+                public void close() {}
+            };
+            NetworkIO.loadWorld(decoded);
+            // The checksum may start in the next transport chunk even when the last world field decoded.
+            if (decoded.read() != -1 || !inflater.finished() || inflater.getRemaining() != 0 || stream.read() != -1) {
+                throw new IOException("Unexpected data after the stock world");
+            }
+        } finally {
+            inflater.end();
+        }
         if (Core.bundle != null) worldBundles.load(Vars.state.data.getBundles());
         app.runPosted();
         if (Groups.player.size() != 1 || Vars.player.name == null || Vars.player.name.isEmpty()
@@ -1016,7 +1041,7 @@ public final class UpstreamLiveNetworkProbe {
         send(playerSnapshot(unit, sequence, building), false);
     }
 
-    static boolean builderTransmitsPlans(Unit unit) {
+    static boolean builderActive(Unit unit) {
         return unit.updateBuilding() && !unit.plans().isEmpty();
     }
 
@@ -1037,7 +1062,8 @@ public final class UpstreamLiveNetworkProbe {
         snapshot.yVelocity = unit.vel.y;
         snapshot.mining = unit.mineTile;
         snapshot.building = building;
-        if (building) snapshot.plans = unit.plans();
+        // NetServer.clientSnapshot clears and replaces a builder's queue even when building is false.
+        if (unit.canBuild()) snapshot.plans = unit.plans();
         snapshot.selectedBlock = player.selectedBlock;
         snapshot.selectedRotation = player.selectedRotation;
         snapshot.viewX = unit.x();
@@ -1048,7 +1074,6 @@ public final class UpstreamLiveNetworkProbe {
     }
 
     private static final class LiveControls {
-        private static final int AIM_HELD = 1 << 20, FIRE_HELD = 1 << 21;
         private static final long FRAME_NS = 16_666_667L;
         // The player snapshot cadence in pinned NetClient.
         private static final long SNAPSHOT_NS = 66_000_000L;
@@ -1092,7 +1117,7 @@ public final class UpstreamLiveNetworkProbe {
             if (direction.len2() < DEAD_ZONE * DEAD_ZONE) direction.setZero();
             boolean anchored = unit instanceof BlockUnitc;
             boolean overlay = buildingControls != null && buildingControls.blocksWeaponInput();
-            boolean aiming = pilot == null && (input & AIM_HELD) != 0;
+            boolean aiming = pilot == null && (input & X_HELD) != 0;
             if (pilot != null) {
                 boolean shot = Vars.player.shooting;
                 weapons.updatePilot(unit, overlay ? PilotCommand.IDLE : pilot);
@@ -1101,7 +1126,7 @@ public final class UpstreamLiveNetworkProbe {
                 }
             } else {
                 weapons.update(unit, direction, !overlay && (anchored || aiming) && !direction.isZero(),
-                    !overlay && (input & FIRE_HELD) != 0);
+                    !overlay && (input & L_HELD) != 0);
             }
             if (anchored || aiming) direction.setZero();
 
@@ -1124,7 +1149,7 @@ public final class UpstreamLiveNetworkProbe {
             if (unit.mineTile != null && !unit.validMine(unit.mineTile)) unit.mineTile = null;
             if (now - lastSnapshot >= SNAPSHOT_NS) {
                 if (buildingControls != null) unit.validatePlans();
-                sendPosition(unit, sequence++, buildingControls != null && builderTransmitsPlans(unit));
+                sendPosition(unit, sequence++, buildingControls != null && builderActive(unit));
                 lastSnapshot = now;
             }
         }

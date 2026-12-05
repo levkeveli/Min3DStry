@@ -72,12 +72,31 @@ map, stock server JAR and Azahar to reproduce the result.
 
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
-The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. The editor overview retains its own zoom between
-visits. View changes the canvas centre and preserves its magnification and
-any staged controller line. Use `--native-tools` to also choose the stock Line
+
+The New 3DS Azahar replay used
+[ARM11 build 47542917426](https://github.com/levkeveli/Min3DStry/actions/runs/47542917426),
+revision `7a2d6af66cc959cd7a25cfe2a7eb79ca5ed15711` and ROM SHA-256
+`b91beae24a7c55812afe5875cd40ef7feA3ac90779c38d7864832c4147bf3175`.
+The replay opened Editor by touch from the title, painted Glacier tile
+(75, 125), then exercised Undo and Redo. It appended `3` to the map's
+author with the bottom-screen keyboard, canceled the discard prompt,
+and exported `Edited-1.msav`. Stock Java v160.8 reopened the export and
+verified the edited tile, author, map name and generator metadata.
+The export SHA-256 was
+`6976d82463e421db06b6701a042d109db5341570579399c1f629c9b4b8afb746`.
+
+![The New 3DS editor shows the stock Glacier map above the Author keyboard](evidence/native-editor-session/author-keyboard.png)
+
+Pass `--native-ui` to the replay script to exercise this path. Physical input
+verification and the remaining editor workflows are tracked separately.
+
+## Native tools and history
+
+Use `--native-tools` to choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
+The host fixture checks that the Reset 1x header sits outside the editable
+canvas and that the first pixel row below the header still picks a tile.
 Use `--native-overview` to replay independent zoom, View and Reset 1x in the
 same run. The [New 3DS overview build](https://github.com/levkeveli/Min3DStry/actions/runs/47430352856)
 logged opening the overview at its independent 1× zoom while the canvas was
@@ -104,10 +123,6 @@ canceling the discard prompt before exporting and then exiting.
 
 ![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
 
-The earlier grouped native replay revealed that the painted tile (75, 125)
-remained Crater Stone after Undo, although the grouped JVM test restored the
-original floor.
-
 The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
 confirmed that ARM11 records the original Ice floor at (75, 125) with stock
 content ID 74. The first Undo and Redo still reported Crater Stone and the
@@ -133,6 +148,12 @@ discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
 and confirmed the author, the horizontal line from (75, 125) to (80, 125),
 and the original floor at the off-axis endpoint (80, 128). The input map
 remained unchanged. Physical verification remains pending.
+
+The grouped JVM editor reference also passed on main at `d73a0171`
+with these changes applied. It exercised the stock modes, pencil drag
+and undo, independent overview zoom, and a staged line surviving overview
+navigation. It reopened the exported Glacier map at its original 150×250
+dimensions.
 
 The editor Tools options also toggle Grid, Show Floor, Show Terrain and
 Show Blocks. Floor, terrain and placed buildings are independently visible
