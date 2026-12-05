@@ -180,6 +180,44 @@ def replay_chat(args):
     print("[PASS] New 3DS native Team chat reached the stock server and canceled composition sent nothing", flush=True)
 
 
+def replay_native_controls(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "controls-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save native-controls", r"Saved to .*native-controls\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "controls-fixture/config/saves/native-controls.msav"
+
+    def inspect(log, proc, rpc, output):
+        enabled = r"UPSTREAM_NATIVE_CONTROLS left_handed=true"
+        sp._wait_for_log(log, proc, enabled, 120)
+        time.sleep(1.2)
+        png = rpc.screenshot(res_scale=1)
+        sizes = sp.az.inspect_png(png)
+        if (sizes["width"], sizes["height"]) != (400, 480) or sizes["bottom_distinct_colors"] < 5:
+            raise AssertionError("The Controls page did not render on the lower screen")
+        (output / "native-left-handed-controls.png").write_bytes(png)
+        sp._wait_for_log(log, proc, rf"(?s){enabled}.*?UPSTREAM_NATIVE_SESSION open=true live=true", 90)
+
+    def read_stock(server, log):
+        script = (
+            "const player=Groups.player.find(boolf(p=>String(p.name)==='Min3DStry ARM11')); "
+            "if (!player || player.x<660 || player.x>780 || Math.abs(player.y-208)>8) "
+            "throw 'Expected eastward movement from the face button: '+(player && [player.x,player.y]); "
+            "return 'STOCK_LEFT_HANDED_POSITION x='+player.x+' y='+player.y;"
+        )
+        stock_command(server, log, "js (()=>{" + script + "})()", r"STOCK_LEFT_HANDED_POSITION x=\d+(?:\.\d+)? y=")
+
+    buttons = {0: sp.KEY_X, 55: sp.KEY_START, 71: sp.KEY_A, 79: sp.KEY_B, 86: sp.KEY_B,
+               94: sp.KEY_A, 105: sp.KEY_START, 112: sp.KEY_UP, 119: sp.KEY_A}
+    taps = {63: (280, 225), 67: (160, 60), 126: (240, 125)}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=145,
+                        button_durations={94: 0.45}, verify_input=inspect, read_stock=read_stock,
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("UPSTREAM_NATIVE_CONTROLS_REPLAY model=new3ds preset=left-handed movement=stock menu=stock", flush=True)
+
+
 def replay_world_processor_name(args):
     fixture_server, fixture_log = stock_session(args, args.output / "processor-fixture")
     setup = (
@@ -404,6 +442,7 @@ def main():
     mode.add_argument("--native-title-navigation", action="store_true",
                       help="Use the lower-screen titles and keyboard to join a stock server")
     mode.add_argument("--native-players", action="store_true", help="Use the stock Players roster and moderation")
+    mode.add_argument("--native-controls", action="store_true", help="Verify the left-handed preset with stock PC")
     mode.add_argument("--world-processor-name", action="store_true", help="Rename a privileged stock world processor")
     parser.add_argument("--default-layout", action="store_true",
                         help="Verify ordinary native title startup with neither layout marker")
@@ -413,7 +452,7 @@ def main():
     if args.server:
         args.server = args.server.resolve()
     if (args.native_chat or args.native_title_address or args.native_title_navigation
-            or args.native_default_offline or args.world_processor_name or args.native_players) and not args.server:
+            or args.native_default_offline or args.world_processor_name or args.native_players or args.native_controls) and not args.server:
         parser.error("The stock fixture and cross-play replays require --server")
     if args.native_default_offline:
         replay_default_offline(args)
@@ -421,6 +460,9 @@ def main():
         replay_chat(args)
     elif args.native_title_address or args.native_title_navigation:
         replay_title_address(args, native_navigation=args.native_title_navigation)
+    elif args.native_controls:
+        args.output.mkdir(parents=True, exist_ok=True)
+        replay_native_controls(args)
     elif args.world_processor_name:
         args.output.mkdir(parents=True, exist_ok=True)
         replay_world_processor_name(args)

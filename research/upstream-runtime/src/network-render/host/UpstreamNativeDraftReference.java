@@ -83,6 +83,7 @@ public final class UpstreamNativeDraftReference {
         verifyQueue();
         verifySessionMenu();
         verifyLaunchLayout();
+        verifyLeftHandedStylus();
         verifyNativeDatabase();
         verifyPilot();
         verifyResourceCounts();
@@ -103,6 +104,7 @@ public final class UpstreamNativeDraftReference {
         verifyNativeLogic();
         verifyWorldProcessorName();
         verifyNativeSchematics();
+        verifyCampaignRows();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
@@ -536,6 +538,18 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
     }
 
+    private static void verifyCampaignRows() {
+        require(UpstreamSinglePlayerApp.campaignRowAt(8 | 54 << 16, 6) == 0, "First campaign row is selectable");
+        require(UpstreamSinglePlayerApp.campaignRowAt(311 | 207 << 16, 6) == 5, "Last campaign row is selectable");
+        for (int touch : new int[]{-1, 7 | 54 << 16, 312 | 54 << 16, 160 | 53 << 16,
+                160 | 78 << 16, 160 | 210 << 16, 160 | 216 << 16}) {
+            require(UpstreamSinglePlayerApp.campaignRowAt(touch, 6) == -1,
+                "Only drawn campaign row interiors receive a touch");
+        }
+        require(UpstreamSinglePlayerApp.campaignRowAt(160 | 80 << 16, 1) == -1,
+            "A shorter campaign page cannot select a hidden second row");
+    }
+
     private static void verifyQueue() {
         var unit = UnitTypes.gamma.create(Team.sharded);
         Vars.player = Player.create();
@@ -684,6 +698,69 @@ public final class UpstreamNativeDraftReference {
         menu.input(0, touch(120, 90));
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
         System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
+    }
+
+    private static void verifyLeftHandedStylus() throws java.io.IOException {
+        var stylus = new port.input.LeftHandedStylus();
+        int right = 1, down = 2, up = 1 << 10, left = 1 << 11;
+        stylus.route(0, 0, true);
+        var diagonal = stylus.route(right | up, right | up, true);
+        require(diagonal.pressed() == 0 && diagonal.digitalAxes() == (90 | 90 << 8), "World ABXY produces digital axes only");
+        var opposing = stylus.route(left | right, left, true);
+        require(opposing.movementAxes(53) == 0, "Opposing face keys stop movement");
+        var entering = stylus.route(right, 0, false);
+        require(entering.held() == 0 && entering.movementAxes(53) == 53, "A carried into a dialog cannot act");
+        stylus.route(0, 0, false);
+        require(stylus.route(right, right, false).pressed() == right, "Fresh A is a normal dialog action");
+        var leaving = stylus.route(right, 0, true);
+        require(leaving.motionKeys() == 0, "A held while exiting a dialog cannot start movement");
+        stylus.route(0, 0, true);
+        require((byte)(stylus.route(down, down, true).digitalAxes() >>> 8) == -127, "Fresh B moves down");
+
+        var previous = arc.Core.settings;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-native-controls-");
+        try {
+            arc.Core.settings = new arc.Settings();
+            arc.Core.settings.setDataDirectory(new Fi(temp.toFile()));
+            arc.Core.settings.load();
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            menu.frameLog(new UpstreamLinkedFrameLog(new Fi(temp.toFile())));
+            menu.show(true, false, false, false);
+            menu.input(0, touch(280, 225));
+            menu.input(0, touch(160, 60));
+            require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
+            menu.input(1, -1);
+            require(menu.controls().leftHanded(), "A selects the left-handed preset");
+            menu.input(0, touch(160, 86));
+            menu.input(0, touch(160, 112));
+            require(menu.controls().stickDeadZone() == 0.12f && menu.controls().repeatInterval() == 80_000_000L,
+                "Touch changes camera dead zone and cursor repeat");
+            var saved = arc.Core.settings;
+            byte[] bytes = java.nio.file.Files.readAllBytes(saved.getSettingsFile().file().toPath());
+            var reloaded = new arc.Settings();
+            reloaded.loadValues(new Fi(saved.getSettingsFile().file()) {
+                @Override public java.io.InputStream read() {
+                    return new java.io.ByteArrayInputStream(bytes);
+                }
+            });
+            arc.Core.settings = reloaded;
+            var restored = new UpstreamNativeControlSettings();
+            require(restored.leftHanded() && restored.stickDeadZone() == 0.12f
+                && restored.repeatInterval() == 80_000_000L, "All three options survive loading settings from disk");
+            arc.Core.settings = saved;
+            menu.input(0, touch(160, 138));
+            require(!menu.controls().leftHanded() && menu.controls().repeatInterval() == 105_000_000L,
+                "Restore defaults clears the preset and repeat tuning");
+            menu.input(2, -1);
+            require(menu.open(), "Backing out of Controls retains the Session menu");
+        } finally {
+            arc.Core.settings = previous;
+            try (var files = java.nio.file.Files.walk(temp)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
     }
 
     private static void verifyNativeDatabase() {

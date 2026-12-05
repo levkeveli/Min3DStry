@@ -24,8 +24,10 @@ import arc.util.Time;
 import arc.util.Strings;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntFunction;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
@@ -71,6 +73,9 @@ public final class UpstreamSinglePlayerApp {
     private static final long FRAME_NS = 16_666_667L;
     private static final float DEAD_ZONE = 20f / 127f;
     private static final float STOP_SPEED = 0.03f;
+    private static final int CAMPAIGN_ROWS = 6;
+    private static final LinkedWorldCamera.View CAMPAIGN_MENU_VIEW = new LinkedWorldCamera.View(
+        0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
     private static final LinkedWorldCamera.View TITLE_VIEW = new LinkedWorldCamera.View(
         0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
     private final AudioHooks audio;
@@ -492,6 +497,9 @@ public final class UpstreamSinglePlayerApp {
                                         Sector globeFocus) throws IOException {
         if (slots.isEmpty()) return null;
         loadInterfaceRenderer();
+        if (linkedView != null && (automatic == null || !automatic.exists())) {
+            return chooseNativeCampaign(slots, atlas, globeFocus);
+        }
         if (globeFocus != null) target.buildLabels(new byte[UpstreamTerrainRenderProbe.PALETTE_LABEL_COUNT]);
         while (!pickerExitRequested) {
             var selected = globeFocus == null ? chooseSector(slots, automatic, atlas)
@@ -510,9 +518,10 @@ public final class UpstreamSinglePlayerApp {
         // A failed load must never save the partially loaded world over the origin.
         campaignSlot = null;
         if (slot.origin != null) {
-            drawMenuRows(encodeMenuRows(new String[]{
-                Strings.stripColors(Core.bundle.get("loading")), slot.sector.name()
-            }));
+            String loading = Core.bundle.get("loading");
+            String sector = Strings.stripColors(slot.sector.name());
+            if (linkedView != null) drawCampaignRows(loading, List.of(sector), -1, false, false);
+            else drawMenuRows(encodeMenuRows(new String[]{loading, sector}));
             System.out.println("UPSTREAM_CAMPAIGN_GENERATING planet=" + slot.sector.planet.name
                 + " sector=" + slot.sector.id);
             long started = System.nanoTime();
@@ -1145,6 +1154,9 @@ public final class UpstreamSinglePlayerApp {
             initial = Planets.serpulo.getStartSector();
         }
         var globe = new UpstreamCampaignGlobe(initial);
+        boolean nativeMenu = linkedView != null;
+        int globeFocus = 0, lastGlobeAxis = 0;
+        List<String> globeRows = List.of();
         var overlay = new UpstreamCampaignSectorOverlay();
         var grid = new UpstreamCampaignGrid();
         var arcs = new UpstreamCampaignArcs();
@@ -1172,11 +1184,27 @@ public final class UpstreamSinglePlayerApp {
                 previousFrame = frame;
                 int input = pollCampaignInput();
                 if (input == -1) return null;
+                int touch = UpstreamSinglePlayerInput.touch();
+                int choice = -1;
+                if (nativeMenu) {
+                    int y = (input & UpstreamSinglePlayerInput.DPAD_ACTIVE) == 0 ? 0 : (byte)(input >> 8);
+                    if (y > 60 && lastGlobeAxis <= 20) globeFocus = Math.floorMod(globeFocus - 1, 4);
+                    if (y < -60 && lastGlobeAxis >= -20) globeFocus = (globeFocus + 1) % 4;
+                    lastGlobeAxis = y;
+                    if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) choice = globeFocus;
+                    int touchY = touch >>> 16;
+                    int touchedRow = campaignRowAt(touch, 4);
+                    if (touchedRow >= 0) globeFocus = choice = touchedRow;
+                    if (touch >= 0 && touchY >= 216 && (touch & 0xffff) >= 80 && (touch & 0xffff) < 240) {
+                        input |= UpstreamSinglePlayerInput.B_PRESSED;
+                    }
+                    if (choice == 1) return null;
+                }
                 if ((input & UpstreamSinglePlayerInput.B_PRESSED) != 0) {
                     if (preview == null) return null;
                     preview = null;
                 }
-                if ((input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) {
+                if (choice == 2 || (input & UpstreamSinglePlayerInput.WAVE_PRESSED) != 0) {
                     preview = null;
                     globe.switchPlanet();
                     cursorX = 200;
@@ -1195,7 +1223,7 @@ public final class UpstreamSinglePlayerApp {
                     previousFrame = System.nanoTime();
                 }
                 TechNode researchRoot = globe.planet().techTree;
-                if (researchRoot != null && (input & UpstreamSinglePlayerInput.R_PRESSED) != 0) {
+                if (researchRoot != null && (choice == 3 || (input & UpstreamSinglePlayerInput.R_PRESSED) != 0)) {
                     loadInterfaceGraphics(atlas);
                     System.out.println("UPSTREAM_CAMPAIGN_GLOBE_RESEARCH planet=" + globe.planet().name);
                     if (!openResearch(researchRoot, Vars.state.gameOver ? null : campaignSlot)) {
@@ -1216,13 +1244,15 @@ public final class UpstreamSinglePlayerApp {
                         }
                     }
                     rows = null;
+                    globeRows = List.of();
                     continue;
                 }
                 if ((input & (1 << 26)) != 0) globe.zoom(0.9f);
                 if ((input & (1 << 27)) != 0) globe.zoom(1 / 0.9f);
-                globe.rotate((byte)input, (byte)(input >> 8), rotationTicks);
-                int touch = UpstreamSinglePlayerInput.touch();
-                if (touch != -1) {
+                if (!nativeMenu || (input & UpstreamSinglePlayerInput.DPAD_ACTIVE) == 0) {
+                    globe.rotate((byte)input, (byte)(input >> 8), rotationTicks);
+                }
+                if (!nativeMenu && touch != -1) {
                     cursorX = (touch & 0xffff) * 400f / 320f;
                     cursorY = touch >>> 16;
                 }
@@ -1235,7 +1265,7 @@ public final class UpstreamSinglePlayerApp {
                         break;
                     }
                 }
-                if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
+                if (nativeMenu ? choice == 0 : (input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
                     if (preview != null && (hovered == null || hovered == preview)) {
                         System.out.println("UPSTREAM_CAMPAIGN_SELECTED slot=" + preview.file.name()
                             + " name=" + preview.sector.name() + " source=planet-map");
@@ -1250,7 +1280,8 @@ public final class UpstreamSinglePlayerApp {
                 Sector selectedSector = preview == null ? null : preview.sector;
                 boolean planetChanged = previousPlanet != globe.planet();
                 if (planetChanged) gridLogged = arcsLogged = false;
-                if (rows == null || previous != sector || previousSelection != selectedSector || planetChanged) {
+                if ((nativeMenu ? globeRows.isEmpty() : rows == null)
+                        || previous != sector || previousSelection != selectedSector || planetChanged) {
                     stableFrames = 0;
                     Sector labelSector = selectedSector == null ? sector : selectedSector;
                     String label = labelSector == null ? "" : " / " + Strings.stripColors(labelSector.name());
@@ -1258,7 +1289,11 @@ public final class UpstreamSinglePlayerApp {
                         ? (hovered != null && hovered != preview ? "sectors.select"
                             : preview.origin == null ? "sectors.resume" : "sectors.launch")
                         : hovered == null ? null : "sectors.select";
-                    rows = encodeMenuRows(new String[]{
+                    if (nativeMenu) {
+                        globeRows = List.of(action == null ? "No available sector here" : Core.bundle.get(action) + label,
+                            "Sector list", "Switch planet", Core.bundle.get("techtree"));
+                    }
+                    rows = nativeMenu ? null : encodeMenuRows(new String[]{
                         globe.planet().localizedName + label,
                         "X " + Core.bundle.get("planets", "Planets") + "   Y "
                             + Core.bundle.get("planet", "Planet") + "   B "
@@ -1305,7 +1340,8 @@ public final class UpstreamSinglePlayerApp {
                 int overlayVertices = overlay.vertices.size / UpstreamCampaignSectorOverlay.FLOATS_PER_VERTEX;
                 markers.update(globe, sector, ticks);
                 // The 20x12 framing gives the globe the full 400x240 top screen.
-                target.begin(0, 0, 20, 12);
+                if (nativeMenu) target.beginLinked(CAMPAIGN_MENU_VIEW);
+                else target.begin(0, 0, 20, 12);
                 try {
                     target.drawCampaignSkybox(globe.camera);
                     if (!target.drawCampaignPlanet(globe.meshIndex(), globe.projection.val, globe.lighting,
@@ -1333,12 +1369,19 @@ public final class UpstreamSinglePlayerApp {
                         System.out.println("UPSTREAM_CAMPAIGN_SECTOR_ARCS planet=" + globe.planet().name
                             + " routes=" + routeCount);
                     }
-                    target.hudPanel(cursorX - 4, cursorY, 9, 1, -1);
-                    target.hudPanel(cursorX, cursorY - 4, 1, 9, -1);
-                    target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
-                    target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
-                    if (rows.characters[2].length > 0) target.drawObjective(rows.labels[2], rows.characters[2], null, 192);
-                    if (rows.characters[3].length > 0) target.drawObjective(rows.labels[3], rows.characters[3], null, 174);
+                    if (nativeMenu) {
+                        target.beginLinkedBottom();
+                        int enabled = (hovered == null && preview == null ? 0 : 1) | 6 | (researchRoot == null ? 0 : 8);
+                        target.linkedSession(globeRows, globe.planet().localizedName, "", globeFocus,
+                            false, false, "", false, enabled);
+                    } else {
+                        target.hudPanel(cursorX - 4, cursorY, 9, 1, -1);
+                        target.hudPanel(cursorX, cursorY - 4, 1, 9, -1);
+                        target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
+                        target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
+                        if (rows.characters[2].length > 0) target.drawObjective(rows.labels[2], rows.characters[2], null, 192);
+                        if (rows.characters[3].length > 0) target.drawObjective(rows.labels[3], rows.characters[3], null, 174);
+                    }
                 } finally {
                     target.end();
                 }
@@ -1357,6 +1400,7 @@ public final class UpstreamSinglePlayerApp {
 
     private Planet chooseCampaignSystem(Planet current) {
         var system = new UpstreamCampaignSystem(current);
+        boolean nativeMenu = linkedView != null;
         try {
             system.loadClouds(new Fi("/romfs/planet-meshes"));
         } catch (IOException failure) {
@@ -1372,18 +1416,24 @@ public final class UpstreamSinglePlayerApp {
             while (true) {
                 long nextFrame = System.nanoTime() + FRAME_NS;
                 int input = pollCampaignInput();
-                if (input == -1 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return null;
+                int touch = UpstreamSinglePlayerInput.touch();
+                int footerX = touch & 0xffff;
+                boolean back = nativeMenu && touch >= 0 && touch >>> 16 >= 216 && footerX >= 80 && footerX < 240;
+                if (input == -1 || back || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return null;
                 int x = (byte)input;
+                int y = (byte)(input >> 8);
+                if (nativeMenu && x >= -60 && x <= 60) x = -y;
                 int direction = x > 60 ? 1 : x < -60 ? -1 : 0;
                 if (direction != 0 && direction != previousDirection) system.select(direction);
                 previousDirection = direction;
                 if ((input & UpstreamLiveBuildControls.ZOOM_IN_PRESSED) != 0) system.zoom(0.9f);
                 if ((input & UpstreamLiveBuildControls.ZOOM_OUT_PRESSED) != 0) system.zoom(1 / 0.9f);
                 system.update();
-                int touch = UpstreamSinglePlayerInput.touch();
-                if (touch != -1) system.pick((touch & 0xffff) * 400f / 320f, touch >>> 16);
+                int planetRow = nativeMenu ? campaignRowAt(touch, system.selectable.size) : -1;
+                if (!nativeMenu && touch != -1) system.pick((touch & 0xffff) * 400f / 320f, touch >>> 16);
+                if (planetRow >= 0) system.select(planetRow - system.selectable.indexOf(system.selected(), true));
                 Planet selected = system.selected();
-                if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
+                if (planetRow >= 0 || (input & UpstreamSinglePlayerInput.A_PRESSED) != 0) {
                     System.out.println("UPSTREAM_CAMPAIGN_SYSTEM_SELECTED planet=" + selected.name);
                     return selected;
                 }
@@ -1393,7 +1443,8 @@ public final class UpstreamSinglePlayerApp {
                     previous = selected;
                     frames = 0;
                 }
-                target.begin(0, 0, 20, 12);
+                if (nativeMenu) target.beginLinked(CAMPAIGN_MENU_VIEW);
+                else target.begin(0, 0, 20, 12);
                 try {
                     target.drawCampaignSkybox(system.camera);
                     system.updateOrbits();
@@ -1402,15 +1453,23 @@ public final class UpstreamSinglePlayerApp {
                         System.out.println("UPSTREAM_CAMPAIGN_SYSTEM_ERROR");
                         return null;
                     }
-                    var point = system.selectedPoint();
-                    float sy = 240 - point.y;
-                    int accent = Integer.reverseBytes(mindustry.graphics.Pal.accent.rgba8888());
-                    target.hudPanel(point.x - 9, sy - 9, 19, 1, accent);
-                    target.hudPanel(point.x - 9, sy + 9, 19, 1, accent);
-                    target.hudPanel(point.x - 9, sy - 8, 1, 17, accent);
-                    target.hudPanel(point.x + 9, sy - 8, 1, 17, accent);
-                    target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
-                    target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
+                    if (nativeMenu) {
+                        target.beginLinkedBottom();
+                        var planets = new ArrayList<String>(system.selectable.size);
+                        for (Planet planet : system.selectable) planets.add(planet.localizedName);
+                        target.linkedSession(planets, Core.bundle.get("planets", "Planets"), "",
+                            system.selectable.indexOf(selected, true), false, false, "", false);
+                    } else {
+                        var point = system.selectedPoint();
+                        float sy = 240 - point.y;
+                        int accent = Integer.reverseBytes(Pal.accent.rgba8888());
+                        target.hudPanel(point.x - 9, sy - 9, 19, 1, accent);
+                        target.hudPanel(point.x - 9, sy + 9, 19, 1, accent);
+                        target.hudPanel(point.x - 9, sy - 8, 1, 17, accent);
+                        target.hudPanel(point.x + 9, sy - 8, 1, 17, accent);
+                        target.drawObjective(rows.labels[0], rows.characters[0], null, 6);
+                        target.drawObjective(rows.labels[1], rows.characters[1], null, 210);
+                    }
                 } finally {
                     target.end();
                 }
@@ -1575,6 +1634,238 @@ public final class UpstreamSinglePlayerApp {
         int input = UpstreamSinglePlayerInput.poll();
         if (input == -1) pickerExitRequested = true;
         return input;
+    }
+
+    private CampaignGame chooseNativeCampaign(List<UpstreamSinglePlayerSession.SectorSlot> slots, Fi atlas,
+                                              Sector active) throws IOException {
+        Sector focused = active == null ? slots.get(UpstreamSinglePlayerSession.lastSectorRow(slots)).sector : active;
+        Planet planet = focused.planet;
+        boolean globeAvailable = target.campaignPlanetAvailable();
+        boolean openGlobe = false;
+        while (!pickerExitRequested) {
+            UpstreamSinglePlayerSession.SectorSlot slot;
+            if (openGlobe) {
+                target.buildLabels(new byte[UpstreamTerrainRenderProbe.PALETTE_LABEL_COUNT]);
+                slot = chooseSectorOnGlobe(slots, focused, atlas);
+                openGlobe = false;
+                if (slot == null) continue;
+            } else {
+                var visible = new ArrayList<UpstreamSinglePlayerSession.SectorSlot>();
+                int selected = 0;
+                for (var candidate : slots) {
+                    if (candidate.sector.planet != planet) continue;
+                    if (candidate.sector == focused) selected = visible.size();
+                    visible.add(candidate);
+                }
+                int firstSector = globeAvailable ? 2 : 1;
+                int row = chooseCampaignRow(planet.localizedName, visible.size() + firstSector,
+                    visible.isEmpty() ? 0 : selected + firstSector,
+                    index -> index == 0 ? Core.bundle.get("planets", "Planets")
+                        : index < firstSector ? Core.bundle.get("planetmap")
+                        : campaignSlotLabel(visible.get(index - firstSector)));
+                if (row < 0) return null;
+                if (row == 0) {
+                    var planets = List.of(Planets.serpulo, Planets.erekir);
+                    int choice = chooseCampaignRow(Core.bundle.get("planets", "Planets"), planets.size(),
+                        planets.indexOf(planet), index -> planets.get(index).localizedName);
+                    if (choice >= 0) {
+                        planet = planets.get(choice);
+                        focused = planet.getStartSector();
+                    }
+                    continue;
+                }
+                if (row < firstSector) {
+                    openGlobe = true;
+                    continue;
+                }
+                slot = visible.get(row - firstSector);
+            }
+            focused = slot.sector;
+            planet = focused.planet;
+            System.out.println("UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=" + planet.name + " sector=" + focused.id);
+            if (slot.origin == null || slot.origin == slot.sector) {
+                String action = Core.bundle.get(slot.origin == null ? "sectors.resume" : "sectors.launch");
+                String name = Strings.stripColors(slot.sector.name() + "  /  " + slot.sector.displayThreat());
+                var actions = new ArrayList<>(List.of(action, Core.bundle.get("back")));
+                if (slot.sector.hasBase()) actions.add(Core.bundle.get("sector.abandon"));
+                int selection = chooseCampaignRow(name, actions.size(), 1, actions::get);
+                if (selection == 0) return new CampaignGame(slot, null);
+                if (selection == 2) {
+                    String warning = Core.bundle.get("sector.abandon.confirm").replace('\n', ' ');
+                    var choices = List.of(Core.bundle.get("sector.abandon"), Core.bundle.get("cancel"));
+                    System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON_CONFIRM sector=" + focused.id);
+                    if (chooseCampaignRow(warning, choices.size(), 1, choices::get) == 0) {
+                        boolean wasActive = slot.sector.isBeingPlayed();
+                        if (UpstreamSinglePlayerSession.abandonCampaignSector(slot.sector)) {
+                            System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON planet=" + planet.name
+                                + " sector=" + focused.id + " current=" + wasActive);
+                            if (wasActive) return null;
+                            var updated = session.campaignSlots(session.sectorSaves(), active);
+                            slots.clear();
+                            slots.addAll(updated);
+                        }
+                    }
+                }
+            } else {
+                var loadout = chooseNativeLaunch(slot);
+                if (loadout != null) return new CampaignGame(slot, loadout);
+            }
+        }
+        return null;
+    }
+
+    private static String campaignSlotLabel(UpstreamSinglePlayerSession.SectorSlot slot) {
+        String action = Core.bundle.get(slot.origin == null ? "sectors.resume" : "sectors.launch");
+        return Strings.stripColors(slot.sector.name()) + "  /  " + action;
+    }
+
+    private UpstreamCampaignLoadout chooseNativeLaunch(UpstreamSinglePlayerSession.SectorSlot slot) {
+        var choices = UpstreamCampaignLoadout.choices(slot.origin, slot.sector);
+        int schematic = choices.selected();
+        boolean maximum = Core.settings.getBool("maxresources", true);
+        var cargo = Vars.universe.getLaunchResources().copy();
+        boolean canEditCargo = slot.sector.allowLaunchLoadout();
+        String source = Strings.stripColors(slot.origin.name());
+        String destination = Strings.stripColors(slot.sector.name());
+        String heading = source + "  >  " + destination;
+        int focus = 0;
+        while (!pickerExitRequested) {
+            var loadout = UpstreamCampaignLoadout.prepare(slot.origin, slot.sector, choices, schematic, maximum, cargo);
+            var rows = new ArrayList<String>();
+            rows.add(loadout.affordable() ? Core.bundle.get("sectors.launch")
+                : Strings.stripColors(Core.bundle.get("sector.missingresources")));
+            rows.add("Loadout  /  " + Strings.stripColors(loadout.schematic().name()));
+            rows.add("Launch cost");
+            if (canEditCargo) {
+                rows.add("Maximum cargo  /  " + Core.bundle.get(maximum ? "yes" : "no"));
+                if (!maximum) rows.add("Edit cargo");
+            }
+            focus = chooseCampaignRow(heading, rows.size(), focus, rows::get);
+            if (focus < 0) return null;
+            switch (focus) {
+                case 0 -> {
+                    if (loadout.affordable() && chooseCampaignRow("Launch " + destination + "?", 2, 1,
+                            index -> Core.bundle.get(index == 0 ? "sectors.launch" : "back")) == 0) {
+                        var confirmed = UpstreamCampaignLoadout.prepare(
+                            slot.origin, slot.sector, choices, schematic, maximum, cargo);
+                        if (confirmed.affordable()) {
+                            System.out.println("UPSTREAM_NATIVE_CAMPAIGN_LAUNCH from=" + slot.origin.id
+                                + " to=" + slot.sector.id + " planet=" + slot.sector.planet.name);
+                            return confirmed;
+                        }
+                    }
+                }
+                case 1 -> {
+                    int row = chooseCampaignRow("Loadout", choices.options().size, schematic,
+                        index -> Strings.stripColors(choices.options().get(index).name()));
+                    if (row >= 0) schematic = row;
+                }
+                case 2 -> {
+                    var materials = loadout.cost().toArray();
+                    var stock = slot.origin.items();
+                    int back = materials.length;
+                    chooseCampaignRow("Launch cost  /  Required and available", back + 1, back, index -> {
+                        if (index == back) return Core.bundle.get("back");
+                        var material = materials[index];
+                        return material.item.localizedName + "  " + material.amount + " / " + stock.get(material.item);
+                    });
+                }
+                case 3 -> maximum = !maximum;
+                case 4 -> {
+                    int capacity = UpstreamCampaignLoadout.cargoCapacity(slot.origin, choices.options().get(schematic));
+                    cargo = chooseNativeCargo(slot.origin.planet, cargo, capacity);
+                }
+                default -> throw new IllegalStateException("Unknown campaign launch action");
+            }
+        }
+        return null;
+    }
+
+    private ItemSeq chooseNativeCargo(Planet planet, ItemSeq original, int capacity) {
+        var cargo = original.copy();
+        cargo.min(capacity);
+        var items = Vars.content.items().select(item -> item.isOnPlanet(planet)
+            && (cargo.get(item) > 0 || item.unlocked() && !item.isHidden()));
+        int focus = 0;
+        while (!pickerExitRequested) {
+            focus = chooseCampaignRow("Launch cargo", items.size + 1, focus, index -> index == 0 ? "Apply cargo"
+                : items.get(index - 1).localizedName + "  " + cargo.get(items.get(index - 1)));
+            if (focus < 0) return original;
+            if (focus == 0) return cargo;
+            var item = items.get(focus - 1);
+            int amount = cargo.get(item);
+            int adjustment = 0;
+            var options = List.of("Add 1", "Remove 1", "Add stack", "Remove stack", Core.bundle.get("back"));
+            while (adjustment >= 0 && adjustment < options.size() - 1) {
+                adjustment = chooseCampaignRow(item.localizedName + "  " + amount + " / " + capacity,
+                    options.size(), adjustment, options::get);
+                if (adjustment >= 0 && adjustment < options.size() - 1) {
+                    amount = UpstreamCampaignLoadout.adjustCargo(amount, adjustment % 2 == 0 ? 1 : -1,
+                        capacity, adjustment < 2);
+                    cargo.set(item, amount);
+                }
+            }
+        }
+        return original;
+    }
+
+    private int chooseCampaignRow(String title, int count, int selected, IntFunction<String> label) {
+        if (count == 0 || pollCampaignInput() == -1) return -1;
+        selected = Math.max(0, Math.min(count - 1, selected));
+        int previousX = 0, previousY = 0, drawnPage = -1;
+        var rows = new ArrayList<String>(CAMPAIGN_ROWS);
+        while (true) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            int input = pollCampaignInput();
+            if (input == -1 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return -1;
+            int x = (byte)input, y = (byte)(input >> 8);
+            int horizontal = x > 60 && previousX <= 20 ? 1 : x < -60 && previousX >= -20 ? -1 : 0;
+            int vertical = y > 60 && previousY <= 20 ? -1 : y < -60 && previousY >= -20 ? 1 : 0;
+            previousX = x;
+            previousY = y;
+            int touch = UpstreamSinglePlayerInput.touch();
+            int touchX = touch & 0xffff, touchY = touch >>> 16;
+            int first = selected / CAMPAIGN_ROWS * CAMPAIGN_ROWS;
+            if (touch >= 0 && touchY >= 216) {
+                if (touchX >= 80 && touchX < 240) return -1;
+                horizontal = touchX < 80 ? -1 : 1;
+            }
+            if (horizontal != 0) {
+                int last = (count - 1) / CAMPAIGN_ROWS * CAMPAIGN_ROWS;
+                int next = Math.max(0, Math.min(last, first + horizontal * CAMPAIGN_ROWS));
+                if (next != first) selected = next;
+            }
+            selected = Math.floorMod(selected + vertical, count);
+            first = selected / CAMPAIGN_ROWS * CAMPAIGN_ROWS;
+            int end = Math.min(first + CAMPAIGN_ROWS, count);
+            int touchedRow = campaignRowAt(touch, end - first);
+            if (touchedRow >= 0) return first + touchedRow;
+            if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) return selected;
+            if (drawnPage != first) {
+                rows.clear();
+                for (int row = first; row < end; row++) rows.add(label.apply(row));
+                drawnPage = first;
+            }
+            drawCampaignRows(title, rows, selected - first, first > 0, end < count);
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
+    static int campaignRowAt(int touch, int visibleRows) {
+        if (touch < 0) return -1;
+        int x = touch & 0xffff, y = (touch >>> 16) - 54;
+        if (x < 8 || x >= 312 || y < 0 || y >= visibleRows * 26 || y % 26 >= 24) return -1;
+        return y / 26;
+    }
+
+    private void drawCampaignRows(String title, List<String> rows, int focus, boolean previous, boolean next) {
+        target.beginLinked(CAMPAIGN_MENU_VIEW);
+        try {
+            target.beginLinkedBottom();
+            target.linkedSession(rows, title, "", focus, previous, next, "", false);
+        } finally {
+            target.end();
+        }
     }
 
     private boolean showCampaignDefeat(Sector sector) {
@@ -1872,9 +2163,10 @@ public final class UpstreamSinglePlayerApp {
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
                 if (!panel && !linkedOverlayOwnsFrame) {
-                    // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
+                    // The linked view owns the D-pad and all face button actions.
                     input = (input & ~0xfffff) | linkedView.movementAxes();
-                    input &= ~UpstreamSinglePlayerInput.WAVE_PRESSED;
+                    input &= ~(UpstreamSinglePlayerInput.WAVE_PRESSED | UpstreamSinglePlayerInput.X_PRESSED
+                        | UpstreamSinglePlayerInput.X_HELD | UpstreamSinglePlayerInput.Y_HELD);
                     touch = -1;
                 }
             }

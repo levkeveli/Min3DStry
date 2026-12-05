@@ -624,6 +624,43 @@ asserts the generic saves are not treated as sector remaps. It then launches the
 sector, wave and `150x250` world are restored. The graphical startup uses the
 same stock sector world context when resuming actual PC campaign saves.
 
+## Native sector selection and launch
+
+The native Session Planets route opens a focusable list of campaign slots on
+the lower screen. Select a slot with A or tap it, then confirm whether to
+resume or launch. B or the Back footer returns to the list with the sector
+still selected. Planet Map opens the stock globe on the top screen with its
+actions below. Use the Circle Pad to rotate it or return to Sector list to
+choose without aiming at the globe.
+
+For a departure from a different sector, the lower screen shows the source
+and destination. Review the stock loadout, required and available items,
+and cargo before confirming Launch. Cargo edits are staged until Apply
+cargo. Returning from the launch confirmation keeps the selection and
+does not spend resources. The existing campaign save and world generation
+paths consume the confirmed stock loadout.
+
+An established base offers Abandon in its sector details. Cancel is
+selected on the confirmation. Confirming for an inactive base clears its
+stored resources and production using the stock sector information.
+Confirming for the active base returns to the world and schedules stock
+core destruction after the menu closes.
+
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47527293635)
+used runtime revision `06113d6e` and ROM SHA-256
+`5b95e26047a6fd231b39004c0453b64ed5a4652ffab38528ddd4c9fac4cf8a18`.
+It canceled the Ground Zero abandonment and resumed the same sector, then
+confirmed abandonment of the inactive Erekir Onset. From Ground Zero, it
+selected the custom loadout for Serpulo sector 15, staged eight copper, and
+launched into the stock 432×432 world. The unmodified v160.8 Java server
+reopened that save and verified the terrain, origin and cargo. The replay
+also checked the inactive Onset save stayed byte-identical while stock
+settings reflected abandonment.
+
+| Sector 15 loadout | Launched world |
+| --- | --- |
+| ![Sector 15 loadout on the lower screen](evidence/native-campaign-sectors/sector-15-loadout.png) | ![Stock Serpulo sector 15 after landing](evidence/native-campaign-sectors/sector-15-world.png) |
+
 ## Native Launch Pad destinations
 
 In an offline or hosted campaign, open Inspect Actions and choose Configure
