@@ -715,7 +715,21 @@ public final class UpstreamNativeDraftReference {
         var leaving = stylus.route(right, 0, true);
         require(leaving.motionKeys() == 0, "A held while exiting a dialog cannot start movement");
         stylus.route(0, 0, true);
-        require((byte)(stylus.route(down, down, true).digitalAxes() >>> 8) == -127, "Fresh B moves down");
+        int south = stylus.route(down, down, true).movementAxes(53);
+        stylus.route(0, 0, true);
+        int north = stylus.route(up, up, true).movementAxes(53);
+        require((byte)(south >>> 8) == -127 && (byte)(north >>> 8) == 127,
+            "Face buttons match the packed Circle Pad direction for south and north");
+        // The native layouts in m3ds_input.c and m3ds_net_bridge.c differ.
+        int legacyOffline = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 23) | (1 << 25) | (1 << 28);
+        int legacyLive = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22);
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, north, true) == (north | (1 << 23))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, south, true) == (south | (1 << 21)),
+            "Neither packed input can forward ABXY as stock actions during left-handed World movement");
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, 53, false)
+                == (53 | (1 << 20) | (1 << 23) | (1 << 25) | (1 << 28))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, 53, false) == (53 | (1 << 20) | (1 << 21)),
+            "Standard preserves the previous linked World stock input");
 
         var previous = arc.Core.settings;
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-native-controls-");
@@ -729,6 +743,10 @@ public final class UpstreamNativeDraftReference {
             menu.input(0, touch(280, 225));
             menu.input(0, touch(160, 60));
             require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            require(!menu.controls().leftHanded(), "Up wraps from the preset to Restore defaults");
+            menu.input(1 << 7, -1);
             menu.input(1, -1);
             require(menu.controls().leftHanded(), "A selects the left-handed preset");
             menu.input(0, touch(160, 86));

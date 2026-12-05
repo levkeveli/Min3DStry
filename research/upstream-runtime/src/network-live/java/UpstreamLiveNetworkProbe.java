@@ -130,6 +130,15 @@ import org.teavm.interop.Import;
 import org.teavm.interop.c.Include;
 
 public final class UpstreamLiveNetworkProbe {
+    // Packed input from m3ds_net_bridge.c. The offline adapter has a different layout.
+    static final int DPAD_ACTIVE = 1 << 16, A_PRESSED = 1 << 17, R_PRESSED = 1 << 18, B_PRESSED = 1 << 19;
+    static final int X_HELD = 1 << 20, L_HELD = 1 << 21, Y_PRESSED = 1 << 22;
+
+    static int linkedWorldInput(int input, int axes, boolean leftHanded) {
+        int linkedControls = 0xffff | DPAD_ACTIVE | A_PRESSED | R_PRESSED | B_PRESSED | Y_PRESSED;
+        if (leftHanded) linkedControls |= X_HELD;
+        return (input & ~linkedControls) | axes;
+    }
     private static final int ACCEPTED = 0, REJECTED = 1, TIMEOUT = -2;
     static final int BUILD = 160;
     // Match Arc's pinned TcpConnection and UdpConnection default intervals.
@@ -1060,7 +1069,6 @@ public final class UpstreamLiveNetworkProbe {
     }
 
     private static final class LiveControls {
-        private static final int AIM_HELD = 1 << 20, FIRE_HELD = 1 << 21;
         private static final long FRAME_NS = 16_666_667L;
         // The player snapshot cadence in pinned NetClient.
         private static final long SNAPSHOT_NS = 66_000_000L;
@@ -1104,7 +1112,7 @@ public final class UpstreamLiveNetworkProbe {
             if (direction.len2() < DEAD_ZONE * DEAD_ZONE) direction.setZero();
             boolean anchored = unit instanceof BlockUnitc;
             boolean overlay = buildingControls != null && buildingControls.blocksWeaponInput();
-            boolean aiming = pilot == null && (input & AIM_HELD) != 0;
+            boolean aiming = pilot == null && (input & X_HELD) != 0;
             if (pilot != null) {
                 boolean shot = Vars.player.shooting;
                 weapons.updatePilot(unit, overlay ? PilotCommand.IDLE : pilot);
@@ -1113,7 +1121,7 @@ public final class UpstreamLiveNetworkProbe {
                 }
             } else {
                 weapons.update(unit, direction, !overlay && (anchored || aiming) && !direction.isZero(),
-                    !overlay && (input & FIRE_HELD) != 0);
+                    !overlay && (input & L_HELD) != 0);
             }
             if (anchored || aiming) direction.setZero();
 

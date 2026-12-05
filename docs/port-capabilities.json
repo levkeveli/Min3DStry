@@ -360,6 +360,7 @@
         "docs/gameplay/offline-singleplayer.md",
         "research/upstream-runtime/src/content/java/UpstreamStatusRows.java",
         "research/upstream-runtime/src/status-hud/java/UpstreamStatusRowsProbe.java",
+        "docs/ui/native-control-settings.md",
         "docs/hardware/evidence/new3ds-xl-a328c70.md"
       ]
     },
