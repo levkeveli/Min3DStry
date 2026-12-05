@@ -20,7 +20,6 @@ final class UpstreamNativeSessionMenu {
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeDatabase database;
-    private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
     private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
     private UpstreamNativeSaveSlots.Load pendingLoad;
@@ -47,7 +46,6 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             actions.add(Action.DATABASE);
-            actions.add(Action.SETTINGS);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
         } else {
@@ -107,7 +105,6 @@ final class UpstreamNativeSessionMenu {
 
     void closeSubmenus() {
         database.close();
-        preferences.close();
         research.close();
         saveSlots.close();
     }
@@ -122,10 +119,6 @@ final class UpstreamNativeSessionMenu {
     void input(int pressed, int touch) {
         if (database.open()) {
             database.input(pressed, touch);
-            return;
-        }
-        if (preferences.open()) {
-            preferences.input(pressed, touch);
             return;
         }
         if (research.open()) {
@@ -211,7 +204,6 @@ final class UpstreamNativeSessionMenu {
                 var sector = mindustry.Vars.state.rules.sector;
                 if (sector != null) research.show(sector.planet.techTree);
             }
-            case SETTINGS -> preferences.show(arc.Core.settings);
             case DATABASE -> database.show();
             case PLAYERS -> {
                 showingPlayers = true;
@@ -233,10 +225,6 @@ final class UpstreamNativeSessionMenu {
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
         if (database.open()) {
             database.draw(target);
-            return;
-        }
-        if (preferences.open()) {
-            preferences.draw(target);
             return;
         }
         if (research.open()) {

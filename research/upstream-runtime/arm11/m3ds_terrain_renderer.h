@@ -39,6 +39,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
 void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available,
                                         int32_t command_menu);
 void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping);
+void m3ds_terrain_linked_editor_footer(const char *caption, float zoom);
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits);
 void m3ds_terrain_linked_tabs(int32_t selected);
 void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count);
@@ -49,7 +50,6 @@ void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, con
 void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t count);
 void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page, int32_t pages,
                                     float zoom);
-void m3ds_terrain_linked_alert(const char *message, int32_t show_text);
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
                                    int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,
                                    int32_t confirming, int32_t confirm_focused);
@@ -58,7 +58,6 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows);
 void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
                                   int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser);
-void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range);
 void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
                                   int32_t previous, int32_t next, int32_t tree, int32_t switchable,
                                   int32_t research);

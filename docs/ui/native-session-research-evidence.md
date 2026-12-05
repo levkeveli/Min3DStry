@@ -9,3 +9,8 @@ The Serpulo replay contributed three of five copper to Conveyor research. The Er
 | ![Conveyor research at three of five copper](evidence/native-session-research/serpulo-research.png) | ![Duct research completed at four of four beryllium](evidence/native-session-research/erekir-research.png) |
 
 Run tools/verify_upstream_campaign_research.py with --native-session, the ARM11 ROM, fixtures and the stock server JAR. This evidence is from the emulator.
+
+The grouped JVM reference also passed after integrating the research menu
+with main at `d73a0171`. It checked the Session entry and return, partial
+contribution across two Serpulo cores, a save request, an empty-stock retry,
+and preserved research focus when opening the Core Database.

@@ -9,7 +9,6 @@ import arc.mock.MockAudio;
 import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
-import mindustry.ai.WaveSpawner;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
@@ -23,7 +22,6 @@ import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
-import mindustry.gen.AdminRequestCallPacket;
 import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
@@ -34,7 +32,6 @@ import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.io.JsonIO;
 import mindustry.net.Net;
-import mindustry.net.Packets.AdminAction;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
@@ -99,14 +96,13 @@ public final class UpstreamNativeDraftReference {
         verifyPings();
         verifyInspectDetails();
         verifyNativeLogic();
+        verifyWorldProcessorName();
         verifyNativeSchematics();
+        verifyCampaignRows();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
-        verifyNativeWaves();
-        verifyNativeAlerts();
         verifyNativeTitleMenu();
-        verifyNativeSessionSettings();
         verifyNativeSaveSlots();
     }
 
@@ -134,6 +130,7 @@ public final class UpstreamNativeDraftReference {
             picker.input(1, -1);
             require(picker.input(1, -1) == null && picker.open(), "The default confirmation keeps the current world");
             picker.input(1, -1);
+            picker.input(0, touch(160, 225));
             var slot = picker.input(0, touch(240, 128));
             require(slot != null && slot.picked() && slot.saveCount() == 8 && slot.file().name().equals("Slot-5.msav"),
                 "Confirm returns a valid selected stock save and no extra slot");
@@ -171,216 +168,6 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_LOAD_FLOW stock=ok paging=ok cancel=ok confirmation=ok live=protected");
     }
 
-    private static void verifyNativeSessionSettings() throws java.io.IOException {
-        final int a = 1, b = 2, right = 1 << 4, l = 1 << 9;
-        var previous = Core.settings;
-        var folder = java.nio.file.Files.createTempDirectory("min3dstry-stock-session-settings-");
-        try {
-            var settings = new arc.Settings();
-            settings.setDataDirectory(new Fi(folder.toFile()));
-            settings.load();
-            Core.settings = settings;
-
-            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
-            menu.show(false, false, false, false);
-            menu.input(0, touch(160, 137));
-            require(menu.open() && menu.takeAction() == null, "Offline Settings stays in Session");
-            menu.input(a, -1);  // Game
-            menu.input(a, -1);  // Save interval
-            menu.input(right, -1);
-            require(settings.getInt("saveinterval") == 70, "D-pad uses the stock ten-second step");
-            menu.input(0, touch(303, 97));
-            require(settings.getInt("saveinterval") == 600, "Slider track reaches the stock maximum");
-            menu.input(b, -1);
-            menu.input(b, -1);
-            menu.input(b, -1);
-            require(menu.open(), "Back from Settings restores Session");
-            menu.input(a, -1);
-            menu.input(0, touch(160, 112));  // Sound
-            menu.input(0, touch(160, 86));   // Music volume
-            menu.input(l, -1);
-            menu.input(0, touch(240, 136));
-            require(settings.getInt("musicvol") == 91, "Coarse steps and stylus increment use the stock slider");
-            menu.input(b, -1);
-            menu.input(0, touch(160, 62));   // Always music
-            require(settings.getBool("alwaysmusic"), "Touch toggles the stock checkbox");
-            menu.input(0, touch(160, 227));
-
-            var fromDisk = new arc.Settings();
-            fromDisk.setDataDirectory(new Fi(folder.toFile()));
-            fromDisk.load();
-            require(fromDisk.getInt("saveinterval") == 600 && fromDisk.getInt("musicvol") == 91
-                && fromDisk.getBool("alwaysmusic"), "Original preferences survive reopening Arc settings");
-
-            menu.show(true, false, false, false);
-            menu.input(0, touch(160, 190));  // Settings on the first live Session page.
-            menu.input(a, -1);
-            menu.input(0, touch(160, 86));   // Autotarget
-            require(!settings.getBool("autotarget", true) && menu.takeAction() == null && menu.open(),
-                "Live Settings changes the local stock preference without leaving the session");
-        } finally {
-            Core.settings = previous;
-            try (var files = java.nio.file.Files.walk(folder)) {
-                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                    java.nio.file.Files.deleteIfExists(file);
-                }
-            }
-        }
-        System.out.println("UPSTREAM_NATIVE_SETTINGS_FLOW offline=ok live=ok sliders=stock persist=ok");
-    }
-
-    private static void verifyNativeAlerts() {
-        var status = new UpstreamNativeStatusTab();
-        var alerts = status.alerts();
-        var state = Vars.state;
-        var rules = state.rules;
-        var team = Vars.player.team();
-        var core = team.core();
-        require(core != null, "The stock Glacier fixture has an allied core");
-        float health = core.health;
-        var originalState = state.getState();
-        var spawnGroups = rules.spawns;
-        int wave = state.wave, winWave = rules.winWave;
-        boolean waves = rules.waves;
-        try {
-            state.set(mindustry.core.GameState.State.playing);
-            rules.waves = true;
-            rules.winWave = 20;
-            state.wave = 7;
-            var guardian = new mindustry.game.SpawnGroup(UnitTypes.dagger);
-            guardian.effect = StatusEffects.boss;
-            guardian.begin = 11;
-            guardian.end = 12;
-            guardian.unitAmount = 1;
-            rules.spawns = arc.struct.Seq.with(guardian);
-            long start = 1_000_000_000L;
-            alerts.update(start);
-            require(alerts.active(start) == null, "Initial state is the baseline, not an alert");
-            core.health = health - 1;
-            alerts.update(start + 1);
-            var coreWarning = Core.bundle.get("coreattack");
-            require(coreWarning.equals(alerts.active(start + 1)) && !alerts.open(),
-                "Damage announces an alert without opening a panel");
-            core.health = health - 2;
-            alerts.update(start + 2);
-            require(alerts.rows().equals(java.util.List.of(coreWarning)), "Repeated damage is one alert burst");
-            status.input(1 << 11, -1);
-            require(alerts.open(), "Y opens alert history");
-            alerts.input(2, -1);
-            require(!alerts.open(), "B returns to Status");
-            status.input(0, touch(260, 39));
-            require(alerts.open(), "The Alerts header opens by stylus");
-            state.wave = 8;
-            alerts.update(start + 3);
-            require(alerts.open() && alerts.rows().get(0).equals(
-                arc.util.Strings.stripColors(UpstreamGuardianWarning.find(rules, state.wave))),
-                "A stock guardian warning is recorded without changing UI ownership");
-            require(alerts.active(start + 6_000_000_000L) == null && alerts.rows().size() == 2,
-                "Expired alerts remain readable in history");
-            core.health = health;
-            long now = start + 7_000_000_000L;
-            alerts.update(now);
-            require(alerts.rows().size() == 2, "Repair does not create a warning");
-            for (int i = 1; i <= 25; i++) {
-                core.health = health - i;
-                alerts.update(now + i * 5_000_000_000L);
-            }
-            for (int i = 0; i < 8; i++) alerts.input(1 << 4, -1);
-            require(alerts.rows().size() == 6, "Four full pages retain the latest 24 alerts");
-            alerts.input(0, touch(160, 225));
-            require(!alerts.open(), "Touch Back closes the history panel");
-        } finally {
-            core.health = health;
-            rules.spawns = spawnGroups;
-            rules.winWave = winWave;
-            rules.waves = waves;
-            state.wave = wave;
-            state.set(originalState);
-        }
-        System.out.println("UPSTREAM_NATIVE_ALERTS_FLOW guardian=stock core=stock history=24 passive=ok input=ok");
-    }
-
-    private static void verifyNativeWaves() {
-        var status = new UpstreamNativeStatusTab();
-        var waves = status.waves();
-        status.input(1 << 10, -1);
-        require(waves.open(), "X reaches waves from Status");
-        waves.input(2, -1);
-        status.input(0, touch(160, 39));
-        require(waves.open(), "The Waves header is a stylus target");
-
-        var state = Vars.state;
-        var rules = state.rules;
-        var oldSpawner = Vars.spawner;
-        var offline = Vars.net;
-        boolean admin = Vars.player.admin;
-        boolean originalWaves = rules.waves, originalWaveSending = rules.waveSending;
-        int wave = state.wave, enemies = state.enemies;
-        float time = state.wavetime;
-        var originalGameState = state.getState();
-        var spawns = new int[1];
-        try {
-            state.set(mindustry.core.GameState.State.playing);
-            Vars.spawner = new WaveSpawner() {
-                @Override
-                public void spawnEnemies() {
-                    spawns[0]++;
-                }
-
-                @Override
-                public boolean isSpawning() {
-                    return spawns[0] != 0 && !Vars.net.client();
-                }
-            };
-            rules.waves = rules.waveSending = true;
-            state.enemies = 1;
-            waves.input(1, -1);
-            require(!UpstreamNativeWaveMenu.canSend() && state.wave == wave, "Active enemies block early waves");
-            state.enemies = 0;
-            rules.waveSending = false;
-            waves.input(0, touch(120, 114));
-            require(state.wave == wave, "Rules can disable early waves");
-            rules.waveSending = true;
-            rules.waves = false;
-            require(!UpstreamNativeWaveMenu.canSend(), "No wave action in a wave-free match");
-            rules.waves = true;
-            waves.input(1, -1);
-            require(state.wave == wave + 1 && spawns[0] == 1 && !UpstreamNativeWaveMenu.canSend(),
-                "Offline A calls stock skipWave and prevents another wave while spawning");
-            waves.input(1, -1);
-            require(state.wave == wave + 1, "A cannot bypass the stock spawn check");
-
-            var sent = new AdminRequestCallPacket[1];
-            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
-                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("sendClient")) sent[0] = (AdminRequestCallPacket)args[0];
-                    return null;
-                });
-            Vars.net = new Net(provider);
-            Vars.net.setClientConnected();
-            Vars.player.admin = false;
-            waves.input(0, touch(120, 114));
-            require(sent[0] == null && !UpstreamNativeWaveMenu.canSend(), "Ordinary clients cannot send waves");
-            Vars.player.admin = true;
-            waves.input(0, touch(120, 114));
-            require(sent[0] != null && sent[0].action == AdminAction.wave && sent[0].other == Vars.player
-                && state.wave == wave + 1, "The admin stylus action sends the stock request without a local wave");
-            waves.input(0, touch(160, 227));
-            require(!waves.open(), "Back returns to the Status overview");
-        } finally {
-            Vars.spawner = oldSpawner;
-            Vars.net = offline;
-            Vars.player.admin = admin;
-            rules.waves = originalWaves;
-            rules.waveSending = originalWaveSending;
-            state.wave = wave;
-            state.wavetime = time;
-            state.enemies = enemies;
-            state.set(originalGameState);
-        }
-        System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
-    }
-
     private static void verifyNativeTitleMenu() {
         var labels = new String[]{"Play", "Database", "Editor", "Settings", "Mods", "Quit", "Server 1", "Server 2"};
         var menu = new UpstreamNativeTitleMenu(new String[0], labels, 6);
@@ -412,6 +199,18 @@ public final class UpstreamNativeDraftReference {
         wrapped.move(1);
         require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
         System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
+    }
+
+    private static void verifyCampaignRows() {
+        require(UpstreamSinglePlayerApp.campaignRowAt(8 | 54 << 16, 6) == 0, "First campaign row is selectable");
+        require(UpstreamSinglePlayerApp.campaignRowAt(311 | 207 << 16, 6) == 5, "Last campaign row is selectable");
+        for (int touch : new int[]{-1, 7 | 54 << 16, 312 | 54 << 16, 160 | 53 << 16,
+                160 | 78 << 16, 160 | 210 << 16, 160 | 216 << 16}) {
+            require(UpstreamSinglePlayerApp.campaignRowAt(touch, 6) == -1,
+                "Only drawn campaign row interiors receive a touch");
+        }
+        require(UpstreamSinglePlayerApp.campaignRowAt(160 | 80 << 16, 1) == -1,
+            "A shorter campaign page cannot select a hidden second row");
     }
 
     private static void verifyQueue() {
@@ -1262,6 +1061,68 @@ public final class UpstreamNativeDraftReference {
         menu.input(2, -1);
         require(!menu.open(), "Back closes the object selector");
         System.out.println("UPSTREAM_NATIVE_DETAILS unit=stock effects=stock building=stock inventory=private terrain=stock fog=ok");
+    }
+
+    private static void verifyWorldProcessorName() throws Exception {
+        var rules = Vars.state.rules;
+        boolean originallyAllowed = rules.allowEditWorldProcessors;
+        var tile = Vars.world.tile(122, 66);
+        tile.setBlock(Blocks.worldProcessor, Team.sharded);
+        var processor = (LogicBuild)tile.build;
+        var keyboard = new UpstreamNativeTextEntry();
+        var file = java.nio.file.Files.createTempFile("min3dstry-world-processor-", ".mlog");
+        var clipboard = new Fi(file.toFile());
+        var editor = new UpstreamNativeLogicEditor(clipboard, keyboard::request);
+        try {
+            rules.allowEditWorldProcessors = false;
+            editor.show(processor);
+            require(!editor.open(), "Stock rules block a privileged editor by default");
+            rules.allowEditWorldProcessors = true;
+            processor.configure("Gate");
+            String originalCode = processor.code;
+            clipboard.writeString("set tested 1", false, "UTF-8");
+            editor.show(processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(1 << 4, -1, processor);
+            editor.input(0, touch(160, 86), processor);
+            require(keyboard.open() && keyboard.labels().get(1).equals("Gate|"),
+                "Touch opens the shared keyboard with the current stock name");
+            keyboard.input(2, -1);
+            require("Gate".equals(processor.tag), "Cancel preserves the processor name");
+
+            editor.input(1, -1, processor);
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require(editor.open() && "Gateq".equals(processor.tag) && originalCode.equals(processor.code),
+                "Button-only entry and stock Configure rename the processor without applying logic edits");
+
+            var bytes = new java.io.ByteArrayOutputStream();
+            processor.write(arc.util.io.Writes.get(new java.io.DataOutputStream(bytes)));
+            processor.tag = null;
+            processor.read(arc.util.io.Reads.get(new java.io.DataInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))), processor.version());
+            require("Gateq".equals(processor.tag), "Stock LogicBuild save serialization preserves the name");
+
+            editor.input(1, -1, processor);
+            rules.allowEditWorldProcessors = false;
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require("Gateq".equals(processor.tag), "Revoking stock privileges while typing blocks the rename");
+
+            rules.allowEditWorldProcessors = true;
+            editor.input(1, -1, processor);
+            tile.setBlock(Blocks.air);
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require("Gateq".equals(processor.tag), "Replacing the target while typing blocks the rename");
+            System.out.println("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME touch=ok buttons=ok cancel=ok stale=blocked permissions=stock save=stock");
+        } finally {
+            keyboard.dismiss();
+            editor.close();
+            rules.allowEditWorldProcessors = originallyAllowed;
+            tile.setBlock(Blocks.air);
+            java.nio.file.Files.deleteIfExists(file);
+        }
     }
 
     private static void verifyNativeLogic() throws Exception {

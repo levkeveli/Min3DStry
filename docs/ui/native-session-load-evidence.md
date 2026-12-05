@@ -31,6 +31,11 @@ reopened the new Caldera save and confirmed its survival rules and inventory.
 The grouped JVM fixture also covers paging and unavailable entries.
 Physical New 3DS verification remains pending.
 
+The updated branch passed the grouped JVM tests with the current Session
+research menu. The tests confirmed named-slot selection, rejection of
+corrupt entries, and selection of the original active sector file.
+Touching the hidden footer leaves a confirmation open.
+
 Run the campaign replay with the stock Serpulo and Erekir campaign fixtures, a v160.8
 server JAR and the corresponding ARM11 ROM.
 
