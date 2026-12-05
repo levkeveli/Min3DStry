@@ -38,10 +38,21 @@ Unit** preference controls whether the unit can also join Group 1. It
 confirmed that a new world started empty. The stock Custom Game reader
 also reopened Group 10 and the same unit ID from the newly written .msav.
 
-The ARM11 replay saves two allied Daggers in Group 10, reopens their IDs
-with the unmodified Java save reader, then starts a fresh New 3DS instance
-from the saved file and orders both units to move after recalling the
-group. Results from the combined ROM are pending.
+The [combined ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47573953012)
+used revision `8c50cfa3` and ROM SHA-256
+`d18d6661dbd85484ba26b32f9363bca0f79924618a91aaeceeb718721bb044bb`.
+New 3DS Azahar saved two allied Daggers in Group 10. Unmodified v160.8
+Java reopened the save and resolved both IDs to the allied units
+(`STOCK_COMMAND_GROUP_READBACK`). A fresh New 3DS instance loaded that
+same file, recalled Group 10 and issued a move order without selecting
+any units manually. Stock Java verified both IDs again after Save and Quit.
+
+```text
+UPSTREAM_COMMAND_ORDER kind=move units=2 queued=false x=600.0 y=232.0
+UPSTREAM_SP_SAVED path=/3ds/min3dstry/singleplayer-save.msav bytes=14421 wave=1 copper=200
+UPSTREAM_SP_EXIT
+STOCK_COMMAND_GROUP_READBACK
+```
 
 ```sh
 python3 tools/verify_stock_command_orders.py --native-groups \
