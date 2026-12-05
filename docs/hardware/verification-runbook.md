@@ -94,6 +94,14 @@ least 20 enemies and active turret projectiles together. Every sample requires
 the core, all 15 Duos and at least 400 loaded conveyors. The generator prints
 the save checksum after these stock-server checks pass.
 
+The archived v160.8 stock-server run reached wave 13 and peaked at
+50 enemies. All 60 samples retained 15 Duos and 539 loaded conveyors.
+The five minutes had 8, 6, 7, 6, and 6 qualifying
+combat samples out of 12 per minute. The save SHA-256 is
+`f20375875de5436d706e22bdd7635debd487e9b2fc5e67f9554cd4a480f1dc05`.
+[Exact Glacier save](evidence/linked-world-load/linked-load.msav) ·
+[Stock server workload log](evidence/linked-world-load/stock-server.txt)
+
 Use the generated `linked-load.msav` as a separate test save. Start following
 the core area from the same fixture for each zoom and record the save hash
 printed by the generator. Log the physical console model, camera, and
