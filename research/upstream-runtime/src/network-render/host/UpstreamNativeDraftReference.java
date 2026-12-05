@@ -1244,11 +1244,59 @@ public final class UpstreamNativeDraftReference {
             editor.input(0, touch(160, 60), processor);
             require(UpstreamLogicStatements.checked(processor.code, false, true).tokens(0).get(1)
                 .equals((char)34 + "b" + "a".repeat(1049) + (char)34), "Only the edited part of the long operand changed");
+            verifyNativeMlogPicker(processor, clip, editor);
             System.out.println("UPSTREAM_NATIVE_LOGIC operands=stock long=ok palette=stock jump=stock files=stock cancel=ok apply=stock links=preserved");
         } finally {
             editor.close();
-            java.nio.file.Files.deleteIfExists(temp.resolve("logic-clipboard.mlog"));
-            java.nio.file.Files.deleteIfExists(temp);
+            try (var paths = java.nio.file.Files.walk(temp)) {
+                for (var path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(path);
+                }
+            }
+        }
+    }
+
+    private static void verifyNativeMlogPicker(LogicBuild processor, Fi clipboard,
+                                              UpstreamNativeLogicEditor previousEditor) {
+        previousEditor.close();
+        var folder = clipboard.parent().child("Programs");
+        folder.mkdirs();
+        var file = folder.child("valid.mlog");
+        String source = "set x 42";
+        file.writeString(source, false, "UTF-8");
+        folder.child("oversized.mlog").writeString(" ".repeat(UpstreamProcessorConfiguration.MAX_SOURCE_BYTES + 1),
+            false, "UTF-8");
+        var editor = new UpstreamNativeLogicEditor(clipboard, (text, limit) -> "saved-src");
+        try {
+            String before = processor.code;
+            editor.show(processor);
+            editor.input(1 << 4, -1, processor);
+            editor.input(0, touch(160, 85), processor);  // Import from SD
+            editor.input(1, -1, processor);              // Programs folder
+            editor.input(0, touch(160, 86), processor);  // Reject oversized source
+            require(processor.code.equals(before), "Oversized import cannot change the processor");
+            editor.input(0, touch(160, 112), processor);
+            require(processor.code.equals(before), "Valid SD source remains staged until Apply");
+
+            editor.input(0, touch(160, 112), processor); // Export to SD
+            editor.input(0, touch(160, 86), processor);  // Programs folder
+            editor.input(0, touch(160, 86), processor);  // Save as
+            require(folder.child("saved-src.mlog").readString("UTF-8").equals(source), "Named SD export writes the draft");
+            file.writeString("noop", false, "UTF-8");
+            editor.input(0, touch(160, 112), processor);
+            editor.input(0, touch(160, 86), processor);
+            editor.input(0, touch(160, 166), processor);  // valid.mlog
+            editor.input(1, -1, processor);
+            require(file.readString("UTF-8").equals("noop"), "Default confirmation leaves the existing file intact");
+            editor.input(0, touch(160, 166), processor);
+            editor.input(0, touch(243, 130), processor);
+            require(file.readString("UTF-8").equals(source), "Confirmed overwrite publishes the exact staged source");
+            editor.input(1 << 5, -1, processor);
+            editor.input(1, -1, processor);
+            require(processor.code.equals(source), "Apply invokes stock processor configuration after SD import");
+            System.out.println("UPSTREAM_NATIVE_MLOG_PICKER paths=ok invalid=kept staged=ok replacement=confirmed");
+        } finally {
+            editor.close();
         }
     }
 
