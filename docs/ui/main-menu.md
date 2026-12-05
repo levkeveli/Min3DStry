@@ -101,7 +101,7 @@ at runtime revision `0088127ee39a4894f130cb6a812c89c449dcb39b` repeated both mar
 replays on New 3DS Azahar with the merged Controls changes and focus-reset code.
 Stock Java reopened the offline save. The live replay rejected an empty address,
 canceled an entry, then joined and disconnected from unmodified v160.8. The
-three offline and live captures below are from this ROM, SHA-256
+Build capture below is from this ROM, SHA-256
 `a91643dc1e57671965e27e22dad8ec561dc859861576a2679c2ad2fd30cebbd7`.
 
 The [startup-only ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47563203309)
