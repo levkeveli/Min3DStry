@@ -20,3 +20,21 @@ capture and replay cover the earlier in-game keyboard build. The title and full 
 still need their own replay on the new revision.
 
 [Captured screens](evidence/new3ds-keyboard-a73571bd.png) · [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47385628726)
+
+## Schematic capture with the shared keyboard
+
+A separate [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47520745557)
+used the integrated ARM11 runtime at `47b5308f0a818bbb98b523b3da5e454399f09c73`
+and ROM SHA-256 `0FE516D5AC66D9761E9D518050F0C6B0FD06B0EA91B55A4508AAC7B7859911C0`.
+The client joined an unmodified Mindustry v160.8 server, dragged across a
+3×1 stock transport line, reviewed the capture and named it `a` with the
+bottom keyboard. Stock Java reopened the saved `.msch` and verified both
+bridge conveyor tiles, the two-tile relative link, and the sorter's Lead
+setting. The replay also verified a clean disconnect.
+
+![Completed stylus selection with its schematic actions on the lower screen](evidence/native-schematics/stylus-copy-review.png)
+
+```sh
+python3 tools/verify_stock_schematics.py --native-copy \
+  --rom upstream-probe.3dsx --server server-release.jar --output capture-evidence
+```
