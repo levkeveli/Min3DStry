@@ -78,6 +78,7 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
         verifySessionMenu();
+        verifyLaunchLayout();
         verifyPilot();
         verifyResourceCounts();
         verifyCameraMenu();
@@ -234,6 +235,30 @@ public final class UpstreamNativeDraftReference {
 
     private static int touch(int x, int y) {
         return x | (y << 16);
+    }
+
+    private static void verifyLaunchLayout() throws java.io.IOException {
+        var path = java.nio.file.Files.createTempDirectory("min3dstry-layout");
+        var directory = new arc.files.Fi(path.toFile());
+        var legacy = path.resolve("legacy-view.txt");
+        var nativeView = path.resolve("native-view.txt");
+        try {
+            require(UpstreamLinkedWorldView.useLinkedLayout(directory, true), "Fresh unified SD selects the native layout");
+            require(!UpstreamLinkedWorldView.useLinkedLayout(directory, false), "Standalone harness retains its default");
+            java.nio.file.Files.createFile(nativeView);
+            require(UpstreamLinkedWorldView.useLinkedLayout(directory, false), "Standalone native marker remains supported");
+            java.nio.file.Files.createFile(legacy);
+            require(!UpstreamLinkedWorldView.useLinkedLayout(directory, true)
+                && !UpstreamLinkedWorldView.useLinkedLayout(directory, false), "Explicit legacy override wins");
+            java.nio.file.Files.delete(legacy);
+            java.nio.file.Files.createDirectory(legacy);
+            require(UpstreamLinkedWorldView.useLinkedLayout(directory, true), "A directory must not select legacy controls");
+        } finally {
+            java.nio.file.Files.deleteIfExists(legacy);
+            java.nio.file.Files.deleteIfExists(nativeView);
+            java.nio.file.Files.delete(path);
+        }
+        System.out.println("UPSTREAM_NATIVE_LAYOUT unified=default legacy=explicit standalone=preserved");
     }
 
     private static void verifySessionMenu() {

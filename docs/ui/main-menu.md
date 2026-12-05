@@ -41,6 +41,20 @@ python3 tools/verify_native_session_menu.py --native-title-navigation \
   --rom upstream-probe.3dsx --server server-release.jar --output title-evidence
 ```
 
+### Default startup verification
+
+The unified build selects the native layout on ordinary startup. To replay
+startup with a virtual SD containing no layout flags, run the offline
+title and native tabs workflow and the stock server join workflow.
+Give each run a fresh output directory.
+
+```sh
+python3 tools/verify_native_session_menu.py --native-default-offline \
+  --rom upstream-probe.3dsx --server server-release.jar --output native-default-offline
+python3 tools/verify_native_session_menu.py --native-title-navigation --default-layout \
+  --rom upstream-probe.3dsx --server server-release.jar --output native-default-live
+```
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock

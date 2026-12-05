@@ -89,9 +89,22 @@ final class UpstreamLinkedWorldView {
         schematics = new UpstreamNativeSchematics(editor);
     }
 
+    private static boolean unifiedLaunch;
+
+    static void useUnifiedLayout() {
+        unifiedLaunch = true;
+    }
+
+    static boolean useLinkedLayout(Fi appDirectory, boolean unified) {
+        var legacy = appDirectory.child("legacy-view.txt");
+        if (legacy.exists() && !legacy.isDirectory()) return false;
+        var flag = appDirectory.child("native-view.txt");
+        return unified || (flag.exists() && !flag.isDirectory());
+    }
+
     static UpstreamLinkedWorldView activate(boolean multiplayer) {
-        var flag = new Fi("/3ds/min3dstry/native-view.txt");
-        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedWorldView(multiplayer) : null;
+        return useLinkedLayout(new Fi("/3ds/min3dstry"), unifiedLaunch)
+            ? new UpstreamLinkedWorldView(multiplayer) : null;
     }
 
     void showChat(java.util.function.Consumer<String> send) {
