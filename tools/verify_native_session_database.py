@@ -20,7 +20,7 @@ def record_movie(args, movie):
     if args.server:
         buttons[0] = sp.KEY_X
     taps = {
-        start + 7: (160, 192 if args.server else 166),  # Core database in Session
+        start + 7: (160, 166),  # Core database in Session
         start + 22: (80, 190),   # c
         start + 27: (272, 117),  # o
         start + 32: (304, 117),  # p
