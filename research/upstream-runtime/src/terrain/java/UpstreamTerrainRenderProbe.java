@@ -322,11 +322,20 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     void linkedWorldControls(float zoom, boolean following, float cursorX, float cursorY, int size) {
-        NativeTerrain.linkedWorldControls(zoom, following ? 1 : 0, cursorX, cursorY, size);
+        linkedWorldControls(zoom, following, cursorX, cursorY, size, true);
     }
 
-    void linkedMapControls(float x, float y) {
-        NativeTerrain.linkedMapControls(x, y);
+    void linkedWorldControls(float zoom, boolean following, float cursorX, float cursorY, int size, boolean showCamera) {
+        NativeTerrain.linkedWorldControls(zoom, following ? 1 : 0, cursorX, cursorY, size, showCamera ? 1 : 0);
+    }
+
+    void linkedTargetFooter(String notice, String action, boolean available) {
+        byte[] label = text(notice), button = text(action);
+        NativeTerrain.linkedTargetFooter(Address.ofData(label), Address.ofData(button), available ? 1 : 0);
+    }
+
+    void linkedMapControls(float x, float y, float[] pings, int count, boolean canPing) {
+        NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
     }
 
     void linkedTabs(int selected) {
@@ -367,11 +376,16 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
     void linkedSession(java.util.List<String> rows, String title, String notice, int selected, boolean previous,
                        boolean next, String confirmation, boolean confirmFocused) {
+        linkedSession(rows, title, notice, selected, previous, next, confirmation, confirmFocused, -1);
+    }
+
+    void linkedSession(java.util.List<String> rows, String title, String notice, int selected, boolean previous,
+                       boolean next, String confirmation, boolean confirmFocused, int enabledRows) {
         byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
         byte[] confirm = text(confirmation);
         NativeTerrain.linkedSession(Address.ofData(labels), rows.size(), Address.ofData(heading),
             Address.ofData(message), selected, previous ? 1 : 0, next ? 1 : 0, Address.ofData(confirm),
-            confirmFocused ? 1 : 0);
+            confirmFocused ? 1 : 0, enabledRows);
     }
 
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
@@ -533,10 +547,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native int linkedBottom();
 
         @Import(name = "m3ds_terrain_linked_world_controls")
-        static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize);
+        static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize,
+                                               int showCamera);
+
+        @Import(name = "m3ds_terrain_linked_target_footer")
+        static native void linkedTargetFooter(Address notice, Address action, int available);
 
         @Import(name = "m3ds_terrain_linked_map_controls")
-        static native void linkedMapControls(float x, float y);
+        static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
 
         @Import(name = "m3ds_terrain_linked_tabs")
         static native void linkedTabs(int selected);
@@ -563,7 +581,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_session")
         static native void linkedSession(Address rows, int count, Address title, Address notice, int selected,
-                                         int previous, int next, Address confirmation, int confirmFocused);
+                                         int previous, int next, Address confirmation, int confirmFocused, int enabledRows);
 
         @Import(name = "m3ds_terrain_linked_build_tab")
         static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,

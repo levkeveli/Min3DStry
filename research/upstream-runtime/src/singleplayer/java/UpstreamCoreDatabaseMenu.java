@@ -3,12 +3,8 @@ import arc.graphics.g2d.TextureRegion;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import mindustry.Vars;
 import mindustry.content.Planets;
-import mindustry.core.UI;
 import mindustry.ctype.UnlockableContent;
-import mindustry.gen.Iconc;
-import mindustry.world.meta.Stats;
 import port.render.UpstreamLabelText;
 
 /** Shows the stock database with the same handheld list controls as Custom Game. */
@@ -106,23 +102,7 @@ final class UpstreamCoreDatabaseMenu {
 
     private boolean details(Row row) {
         var content = row.entry().content();
-        var lines = new ArrayList<String>();
-        var stats = content.computeStats();
-        boolean hasStats = !stats.toMap().isEmpty();
-        if (Vars.state.isGame() && Vars.state.data.isPatched(content)) {
-            wrap(lines, Core.bundle.get("database.patched"));
-        }
-        if (content.description != null) {
-            if (hasStats) lines.add(Core.bundle.get("category.purpose"));
-            wrap(lines, UI.formatIcons(content.displayDescription()));
-            if (hasStats && !stats.useCategories) lines.add(Core.bundle.get("category.general"));
-        }
-        addStats(lines, stats, content);
-        if (content.details != null) {
-            wrap(lines, content.unlocked() || !content.hideDetails ? UI.formatIcons(content.details)
-                : Iconc.lock + " " + Core.bundle.get("unlock.incampaign"));
-        }
-        if (content.credit != null) wrap(lines, Core.bundle.format("content.createdby", content.credit));
+        var lines = UpstreamCoreDatabaseStats.describe(content);
         var display = new ArrayList<DrawRow>();
         display.add(encode(content.localizedName, icon(row.entry())));
         for (var line : lines) display.add(encode(line, null));
@@ -162,45 +142,6 @@ final class UpstreamCoreDatabaseMenu {
             nextStep = now + (held == direction ? 85_000_000L : 325_000_000L);
             direction = held;
             return Math.max(0, Math.min(last, selected + held));
-        }
-    }
-
-    private static void addStats(List<String> lines, Stats stats, UnlockableContent content) {
-        var categories = stats.toMap();
-        for (var category : categories.keys()) {
-            var entries = categories.get(category);
-            boolean categoryShown = false;
-            for (var stat : entries.keys()) {
-                var text = new StringBuilder();
-                for (var value : entries.get(stat)) {
-                    String label = value.handheldText();
-                    if (label == null) label = UpstreamCoreDatabaseStats.fallback(stat, content);
-                    if (label == null || label.isEmpty()) continue;
-                    if (text.length() > 0) text.append("  ");
-                    text.append(label);
-                }
-                if (text.length() == 0) continue;
-                if (stats.useCategories && !categoryShown) {
-                    lines.add(category.localized());
-                    categoryShown = true;
-                }
-                wrap(lines, stat.localized() + ": " + text);
-            }
-        }
-    }
-
-    private static void wrap(List<String> lines, String text) {
-        for (String paragraph : arc.util.Strings.stripColors(text).split("\n", -1)) {
-            var line = new StringBuilder();
-            for (String word : paragraph.split("\\s+")) {
-                if (line.length() > 0 && line.length() + word.length() + 1 > 38) {
-                    lines.add(line.toString());
-                    line.setLength(0);
-                }
-                if (line.length() > 0) line.append(' ');
-                line.append(word);
-            }
-            lines.add(line.toString());
         }
     }
 

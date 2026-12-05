@@ -1,0 +1,232 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BiFunction;
+
+import arc.struct.Seq;
+import mindustry.Vars;
+import mindustry.ai.UnitCommand;
+import mindustry.ctype.UnlockableContent;
+import mindustry.entities.Units;
+import mindustry.gen.Building;
+import mindustry.type.Item;
+import mindustry.type.Liquid;
+import mindustry.world.blocks.logic.MessageBlock;
+import mindustry.world.blocks.logic.MessageBlock.MessageBuild;
+import mindustry.world.blocks.logic.SwitchBlock.SwitchBuild;
+import mindustry.world.blocks.payloads.Constructor;
+import mindustry.world.blocks.payloads.PayloadRouter;
+import mindustry.world.blocks.payloads.PayloadSource;
+import mindustry.world.blocks.units.Reconstructor.ReconstructorBuild;
+import mindustry.world.blocks.units.UnitFactory;
+import mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild;
+
+/** A staged editor for stock configuration values, with a separate Apply action. */
+final class UpstreamNativeBuildingConfig {
+    private static final int pageSize = 3;
+    private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
+
+    private record Choice(String label, Object value) {}
+
+    private Building target;
+    private List<Choice> choices = List.of();
+    private Object original, pending;
+    private int page, focus;
+    private boolean dirty, confirmDiscard, discardFocused;
+    private String notice;
+
+    boolean open() {
+        return target != null;
+    }
+
+    void close() {
+        target = null;
+    }
+
+    static String unavailable(Building building) {
+        if (building == null || !building.isValid()) return "No visible building";
+        if (Vars.player == null || Vars.player.dead()) return "No active unit";
+        if (!Units.canInteract(Vars.player, building)) return "Cannot configure this team's building";
+        if (!building.block.configurable || !building.shouldShowConfigure(Vars.player)
+            || building.shouldHideConfigure(Vars.player)) return "Building is not configurable here";
+        var block = building.block;
+        if (!(building instanceof MessageBuild || building instanceof UnitFactoryBuild
+            || building instanceof ReconstructorBuild || block instanceof Constructor
+            || block instanceof PayloadRouter || block instanceof PayloadSource
+            || block.configurations.containsKey(Item.class) || block.configurations.containsKey(Liquid.class)
+            || block.configurations.containsKey(Boolean.class))) return "Configuration form unavailable";
+        return null;
+    }
+
+    void show(Building building) {
+        if (unavailable(building) != null) return;
+        target = building;
+        choices = choices(building);
+        original = building.config();
+        pending = original;
+        dirty = confirmDiscard = discardFocused = false;
+        notice = "";
+        page = 0;
+        for (int i = 0; i < choices.size(); i++) {
+            if (Objects.equals(choices.get(i).value(), original)) {
+                page = i / pageSize;
+                break;
+            }
+        }
+        focus = 1;
+        System.out.println("UPSTREAM_NATIVE_CONFIG_OPEN x=" + building.tileX() + " y=" + building.tileY());
+    }
+
+    private static List<Choice> choices(Building building) {
+        List<Choice> rows = new ArrayList<>();
+        var block = building.block;
+        if (building instanceof MessageBuild) {
+            rows.add(new Choice("Edit text", null));
+        } else if (building instanceof UnitFactoryBuild factory) {
+            var plans = ((UnitFactory)block).plans;
+            rows.add(new Choice("No production", -1));
+            for (int i = 0; i < plans.size; i++) {
+                var unit = plans.get(i).unit;
+                if (unit.unlockedNow() && !unit.isBanned() && UpstreamItemChoices.accepts(unit)) {
+                    rows.add(new Choice(unit.localizedName, i));
+                }
+            }
+            if (factory.canSetCommand()) addCommands(rows, factory.unit().commands);
+        } else if (building instanceof ReconstructorBuild reconstructor) {
+            var unit = reconstructor.unit();
+            addCommands(rows, unit == null ? Vars.content.unitCommands() : unit.commands);
+        } else if (block.configurations.containsKey(Boolean.class)) {
+            rows.add(new Choice("On", true));
+            rows.add(new Choice("Off", false));
+        } else {
+            if (block.configurations.containsKey(void.class)) rows.add(new Choice("Clear selection", null));
+            var entries = new Seq<UnlockableContent>();
+            block.getPlanConfigs(entries);
+            for (var item : entries) {
+                if (UpstreamItemChoices.accepts(item)) rows.add(new Choice(item.localizedName, item));
+            }
+        }
+        return rows;
+    }
+
+    private static void addCommands(List<Choice> rows, Iterable<UnitCommand> commands) {
+        for (var command : commands) rows.add(new Choice(command.localized(), command));
+    }
+
+    void input(int pressed, int touch, Building visible, BiFunction<String, Integer, String> editText) {
+        int x = touch & 0xffff, y = touch >>> 16;
+        if (confirmDiscard) {
+            if ((pressed & b) != 0) {
+                confirmDiscard = false;
+                return;
+            }
+            if ((pressed & left) != 0) discardFocused = false;
+            if ((pressed & right) != 0) discardFocused = true;
+            boolean choice = touch >= 0 && y >= 110 && y < 150;
+            if (choice) discardFocused = x >= 160;
+            if (choice || (pressed & a) != 0) {
+                confirmDiscard = false;
+                if (discardFocused) target = null;
+            }
+            return;
+        }
+
+        boolean footer = touch >= 0 && y >= 216;
+        if ((pressed & b) != 0 || (footer && x >= 80 && x < 240)) {
+            cancel();
+            return;
+        }
+        int direction = ((pressed & right) != 0 || (footer && x >= 240) ? 1 : 0)
+            - ((pressed & left) != 0 || (footer && x < 80) ? 1 : 0);
+        if (direction != 0) {
+            page = Math.max(0, Math.min(page + direction, Math.max(0, choices.size() - 1) / pageSize));
+            focus = 1;
+            return;
+        }
+        int rows = visibleChoices(), apply = rows + 1, cancel = rows + 2;
+        int step = ((pressed & down) != 0 ? 1 : 0) - ((pressed & up) != 0 ? 1 : 0);
+        focus = 1 + Math.floorMod(focus + step - 1, cancel);
+        int row = (y - 54) / 26;
+        boolean rowTouch = touch >= 0 && x >= 8 && x < 312 && row >= 1 && row <= cancel && y < 54 + row * 26 + 24;
+        if (rowTouch) focus = row;
+        if (!rowTouch && (pressed & a) == 0) return;
+        if (focus == cancel) {
+            cancel();
+        } else if (focus == apply) {
+            apply(visible);
+        } else if (target instanceof MessageBuild message) {
+            int limit = ((MessageBlock)message.block).maxTextLength;
+            String edited = editText.apply((String)pending, limit);
+            if (edited != null && edited.length() <= limit) stage(edited);
+        } else {
+            stage(choices.get(page * pageSize + focus - 1).value());
+        }
+    }
+
+    private void cancel() {
+        if (dirty) {
+            confirmDiscard = true;
+            discardFocused = false;
+        } else {
+            target = null;
+        }
+    }
+
+    private void stage(Object value) {
+        pending = value;
+        dirty = !Objects.equals(pending, original);
+        notice = "";
+    }
+
+    private void apply(Building visible) {
+        if (!dirty) return;
+        if (target != visible || unavailable(visible) != null) {
+            notice = "Building is no longer available";
+            return;
+        }
+        if (!Objects.equals(original, target.config())) {
+            notice = "Configuration changed. Cancel and reopen.";
+            return;
+        }
+        if (!(target instanceof MessageBuild)
+            && choices(target).stream().noneMatch(choice -> Objects.equals(pending, choice.value()))) {
+            notice = "Selection is no longer available";
+            return;
+        }
+        if (target instanceof SwitchBuild) target.configTapped();
+        else target.configure(pending);
+        System.out.println("UPSTREAM_NATIVE_CONFIG_APPLY x=" + target.tileX() + " y=" + target.tileY());
+        target = null;
+    }
+
+    private int visibleChoices() {
+        return Math.min(pageSize, choices.size() - page * pageSize);
+    }
+
+    void draw(UpstreamTerrainRenderProbe renderer) {
+        int count = visibleChoices();
+        List<String> rows = new ArrayList<>();
+        rows.add(pendingLabel());
+        for (int i = 0; i < count; i++) rows.add(choices.get(page * pageSize + i).label());
+        rows.add("Apply");
+        rows.add("Cancel");
+        int enabled = dirty ? -1 : ~(1 << (count + 1));
+        renderer.linkedSession(rows, "Configure  /  " + target.block.localizedName, notice, focus, page > 0,
+            (page + 1) * pageSize < choices.size(), confirmDiscard ? "Discard configuration edits?" : "",
+            discardFocused, enabled);
+    }
+
+    private String pendingLabel() {
+        if (target instanceof MessageBuild) {
+            String message = (String)pending;
+            return (dirty ? "Pending  /  " : "Current  /  ")
+                + (message.isEmpty() ? "Empty message" : message.replace('\n', ' '));
+        }
+        for (var choice : choices) {
+            if (Objects.equals(choice.value(), pending)) {
+                return (dirty ? "Pending  /  " : "Current  /  ") + choice.label();
+            }
+        }
+        return dirty ? "Pending selection" : "Current selection unavailable";
+    }
+}

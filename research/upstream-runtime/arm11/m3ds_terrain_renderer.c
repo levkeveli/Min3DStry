@@ -1717,7 +1717,7 @@ static bool catalog_label(const char *text, float x, float y, float scale, float
     return false;
 }
 
-void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size) {
+void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size, int32_t show_camera) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1733,6 +1733,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     C2D_DrawRectSolid(cursor_left, cursor_top + cursor_span - 1, 0.5f, cursor_span, 1, accent);
     C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, 1, cursor_span, accent);
     C2D_DrawRectSolid(cursor_left + cursor_span - 1, cursor_top, 0.5f, 1, cursor_span, accent);
+    if (!show_camera) return;
     C2D_DrawRectSolid(0, 192, 0.5f, 80, 24, edge);
     C2D_DrawRectSolid(1, 193, 0.5f, 78, 22, follow ? accent : control);
     catalog_label("Follow", 40, 198, 0.43f, 75, follow ? C2D_Color32(22, 26, 30, 255) : text);
@@ -1747,7 +1748,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("+", 308, 198, 0.43f, 20, text);
 }
 
-void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
+void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1755,14 +1756,21 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
     const float x = map_x * 0.8f, y = 24 + map_y * 0.8f;
     C2D_DrawLine(x - 4, y, accent, x + 4, y, accent, 1, 0.5f);
     C2D_DrawLine(x, y - 4, accent, x, y + 4, accent, 1, 0.5f);
+    const u32 marker = C2D_Color32(146, 210, 180, 255);
+    for (int32_t i = 0; i < count; i++) {
+        const float px = pings[i * 2] * 0.8f, py = 24 + pings[i * 2 + 1] * 0.8f;
+        if (px < 0 || px >= 320 || py < 24 || py >= 216) continue;
+        C2D_DrawTriangle(px - 4, py - 5, marker, px + 4, py - 5, marker, px, py + 2, marker, 0.5f);
+    }
     C2D_Flush();
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C2D_TextBufClear(catalog_buffer);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
-    C2D_DrawRectSolid(0, 216, 0.5f, 80, 24, control);
-    C2D_DrawRectSolid(240, 216, 0.5f, 80, 24, control);
+    for (int i = 0; i < 4; i++) C2D_DrawRectSolid(i * 80, 216, 0.5f, 79, 24, control);
     catalog_label("View", 40, 222, 0.43f, 75, text);
+    catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
+    catalog_label("Options", 200, 222, 0.43f, 75, text);
     catalog_label("Back", 280, 222, 0.43f, 75, text);
     catalog_label("Map", 160, 6, 0.43f, 100, text);
 }
@@ -1851,6 +1859,13 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
             C2D_DrawRectSolid(x - size / 2, y - size / 2, 0.5f, size, size, quads[3] == 1 ? valid : invalid);
         }
     }
+}
+
+void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available) {
+    if (!linked_pane()) return;
+    linked_cell(0, 192, 320, 24, notice, false, true);
+    linked_cell(0, 216, 160, 24, action, false, available);
+    linked_cell(160, 216, 160, 24, "Cancel", false, true);
 }
 
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
@@ -1998,7 +2013,7 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
 
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
-                                 const char *confirmation, int32_t confirm_focused) {
+                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
     if (!linked_pane()) return;
     linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
     if (confirmation[0]) {
@@ -2008,7 +2023,7 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         return;
     }
     for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, true);
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
         rows += strlen(rows) + 1;
     }
     linked_cell(0, 216, 80, 24, "Previous", false, previous);
