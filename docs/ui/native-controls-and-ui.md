@@ -207,6 +207,11 @@ local. The processor's existing name appeared in the shared bottom keyboard.
 
 ## 12. Map, campaign, session and editor
 
+In the native title menus, tap a visible row or choose it with the D-pad
+and A. Previous and Next page through long action lists and read-only
+details. The lower Back footer and B return to the previous menu. These
+routes use the existing campaign, saves, server and editor actions.
+
 MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-pad moves map cursor; C-stick pans; L/R zoom this map; A/View moves the world camera to the selected location; X/Ping pings; Y opens map options. Touch selects a location then uses labelled actions. View enters Free camera; it never teleports or orders the player unit. Order targeting must have a distinct label from merely viewing.
 
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. Handle supported destructive sector operations with explicit confirmation.
