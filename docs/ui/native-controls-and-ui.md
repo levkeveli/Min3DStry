@@ -12,7 +12,7 @@ If the accompanying UI guide and PNG sketches are present, use them as visual re
 
 ## 2. Display and visual contract
 
-Use logical coordinates: top 400 x 240 per eye, bottom 320 x 240. Both New 3DS sizes use the same layout. Keep normal world graphics on top, including buildings, units, terrain and gameplay effects. Put game UI below, including the wave counter, health bars, reticle, labels, grid, build ghosts, selection/range circles, connection overlays, chat and menu panels. The construction materials strip is the sole gameplay HUD on top. Place it in the lower-left corner only while the local builder is actively constructing, with stock item sprites and current allied core counts for the active plan's requirements. Clear it as soon as the plan finishes or is canceled. World previews and diagnostic overlays render only on the bottom.
+Use logical coordinates: top 400 x 240 per eye, bottom 320 x 240. Both New 3DS sizes use the same layout. Keep normal world graphics on top, including buildings, units, terrain and gameplay effects. Put game UI below, including the wave counter, health bars, reticle, labels, grid, build ghosts, selection/range circles, connection overlays, chat and menu panels. The construction materials strip is the sole gameplay HUD on top. Place it in the lower-left corner only while the local builder is actively constructing, with stock item sprites and current allied core counts for the active plan's stocked requirements. Clear it as soon as the plan finishes or is canceled. World previews and diagnostic overlays render only on the bottom.
 
 Bottom geometry is fixed:
 
@@ -154,8 +154,8 @@ WORLD: show the world with a subtle grid, shared tile cursor, tool label, releva
 STATUS Resources shows every item currently stocked in the allied core in one
 bottom-screen grid, with its stock sprite and exact count. Entries disappear when
 their count reaches zero. The heading distinguishes an empty core from a missing
-core. During construction, the current recipe can still show a zero for a
-required material.
+core. The construction strip also hides required materials at zero and clears
+when none of the active recipe's materials are in stock.
 
 BUILD: use a paged 4 x 3 block grid, category controls, selected recipe name/cost/availability, details and local Blocks/Schematics/Favourites selectors. Within the 192-pixel body, a practical reference is 8-pixel side padding, about 7-pixel vertical padding, a 23-pixel category row, 3-pixel grid gaps, about 34-pixel-high cells, and a compact selected-item summary. Keep all controls inside the available height. D-pad reaches every local selector and page; L/R categories do not change the main tab. Show why content is locked/unavailable. Use actual content data rather than the screenshots' example subset.
 
@@ -167,7 +167,7 @@ Button single placement: select recipe -> D-pad target -> L/R rotate -> A place.
 
 Use actual build validation and queue operations for placement, replacement/upgrades, plan configuration and moving uncommitted plans. Remove previews eligible buildings with a removal symbol, colour and count before confirmation. Distinguish cancelling pending plans from deconstructing existing buildings.
 
-Plan queue includes pause/resume builder, select/cancel pending plans, cancel all pending plans and rebuild a destroyed area. Builder pause is independent of simulation pause. Adding plans while the builder is paused leaves it paused. Implement Cancel last pending stroke as a port convenience if the queue can identify still-pending plans reliably; never undo completed work or restore already spent resources. If part of a stroke completed, cancellation affects only its remaining pending plans and reports that accurately.
+Plan queue includes pause/resume builder, select/cancel pending plans, cancel all pending plans and rebuild a destroyed area. Builder pause is independent of simulation pause. Adding plans while the builder is paused leaves it paused. Implement Cancel last pending stroke as a port convenience if the queue can identify still-pending plans reliably; never undo completed work or restore already spent resources. If part of a stroke completed, cancellation affects only its remaining pending plans and reports that accurately. Rebuild area stages stock destroyed-building plans and eligible derelict structures with their original configuration and rotation. [New 3DS cross-play evidence for the plan queue](native-plan-queue-evidence.md).
 
 ## 10. Inspection, configuration, items and payloads
 
@@ -193,12 +193,17 @@ FILES: provide a focusable SD-card file picker with directory navigation, names,
 
 ## 12. Map, campaign, session and editor
 
+In the native title menus, tap a visible row or choose it with the D-pad
+and A. Previous and Next page through long action lists and read-only
+details. The lower Back footer and B return to the previous menu. These
+routes use the existing campaign, saves, server and editor actions.
+
 MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-pad moves map cursor; C-stick pans; L/R zoom this map; A/View moves the world camera to the selected location; X/Ping pings; Y opens map options. Touch selects a location then uses labelled actions. View enters Free camera; it never teleports or orders the player unit. Order targeting must have a distinct label from merely viewing.
 
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. In an active campaign, Session Research opens the stock tree as a focusable bottom-screen list. A or an entry tap shows prerequisites and costs. A second A press or the Research footer contributes through the stock sector-inventory rules and saves the campaign. X switches eligible trees and Y opens the Core Database. Use --native-session in the campaign research replay to capture the lower-screen panel and reopen its saved research and inventory with stock PC v160.8. Handle supported destructive sector operations with explicit confirmation.
 
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
-Session Settings opens the stock Game, Graphics and Sound preferences on the bottom screen while keeping the active world above. Use A or a tap to toggle a checkbox or open a slider. Adjust by one step with Left/Right or by ten with L/R. The stylus can set a value on the bar. B or Back returns one level and settings save on leaving the category. Pass --verify-settings to the Session Database replay to exercise an in-game volume change after the database workflow.
+Session Settings opens the stock Game, Graphics and Sound preferences on the bottom screen while keeping the active world above. Use A or a tap to toggle a checkbox or open a slider. Adjust by one step with Left/Right or by ten with L/R. The stylus can set a value on the bar. B or Back returns one level and settings save on leaving the category. Pass `--verify-settings` to the Session Database replay to exercise an in-game volume change after the database workflow. Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
 EDITOR, if included: retain every supported tool and operation: pencil, line, eraser, fill, spray, picker, alternate tool modes, brush size, team, block/floor/overlay palette, rotation, grid/layers, real editor Undo/Redo, map metadata/rules/waves/objectives, supported resizing/generation, save/import/export and playtest. Reuse tile cursor, pan, zoom, focusable forms and keyboard. Treat it as its own editing context with unsaved-change handling, not an escape route into gameplay. Its preview is world content; its UI stays below.

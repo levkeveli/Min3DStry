@@ -1,12 +1,10 @@
 import mindustry.Vars;
 import mindustry.entities.Units;
 import mindustry.gen.Building;
-import mindustry.world.Block;
 import mindustry.world.blocks.distribution.ItemBridge;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
-import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.payloads.PayloadMassDriver;
 import mindustry.world.blocks.payloads.PayloadMassDriver.PayloadDriverBuild;
@@ -22,12 +20,8 @@ final class UpstreamNativeLinkTarget {
         if (!Units.canInteract(Vars.player, build) || !build.block.configurable || !build.shouldShowConfigure(Vars.player)) {
             return "Cannot change this building's links";
         }
-        return supportsLink(build.block) ? null : "Building has no link action";
-    }
-
-    static boolean supportsLink(Block block) {
-        return block instanceof LogicBlock || block instanceof ItemBridge || block instanceof MassDriver
-            || block instanceof PayloadMassDriver || block instanceof PowerNode;
+        return build instanceof LogicBuild || build instanceof ItemBridgeBuild || build instanceof MassDriverBuild
+            || build instanceof PayloadDriverBuild || build.block instanceof PowerNode ? null : "Building has no link action";
     }
 
     boolean active() {

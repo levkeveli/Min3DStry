@@ -13,6 +13,11 @@ final class UpstreamWeaponControl {
     private boolean aimed;
 
     void update(Unit unit, Vec2 direction, boolean aiming, boolean trigger) {
+        Vars.player.boosting = false;
+        updateHeading(unit, direction, aiming, trigger);
+    }
+
+    private void updateHeading(Unit unit, Vec2 direction, boolean aiming, boolean trigger) {
         beginUnit(unit);
         if (aiming) {
             heading.set(direction).nor();
@@ -28,7 +33,7 @@ final class UpstreamWeaponControl {
         var target = command.target();
         if (target == null) {
             pilotDirection.set(command.directionX(), command.directionY());
-            update(unit, pilotDirection, !pilotDirection.isZero(), command.fire());
+            updateHeading(unit, pilotDirection, !pilotDirection.isZero(), command.fire());
         } else {
             beginUnit(unit);
             heading.set(target.x() - unit.x(), target.y() - unit.y());
