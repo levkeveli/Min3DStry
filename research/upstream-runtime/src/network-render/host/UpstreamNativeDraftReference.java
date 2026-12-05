@@ -1,17 +1,24 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.Settings;
+import arc.assets.AssetManager;
 import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.mock.MockAudio;
+import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
+import mindustry.content.Planets;
 import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
 import mindustry.entities.units.BuildPlan;
+import mindustry.game.Saves;
+import mindustry.game.SectorInfo;
+import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
@@ -23,8 +30,10 @@ import mindustry.gen.PickedBuildPayloadCallPacket;
 import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
+import mindustry.io.JsonIO;
 import mindustry.net.Net;
 import mindustry.logic.LStatements.JumpStatement;
+import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
@@ -77,6 +86,7 @@ public final class UpstreamNativeDraftReference {
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        verifyLaunchPadDestination();
         verifyLinkTarget();
         verifyInventory();
         verifyPayloads();
@@ -463,6 +473,94 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyLaunchPadDestination() {
+        var tile = Vars.world.tile(100, 30);
+        tile.setBlock(Blocks.launchPad, Team.sharded);
+        var pad = tile.build;
+        var campaign = Vars.state.rules.sector;
+        var planet = Planets.serpulo;
+        var source = planet.sectors.get(0);
+        var previous = planet.sectors.get(1);
+        var destination = planet.sectors.get(2);
+        var otherPlanet = Planets.erekir.sectors.first();
+        var files = Core.files;
+        var assets = Core.assets;
+        var settings = Core.settings;
+        Core.files = new MockFiles();
+        Core.assets = new AssetManager();
+        Core.settings = new Settings();
+        Core.settings.setJson(JsonIO.json);
+        var saves = new Saves();
+        var eligible = new Sector[]{source, previous, destination, otherPlanet};
+        var oldSaves = new Saves.SaveSlot[eligible.length];
+        var oldInfo = new SectorInfo[eligible.length];
+        String settingsKey = planet.name + "-s-" + source.id + "-info";
+        for (int i = 0; i < eligible.length; i++) {
+            var sector = eligible[i];
+            oldSaves[i] = sector.save;
+            oldInfo[i] = sector.info;
+            sector.save = saves.new SaveSlot(new Fi("sector-" + sector.planet.name + "-" + sector.id + ".msav"));
+            sector.info = new SectorInfo();
+            sector.info.hasCore = true;
+        }
+        try {
+            Vars.state.rules.sector = null;
+            require(UpstreamNativeBuildingConfig.unavailable(pad) != null, "Launch destination needs a campaign");
+            Vars.state.rules.sector = source;
+            var offline = Vars.net;
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+            try {
+                Vars.net = new Net(provider);
+                Vars.net.setClientConnected();
+                require(UpstreamNativeBuildingConfig.unavailable(pad) != null, "Joined clients cannot change campaign exports");
+            } finally {
+                Vars.net = offline;
+            }
+            source.info.destination = previous;
+            source.info.export.get(Items.copper, ExportStat::new).mean = 4f;
+            require(previous.info.getImportRate(planet, Items.copper) == 4f, "Stock destination receives the old export rate");
+
+            var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
+            inspect.show(tile.x, tile.y);
+            inspect.input(1 << 4, -1, true, 0L);
+            inspect.input(0, touch(160, 140), true, 0L);
+            inspect.input(1 << 4, -1, true, 0L); // Cross-planet bases cannot add a second page.
+            inspect.input(0, touch(160, 138), true, 0L); // Stage the third same-planet base.
+            require(source.info.destination == previous, "Selecting an export destination does not apply it");
+            inspect.input(2, -1, true, 0L);
+            inspect.input(0, touch(245, 123), true, 0L);
+            require(source.info.destination == previous, "Discard preserves the campaign destination");
+
+            inspect.input(0, touch(160, 140), true, 0L);
+            inspect.input(0, touch(160, 138), true, 0L);
+            destination.info.hasCore = false;
+            inspect.input(0, touch(160, 164), true, 0L);
+            require(source.info.destination == previous, "Apply rejects a destination that lost its base");
+            destination.info.hasCore = true;
+            inspect.input(0, touch(160, 164), true, 0L);
+            require(Vars.state.rules.sector == source && source.info.destination == destination
+                && previous.info.getImportRate(planet, Items.copper) == 0f,
+                "Apply changes the stock destination and refreshes the previous base's import rate");
+            require(Core.settings.getJson(settingsKey, SectorInfo.class, SectorInfo::new).destination == destination,
+                "The destination round-trips through stock sector settings");
+            tile.setBlock(Blocks.advancedLaunchPad, Team.sharded);
+            require(UpstreamNativeBuildingConfig.unavailable(tile.build) == null,
+                "The advanced Launch Pad exposes the same campaign action");
+        } finally {
+            Vars.state.rules.sector = campaign;
+            Core.files = files;
+            Core.assets = assets;
+            Core.settings = settings;
+            for (int i = 0; i < eligible.length; i++) {
+                eligible[i].save = oldSaves[i];
+                eligible[i].info = oldInfo[i];
+            }
+            tile.setBlock(Blocks.air);
+        }
+        System.out.println("UPSTREAM_NATIVE_LAUNCH_DESTINATION_REFERENCE stock=ok stale=blocked cancel=ok persisted=ok");
     }
 
     private static void verifyLinkTarget() {
