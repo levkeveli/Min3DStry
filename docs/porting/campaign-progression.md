@@ -749,11 +749,24 @@ the original world reset immediately before the replacement stream, so
 the stock loading timer starts once data is ready. A Windows loopback
 test verified that the keepalive follows earlier TCP frames, the heartbeat
 goes to the registered UDP endpoint and inbound packets remain available
-for the game thread. End-to-end native verification of this change is pending.
+for the game thread.
 
-| Charge | Liftoff |
-| --- | --- |
-| ![Stock pad and charge rings](evidence/native-accelerator/charge.png) | ![Core Nucleus and launch effects](evidence/native-accelerator/liftoff.png) |
+The [New 3DS Azahar cross-play replay](https://github.com/levkeveli/Min3DStry/actions/runs/47561441092)
+used runtime revision `efcef238e8e5a6b28e8dc626f968a0ff010b5361` and ROM
+SHA-256 `e4bb5e26657a35e25483875412ad4b7403432241eaff1129848fe9056c9ca130`.
+Unmodified desktop v160.8 joined Ground Zero and stayed on its original
+connection until it loaded Serpulo sector 0. The emulator log shows about
+76 seconds from the first transition keepalive to the prepared world stream.
+The stock PC client saw the Core Nucleus and seven coal, and a separate stock
+process reopened the New 3DS save and verified both. The replay also exercised
+the stock cloud texture and GPU command-buffer retirement.
+[Host and desktop telemetry](evidence/native-accelerator/hosted-transition.txt).
+
+| Charge | Liftoff | New 3DS landing |
+| --- | --- | --- |
+| ![Stock pad and charge rings](evidence/native-accelerator/charge.png) | ![Core Nucleus and launch effects](evidence/native-accelerator/liftoff.png) | ![Serpulo sector 0 on the New 3DS host](evidence/native-accelerator/landing.png) |
+
+[Stock desktop landing capture](evidence/native-accelerator/desktop-landing.png).
 
 The `verify_native_accelerator.py` replay uses the saved stock battery fixture
 from `runGraphicalCampaignPresetMapsJvm`. Use `--verify-visuals --verify-clouds`
