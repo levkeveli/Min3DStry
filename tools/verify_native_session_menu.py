@@ -26,6 +26,17 @@ def stock_tick(server, log, marker):
     return int(re.search(re.escape(marker) + r"(\d+)", lines).group(1))
 
 
+def verify_default_stock_save(server, log):
+    script = (
+        "const core=Vars.state.rules.defaultTeam.core(); "
+        "if (Vars.world.width()!==150 || Vars.world.height()!==250 || !core "
+        "|| core.tileX()!==81 || core.tileY()!==26 || core.items.get(Items.copper)!==200) "
+        "throw 'Stock Glacier changed after the title save round trip'; "
+        "return 'STOCK_DEFAULT_STARTUP_SAVE_READBACK';"
+    )
+    stock_command(server, log, "js (()=>{" + script + "})()", "STOCK_DEFAULT_STARTUP_SAVE_READBACK")
+
+
 def replay_default_offline(args):
     fixture_server, fixture_log = stock_session(args, args.output / "default-offline-fixture")
     try:
@@ -55,7 +66,7 @@ def replay_default_offline(args):
     taps = {31: (160, 144), 90: (55, 12), 101: (265, 12), 111: (160, 12)}
     replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=196,
                         native_layout=True, title_startup=True, verify_input=verify_input,
-                        offline_ready=r"UPSTREAM_LINKED_WORLD_READY")
+                        offline_ready=r"UPSTREAM_LINKED_WORLD_READY", read_stock=verify_default_stock_save)
     print("[PASS] New 3DS default offline title, linked tabs, Session, save and exit", flush=True)
 
 

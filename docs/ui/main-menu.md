@@ -55,6 +55,21 @@ python3 tools/verify_native_session_menu.py --native-title-navigation --default-
   --rom upstream-probe.3dsx --server server-release.jar --output native-default-live
 ```
 
+The [New 3DS Azahar check](https://github.com/levkeveli/Min3DStry/actions/runs/47533593892)
+used runtime revision `b6b0ead8` and ROM SHA-256
+`31ab052eaa815dbbee15d504d6c7c40a3db54f3abd1bdeb4796c9cc7504a9d09`.
+With neither layout marker present, a clean virtual SD profile opened
+the lower-screen title. The offline replay loaded a stock Glacier save,
+visited Status, World and Build, paused and resumed from Session, then
+saved and quit. Stock Java reopened the resulting save and verified the
+map, allied core and copper. The live replay entered a numeric address
+from the title, joined an unmodified v160.8 server, rendered the linked
+World view and disconnected cleanly.
+
+| Offline Build | Offline Session | Live World |
+| --- | --- | --- |
+| ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock
