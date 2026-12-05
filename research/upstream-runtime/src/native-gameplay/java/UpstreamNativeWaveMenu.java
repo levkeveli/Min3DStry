@@ -49,7 +49,7 @@ final class UpstreamNativeWaveMenu {
             && (Vars.net.client() || (Vars.spawner != null && !Vars.spawner.isSpawning()));
     }
 
-    private static List<String> waveRows() {
+    static List<String> waveRows() {
         var state = Vars.state;
         var rules = state.rules;
         if (!rules.waves) return List.of("Waves disabled");

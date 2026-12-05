@@ -40,8 +40,13 @@ def record_movie(args, movie):
     if args.status_server:
         taps[length] = (55, 12)  # Status
         buttons.update({length + 8: sp.KEY_X, length + 16: sp.KEY_A,
-                        length + 25: sp.KEY_B, length + 32: sp.KEY_Y, length + 46: sp.KEY_B})
+                        length + 25: sp.KEY_B, length + 32: sp.KEY_UP, length + 37: sp.KEY_A, length + 46: sp.KEY_B})
         length += 55
+    if args.verify_dashboard:
+        taps.update({length: (55, 12), length + 31: (160, 138), length + 49: (160, 60)})
+        buttons.update({length + 8: sp.KEY_Y, length + 15: sp.KEY_DOWN, length + 22: sp.KEY_A,
+                        length + 40: sp.KEY_B, length + 56: sp.KEY_B, length + 63: sp.KEY_B})
+        length += 75
     write_movie(movie, "new3ds", live=bool(args.server), seconds=length, taps=taps, buttons=buttons)
 
 
@@ -91,6 +96,19 @@ def verify_status_panels(rpc, proc, log, output):
             return
         time.sleep(0.2)
     raise AssertionError("The bottom alert history did not show the guardian warning")
+
+
+def verify_dashboard(rpc, proc, log, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_STATUS_TOOLS open=true", 36)
+    capture(rpc, output / "status-tools.png", (49, 271), 6)
+    path = (r"(?s)UPSTREAM_NATIVE_STATUS_LINK action=DATABASE.*?UPSTREAM_NATIVE_DATABASE open=true"
+            r".*?UPSTREAM_NATIVE_DATABASE open=false.*?UPSTREAM_NATIVE_STATUS_TOOLS open=true"
+            r".*?UPSTREAM_NATIVE_STATUS_LINK action=MAP.*?UPSTREAM_LINKED_MAP open=true"
+            r".*?UPSTREAM_NATIVE_STATUS_TOOLS open=true.*?UPSTREAM_LINKED_MAP_RETURN")
+    trace = sp._wait_for_log(log, proc, path, 80)
+    if "UPSTREAM_NATIVE_STATUS_LINK action=RESEARCH" in trace:
+        raise AssertionError("An unavailable research link escaped the offline or joined sandbox")
+    print("UPSTREAM_NATIVE_STATUS_DASHBOARD_REPLAY model=new3ds database=stock map=stock return=tools", flush=True)
 
 
 def replay(args):
@@ -150,6 +168,8 @@ def replay(args):
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 25)
         if args.status_server:
             verify_status_panels(rpc, proc, log, args.output)
+        if args.verify_dashboard:
+            verify_dashboard(rpc, proc, log, args.output)
         if server is not None and server.poll() is not None:
             raise AssertionError("The stock server exited during the live database replay")
         print(f"UPSTREAM_NATIVE_DATABASE_REPLAY model=new3ds live={live} title={args.title} "
@@ -182,7 +202,10 @@ def main():
     mode.add_argument("--title", action="store_true", help="Open the native database from the title screen")
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16733)
+    parser.add_argument("--verify-dashboard", action="store_true", help="Exercise native Status tools")
     args = parser.parse_args()
+    if args.title and args.verify_dashboard:
+        parser.error("--verify-dashboard requires a gameplay session")
     args.output.mkdir(parents=True)
     replay(args)
 

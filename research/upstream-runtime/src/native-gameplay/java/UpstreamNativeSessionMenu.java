@@ -25,6 +25,7 @@ final class UpstreamNativeSessionMenu {
     private int selected, playerPage;
     private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingAdvanced, showingControls;
     private int controlFocus;
+    private boolean shortcut;
     private String notice = "";
 
     UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
@@ -60,11 +61,24 @@ final class UpstreamNativeSessionMenu {
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
         }
+        shortcut = false;
         selected = 0;
         notice = "";
         confirming = pending = null;
         confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = true;
+    }
+
+    void openShortcut(Action action, boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
+        show(multiplayer, campaign, canHost, hosting);
+        int index = actions.indexOf(action);
+        if (index < 0) {
+            close();
+            return;
+        }
+        shortcut = true;
+        selected = index;
+        activate();
     }
 
     boolean open() {
@@ -103,6 +117,7 @@ final class UpstreamNativeSessionMenu {
     void input(int pressed, int touch) {
         if (database.open()) {
             database.input(pressed, touch);
+            if (shortcut && !database.open()) close();
             return;
         }
         int x = touch & 0xffff, y = touch >>> 16;
@@ -129,7 +144,11 @@ final class UpstreamNativeSessionMenu {
             return;
         }
         if (showingPlayers) {
-            if (back) showingPlayers = false;
+            if (back) {
+                if (shortcut) close();
+                else showingPlayers = false;
+                return;
+            }
             if ((pressed & (1 << 5)) != 0 || (touch >= 0 && y >= 216 && x < 80)) playerPage--;
             if ((pressed & (1 << 4)) != 0 || (touch >= 0 && y >= 216 && x >= 240)) playerPage++;
             playerPage = Math.max(0, Math.min(playerPage, Math.max(0, mindustry.gen.Groups.player.size() - 1) / pageSize));
