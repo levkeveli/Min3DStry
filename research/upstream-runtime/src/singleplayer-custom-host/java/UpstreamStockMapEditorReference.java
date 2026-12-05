@@ -16,6 +16,7 @@ public final class UpstreamStockMapEditorReference {
     public static void main(String[] args) throws Exception {
         Fi source = new Fi(args[0]);
         Fi exported = new Fi(args[1]);
+        Fi processorExport = args.length > 2 ? new Fi(args[2]) : null;
         var session = UpstreamSinglePlayerSession.create(exported.parent(), "en");
         try {
             var editor = new Arm11MapEditor();
@@ -35,7 +36,7 @@ public final class UpstreamStockMapEditorReference {
             verifyNativeTools(editor);
             verifyEditorOverview(editor);
             verifyWorldProcessorTiles(editor);
-            verifyWorldProcessorPanel(editor, exported.sibling(exported.name() + ".mlog"));
+            verifyWorldProcessorPanel(editor, exported.sibling(exported.name() + ".mlog"), processorExport);
 
             var map = MapIO.createMap(source, true);
             verifyNativePicker(source);
@@ -90,7 +91,7 @@ public final class UpstreamStockMapEditorReference {
         if (editor.addWorldProcessor() != null) throw new AssertionError("A full synthetic map cannot add a processor");
         System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_TILES add=stock search=stock delete=stock full=protected");
     }
-    private static void verifyWorldProcessorPanel(Arm11MapEditor editor, Fi clipboard) throws Exception {
+    private static void verifyWorldProcessorPanel(Arm11MapEditor editor, Fi clipboard, Fi processorExport) throws Exception {
         editor.beginEdit(16, 16);
         var session = new UpstreamNativeEditorSession(editor, clipboard);
         session.show();
@@ -137,6 +138,10 @@ public final class UpstreamStockMapEditorReference {
         try {
             var file = temp.child("processors.msav");
             editor.export(file, "Processor Test");
+            if (processorExport != null) {
+                if (processorExport.exists()) throw new IllegalArgumentException("Fixture output already exists");
+                file.copyTo(processorExport);
+            }
             editor.beginEdit(MapIO.createMap(file, true));
             var reopened = editor.worldProcessors("3").get(0);
             if (reopened.iconTag != icon || !"3".equals(reopened.tag) || !nextProgram.equals(reopened.code)

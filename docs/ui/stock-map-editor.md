@@ -179,8 +179,12 @@ or Back cancels. D-pad and the footer move through pages.
 The grouped JVM fixture verifies button and touch selection, rename cancel
 and acceptance, icon selection and clearing, and canceled and confirmed
 deletion. It exports a new map through the stock map writer and reopens it
-with the name, icon code, edited program, and original links. The same fixture
-checks placement on the first available tile and rejects a full map.
+with the name, icon code, edited program, and original links. Unmodified
+PC Java v160.8 independently reopened the new 16×16 fixture and verified
+the name, stock icon code 59475, and program. Pass a third output filename
+to the stock editor JVM task to preserve this processor fixture for readback.
+The fixture also checks placement on the first available tile and rejects
+a full map.
 
 Run the editor verifier with `--native-world-processors` to collect the
 native icon picker screenshot and reopen the exported new map in stock

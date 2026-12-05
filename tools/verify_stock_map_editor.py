@@ -99,15 +99,21 @@ def verify_world_processors(args, proc, rpc, log, output, root):
     sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 85)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 30)
 
+    compare_world_processors(args.java, args.server, root / "maps/Edited-1.msav", icon)
+    print(f"[PASS] New 3DS World Processors name, icon {icon}, program and canceled delete reopened in stock Java",
+          flush=True)
+
+
+def compare_world_processors(java, server, exported, icon, map_size=200):
     with tempfile.TemporaryDirectory(prefix="m3ds-editor-processors-readback-") as temp:
         directory = Path(temp)
-        shutil.copyfile(root / "maps/Edited-1.msav", directory / "edited.msav")
+        shutil.copyfile(exported, directory / "edited.msav")
         script = f"""
             const file = Packages.arc.files.Fi.get('edited.msav');
             const map = Packages.mindustry.io.MapIO.createMap(file, true);
             Packages.mindustry.io.SaveIO.load(map.file);
             const tile = Vars.world.tile(0, 0);
-            if (map.width !== 200 || map.height !== 200 || String(tile.block().name) !== 'world-processor')
+            if (map.width !== {map_size} || map.height !== {map_size} || String(tile.block().name) !== 'world-processor')
                 throw 'PC did not reopen the new map with the stock processor';
             const build = tile.build;
             const savedIcon = String(build.iconTag);
@@ -117,9 +123,7 @@ def verify_world_processors(args, proc, rpc, log, output, root):
                 throw 'Name, icon or program differs after PC readback: ' + build.tag + ' ' + build.iconTag;
             return 'STOCK_EDITOR_PROCESSORS_REOPENED';
         """
-        stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_PROCESSORS_REOPENED")
-    print(f"[PASS] New 3DS World Processors name, icon {icon}, program and canceled delete reopened in stock Java",
-          flush=True)
+        stock_console(java, server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_PROCESSORS_REOPENED")
 
 
 def verify_picker(proc, rpc, log, output):
