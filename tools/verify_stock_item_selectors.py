@@ -85,7 +85,7 @@ def replay(args, model, fixture, live):
     sd = (output / "sdmc").resolve()
     save = sd / "3ds/min3dstry/singleplayer-save.msav"
     save.parent.mkdir(parents=True)
-    sp.stage_direct_startup(sd)
+    sp.stage_direct_startup(sd, legacy_controls=True)
     shutil.copyfile(fixture, save)
     movie = output / "selectors.ctm"
     buttons = {0: sp.KEY_X, 96: sp.KEY_START} if live else {89: sp.KEY_SELECT, 96: sp.KEY_START}
