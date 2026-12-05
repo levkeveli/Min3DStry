@@ -210,6 +210,7 @@ public final class UpstreamLiveNetworkProbe {
             Vars.mods = new Mods();
             Vars.universe = new Universe();
             Vars.pathfinder = new Pathfinder();
+            Vars.schematicDirectory = directory.child("schematics");
             Vars.assetCacheDirectory = directory.child("assetCache");
             var assets = new UpstreamServerAssets(Vars.assetCacheDirectory);
             Vars.assetCache = assets.cache;
