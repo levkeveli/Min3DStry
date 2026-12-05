@@ -108,6 +108,7 @@ def verify(args):
     virtual_sd = (args.output / "virtual-sd").resolve()
     endpoint = virtual_sd / "3ds/min3dstry/server-endpoint.txt"
     endpoint.parent.mkdir(parents=True)
+    sp.az.stage_legacy_controls(virtual_sd)
     endpoint.write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
     movie = args.output / "new3ds-live-crafting.ctm"
     write_controls_replay(movie, model=MODEL, unified_boot=True, stationary=True)
