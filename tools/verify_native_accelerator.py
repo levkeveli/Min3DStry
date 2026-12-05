@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from campaign_settings_fixture import stock_console
 from verify_upstream_factory_plans import write_movie
@@ -87,7 +88,15 @@ def execute(args):
         if args.verify_clouds and "UPSTREAM_WEATHER_TEXTURE name=clouds" not in arrival:
             raise AssertionError("The stock launch cloud texture was not loaded during the flight")
         sp._wait_for_log(log, emulator, r"(?s)UPSTREAM_ACCELERATOR_ARRIVAL.*?UPSTREAM_SP_READY", 30)
-        (args.output / "landing.png").write_bytes(rpc.screenshot(res_scale=1))
+        deadline = time.monotonic() + 12
+        while True:
+            landing = rpc.screenshot(res_scale=1)
+            if sp.az.inspect_png(landing)["top_distinct_colors"] >= 8:
+                (args.output / "landing.png").write_bytes(landing)
+                break
+            if time.monotonic() >= deadline:
+                raise AssertionError("The destination world did not draw after landing")
+            time.sleep(0.2)
         if desktop is not None:
             desktop.wait(timeout=55)
             if (desktop.returncode != 0 or "STOCK_DESKTOP_ACCELERATOR_ARRIVAL" not in

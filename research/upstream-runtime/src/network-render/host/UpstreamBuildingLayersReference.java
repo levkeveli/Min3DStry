@@ -2166,9 +2166,12 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
     private void verifyAcceleratorTakeoff(UpstreamTerrainDrawProbe.Viewport viewport) {
         var block = (Accelerator)Blocks.interplanetaryAccelerator;
         var building = (AcceleratorBuild)block.newBuilding();
+        building.block = block;
         building.team = Team.sharded;
         building.x = viewport.width() * Vars.tilesize / 2f;
         building.y = viewport.height() * Vars.tilesize / 2f;
+        building.tile = Vars.world.tileWorld(building.x, building.y);
+        building.progress = 1f;
         var shadow = Core.atlas.find("circle-shadow");
         if (!block.selectArrowRegion.found() || !block.launchBlock.region.found() || !shadow.found()) {
             throw new AssertionError("Packaged atlas is missing stock Accelerator flight assets");
@@ -2176,6 +2179,14 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         var previousCamera = Core.camera;
         var previousCloudColor = Vars.state.rules.cloudColor;
         try {
+            sprites.clear();
+            if (!UpstreamSinglePlayerApp.supportsBuildingDraw(building)
+                    || !UpstreamRenderedNetworkProbe.supportsBuildingDraw(building)) {
+                throw new AssertionError("Both native world passes must draw the stock Accelerator pad");
+            }
+            viewport.draw(building::draw);
+            requireRegion(block.region);
+            requireRegion(block.arrowRegion);
             sprites.clear();
             float charge = block.chargeDuration * 0.8f;
             viewport.draw(() -> building.drawHandheldLaunch(charge, building.handheldLaunchZoom(charge)));
@@ -2204,7 +2215,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
             if (Math.abs(cloudSpan - expectedUvSpan) > 0.0001f) {
                 throw new AssertionError("Stock launch clouds did not preserve the camera UV span: " + cloudSpan);
             }
-            System.out.println("UPSTREAM_ACCELERATOR_VISUALS charge=stock core=stock camera=stock clouds=stock");
+            System.out.println("UPSTREAM_ACCELERATOR_VISUALS pad=stock charge=stock core=stock camera=stock clouds=stock");
         } finally {
             Core.camera = previousCamera;
             Vars.state.rules.cloudColor = previousCloudColor;

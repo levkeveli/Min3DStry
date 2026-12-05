@@ -371,7 +371,8 @@ public final class UpstreamSinglePlayerApp {
                 acceleratorFlight = null;
                 campaignSlot = null;
                 Sector destination = flight.destination();
-                drawCampaignRows(Core.bundle.get("loading"), List.of(Strings.stripColors(destination.name())),
+                drawCampaignRows(Strings.stripColors(Core.bundle.get("loading")),
+                    List.of(Strings.stripColors(destination.name())),
                     -1, false, false);
                 saveFile = session.landAccelerator(flight.request.source(), destination, flight.cargo);
                 campaignSlot = saveFile;
@@ -3026,6 +3027,7 @@ public final class UpstreamSinglePlayerApp {
             || UpstreamBuildingLayers.supportsMaterialDraw(block) || block instanceof Wall
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
             || block instanceof BaseTurret
+            || block == Blocks.interplanetaryAccelerator
             || block == Blocks.overdriveProjector
             || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
             || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);

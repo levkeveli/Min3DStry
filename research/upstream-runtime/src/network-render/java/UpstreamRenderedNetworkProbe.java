@@ -664,6 +664,7 @@ public final class UpstreamRenderedNetworkProbe {
             || UpstreamBuildingLayers.supportsMaterialDraw(block) || block == Blocks.copperWall
             || block == Blocks.berylliumWall || block == Blocks.copperWallLarge
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
+            || block == Blocks.interplanetaryAccelerator
             || block == Blocks.overdriveProjector
             || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
             || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);

@@ -1,6 +1,24 @@
 --- a/mindustry/world/blocks/campaign/Accelerator.java
 +++ b/mindustry/world/blocks/campaign/Accelerator.java
-@@ -261,32 +261,38 @@
+@@ -189,9 +189,14 @@
+                         Draw.color(Pal.accent, heat);
+
+                         for(TextureRegion region : launchBlock.getGeneratedIcons()){
+-                            Shaders.blockbuild.region = region;
+-                            Shaders.blockbuild.time = time;
+-                            Shaders.blockbuild.progress = progress;
++                            if(Shaders.blockbuild != null){
++                                Shaders.blockbuild.region = region;
++                                Shaders.blockbuild.time = time;
++                                Shaders.blockbuild.progress = progress;
++                            }else{
++                                // Where the stock GL build shader is unavailable, keep the original parts.
++                                Draw.color(Color.white, Mathf.clamp(progress));
++                            }
+
+                             Draw.rect(region, x, y);
+                             Draw.flush();
+@@ -261,32 +266,38 @@
              if(!canLaunch()) return;
 
              ui.planet.showPlanetLaunch(state.rules.sector, launchCandidates == null ? state.rules.sector.planet.launchCandidates : launchCandidates, sector -> {
@@ -57,7 +75,7 @@
          }
 
          @Override
-@@ -334,10 +340,7 @@
+@@ -334,10 +345,7 @@
          public void beginLaunch(boolean launching){
              if(!launching) return;
 
@@ -69,7 +87,7 @@
              float margin = 30f;
 
              Image image = new Image();
-@@ -353,6 +356,22 @@
+@@ -353,6 +361,22 @@
                  }
              });
              Core.scene.add(image);
@@ -92,7 +110,7 @@
              chargeSound.at(this);
              constructSound.at(this);
 
-@@ -415,15 +434,15 @@
+@@ -415,15 +439,15 @@
 
          @Override
          public void updateLaunch(){
@@ -117,7 +135,7 @@
                  if(Mathf.chanceDelta(lightningLaunchChance * Interp.pow3In.apply(chargeFout))){
                      float a = Mathf.random(360f);
                      lightningSound.at(this, 1f + Mathf.range(0.1f), lightningSoundVolume);
-@@ -447,61 +466,100 @@
+@@ -447,61 +471,100 @@
 
              float fout = 1f - fin;
              float scl = Scl.scl(4f) / cameraScl;
@@ -267,7 +285,7 @@
              //fade out rings during launch.
              chargeFout = Mathf.clamp(chargeFout - fout * 2f);
 
-@@ -557,9 +615,12 @@
+@@ -557,9 +620,12 @@
 
          protected void drawLanding(float fin, float x, float y){
              float rawTime = launchDuration() - renderer.getLandTime();
@@ -282,7 +300,7 @@
              float shake = 0f;
              float s = launchBlock.region.width * launchBlock.region.scl() * scl * 3.6f * Interp.pow2Out.apply(fout);
              float rotation = Interp.pow2In.apply(fout) * 135f;
-@@ -570,7 +631,7 @@
+@@ -570,7 +636,7 @@
              float thrusterSize = Mathf.sample(CoreBlock.thrusterSizes, fin);
 
              //when launching, thrusters stay out the entire time.

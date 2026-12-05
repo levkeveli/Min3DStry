@@ -731,7 +731,18 @@ from `runGraphicalCampaignPresetMapsJvm`. Use `--verify-visuals --verify-clouds`
 to capture the charge and liftoff screens and check the packaged cloud texture.
 Use `--desktop-jar` with the official v160.8 client to check that the PC player
 arrives with the same connection and sees the stock core and cargo.
-Native and PC replay results remain tracked in
+The initial New 3DS Azahar replay at `68b053b3` used ROM SHA-256
+`3fee82728a9c3431b5c04ab00c2d9dccf0fa0fcbc403abe863e6b9a38dab95cf`.
+It confirmed one launch from Ground Zero to Serpulo sector 0. The unmodified
+v160.8 Java release reopened the destination save with a Core Nucleus and
+seven coal. [Initial ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47552578508).
+
+The linked world renderer draws the stock pad and arrows in single-player and
+live sessions. When the desktop build shader is unavailable, it composites
+the original core sprites with the current build progress as alpha. The
+renderer JVM test checks the pad and arrows in the packaged atlas.
+
+The latest native visual and PC connection results remain tracked in
 [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 
 ## Remaining campaign verification
