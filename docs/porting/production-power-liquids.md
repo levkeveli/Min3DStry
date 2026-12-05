@@ -116,10 +116,55 @@ acceptance run. Keyed consumer and generator bars use the same stock
 
 ## Remaining Scope for Issue #39
 
-Software scope is closed. The two remaining items need physical New Nintendo
-3DS/2DS hardware and are tracked in
-[hardware-test-queue.md](../hardware-test-queue.md); they do not gate the
-software gauge:
+Software scope is closed. Physical New Nintendo 3DS/2DS verification of
+production, power and liquid execution is tracked in the
+[hardware test queue](../hardware-test-queue.md).
 
-- Reduce the ARM11 footprint within the Old 3DS XL (`64 MiB` AppMem) budget.
-- Verify production, power and liquid execution on physical New Nintendo 3DS/2DS hardware.
+## Stock display preferences
+
+The Graphics preferences for power, unit and bridge laser opacity feed
+the original v160.8 renderer fields. Changing them changes the stock draw
+calls for visible connections without changing the simulation.
+
+Block Status uses the original status icon and color reported by each
+eligible allied consumer building. The icon fades according to the
+upstream threshold for the projected world scale on each display. Enemy
+buildings do not show status icons.
+
+In World with Inspect selected, placing the cursor over a visible allied
+turret draws its stock range outline. **Map → Options → Turret ranges**
+toggles the outline. Build previews, modal panels and other teams' units
+do not use this cursor overlay.
+
+The grouped stock JVM test checks visible and hidden power lasers, the
+allied status icon, the stock fade, and the allied turret range. The replay
+compares Graphics preferences and the Map range toggle against the same original
+Glacier fixture in New 3DS Azahar.
+
+```sh
+python3 tools/verify_offline_power_buildings.py --overlays --ranges \
+  --rom upstream-probe.3dsx --server server-release.jar --output graphics-overlays
+```
+
+### New 3DS overlay replay
+
+The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47537295828)
+compiled revision `7db3da366a3edf2ae965319d2b6e4aac8783f8a2`. New 3DS Azahar
+used ROM SHA-256 `dfbe1d4a6d2ee254d6320a633eabe5ee09ed342c66f9f1b74891cc1ab5c01dff`.
+The linked World views showed the status diamond and the stock node link with
+their settings enabled. With the same Glacier save and the settings disabled,
+the linked views omitted both overlays. The top-screen samples changed by
+108 pixels at the status marker and 44 pixels along the power link.
+
+| Overlays disabled | Overlays enabled |
+| --- | --- |
+| ![Stock Glacier with both overlays disabled](evidence/native-graphics-overlays/overlays-hidden.png) | ![Stock status markers and node link on both world views](evidence/native-graphics-overlays/overlays-shown.png) |
+
+At 0.5×, the replay selected the allied Duo by touch, opened Map Options,
+and disabled **Turret ranges** by touch. Returning to World held the same
+zoom and camera, and the projected range outline cleared. The sampled arc
+contained 528 changed pixels. The SD settings file recorded the disabled value.
+
+| Selected Duo at 0.5× | Map Options after disabling | World with the range hidden |
+| --- | --- | --- |
+| ![Visible stock Duo range on both linked views](evidence/native-graphics-overlays/range-shown.png) | ![Bottom-screen option shows Turret ranges hidden](evidence/native-graphics-overlays/range-toggle.png) | ![The same part of Glacier without the range outline](evidence/native-graphics-overlays/range-hidden.png) |

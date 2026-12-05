@@ -9,6 +9,7 @@ import port.render.WeatherNoiseTexture;
 import port.logic.UpstreamClientLogic;
 import port.audio.Arm11AudioReference;
 import arc.Core;
+import arc.Settings;
 import arc.audio.AudioBus;
 import arc.audio.Sound;
 import arc.files.Fi;
@@ -44,6 +45,7 @@ import mindustry.Vars;
 import mindustry.ui.Fonts;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
+import mindustry.core.Renderer;
 import mindustry.content.Fx;
 import mindustry.content.Items;
 import mindustry.content.StatusEffects;
@@ -412,10 +414,104 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         target.verifyClientEffects(viewport);
         target.verifyTurretBeamBullets(viewport, viewer);
         target.verifyClientStatus(viewer);
+        target.verifyGraphicsOverlays(layers, viewport, viewer);
         verifyPositionalAudioDispatch();
         Arm11AudioReference.verifyStockRegistry();
         UpstreamPuddleReference.verify();
         UpstreamWeatherLayersReference.verify();
+    }
+
+    private void verifyGraphicsOverlays(UpstreamBuildingLayers layers, UpstreamTerrainDrawProbe.Viewport viewport,
+                                        Team viewer) {
+        var previousSettings = Core.settings;
+        float previousLaser = Renderer.laserOpacity;
+        float previousUnitLaser = Renderer.unitLaserOpacity;
+        float previousBridge = Renderer.bridgeOpacity;
+        var local = Vars.world.tile(34, 33);
+        var enemy = Vars.world.tile(38, 33);
+        var node = Vars.world.tile(31, 34);
+        var connected = Vars.world.tile(31, 38);
+        local.setBlock(Blocks.graphitePress, viewer, 0);
+        enemy.setBlock(Blocks.graphitePress, Team.crux, 0);
+        node.setBlock(Blocks.powerNode, viewer, 0);
+        connected.setBlock(Blocks.powerNode, viewer, 0);
+        node.build.power.links.addUnique(connected.pos());
+        connected.build.power.links.addUnique(node.pos());
+        viewport.moveTo(24, 30);
+        try {
+            Core.settings = new Settings();
+            Core.settings.put("lasersopacity", 0);
+            Core.settings.put("unitlaseropacity", 30);
+            Core.settings.put("bridgeopacity", 65);
+            Core.settings.put("blockstatus", false);
+            var laser = ((PowerNode)Blocks.powerNode).laser;
+            sprites.clear();
+            solidQuads.clear();
+            layers.render(viewport, viewer, build -> build.block == Blocks.graphitePress || build.block == Blocks.powerNode);
+            if (statusDiamond(local.build) || statusDiamond(enemy.build)
+                    || sprites.stream().anyMatch(sprite -> matchesRegion(sprite, laser))
+                    || Renderer.laserOpacity != 0f || Renderer.unitLaserOpacity != 0.3f || Renderer.bridgeOpacity != 0.65f) {
+                throw new AssertionError("Stock graphics preferences did not hide status and power links or apply opacity");
+            }
+
+            Core.settings.put("blockstatus", true);
+            Core.settings.put("lasersopacity", 100);
+            sprites.clear();
+            solidQuads.clear();
+            layers.render(viewport, viewer, build -> build.block == Blocks.graphitePress || build.block == Blocks.powerNode);
+            boolean alliedStatus = statusDiamond(local.build), enemyStatus = statusDiamond(enemy.build);
+            boolean hasLaser = sprites.stream().anyMatch(sprite -> matchesRegion(sprite, laser));
+            if (!alliedStatus || enemyStatus || !hasLaser || Renderer.laserOpacity != 1f) {
+                throw new AssertionError("Expected the stock allied status and visible laser: allied=" + alliedStatus
+                    + " enemy=" + enemyStatus + " laser=" + hasLaser + " opacity=" + Renderer.laserOpacity);
+            }
+            if (UpstreamBuildingLayers.stockStatusAlpha(0.625f) != 0f
+                    || Math.abs(UpstreamBuildingLayers.stockStatusAlpha(0.9f) - 0.5f) > 0.001f) {
+                throw new AssertionError("Stock status should fade with the rendered view scale");
+            }
+            verifyRangeOverlay(viewer);
+            System.out.println("UPSTREAM_STOCK_GRAPHICS_OVERLAYS status=allied stockLaser=visible-hidden fade=stock");
+        } finally {
+            Core.settings = previousSettings;
+            Renderer.laserOpacity = previousLaser;
+            Renderer.unitLaserOpacity = previousUnitLaser;
+            Renderer.bridgeOpacity = previousBridge;
+        }
+    }
+
+    private void verifyRangeOverlay(Team viewer) {
+        var previousPlayer = Vars.player;
+        Vars.player = Player.create();
+        Vars.player.team(viewer);
+        try {
+            var allied = Vars.world.tile(32, 33);
+            var enemy = Vars.world.tile(32, 37);
+            allied.setBlock(Blocks.duo, viewer, 0);
+            enemy.setBlock(Blocks.duo, Team.crux, 0);
+            solidQuads.clear();
+            UpstreamNativeRangeOverlay.draw(allied);
+            int rangeQuads = solidQuads.size();
+            if (rangeQuads == 0) throw new AssertionError("Expected the stock allied range outline");
+            UpstreamNativeRangeOverlay.draw(enemy);
+            Core.settings.put("new3ds-show-turret-ranges", false);
+            UpstreamNativeRangeOverlay.draw(allied);
+            if (solidQuads.size() != rangeQuads) {
+                throw new AssertionError("Opponent and disabled ranges must stay hidden");
+            }
+            System.out.println("UPSTREAM_STOCK_TURRET_RANGE allied=visible enemy=hidden disabled=hidden");
+        } finally {
+            Vars.player = previousPlayer;
+        }
+    }
+
+    private boolean statusDiamond(Building build) {
+        float offset = (build.block.size - 1f) * Vars.tilesize / 2f;
+        float x = build.x + offset, y = build.y - offset;
+        int expected = Float.floatToRawIntBits(build.status().color.toFloatBits()) & 0xffffff;
+        return sprites.stream().anyMatch(sprite ->
+            Math.abs(sprite.x() - x) < 0.001f && Math.abs(sprite.y() - y) < 0.001f
+                && sprite.rotation() == 45f && matchesRegion(sprite, Core.atlas.white())
+                && (sprite.color() & 0xffffff) == expected);
     }
 
     private void verifyTeamPingDrawing() {

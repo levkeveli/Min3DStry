@@ -12,6 +12,7 @@ import port.input.SelectGesture;
 
 /** Independent map camera with a View action for the linked world camera. */
 final class UpstreamLinkedMap {
+    private static final int optionCount = 6;
     private final UpstreamMinimapView map = new UpstreamMinimapView();
     private int x, y;
     private final FloatSeq pingMarkers = new FloatSeq();
@@ -138,9 +139,9 @@ final class UpstreamLinkedMap {
             return;
         }
         int step = bit(pressed, 7) - bit(pressed, 6);
-        optionFocus = Math.floorMod(optionFocus + step, 5);
+        optionFocus = Math.floorMod(optionFocus + step, optionCount);
         int row = (py - 54) / 26;
-        boolean tapped = touch >= 0 && px >= 8 && px < 312 && py >= 54 && row < 5 && py < 54 + row * 26 + 24;
+        boolean tapped = touch >= 0 && px >= 8 && px < 312 && py >= 54 && row < optionCount && py < 54 + row * 26 + 24;
         if (tapped) optionFocus = row;
         if (!tapped && (pressed & 1) == 0) return;
         switch (optionFocus) {
@@ -156,13 +157,15 @@ final class UpstreamLinkedMap {
                 }
             }
             case 4 -> UpstreamNativePing.editAndSend(Vars.world.tile(x, y), editor);
+            case 5 -> UpstreamNativeRangeOverlay.toggle();
         }
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
         if (options) {
             target.linkedSession(List.of("Zoom out", "Zoom in", "Centre map on player",
-                UpstreamWorldPings.enabled() ? "Team pings shown" : "Team pings hidden", "Ping with text"),
+                UpstreamWorldPings.enabled() ? "Team pings shown" : "Team pings hidden", "Ping with text",
+                UpstreamNativeRangeOverlay.enabled() ? "Turret ranges shown" : "Turret ranges hidden"),
                 "Map options", "", optionFocus, false, false, "", false);
             target.linkedTabs(-1);
             return;

@@ -2,6 +2,7 @@ import arc.Core;
 import arc.graphics.Blending;
 import arc.graphics.g2d.Draw;
 import arc.graphics.g2d.Fill;
+import arc.math.Mathf;
 import arc.struct.IntSet;
 import arc.struct.ObjectSet;
 import arc.struct.Seq;
@@ -17,6 +18,8 @@ import mindustry.gen.Unit;
 import mindustry.graphics.BuildingCacheLayer;
 import mindustry.graphics.CacheLayer;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Lod;
+import mindustry.core.Renderer;
 import mindustry.type.Category;
 import mindustry.type.UnitType;
 import mindustry.world.Block;
@@ -79,6 +82,7 @@ final class UpstreamBuildingLayers {
     }
 
     void render(UpstreamTerrainDrawProbe.Viewport viewport, Team viewer, Predicate<Building> supported) {
+        applyStockOpacities();
         int right = Math.min(viewport.left + viewport.width(), Vars.world.width());
         int top = Math.min(viewport.bottom + viewport.height(), Vars.world.height());
         boolean live = Vars.net != null && Vars.net.client();
@@ -135,6 +139,7 @@ final class UpstreamBuildingLayers {
                 if (!build.block.drawDynamic) drawCracks(build);
             }
             drawTurrets(visible);
+            drawStockStatus(visible, viewport, viewer);
             drawLights(visible, viewport);
         } finally {
             try {
@@ -142,6 +147,38 @@ final class UpstreamBuildingLayers {
             } finally {
                 visible.clear();
             }
+        }
+    }
+
+    private static void applyStockOpacities() {
+        var settings = Core.settings;
+        if (settings == null) return;
+        Renderer.laserOpacity = settings.getInt("lasersopacity", 100) / 100f;
+        Renderer.unitLaserOpacity = settings.getInt("unitlaseropacity", 100) / 100f;
+        Renderer.bridgeOpacity = settings.getInt("bridgeopacity", 100) / 100f;
+    }
+
+    static float stockStatusAlpha(float pixelsPerWorldUnit) {
+        // Same second level of detail as the pinned upstream Lod.update().
+        return Lod.disable ? 1f : Mathf.clamp((pixelsPerWorldUnit - 0.8f) / 0.2f);
+    }
+
+    private static void drawStockStatus(Seq<Building> visible, UpstreamTerrainDrawProbe.Viewport viewport, Team viewer) {
+        if (Core.settings == null || !Core.settings.getBool("blockstatus", false)) return;
+        float alpha = stockStatusAlpha(viewport.pixelsPerWorldUnit());
+        if (alpha < 1f / 255f) return;
+        float previous = Lod.alpha2;
+        Lod.alpha2 = alpha;
+        try {
+            // The upstream BlockRenderer puts only the player's consumer buildings in this pass.
+            for (var build : visible) {
+                if (build.team == viewer && build.block.hasConsumers && !build.inFogTo(viewer)) {
+                    build.drawStatus();
+                }
+            }
+        } finally {
+            Lod.alpha2 = previous;
+            Draw.reset();
         }
     }
 

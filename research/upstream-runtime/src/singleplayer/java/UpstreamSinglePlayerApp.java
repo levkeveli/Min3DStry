@@ -2670,6 +2670,7 @@ public final class UpstreamSinglePlayerApp {
         if (acceleratorFlight != null) acceleratorFlight.drawClouds();
         if (!showHud) {
             port.render.UpstreamBuildingLights.end();
+            linkedView.drawSelectionRange();
             return;
         }
         var orders = buildingControls.orders();
