@@ -2556,6 +2556,20 @@ public final class UpstreamNativeDraftReference {
         require(contents[0].equals(IntSeq.with(unit.id)) && contents[9] == null,
             "Recalling the restored group selects the original live unit");
 
+        var preferences = new UpstreamNativeSessionSettings();
+        preferences.show(Core.settings);
+        preferences.input(1, -1);
+        preferences.input(1 << 4, -1);
+        preferences.input(0, touch(160, 138));
+        require(!Core.settings.getBool("distinctcontrolgroups", true), "Native Settings can allow membership in multiple groups");
+        command.input(1 << 4, -1, view);
+        command.input(0, touch(160, 164), view);
+        contents = JsonIO.read(IntSeq[].class, saves.get(3));
+        require(contents[0].equals(IntSeq.with(unit.id)) && contents[9].equals(contents[0]),
+            "With the stock distinct groups option off, both groups retain the selected unit");
+        preferences.input(0, touch(160, 138));
+        preferences.close();
+
         command.reset();
         command.restoreGroups("null");
         command.enter();
@@ -2563,7 +2577,7 @@ public final class UpstreamNativeDraftReference {
         command.input(0, touch(160, 112), view);
         command.input(0, touch(160, 60), view);
         command.input(0, touch(160, 86), view);
-        require(saves.size() == 3, "A new world without saved groups cannot reuse a previous selection");
+        require(saves.size() == 4, "A new world without saved groups cannot reuse a previous selection");
         System.out.println("UPSTREAM_NATIVE_COMMAND_GROUPS slots=10 stock=ok distinct=ok recall=ok new-world=empty");
     }
 
