@@ -90,6 +90,7 @@ def replay(args, model, azahar, config, log):
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
+    sp.az.stage_legacy_controls(sd)
     source = root / "editor-map.msav"
     shutil.copyfile(args.map, source)
     if args.trace_undo:
