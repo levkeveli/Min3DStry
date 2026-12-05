@@ -248,6 +248,8 @@ def main():
                 166: (235, 74), 174: (160, 91), 182: (160, 91), 190: (160, 195),
                 197: (160, 142), 204: (160, 170), 211: (160, 116), 219: (160, 142)}
     if args.inspect_only:
+        # Both launch routes are ready before the first Inspect-only input.
+        delay = 0
         seconds = 155
         buttons = {65: sp.KEY_X, 90: sp.KEY_B, 97: sp.KEY_B, 104: sp.KEY_RIGHT,
                    114: sp.KEY_B, 122: sp.KEY_B, 140: sp.KEY_B}

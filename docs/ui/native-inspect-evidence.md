@@ -41,5 +41,11 @@ Inspect footer reopened the same tile. Reproduce with
 
 ![Core Shard actions and their availability on the lower screen](evidence/native-inspect/core-actions.png)
 
-The integrated build and connected stock-server replay remain separate
-checks. Physical New 3DS verification is pending.
+The [integrated ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47446862785)
+used revision `1471d52a` and ROM SHA-256
+`18D2FD3FC1EAE921C4E0D169F10ABE87AD7FB107C40091765D90F858926601E9`.
+In a stock v160.8 Java server session, X and the touch footer both inspected
+(81, 26). The lower screen showed the stock Ice reader and the Actions page.
+Physical New 3DS verification is pending.
+
+![Stock Glacier terrain details while connected to a Java server](evidence/native-inspect/live-glacier-detail.png)
