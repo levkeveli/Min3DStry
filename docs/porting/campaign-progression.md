@@ -624,6 +624,20 @@ asserts the generic saves are not treated as sector remaps. It then launches the
 sector, wave and `150x250` world are restored. The graphical startup uses the
 same stock sector world context when resuming actual PC campaign saves.
 
+## Native Launch Pad destinations
+
+In an offline or hosted campaign, open Inspect Actions and choose Configure
+on an allied Launch Pad or Advanced Launch Pad. D-pad or touch selects a
+sector with a base on the active planet. Apply changes the current
+sector's export destination and keeps the player in the current sector.
+Cancel preserves the previous destination.
+
+Both Launch Pad variants use the stock sector destination and persistence
+format. Applying refreshes the previous destination's import rates.
+The form rechecks the destination still has a base and the current sector
+still matches the one where the form opened. Joined clients cannot change
+campaign export routes.
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,
