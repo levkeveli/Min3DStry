@@ -174,3 +174,9 @@ discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
 and confirmed the author, the horizontal line from (75, 125) to (80, 125),
 and the original floor at the off-axis endpoint (80, 128). The input map
 remained unchanged. Physical verification remains pending.
+
+The grouped JVM editor reference also passed on main at `d73a0171`
+with these changes applied. It exercised the stock modes, pencil drag
+and undo, independent overview zoom, and a staged line surviving overview
+navigation. It reopened the exported Glacier map at its original 150×250
+dimensions.
