@@ -16,6 +16,19 @@ from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
 
 
+def capture_editor_palette(rpc, destination):
+    # The first catalog icon is centered at x=64 on the stacked lower screen.
+    samples = tuple((x, y) for x in range(57, 72) for y in range(299, 314))
+    deadline = time.monotonic() + 6
+    while time.monotonic() < deadline:
+        screenshot = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(screenshot, samples)
+        if (colors["width"], colors["height"]) == (400, 480) and len(set(colors["samples"].values())) >= 4:
+            destination.write_bytes(screenshot)
+            return
+        time.sleep(0.1)
+    raise AssertionError("The stock block icons were not visible in the editor palette")
+
 def capture_editor_keyboard(rpc, destination, timeout):
     # Sample the inside of all ten top-row key cells, in native stacked mode.
     keys = tuple((42 + 32 * column, 306) for column in range(10))
@@ -432,7 +445,7 @@ def replay(args, model, azahar, config, log):
             (output / "before.png").write_bytes(rpc.screenshot())
             if args.native_paint:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PALETTE open=true", 120)
-                capture(rpc, output / "editor-palette.png", (49, 271), 5)
+                capture_editor_palette(rpc, output / "editor-palette.png")
                 replacement = "crater-stone"
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BLOCK block=crater-stone\b", 30)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BRUSH radius=2\.0\b", 35)
