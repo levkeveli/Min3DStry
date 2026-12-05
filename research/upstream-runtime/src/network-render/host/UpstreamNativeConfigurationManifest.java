@@ -11,6 +11,7 @@ import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.type.UnitType;
 import mindustry.world.Block;
+import mindustry.world.blocks.campaign.Accelerator;
 import mindustry.world.blocks.campaign.LaunchPad;
 import mindustry.world.blocks.defense.TargetDummy;
 import mindustry.world.blocks.logic.CanvasBlock;
@@ -45,7 +46,9 @@ final class UpstreamNativeConfigurationManifest {
             }
             fields.sort(Comparator.comparing(Field::type));
             if (fields.isEmpty()) {
-                String route = block instanceof LaunchPad ? "Campaign export destination" : "No native Configure form";
+                String route = "No native Configure form";
+                if (block instanceof LaunchPad) route = "Campaign export destination";
+                if (block instanceof Accelerator) route = "Inspect Actions / Launch / Campaign destination";
                 fields.add(new Field("Stock configuration action", route));
             }
             for (var field : fields) {

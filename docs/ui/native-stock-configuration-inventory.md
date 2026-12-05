@@ -38,7 +38,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | hyper-processor | String | Ignored by stock callback for non-privileged blocks |
 | hyper-processor | byte[] | Logic editor Apply |
 | illuminator | Integer | Light color |
-| interplanetary-accelerator | Stock configuration action | No native Configure form |
+| interplanetary-accelerator | Stock configuration action | Inspect Actions / Launch / Campaign destination |
 | inverted-sorter | Item | Item selection |
 | inverted-sorter | void | Clear selection where listed |
 | item-source | Item | Item selection |
