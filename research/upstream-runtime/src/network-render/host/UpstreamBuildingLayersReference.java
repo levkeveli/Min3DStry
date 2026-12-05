@@ -464,12 +464,38 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
                     || Math.abs(UpstreamBuildingLayers.stockStatusAlpha(0.9f) - 0.5f) > 0.001f) {
                 throw new AssertionError("Stock status should fade with the rendered view scale");
             }
+            verifyRangeOverlay(viewer);
             System.out.println("UPSTREAM_STOCK_GRAPHICS_OVERLAYS status=allied stockLaser=visible-hidden fade=stock");
         } finally {
             Core.settings = previousSettings;
             Renderer.laserOpacity = previousLaser;
             Renderer.unitLaserOpacity = previousUnitLaser;
             Renderer.bridgeOpacity = previousBridge;
+        }
+    }
+
+    private void verifyRangeOverlay(Team viewer) {
+        var previousPlayer = Vars.player;
+        Vars.player = Player.create();
+        Vars.player.team(viewer);
+        try {
+            var allied = Vars.world.tile(32, 33);
+            var enemy = Vars.world.tile(32, 37);
+            allied.setBlock(Blocks.duo, viewer, 0);
+            enemy.setBlock(Blocks.duo, Team.crux, 0);
+            solidQuads.clear();
+            UpstreamNativeRangeOverlay.draw(allied);
+            int rangeQuads = solidQuads.size();
+            if (rangeQuads == 0) throw new AssertionError("Expected the stock allied range outline");
+            UpstreamNativeRangeOverlay.draw(enemy);
+            Core.settings.put("new3ds-show-turret-ranges", false);
+            UpstreamNativeRangeOverlay.draw(allied);
+            if (solidQuads.size() != rangeQuads) {
+                throw new AssertionError("Opponent and disabled ranges must stay hidden");
+            }
+            System.out.println("UPSTREAM_STOCK_TURRET_RANGE allied=visible enemy=hidden disabled=hidden");
+        } finally {
+            Vars.player = previousPlayer;
         }
     }
 

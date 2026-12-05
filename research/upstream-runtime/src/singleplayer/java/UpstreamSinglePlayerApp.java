@@ -2117,6 +2117,7 @@ public final class UpstreamSinglePlayerApp {
         if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
         if (!showHud) {
             port.render.UpstreamBuildingLights.end();
+            linkedView.drawSelectionRange();
             return;
         }
         var orders = buildingControls.orders();

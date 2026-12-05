@@ -484,6 +484,7 @@ public final class UpstreamRenderedNetworkProbe {
         if (!showHud) {
             weatherLayers.drawOver();
             port.render.UpstreamBuildingLights.end();
+            linkedView.drawSelectionRange();
             return;
         }
         float displayScale = 240f / (viewport.height() * Vars.tilesize);

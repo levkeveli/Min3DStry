@@ -8,7 +8,7 @@ import time
 
 import verify_upstream_singleplayer as singleplayer
 from verify_offline_material_buildings import capture, changed_pixels
-from verify_upstream_factory_plans import start_server, stock_command
+from verify_upstream_factory_plans import start_server, stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for, write_controls_replay
 from verify_upstream_singleplayer import az
 
@@ -149,6 +149,8 @@ def create_display_fixture(args):
             }
             if (!a.build.power.links.contains(b.pos())) throw 'Stock node link missing';
             Vars.world.tile(79,24).setBlock(Blocks.graphitePress,team,0);
+            Vars.world.tile(78,25).setBlock(Blocks.duo,team,0);
+            if (Blocks.duo.range !== 160) throw 'Stock Duo range changed';
             return 'STOCK_DISPLAY_OVERLAY_FIXTURE';
         """
         stock_command(server, log, 'js (()=>{' + ' '.join(script.splitlines()) + '})()',
@@ -160,9 +162,7 @@ def create_display_fixture(args):
     return work / "config/saves/overlays.msav"
 
 
-def verify_display_overlays(args, azahar):
-    save = create_display_fixture(args)
-
+def verify_display_overlays(args, azahar, save):
     # v160.8 Arc Settings writes a count, UTF keys, then typed values.
     def preferences(show):
         return (struct.pack(">IH", 2, len("blockstatus")) + b"blockstatus"
@@ -182,6 +182,63 @@ def verify_display_overlays(args, azahar):
         print(f"UPSTREAM_STOCK_GRAPHICS_OVERLAY_PIXELS {name}={changed}", flush=True)
 
 
+def verify_range_options(args, azahar, save):
+    out = args.output / "range-options"
+    sd = (out / "sdmc").resolve()
+    app = sd / "3ds/min3dstry"
+    app.mkdir(parents=True)
+    singleplayer.stage_direct_startup(sd)
+    (app / "native-view.txt").touch()
+    shutil.copyfile(save, app / "singleplayer-save.msav")
+    movie = out / "range-options.ctm"
+    write_movie(movie, "new3ds", seconds=140, buttons={
+        55: singleplayer.KEY_SELECT | (1 << 9), 80: singleplayer.KEY_SELECT,
+        89: singleplayer.KEY_Y, 108: singleplayer.KEY_B, 117: singleplayer.KEY_B,
+    }, taps={67: (136, 128), 98: (160, 195)})
+    config, log = az.resolve_azahar_paths(azahar)
+    originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
+    proc = rpc = None
+    try:
+        storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
+                          encoding="utf-8")
+        proc, rpc = singleplayer._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
+        singleplayer._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_CURSOR x=78 y=25 factor=0\.5", 135)
+        time.sleep(1.2)
+        shown = out / "range-shown.png"
+        shown.write_bytes(rpc.screenshot(res_scale=1))
+        singleplayer._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TURRET_RANGES enabled=false", 70)
+        singleplayer._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP open=false", 45)
+        time.sleep(1.2)
+        hidden = out / "range-hidden.png"
+        hidden.write_bytes(rpc.screenshot(res_scale=1))
+        # The upper camera projects the Duo at (170, 130) with a 200px range.
+        # Its right-hand arc stays clear of the fixture's other overlays.
+        points = tuple((x, y) for x in range(250, 390) for y in range(15, 225)
+                       if 195 ** 2 <= (x - 170) ** 2 + (y - 130) ** 2 <= 205 ** 2)
+        frames = [az.inspect_png(image.read_bytes(), points) for image in (shown, hidden)]
+        if any((frame["width"], frame["height"]) != (400, 480) for frame in frames):
+            raise AssertionError("Expected native stacked New 3DS screens")
+        on, off = (frame["samples"] for frame in frames)
+        changed = sum(on[point] != off[point] for point in points)
+        if changed < 30:
+            raise AssertionError(f"Expected a visible stock Duo range outline, only {changed} changed pixels")
+        print(f"UPSTREAM_STOCK_TURRET_RANGE_PIXELS changed={changed} toggle=verified", flush=True)
+    finally:
+        if rpc is not None:
+            rpc.close()
+        if proc is not None:
+            singleplayer._stop_proc(proc, azahar)
+        if log.exists():
+            shutil.copyfile(log, out / "azahar.log")
+        for path, data in originals.items():
+            if data is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(data)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -192,12 +249,17 @@ def main():
     parser.add_argument("--fixture", type=Path, help="An existing directory of stock fixture saves")
     parser.add_argument("--live", action="store_true", help="Also verify power graphics in a stock-server session")
     parser.add_argument("--overlays", action="store_true", help="Compare stock status and connection settings")
+    parser.add_argument("--ranges", action="store_true", help="Compare the stock Duo range before and after Map options")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     azahar = az.resolve_azahar_bin(args.azahar)
     args.output.mkdir(parents=True)
-    if args.overlays:
-        verify_display_overlays(args, azahar)
+    if args.overlays or args.ranges:
+        save = create_display_fixture(args)
+        if args.overlays:
+            verify_display_overlays(args, azahar, save)
+        if args.ranges:
+            verify_range_options(args, azahar, save)
         return
     fixture = args.fixture or create_fixtures(args, args.output / "stock-server")
     for model in ("new3ds",):

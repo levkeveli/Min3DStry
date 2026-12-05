@@ -135,6 +135,11 @@ eligible allied consumer building. The icon fades according to the
 upstream threshold for the projected world scale on each display. Enemy
 buildings do not show status icons.
 
+In World with Inspect selected, placing the cursor over a visible allied
+turret draws its stock range outline. **Map → Options → Turret ranges**
+toggles the outline. Build previews, modal panels and other teams' units
+do not use this cursor overlay.
+
 The grouped stock JVM test checks visible and hidden power lasers, the
 allied status icon, and the stock fade. The following replay compares
 two configurations against the same original Glacier save in New 3DS
