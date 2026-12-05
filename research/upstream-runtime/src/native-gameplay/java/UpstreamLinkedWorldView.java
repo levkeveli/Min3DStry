@@ -175,6 +175,14 @@ final class UpstreamLinkedWorldView {
         status.showMore();
     }
 
+    void sessionSaveContext(Fi currentSave, boolean campaign) {
+        sessionMenu.saveContext(currentSave, campaign);
+    }
+
+    UpstreamNativeSaveSlots.Load takeSessionSaveLoad() {
+        return sessionMenu.takeSaveLoad();
+    }
+
     boolean takeResearchChange() {
         return sessionMenu.takeResearchChange();
     }
