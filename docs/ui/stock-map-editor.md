@@ -87,13 +87,16 @@ planet rules, and map bounds. The remaining stock selectors are tracked in
 
 Map objectives lists the authored objectives in stock execution order.
 Add objective opens the stock type list. Each objective has its own fields,
-visibility, details, completion logic text, flags, and prerequisites.
+visibility, details, completion logic text, flags, markers, and prerequisites.
+Markers can be added, edited, and removed. Their position fields use tile
+coordinates, and shape and texture markers expose their stock appearance
+fields.
 Choosing a prerequisite that would create a cycle leaves the graph intact.
 Apply objectives updates the map, and Back offers to discard changed
 drafts. Import and Export use the stock objective graph JSON at
 `/3ds/min3dstry/objectives-clipboard.json`. The host export fixture reopens
 a hidden timer and its dependent core-item objective through the stock
-reader. Native marker editing and the New 3DS replay are tracked in
+reader, including the timer's point marker. The New 3DS replay is tracked in
 [#1009](https://github.com/levkeveli/Min3DStry/issues/1009).
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch

@@ -4,6 +4,7 @@ import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
 import mindustry.game.MapObjectives.CoreItemObjective;
+import mindustry.game.MapObjectives.PointMarker;
 import mindustry.game.MapObjectives.TimerObjective;
 import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
@@ -62,7 +63,8 @@ public final class UpstreamStockMapEditorReference {
             var goals = waveRules.objectives;
             if (goals.all.size != 2 || !(goals.get(0) instanceof TimerObjective timer) || !timer.hidden
                 || !(goals.get(1) instanceof CoreItemObjective item) || !item.parents.contains(timer, true)
-                || item.amount != 2 || timer.duration != 1800f) {
+                || item.amount != 2 || timer.duration != 1800f || timer.markers.length != 1
+                || !(timer.markers[0] instanceof PointMarker point) || point.minimap != 1) {
                 throw new AssertionError("Stock map readback must retain edited objectives and prerequisites");
             }
             editor.beginEdit(readback);
@@ -458,6 +460,13 @@ public final class UpstreamStockMapEditorReference {
         form.input(1 << 4, -1);
         form.input(0, touch(160, 86)); // Timer.
         form.input(0, touch(160, 112)); // Hidden.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 112)); // Markers.
+        form.input(0, touch(160, 58)); // Add marker.
+        form.input(0, touch(160, 86)); // Point marker.
+        form.input(0, touch(160, 86)); // Show on minimap.
+        form.input(2, -1);
+        form.input(2, -1);
         form.input(2, -1);
         form.input(0, touch(160, 86)); // Add.
         form.input(0, touch(160, 138)); // Core item.
@@ -480,7 +489,7 @@ public final class UpstreamStockMapEditorReference {
         if (!editor.tags.get("rules").equals(applied) || Vars.state.rules.objectives.all.size != 2) {
             throw new AssertionError("Discard preserves authored objectives");
         }
-        System.out.println("UPSTREAM_NATIVE_EDITOR_OBJECTIVES timer=stock coreItem=stock prerequisite=stock discard=preserved");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_OBJECTIVES timer=stock coreItem=stock prerequisite=stock marker=stock discard=preserved");
     }
 
     private static int touch(int x, int y) {
