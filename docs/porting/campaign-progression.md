@@ -642,6 +642,18 @@ Use `tools/verify_native_launch_destination.py` with the unified ARM11 ROM
 and an unmodified Mindustry v160.8 server to replay a destination change
 and read the resulting sector settings back in stock Java.
 
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47521342633)
+used ARM11 runtime revision `0015ce53a5388ff01e4883b4bb18c339cc49a8db` and ROM SHA-256
+`1F1DFA998FF53ACCE81DEFCCABF56926D65475C63F021C572785ED5A7CAB3B13`.
+It opened a legacy Launch Pad in a Serpulo campaign save, canceled a
+staged change, then applied sector 120 as the destination. Unmodified
+Mindustry v160.8 reopened the settings and active sector 170 save and
+verified the new route. The inactive sector saves matched their original
+files byte for byte. The grouped JVM fixture also exercises Advanced
+Launch Pad availability and rejects joined clients and stale selections.
+
+![Launch Pad destination picker on the lower screen, showing the current Frozen Forest route and eligible bases](../ui/evidence/native-launch-destination/launch-destination.png)
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,

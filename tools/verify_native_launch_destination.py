@@ -99,7 +99,8 @@ def replay(args):
     movie = args.output / "launch-destination.ctm"
     buttons = {68: sp.KEY_X, 75: sp.KEY_RIGHT, 96: sp.KEY_B, 132: sp.KEY_B, 138: sp.KEY_B,
                145: sp.KEY_START, 152: sp.KEY_UP, 159: sp.KEY_A}
-    taps = {60: (186, 126), 82: (160, 140), 89: (160, 112), 103: (245, 125), 110: (160, 140),
+    # At 1× the bottom viewport centres on the core (160, 120) at 16 px/tile.
+    taps = {60: (224, 136), 82: (160, 140), 89: (160, 112), 103: (245, 125), 110: (160, 140),
             117: (160, 112), 124: (160, 164), 166: (245, 125)}
     write_movie(movie, "new3ds", taps=taps, buttons=buttons, seconds=182)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
