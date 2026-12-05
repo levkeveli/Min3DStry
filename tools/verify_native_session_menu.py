@@ -26,6 +26,48 @@ def stock_tick(server, log, marker):
     return int(re.search(re.escape(marker) + r"(\d+)", lines).group(1))
 
 
+def replay_title_address(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "title-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save native-title", r"Saved to .*native-title\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "title-fixture/config/saves/native-title.msav"
+
+    def verify_join(log, proc, rpc, output):
+        first = r"UPSTREAM_SERVER_ADDRESS status="
+        sp._wait_for_log(log, proc, first + "opened", 110)
+        time.sleep(1)
+        shot = rpc.screenshot(res_scale=1)
+        if sp.az.inspect_png(shot)["bottom_distinct_colors"] < 5:
+            raise AssertionError("The native title keyboard did not render on the bottom screen")
+        (output / "native-address-keyboard.png").write_bytes(shot)
+        trace = sp._wait_for_log(log, proc, first + "confirmed", 135)
+        states = re.findall(first + r"(\w+)", trace)
+        if states != ["opened", "invalid", "canceled", "opened", "confirmed"]:
+            raise AssertionError(f"Unexpected address-entry sequence: {states}")
+
+    def digit_key(digit):
+        return (16 + 32 * ((int(digit) - 1) % 10), 80)
+
+    buttons = {24: sp.KEY_A, 33: sp.KEY_DOWN, 42: sp.KEY_A, 55: sp.KEY_A,
+               63: sp.KEY_A, 73: sp.KEY_B, 82: sp.KEY_A, 240: sp.KEY_START,
+               248: sp.KEY_UP, 256: sp.KEY_A}
+    taps = {91 + index * 4: (240, 188) if key == "." else digit_key(key)
+            for index, key in enumerate("127.0.0.1")}
+    # Switch to symbols for the colon, then back for the explicit TCP port.
+    taps.update({131: (60, 224), 135: (304, 116), 139: (60, 224),
+                 170: (260, 224), 264: (240, 125)})
+    taps.update({145 + index * 4: digit_key(key) for index, key in enumerate(str(args.port))})
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=283,
+                        verify_join=verify_join,
+                        verify_input=lambda log, proc, rpc, output: capture(rpc, output / "native-address-joined.png"),
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        read_stock=lambda server, log: stock_tick(server, log, "STOCK_NATIVE_TITLE_JOIN_TICK="),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] New 3DS title keyboard rejected empty input, canceled, and joined stock v160.8", flush=True)
+
+
 def replay_chat(args):
     fixture_server, fixture_log = stock_session(args, args.output / "chat-fixture")
     try:
@@ -162,14 +204,18 @@ def main():
     parser.add_argument("--port", type=int, default=16675)
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
-    parser.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
+    mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
     args = parser.parse_args()
     if args.server:
         args.server = args.server.resolve()
-    if args.native_chat and not args.server:
-        parser.error("--native-chat requires --server")
+    if (args.native_chat or args.native_title_address) and not args.server:
+        parser.error("The chat and title-address replays require --server")
     if args.native_chat:
         replay_chat(args)
+    elif args.native_title_address:
+        replay_title_address(args)
     else:
         replay(args)
 

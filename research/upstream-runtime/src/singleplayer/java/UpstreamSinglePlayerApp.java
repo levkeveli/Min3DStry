@@ -1,3 +1,4 @@
+import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import port.input.PilotCommand;
 import port.render.UpstreamCrackAtlas;
@@ -841,6 +842,7 @@ public final class UpstreamSinglePlayerApp {
     String editTitleText(String title, String original, int limit) {
         var keyboard = new UpstreamNativeTextEntry();
         var result = new String[1];
+        var view = new LinkedWorldCamera.View(0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
         keyboard.request(title, original, limit, false, accepted -> result[0] = accepted);
         port.input.Arm11HidInput.poll();
         while (keyboard.open()) {
@@ -854,8 +856,9 @@ public final class UpstreamSinglePlayerApp {
             int touchscreen = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
             keyboard.input(pressed, touchscreen);
             if (!keyboard.open()) break;
-            target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+            target.beginLinked(view);
             try {
+                target.beginLinkedBottom();
                 target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             } finally {
                 target.end();
