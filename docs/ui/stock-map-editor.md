@@ -63,6 +63,16 @@ change. The overview uses the Map View and Back bindings. Forms and keyboards
 keep their standard navigation, and a held button must be released after
 returning to the canvas.
 
+The [New 3DS editor binding replay](https://github.com/levkeveli/Min3DStry/actions/runs/47517158091)
+used revision `33f6579e18b5cd7c6836d99b76c975d583fd58b3` and ROM SHA-256
+`8C14652865A1E060221C7408D3D7F486CD230F52EC156537B983571EB9665435`.
+After swapping buttons in Editor controls, physical Y restored Glacier's
+Ice tile and physical X redid the Crater Stone edit. Stock Mindustry
+v160.8 verified the tile and metadata after export. Use
+`--native-bindings` to reproduce.
+
+![Editor canvas showing Y for Undo and X for Redo](evidence/native-editor-tools/editor-remapped-canvas.png)
+
 Playtest uses a private stock map snapshot of the current editor draft. In
 play, START opens a session with Resume, Respawn and Return to editor.
 Returning restores the authored map and its metadata. The canvas keeps its
