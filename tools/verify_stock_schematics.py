@@ -241,10 +241,11 @@ def replay_native_files(args, model, fixture, schematic):
             99: (160, 112), 107: (160, 164), 115: (160, 112), 122: (160, 112),
             129: (160, 112), 145: (160, 112), 153: (240, 125),
             177: (160, 86), 184: (160, 86), 191: (160, 86),
-            216: (160, 164), 223: (240, 125)}
+            229: (240, 125)}
     buttons = {0: sp.KEY_X, 62: sp.KEY_Y, 69: sp.KEY_Y,
-               137: sp.KEY_B, 162: sp.KEY_B, 170: sp.KEY_Y, 200: sp.KEY_B, 208: sp.KEY_START}
-    replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=232,
+               137: sp.KEY_B, 162: sp.KEY_B, 170: sp.KEY_Y, 200: sp.KEY_B,
+               208: sp.KEY_START, 215: sp.KEY_UP, 222: sp.KEY_A}
+    replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=240,
            verify_input=verify_files, read_stock=read_stock_files, prepare_sd=prepare_native,
            live_ready=r"UPSTREAM_LINKED_WORLD_READY")
     print("[PASS] Stock Java reopened three native .msch files with identical layout and metadata", flush=True)
