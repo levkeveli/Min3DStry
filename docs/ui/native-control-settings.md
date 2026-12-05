@@ -36,8 +36,7 @@ changed binding, and the setting is stored on the SD card.
 
 Restore this context resets the selected view. The physical SELECT and
 shoulder zoom chord and the left-handed preset's digital movement keep
-their assigned roles. Standalone editor bindings are tracked in
-[#1013](https://github.com/levkeveli/Min3DStry/issues/1013).
+their assigned roles.
 
 The [New 3DS binding replay](https://github.com/levkeveli/Min3DStry/actions/runs/47516031252)
 used revision `32ee219d68d8fcd004d4b8a88454fc37851d9ddb` and ROM SHA-256
@@ -48,6 +47,20 @@ Use `tools/verify_native_linked_camera.py --bindings-only` to reproduce.
 Physical hand comfort still requires a New 3DS check.
 
 ![Live Build screen showing the swapped Y Details and X Schematics hints](evidence/native-controls/remapped-build.png)
+
+### Integrated editor controls replay
+
+The [combined ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47570031099)
+used revision `93c4950acd6ec070ff56f61fd2e52657c45f1001` and ROM SHA-256
+`df53b3ed6fdd8ffb1e98d42b37e079987e584486aff732c8350e9cc67a239d92`.
+The live Build replay repeated the Y Details and Y Map Options checks.
+In the standalone Glacier editor, the replay swapped Undo to Y and Redo
+to X, restored the original floor with Y, applied the edit again with X,
+and reopened the exported map in stock Java. The editor code is staged
+with the overview and map settings integration under
+[#1013](https://github.com/levkeveli/Min3DStry/issues/1013).
+
+![Standalone editor screen showing the swapped Y Undo and X Redo actions](evidence/native-controls/editor-bindings.png)
 
 ## Left-handed preset replay
 
