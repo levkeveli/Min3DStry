@@ -180,6 +180,7 @@ final class UpstreamSchematicPlacement {
     private Fi importSchematic(Schematic schematic) throws IOException {
         // Stock import removes the Workshop ID. Publish it with the new file in one write.
         schematic.tags.remove("steamid");
+        directory.mkdirs();
         Fi destination = availableCaptureFile();
         if (!schematic.tags.containsKey("name")) schematic.tags.put("name", destination.nameWithoutExtension());
         publish(schematic, destination, false);
