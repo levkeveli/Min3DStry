@@ -16,6 +16,8 @@ import mindustry.type.Sector;
 import mindustry.world.Block;
 import mindustry.world.blocks.campaign.LaunchPad;
 import mindustry.world.blocks.campaign.LaunchPad.LaunchPadBuild;
+import mindustry.world.blocks.defense.TargetDummy;
+import mindustry.world.blocks.defense.TargetDummy.TargetDummyBuild;
 import mindustry.world.blocks.power.LightBlock;
 import mindustry.world.blocks.power.LightBlock.LightBuild;
 import mindustry.world.blocks.units.Reconstructor;
@@ -35,6 +37,53 @@ final class UpstreamNativeBuildingConfig {
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
 
     private record Choice(String label, Object value) {}
+
+    // Field order matches TargetDummyBuild.config() in the pinned v160.8 source.
+    private enum DummyField {
+        ENEMY_TEAM("Enemy team"), FLYING("Flying"), ARMOR("Armor"),
+        RESET("Reset time"), SIZE("Hit size");
+
+        private final String label;
+
+        DummyField(String label) {
+            this.label = label;
+        }
+
+        String value(int[] configuration) {
+            int value = configuration[ordinal()];
+            return switch (this) {
+                case ENEMY_TEAM, FLYING -> value == 1 ? "On" : "Off";
+                case ARMOR -> Integer.toString(value);
+                case RESET -> Strings.autoFixed(value / 60f, 2);
+                case SIZE -> Float.toString(Float.intBitsToFloat(value) / Vars.tilesize);
+            };
+        }
+
+        String unit() {
+            return switch (this) {
+                case RESET -> " seconds";
+                case SIZE -> " blocks";
+                default -> "";
+            };
+        }
+
+        int parse(String text) {
+            if (this == ARMOR) {
+                int armor = Integer.parseInt(text);
+                if (armor >= 0 && armor < 100_000) return armor;
+            } else {
+                float amount = Float.parseFloat(text);
+                if (this == RESET && Float.isFinite(amount) && Strings.canParsePositiveFloat(text)) {
+                    return (int)(amount * 60f);
+                }
+                // Stock TargetDummy.maxDummySize is 30 blocks.
+                if (this == SIZE && amount >= 0.1f && amount <= 30f) {
+                    return Float.floatToIntBits(amount * Vars.tilesize);
+                }
+            }
+            throw new NumberFormatException();
+        }
+    }
 
     private Building target;
     private Sector launchSource;
@@ -68,7 +117,7 @@ final class UpstreamNativeBuildingConfig {
     static boolean supportsForm(Block block) {
         return block instanceof MessageBlock || block instanceof UnitFactory || block instanceof Reconstructor
             || block instanceof Constructor || block instanceof PayloadRouter || block instanceof PayloadSource
-            || block instanceof LaunchPad || block instanceof LightBlock || block.configurations.containsKey(Item.class)
+            || block instanceof LaunchPad || block instanceof LightBlock || block instanceof TargetDummy || block.configurations.containsKey(Item.class)
             || block.configurations.containsKey(Liquid.class) || block.configurations.containsKey(Boolean.class);
     }
 
@@ -108,6 +157,8 @@ final class UpstreamNativeBuildingConfig {
             rows.add(new Choice("Edit text", null));
         } else if (building instanceof LightBuild) {
             rows.add(new Choice("Edit color", null));
+        } else if (building instanceof TargetDummyBuild) {
+            for (var field : DummyField.values()) rows.add(new Choice(field.label, field));
         } else if (building instanceof UnitFactoryBuild factory) {
             var plans = ((UnitFactory)block).plans;
             rows.add(new Choice("No production", -1));
@@ -197,9 +248,31 @@ final class UpstreamNativeBuildingConfig {
                 if (!validColor(hex)) notice = "Enter a valid RGB or RGBA hex color";
                 else stage(Color.valueOf(hex).rgba());
             });
+        } else if (target instanceof TargetDummyBuild) {
+            editDummyField((DummyField)choices.get(page * pageSize + focus - 1).value(), visible, editText);
         } else {
             stage(choices.get(page * pageSize + focus - 1).value());
         }
+    }
+
+    private void editDummyField(DummyField field, Building visible, UpstreamNativeTextEntry.Editor editText) {
+        int[] values = ((int[])pending).clone();
+        int index = field.ordinal();
+        if (field == DummyField.ENEMY_TEAM || field == DummyField.FLYING) {
+            values[index] = 1 - values[index];
+            stage(values);
+            return;
+        }
+        String initial = field.value(values);
+        editText.request(field.label + field.unit(), initial, 32, false, edited -> {
+            if (target != visible || edited.equals(initial)) return;
+            try {
+                values[index] = field.parse(edited);
+                stage(values);
+            } catch (NumberFormatException invalid) {
+                notice = "Invalid " + field.label.toLowerCase(java.util.Locale.ROOT);
+            }
+        });
     }
 
     private void cancel() {
@@ -214,7 +287,7 @@ final class UpstreamNativeBuildingConfig {
     private void stage(Object value) {
         pending = value;
         Object before = editingFactoryCommand() ? originalFactoryCommand : original;
-        dirty = !Objects.equals(pending, before);
+        dirty = !Objects.deepEquals(pending, before);
         notice = "";
     }
 
@@ -232,12 +305,12 @@ final class UpstreamNativeBuildingConfig {
             notice = "Campaign sector changed. Cancel and reopen.";
             return;
         }
-        if (!Objects.equals(original, current(target))
+        if (!Objects.deepEquals(original, current(target))
             || editingFactoryCommand() && ((UnitFactoryBuild)target).command != originalFactoryCommand) {
             notice = "Configuration changed. Cancel and reopen.";
             return;
         }
-        if (!(target instanceof MessageBuild) && !(target instanceof LightBuild)
+        if (!(target instanceof MessageBuild) && !(target instanceof LightBuild) && !(target instanceof TargetDummyBuild)
             && choices(target, launchSource).stream().noneMatch(choice -> Objects.equals(pending, choice.value()))) {
             notice = "Selection is no longer available";
             return;
@@ -264,7 +337,11 @@ final class UpstreamNativeBuildingConfig {
         int count = visibleChoices();
         List<String> rows = new ArrayList<>();
         rows.add(pendingLabel());
-        for (int i = 0; i < count; i++) rows.add(choices.get(page * pageSize + i).label());
+        for (int i = 0; i < count; i++) {
+            var choice = choices.get(page * pageSize + i);
+            rows.add(choice.value() instanceof DummyField field
+                ? choice.label() + "  " + field.value((int[])pending) + field.unit() : choice.label());
+        }
         rows.add("Apply");
         rows.add("Cancel");
         int enabled = dirty ? -1 : ~(1 << (count + 1));
@@ -287,6 +364,7 @@ final class UpstreamNativeBuildingConfig {
     }
 
     private String pendingLabel() {
+        if (target instanceof TargetDummyBuild) return dirty ? "Pending edits" : "Current settings";
         if (target instanceof LightBuild) return (dirty ? "Pending  /  #" : "Current  /  #") + colorHex();
         if (launchSource != null && pending == null) return "Current  /  No destination";
         if (target instanceof MessageBuild) {

@@ -119,7 +119,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | tank-fabricator | void | Stock building does not expose Configure |
 | tank-refabricator | UnitCommand | Output unit command |
 | tank-refabricator | void | Reset output command |
-| target-dummy | int[] | Native Configure form unavailable |
+| target-dummy | int[] | Enemy team, flying, armor, reset time, hit size |
 | tetrative-reconstructor | UnitCommand | Output unit command |
 | tetrative-reconstructor | void | Reset output command |
 | unit-cargo-unload-point | Item | Item selection |

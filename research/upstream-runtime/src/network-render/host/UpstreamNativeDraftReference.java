@@ -1,4 +1,5 @@
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 
 import arc.Core;
 import arc.Settings;
@@ -93,6 +94,7 @@ public final class UpstreamNativeDraftReference {
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        verifyTargetDummyConfiguration();
         verifyLaunchPadDestination();
         if (args.length > 1) UpstreamNativeConfigurationManifest.write(java.nio.file.Path.of(args[1]));
         verifyLinkTarget();
@@ -1032,6 +1034,48 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyTargetDummyConfiguration() {
+        var tile = Vars.world.tile(86, 23);
+        tile.setBlock(Blocks.targetDummy, Team.sharded);
+        var dummy = tile.build;
+        var initial = (int[])dummy.config();
+        var form = new UpstreamNativeBuildingConfig();
+        form.show(dummy);
+        require(form.open(), "The original target dummy exposes Configure");
+        form.input(1, -1, dummy, null);
+        form.input(0, touch(160, 112), dummy, null);
+        form.input(0, touch(160, 138), dummy, (title, value, limit, multiline, done) -> done.accept("100000"));
+        form.input(0, touch(160, 138), dummy, (title, value, limit, multiline, done) -> done.accept("75"));
+        form.input(1 << 4, -1, dummy, null);
+        form.input(1, -1, dummy, (title, value, limit, multiline, done) -> done.accept("1.5"));
+        form.input(0, touch(160, 112), dummy, (title, value, limit, multiline, done) -> done.accept("31"));
+        form.input(0, touch(160, 112), dummy, (title, value, limit, multiline, done) -> done.accept("2.25"));
+        require(Arrays.equals(initial, (int[])dummy.config()), "All five dummy fields remain staged");
+        form.input(0, touch(160, 138), dummy, null);
+        int[] expected = {1, 1, 75, 90, Float.floatToIntBits(2.25f * Vars.tilesize)};
+        require(Arrays.equals(expected, (int[])dummy.config()) && !form.open(),
+            "Stock configure applies both toggles and original numeric units");
+
+        form.show(dummy);
+        form.input(0, touch(160, 138), dummy, (title, value, limit, multiline, done) -> done.accept("-1"));
+        form.input(0, touch(160, 164), dummy, null);
+        require(form.open() && Arrays.equals(expected, (int[])dummy.config()), "Invalid armor never becomes a draft");
+        form.input(1, -1, dummy, null);
+        form.input(2, -1, dummy, null);
+        form.input(0, touch(240, 124), dummy, null);
+        require(!form.open() && Arrays.equals(expected, (int[])dummy.config()), "Cancel leaves the target dummy intact");
+
+        form.show(dummy);
+        form.input(1, -1, dummy, null);
+        int[] external = expected.clone();
+        external[2] = 42;
+        dummy.configure(external);
+        form.input(0, touch(160, 164), dummy, null);
+        require(form.open() && Arrays.equals(external, (int[])dummy.config()), "Apply refuses newer stock settings");
+        tile.setBlock(Blocks.air);
+        System.out.println("UPSTREAM_NATIVE_DUMMY_CONFIG fields=5 touch=ok controller=ok cancel=ok stale=blocked");
     }
 
     private static void verifyFactoryCommandReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,

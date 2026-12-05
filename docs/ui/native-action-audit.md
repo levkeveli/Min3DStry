@@ -44,7 +44,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Block-specific callback inventory | UpstreamNativeConfigurationManifest | See each route family above | See each route family above | [Generated v160.8 field inventory](native-stock-configuration-inventory.md). The inventory identifies gaps and does not attest that every row has run. |
 | Launch Pad export destination | UpstreamNativeBuildingConfig and stock SectorInfo | Inspect, Actions, Configure, select and Apply | Configure, sector row and Apply | On New 3DS Azahar a legacy Launch Pad canceled a draft and then changed sector 170's same-planet export destination to 120. Stock Java reopened the saved settings and the inactive sector saves were byte-identical. Both variants and joined-client restrictions were tested on host. [Launch Pad evidence](https://github.com/levkeveli/Min3DStry/pull/1017). |
 | Interplanetary Accelerator | UpstreamNativeAcceleratorMenu, the stock Accelerator resource callbacks and the campaign transition | Inspect, Actions, Launch, D-pad and A, then confirm | Launch, destination, and confirmation rows | Requires a visible charged Accelerator and an eligible unoccupied sector. New 3DS Azahar and a stock v160.8 desktop client reached Serpulo sector 0 on the original connection. Stock Java independently reopened the saved Core Nucleus and seven coal. Host coverage includes one-time resource use and fresh and lost destinations. [Accelerator evidence](https://github.com/levkeveli/Min3DStry/pull/1043). |
-| Target Dummy Configure | UpstreamNativeBuildingConfig and the stock int-array callback | Inspect, Actions, Configure, D-pad and A, then Apply | Configure, field rows, shared keyboard and Apply | New 3DS Azahar edited all five stock fields. Stock Java reopened the save and verified enemy team, flying, armor 75, a 2.5-second reset, and a 2.25-block hit size. The JVM also covered invalid input and a changed target. [Target Dummy evidence](https://github.com/levkeveli/Min3DStry/pull/997). |
+| Target Dummy enemy team, flying, armor, reset time and hit size | UpstreamNativeBuildingConfig and stock TargetDummyBuild | Inspect Actions → Configure, D-pad and A through both pages | Configure, page arrows, field rows and Apply | Host verified staging, validation, cancellation and rejection of changed settings. New 3DS Azahar edited all five fields and stock Java verified the saved values. [Replay evidence](#target-dummy-replay). |
 | Link or unlink | UpstreamNativeLinkTarget | Inspect Actions, Link, cursor, A | Inspect Actions, Link, tap target, footer | Stock range, alignment, link limits and team. Host representative targets. |
 | Logic source, instructions and parameters | UpstreamNativeLogicEditor | Inspect Actions, Configure and D-pad/A | Configure and labelled rows | Processor must remain visible. Stock parser and source Apply. Host. |
 | Logic variables, jumps and links | UpstreamNativeLogicEditor and UpstreamNativeLinkTarget | Focus the operand, jump, variables or links row | Corresponding bottom rows | Original stock types and processor links. Host. |
@@ -107,5 +107,16 @@ plan index 0 and cleared its output command. [Replay and stock readback log](evi
 | Remaining editor tools | Stock editor APIs | Routes tracked per operation | Routes tracked per operation | Brush and palette work is tracked by [#442](https://github.com/levkeveli/Min3DStry/issues/442). |
 
 ## Acceptance still open
+
+### Target Dummy replay
+
+The [New 3DS ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47447293481)
+used revision `c84a70ea` and ROM SHA-256
+`582427B45DBEC2E8E10179775342C3C62A5A6CBE23E4E996A5DBEC9918357F77`.
+Stock Java v160.8 reopened the handheld save and found enemy team and flying
+enabled, armor 75, reset time 2.5 seconds, and hit size 2.25 blocks.
+Reproduce with `tools/verify_native_target_dummy.py` and the matching ROM.
+
+![Target Dummy's stock settings on the New 3DS bottom screen](evidence/native-inspect/target-dummy.png)
 
 The action families above need exact-revision New 3DS replay or physical evidence as specified. Marker-free native startup is tracked under [#1026](https://github.com/levkeveli/Min3DStry/issues/1026). The remaining stock Configure fields, campaign and editor coverage, and SD picker reuse need verification against the final integrated build. The Build favourites and binding replays above cover the recorded scenarios. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.
