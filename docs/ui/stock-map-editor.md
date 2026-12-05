@@ -46,6 +46,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
 | Map metadata → Map waves | Edit and apply stock enemy spawn groups |
 | Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
+| Map metadata → Next → Map objectives | Author the stock objective graph |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -83,6 +84,17 @@ edits the starting items. Teams includes player and enemy team selection
 and per-team settings. Environment includes weather, ambient light,
 planet rules, and map bounds. The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
+
+Map objectives lists the authored objectives in stock execution order.
+Add objective opens the stock type list. Each objective has its own fields,
+visibility, details, completion logic text, flags, and prerequisites.
+Choosing a prerequisite that would create a cycle leaves the graph intact.
+Apply objectives updates the map, and Back offers to discard changed
+drafts. Import and Export use the stock objective graph JSON at
+`/3ds/min3dstry/objectives-clipboard.json`. The host export fixture reopens
+a hidden timer and its dependent core-item objective through the stock
+reader. Native marker editing and the New 3DS replay are tracked in
+[#1009](https://github.com/levkeveli/Min3DStry/issues/1009).
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

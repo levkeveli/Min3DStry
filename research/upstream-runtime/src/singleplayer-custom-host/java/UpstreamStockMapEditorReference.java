@@ -3,6 +3,8 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
+import mindustry.game.MapObjectives.CoreItemObjective;
+import mindustry.game.MapObjectives.TimerObjective;
 import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
@@ -44,6 +46,7 @@ public final class UpstreamStockMapEditorReference {
             verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyWaveEditing(editor);
             verifyRuleEditing(editor);
+            verifyObjectiveEditing(editor);
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -55,6 +58,12 @@ public final class UpstreamStockMapEditorReference {
                 || waveRules.spawns.first().team != Team.derelict || !waveRules.waves || !waveRules.lighting
                 || !waveRules.fog || waveRules.waveTeam != Team.malis) {
                 throw new AssertionError("Stock map readback must preserve fog, teams and edited wave rules");
+            }
+            var goals = waveRules.objectives;
+            if (goals.all.size != 2 || !(goals.get(0) instanceof TimerObjective timer) || !timer.hidden
+                || !(goals.get(1) instanceof CoreItemObjective item) || !item.parents.contains(timer, true)
+                || item.amount != 2 || timer.duration != 1800f) {
+                throw new AssertionError("Stock map readback must retain edited objectives and prerequisites");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -436,6 +445,42 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Apply preserves previously authored behavior");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_RULES fog=applied waveTeam=malis cancel=preserved waves=preserved");
+    }
+
+    private static void verifyObjectiveEditing(Arm11MapEditor editor) {
+        String initial = editor.tags.get("rules");
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 86)); // Metadata.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Map objectives.
+        form.input(0, touch(160, 86)); // Add.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Timer.
+        form.input(0, touch(160, 112)); // Hidden.
+        form.input(2, -1);
+        form.input(0, touch(160, 86)); // Add.
+        form.input(0, touch(160, 138)); // Core item.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Prerequisites.
+        form.input(1, -1);             // Link the timer with controller focus.
+        form.input(2, -1);
+        form.input(2, -1);
+        if (!editor.tags.get("rules").equals(initial) || Vars.state.rules.objectives.all.size != 0) {
+            throw new AssertionError("Objective edits must remain staged");
+        }
+        form.input(0, touch(160, 58)); // Apply.
+        String applied = editor.tags.get("rules");
+        form.input(0, touch(160, 86)); // Reopen.
+        form.input(0, touch(160, 138)); // Transfer.
+        form.input(0, touch(160, 112)); // Clear draft.
+        form.input(0, touch(240, 125));
+        form.input(2, -1);
+        form.input(0, touch(240, 125)); // Discard clear.
+        if (!editor.tags.get("rules").equals(applied) || Vars.state.rules.objectives.all.size != 2) {
+            throw new AssertionError("Discard preserves authored objectives");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_OBJECTIVES timer=stock coreItem=stock prerequisite=stock discard=preserved");
     }
 
     private static int touch(int x, int y) {
