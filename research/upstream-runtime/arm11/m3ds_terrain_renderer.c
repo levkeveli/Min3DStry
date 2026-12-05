@@ -1846,8 +1846,8 @@ void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
     snprintf(factor, sizeof(factor), "%gx", (double)zoom);
     linked_cell(0, 0, 264, 24, caption, false, true);
     linked_cell(264, 0, 56, 24, factor, false, true);
-    linked_cell(0, 216, 108, 24, "Paint", false, true);
-    linked_cell(108, 216, 108, 24, "Erase", false, true);
+    linked_cell(0, 216, 108, 24, "Apply tool", false, true);
+    linked_cell(108, 216, 108, 24, "Tools (ZL)", false, true);
     linked_cell(216, 216, 104, 24, "Editor menu", false, true);
 }
 
