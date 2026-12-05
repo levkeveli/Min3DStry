@@ -1,7 +1,9 @@
 import arc.Core;
 import arc.Settings;
 import arc.files.Fi;
+import arc.struct.Seq;
 import mindustry.Vars;
+import mindustry.audio.MusicContainer;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
@@ -9,12 +11,12 @@ import mindustry.game.MapObjectives.CoreItemObjective;
 import mindustry.game.MapObjectives.PointMarker;
 import mindustry.game.MapObjectives.TimerObjective;
 import mindustry.game.Team;
-import port.input.LinkedWorldCamera;
-import port.input.SelectGesture;
-import mindustry.io.MapIO;
 import mindustry.io.JsonIO;
+import mindustry.io.MapIO;
 import mindustry.maps.filters.ClearFilter;
 import mindustry.maps.filters.MirrorFilter;
+import port.input.LinkedWorldCamera;
+import port.input.SelectGesture;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -78,6 +80,7 @@ public final class UpstreamStockMapEditorReference {
             verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyWaveEditing(editor);
             verifyRuleEditing(editor);
+            verifyRuleMusic(editor);
             verifyObjectiveEditing(editor);
             verifyGenerationEditing(session, editor, exported.parent());
             verifyEditorBindings(editor, exported.parent().child("editor-bindings"));
@@ -105,6 +108,9 @@ public final class UpstreamStockMapEditorReference {
                 || !(filters.get(1) instanceof MirrorFilter mirror) || !mirror.rotate
                 || !((MirrorFilter)filters.get(2)).rotate || mirror.seed != 0) {
                 throw new AssertionError("Stock map readback must retain the ordered filter definitions");
+            }
+            if (!waveRules.ambientMusic.first().name.equals("game2") || waveRules.darkMusic != null) {
+                throw new AssertionError("Stock map readback must preserve the custom and default music lists");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -572,7 +578,7 @@ public final class UpstreamStockMapEditorReference {
         form.input(0, touch(160, 58)); // Apply.
         String applied = editor.tags.get("rules");
         form.input(0, touch(160, 86)); // Reopen.
-        form.input(0, touch(160, 138)); // Transfer.
+        form.input(0, touch(160, 112)); // Transfer.
         form.input(0, touch(160, 112)); // Clear draft.
         form.input(0, touch(240, 125));
         form.input(2, -1);
@@ -610,7 +616,7 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Apply must write stock filters");
         }
         form.input(0, touch(160, 112));
-        form.input(0, touch(160, 138)); // Transfer.
+        form.input(0, touch(160, 112)); // Transfer.
         form.input(0, touch(160, 112)); // Clear.
         form.input(0, touch(240, 125));
         form.input(2, -1);
@@ -632,6 +638,34 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Stock generation must leave the authored tiles unchanged");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_GENERATION mirror=stock duplicate=ok reorder=ok discard=preserved playtest=stock");
+    }
+
+    private static void verifyRuleMusic(Arm11MapEditor editor) {
+        var original = Vars.state.rules;
+        original.ambientMusic = Seq.with(new MusicContainer("game1"));
+        original.darkMusic = Seq.with(new MusicContainer("game3"));
+        String initial = JsonIO.write(original);
+        editor.tags.put("rules", initial);
+        var rules = new UpstreamNativeEditorRules(editor, () -> {});
+        if (!rules.show()) throw new AssertionError("Open stock music rules");
+        rules.input(0, touch(160, 190)); // Environment.
+        rules.input(1 << 4, -1);
+        rules.input(1 << 4, -1);
+        rules.input(0, touch(160, 112)); // Ambient music.
+        rules.input(0, touch(138, 224)); // Replace the final digit.
+        rules.input(0, touch(48, 80));
+        rules.input(0, touch(260, 224));
+        rules.input(0, touch(160, 138)); // Dark music.
+        for (int i = 0; i < "game3".length(); i++) rules.input(0, touch(138, 224));
+        rules.input(0, touch(260, 224));
+        if (!editor.tags.get("rules").equals(initial)) throw new AssertionError("Music changes must stay staged");
+        rules.input(2, -1);
+        rules.input(0, touch(160, 58)); // Apply rules.
+        var edited = Vars.state.rules;
+        if (!edited.ambientMusic.first().name.equals("game2") || edited.darkMusic != null) {
+            throw new AssertionError("Apply must store the chosen track and the cleared dark list");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RULES_MUSIC ambient=stock dark=default staged=ok");
     }
 
     private static int touch(int x, int y) {
