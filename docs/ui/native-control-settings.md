@@ -31,7 +31,15 @@ changed binding, and the setting is stored on the SD card.
 
 Restore this context resets the selected view. The physical SELECT and
 shoulder zoom chord and the left-handed preset's digital movement keep
-their assigned roles. Editor bindings and native replay verification are
-tracked in [#1013](https://github.com/levkeveli/Min3DStry/issues/1013).
-Use `tools/verify_native_linked_camera.py --bindings-only` for the native
-replay. Physical hand comfort still requires a New 3DS check.
+their assigned roles. Standalone editor bindings are tracked in
+[#1013](https://github.com/levkeveli/Min3DStry/issues/1013).
+
+The [New 3DS binding replay](https://github.com/levkeveli/Min3DStry/actions/runs/47516031252)
+used revision `32ee219d68d8fcd004d4b8a88454fc37851d9ddb` and ROM SHA-256
+`9F9242BDCBE066A75F3D3F05864548DDD944174A2264FE7BFFCA3D3D2865D66C`.
+In a live match with unmodified Mindustry v160.8, physical Y opened Build
+Details after the swap, while Y still opened Map Options in the map view.
+Use `tools/verify_native_linked_camera.py --bindings-only` to reproduce.
+Physical hand comfort still requires a New 3DS check.
+
+![Live Build screen showing the swapped Y Details and X Schematics hints](evidence/native-controls/remapped-build.png)
