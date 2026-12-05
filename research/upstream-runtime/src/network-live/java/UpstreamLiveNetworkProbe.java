@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
@@ -410,7 +411,21 @@ public final class UpstreamLiveNetworkProbe {
                                  DataBundleLoader worldBundles) throws IOException {
         // The ARM11 renderer runs with Vars.headless, which skips the stock bundle loader in DataManager.
         worldBundles.unload();
-        NetworkIO.loadWorld(new InflaterInputStream(stream));
+        var inflater = new Inflater();
+        try {
+            var decoded = new InflaterInputStream(stream, inflater) {
+                // The stock loader closes its input after reading the last world field.
+                @Override
+                public void close() {}
+            };
+            NetworkIO.loadWorld(decoded);
+            // The checksum may start in the next transport chunk even when the last world field decoded.
+            if (decoded.read() != -1 || !inflater.finished() || inflater.getRemaining() != 0 || stream.read() != -1) {
+                throw new IOException("Unexpected data after the stock world");
+            }
+        } finally {
+            inflater.end();
+        }
         if (Core.bundle != null) worldBundles.load(Vars.state.data.getBundles());
         app.runPosted();
         if (Groups.player.size() != 1 || Vars.player.name == null || Vars.player.name.isEmpty()
