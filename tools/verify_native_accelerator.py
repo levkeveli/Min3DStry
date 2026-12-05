@@ -39,7 +39,7 @@ def capture_flight(rpc, output, phase):
 
 def wait_for_phase(log, emulator, rpc, output, phase):
     try:
-        sp._wait_for_log(log, emulator, "UPSTREAM_ACCELERATOR_" + phase.upper(), 90)
+        sp._wait_for_log(log, emulator, "UPSTREAM_ACCELERATOR_" + phase.upper(), 150)
     except TimeoutError:
         try:
             capture_flight(rpc, output, f"{phase}-timeout")
@@ -70,7 +70,7 @@ def execute(args):
         buttons[0] = sp.KEY_X | sp.KEY_Y
     # Repeating the same world pick leaves the cursor on the same tile. The
     # hosted emulator can skip a touch sample while drawing the world.
-    write_movie(movie, "new3ds", seconds=480, taps={
+    write_movie(movie, "new3ds", seconds=780, taps={
         63: (160, 12), 69: (288, 120), 73: (288, 120), 77: (288, 120),
         80: (55, 228), 96: (150, 144),
         104: (150, 64), 118: (150, 64), 127: (242, 125),

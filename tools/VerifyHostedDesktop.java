@@ -27,7 +27,7 @@ public final class VerifyHostedDesktop {
         Events.on(ClientLoadEvent.class, event -> {
             Vars.player.name = "New 3DS desktop test";
             Vars.ui.join.connect("127.0.0.1", 6567);
-            deadline = System.nanoTime() + (accelerator ? 420_000_000_000L : 35_000_000_000L);
+            deadline = System.nanoTime() + (accelerator ? 780_000_000_000L : 35_000_000_000L);
             Timer.schedule(new Timer.Task() {
                 @Override public void run() {
                     try {

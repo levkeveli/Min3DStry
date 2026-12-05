@@ -727,12 +727,24 @@ campaign JVM reference also checks that the confirmed flight stays in its
 origin through the stock transition tick.
 
 A hosted replay of [ARM11 build 47556283499](https://github.com/levkeveli/Min3DStry/actions/runs/47556283499)
-reached departure with the unmodified Java desktop still connected. During
+used runtime revision `f63add1e0ea0611cbbe47b162a6a01669ced428a` and ROM SHA-256
+`8f0cde89238eb830aa809e5efa60e0889d055a92cb36002acce865b861345b14`.
+It reached departure with the unmodified Java desktop still connected. During
 early charge, a two-second Azahar RPC sample reported about 60 system frames
-per second and one game frame per second. The top screen showed the stock
-pad and charge geometry. The current hosted landing remains unverified.
+per second and one game frame per second. The replay then captured the
+stock pad during charge and the airborne Core Nucleus, loaded the original
+cloud texture, and retired the GPU command buffer. The host generated and
+saved Serpulo sector 0. Stock Java v160.8 independently reopened that save
+and confirmed a Core Nucleus with seven coal. The connected desktop lost
+its session during destination generation, before the replacement world
+could be sent. The Azahar movie reached its end while the host was
+serializing the new world, so the replay now allows more time.
 Pass `--frame-perf` to the Accelerator replay to collect the native renderer
 counters leading into the flight.
+
+| Charge | Liftoff |
+| --- | --- |
+| ![Stock pad and charge rings](evidence/native-accelerator/charge.png) | ![Core Nucleus and launch effects](evidence/native-accelerator/liftoff.png) |
 
 The `verify_native_accelerator.py` replay uses the saved stock battery fixture
 from `runGraphicalCampaignPresetMapsJvm`. Use `--verify-visuals --verify-clouds`
