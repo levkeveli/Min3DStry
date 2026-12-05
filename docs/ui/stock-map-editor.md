@@ -64,8 +64,20 @@ map, stock server JAR and Azahar to reproduce the result.
 
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
-The replay script's `--native-ui` option opens Editor by touch from the title
-and tests bottom-screen author editing and stock Java readback. New 3DS emulator and physical input verification
-for the native session are pending. Map selection, remaining map-info forms,
-additional stock tools, brush controls, resizing, generation and playtesting
-remain open.
+
+The New 3DS Azahar replay used
+[ARM11 build 47542917426](https://github.com/levkeveli/Min3DStry/actions/runs/47542917426),
+revision `7a2d6af66cc959cd7a25cfe2a7eb79ca5ed15711` and ROM SHA-256
+`b91beae24a7c55812afe5875cd40ef7feA3ac90779c38d7864832c4147bf3175`.
+The replay opened Editor by touch from the title, painted Glacier tile
+(75, 125), then exercised Undo and Redo. It appended `3` to the map's
+author with the bottom-screen keyboard, canceled the discard prompt,
+and exported `Edited-1.msav`. Stock Java v160.8 reopened the export and
+verified the edited tile, author, map name and generator metadata.
+The export SHA-256 was
+`6976d82463e421db06b6701a042d109db5341570579399c1f629c9b4b8afb746`.
+
+![The New 3DS editor shows the stock Glacier map above the Author keyboard](evidence/native-editor-session/author-keyboard.png)
+
+Pass `--native-ui` to the replay script to exercise this path. Physical input
+verification and the remaining editor workflows are tracked separately.
