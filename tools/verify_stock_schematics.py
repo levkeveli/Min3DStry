@@ -175,6 +175,7 @@ def read_stock_export(server, log, original, exported):
 def verify_title_clipboard(args, model, original):
     output = args.output / model / "title"
     sd = (output / "sdmc").resolve()
+    sp.az.stage_legacy_controls(sd)
     clipboard = sd / "3ds/min3dstry/schematics/clipboard.txt"
     clipboard.parent.mkdir(parents=True)
     shutil.copyfile(original, clipboard)
