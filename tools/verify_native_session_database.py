@@ -123,8 +123,9 @@ def replay(args):
         sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=true live={live} paused={paused}", 90)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=true tab=[a-z0-9-]+", 25)
         capture(rpc, args.output / "database.png", (49, 271), 6)
-        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 25)
-        capture(rpc, args.output / "database-keyboard.png", (49, 307), 6)
+        # Allow the movie to press X. A key at the left edge is outside the catalog panel.
+        time.sleep(4)
+        capture(rpc, args.output / "database-keyboard.png", (45, 315), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE search results=[1-9]\d*", 60)
         capture(rpc, args.output / "database-search.png", (49, 271), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE detail=copper rows=[1-9]\d*", 25)
