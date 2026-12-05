@@ -205,7 +205,11 @@ final class UpstreamNativeEditorObjectives {
     }
 
     private static String[] lines(String value) {
-        return value.lines().filter(line -> !line.isBlank()).toArray(String[]::new);
+        var flags = new ArrayList<String>();
+        for (String line : value.split("\\r\\n|\\n|\\r", -1)) {
+            if (!line.isBlank()) flags.add(line);
+        }
+        return flags.toArray(new String[0]);
     }
 
     private void text(String name, String value, boolean multiline, Consumer<String> set) {
