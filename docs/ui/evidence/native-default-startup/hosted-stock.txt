@@ -1,0 +1,31 @@
+Runtime c66b72e772af2394bfc9fc8f48f9894eee070b45
+ROM SHA-256 b4b1bce5b409537280f1f05998ea2bb502a57d5cdbc50d909d10d7192777f1ab
+
+new3ds-host.log
+UPSTREAM_BOOT mode=title
+UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+UPSTREAM_HOST_READY version=160.8 port=6567 map=Ground Zero tiles=256x256
+UPSTREAM_HOST_PEER_LEFT slot=0
+UPSTREAM_HOST_PEER_LEFT slot=0
+UPSTREAM_SP_BUILT block=conveyor x=125 y=50 rotation=0
+UPSTREAM_HOST_PEER_LEFT slot=0
+
+join-pc.log
+UPSTREAM_WORLD_STREAM_CAPTURE bytes=18452
+UPSTREAM_HOSTED_WORLD_STOCK_LOAD tiles=256x256 core=core-shard map=Ground Zero
+UPSTREAM_HOSTED_WORLD_CONFIRMED stock-snapshot=true
+UPSTREAM_HOSTED_WORLD_CHAT stock-echo=true
+UPSTREAM_HOSTED_WORLD_CORE_SYNC pos=8454199 block=core-shard
+
+rejoin-pc.log
+UPSTREAM_WORLD_STREAM_CAPTURE bytes=18451
+UPSTREAM_HOSTED_WORLD_STOCK_LOAD tiles=256x256 core=core-shard map=Ground Zero
+UPSTREAM_HOSTED_WORLD_CONFIRMED stock-snapshot=true
+UPSTREAM_HOSTED_WORLD_CHAT stock-echo=true
+UPSTREAM_HOSTED_WORLD_CORE_SYNC pos=8454199 block=core-shard
+
+desktop.log
+STOCK_DESKTOP_HOST_JOIN graphics=true map=Ground Zero unit=alpha copper=0
+STOCK_DESKTOP_HOST_MINE x=127 y=46
+STOCK_DESKTOP_HOST_PLAN x=125 y=50
+STOCK_DESKTOP_HOST_BUILD block=conveyor x=125 y=50

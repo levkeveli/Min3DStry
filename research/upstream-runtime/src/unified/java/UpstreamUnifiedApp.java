@@ -27,6 +27,7 @@ public final class UpstreamUnifiedApp {
     }
 
     public static void main(String[] args) throws IOException, InterruptedException {
+        UpstreamLinkedWorldView.useUnifiedLayout();
         if (args.length == 0) {
             int input = UpstreamSinglePlayerInput.poll();
             if (input < 0) return;
