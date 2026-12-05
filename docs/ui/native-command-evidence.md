@@ -33,7 +33,17 @@ restores its original `controlGroups` tag. The existing factory component
 of a selection remains available within the current session.
 
 The JVM replay saved Group 10, recalled the original unit after restoring
-the stock tag, moved the unit to Group 1 with distinct groups enabled, and
+the stock tag, and checked that the stock **Limit One Control Group Per
+Unit** preference controls whether the unit can also join Group 1. It
 confirmed that a new world started empty. The stock Custom Game reader
 also reopened Group 10 and the same unit ID from the newly written .msav.
-The integrated ARM11 group-save replay remains pending.
+
+The ARM11 replay saves two allied Daggers in Group 10, reopens their IDs
+with the unmodified Java save reader, then starts a fresh New 3DS instance
+from the saved file and orders both units to move after recalling the
+group. Results from the combined ROM are pending.
+
+```sh
+python3 tools/verify_stock_command_orders.py --native-groups \
+  --rom upstream-probe.3dsx --server server-release.jar --output group-evidence
+```
