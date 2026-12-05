@@ -62,6 +62,12 @@ Compare the worst sustained window with the 24 FPS target and report p95 and
 maximum intervals. Captures from Azahar measure emulator pacing. Only physical
 New 3DS and New 3DS XL captures count toward the hardware acceptance target.
 
+Run `python3 tools/linked_performance.py path/to/device.log` for per-mode
+and per-zoom timing and memory summaries from the raw log. Sampled seconds
+are the sum of the completed World timing windows. Workload columns are the highest counts
+observed at window boundaries. The operator's hardware and workload
+record is still needed for acceptance.
+
 For emulator pre-flight, use `tools/verify_native_linked_camera.py --pacing-only`.
 The replay checks the timing records at 1× and 0.25× and checks that the
 sampler excludes the Map and Status views. The optional stock server runs

@@ -1,0 +1,42 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from linked_performance import read_windows, summarize  # noqa: E402
+
+
+def record(mode, zoom, fps, elapsed=5_000_000, memory=4_194_304, enemies=24):
+    return (
+        f"UPSTREAM_LINKED_PERF mode={mode} zoom={zoom} frames=120 fps_milli={fps} "
+        f"elapsed_us={elapsed} p95_us=46000 max_us=74000 min_linear_free={memory} "
+        f"enemies={enemies} turrets=12 loaded_belts=135"
+    )
+
+
+class LinkedPerformanceTest(unittest.TestCase):
+    def test_group_by_mode_and_zoom_and_use_worst_timing(self):
+        reports = "\n".join((
+            "BENCH fps=60.0 p95_ms=17",
+            "[MIN3DSTRY] " + record("offline", 1, 24000),
+            "emulator prefix " + record("offline", 1, 20000, elapsed=6_000_000, memory=2_097_152, enemies=30),
+            record("offline", 0.25, 24000),
+            record("client", 1, 24000),
+        ))
+        table = summarize(read_windows(reports))
+        self.assertIn("| offline | 1× | 2 | 11.00 | 20.00 | 46.00 | 74.00 | 2.00 | 30 |", table)
+        self.assertIn("| offline | 0.25× | 1 | 5.00 |", table)
+        self.assertIn("| client | 1× | 1 | 5.00 |", table)
+
+    def test_wrong_duration_or_truncated_record_is_rejected(self):
+        for trace in (record("offline", 1, 60000), record("offline", 1, 24000).rsplit(" ", 1)[0]):
+            with self.subTest(trace=trace), self.assertRaisesRegex(ValueError, "Line 2: invalid"):
+                read_windows("another log line\n" + trace)
+
+    def test_legacy_harness_is_not_playable_gameplay_evidence(self):
+        with self.assertRaisesRegex(ValueError, "No linked World timing records"):
+            read_windows("[MIN3DSTRY] BENCH fps=60.0 p95_ms=17")
+
+
+if __name__ == "__main__":
+    unittest.main()

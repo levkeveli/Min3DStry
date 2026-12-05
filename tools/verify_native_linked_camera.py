@@ -7,6 +7,7 @@ import shutil
 import time
 
 import verify_upstream_singleplayer as sp
+from linked_performance import RECORD as LINKED_PERF, read_windows
 from verify_upstream_factory_plans import stock_command, write_movie
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_live_net import stop, wait_for
@@ -189,9 +190,8 @@ def verify_inspect(proc, rpc, log, output, live):
 
 def verify_frame_pacing(proc, rpc, log, output, live):
     mode = "client" if live else "offline"
-    record = "UPSTREAM_LINKED_PERF"
-    normal = rf"{record} mode={mode} zoom=1\.0\b"
-    wide = rf"{record} mode={mode} zoom=0\.25\b"
+    normal = rf"{LINKED_PERF} mode={mode} zoom=1\.0\b"
+    wide = rf"{LINKED_PERF} mode={mode} zoom=0\.25\b"
     map_open = "UPSTREAM_LINKED_MAP open=true"
     map_closed = "UPSTREAM_LINKED_MAP open=false"
     status = "UPSTREAM_NATIVE_TAB tab=STATUS"
@@ -204,20 +204,11 @@ def verify_frame_pacing(proc, rpc, log, output, live):
     trace = sp._wait_for_log(log, proc, rf"(?s){status}.*?{world}.*?{normal}", 115)
     for opened, closed in ((map_open, map_closed), (status, world)):
         hidden = re.search(rf"(?s){opened}.*?{closed}", trace)
-        if hidden is None or record in hidden.group():
+        if hidden is None or LINKED_PERF in hidden.group():
             raise AssertionError("A gameplay cadence window included a hidden World view")
-    windows = [dict(re.findall(r"(\w+)=([^\s]+)", line)) for line in trace.splitlines() if record in line]
-    for fields in windows:
-        elapsed = int(fields["elapsed_us"])
-        frames = int(fields["frames"])
-        p95 = int(fields["p95_us"])
-        worst = int(fields["max_us"])
-        if frames != 120 or not 0 < p95 <= worst <= elapsed:
-            raise AssertionError(f"Inconsistent frame timing record: {fields}")
-        if abs(int(fields["fps_milli"]) - frames * 1_000_000_000 // elapsed) > 1:
-            raise AssertionError(f"FPS disagrees with the recorded window duration: {fields}")
-        if int(fields["min_linear_free"]) <= 0 or fields["mode"] != mode:
-            raise AssertionError(f"Invalid frame timing memory or mode: {fields}")
+    windows = read_windows(trace)
+    if any(window.min_linear_free <= 0 or window.mode != mode for window in windows):
+        raise AssertionError("Invalid frame timing memory or mode")
     print(f"[PASS] New 3DS emulator {mode}: frame windows at 1× and 0.25×, Map and Status excluded", flush=True)
 
 
