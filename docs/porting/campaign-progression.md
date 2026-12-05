@@ -646,6 +646,21 @@ stored resources and production using the stock sector information.
 Confirming for the active base returns to the world and schedules stock
 core destruction after the menu closes.
 
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47527293635)
+used runtime revision `06113d6e` and ROM SHA-256
+`5b95e26047a6fd231b39004c0453b64ed5a4652ffab38528ddd4c9fac4cf8a18`.
+It canceled the Ground Zero abandonment and resumed the same sector, then
+confirmed abandonment of the inactive Erekir Onset. From Ground Zero, it
+selected the custom loadout for Serpulo sector 15, staged eight copper, and
+launched into the stock 432×432 world. The unmodified v160.8 Java server
+reopened that save and verified the terrain, origin and cargo. The replay
+also checked the inactive Onset save stayed byte-identical while stock
+settings reflected abandonment.
+
+| Sector 15 loadout | Launched world |
+| --- | --- |
+| ![Sector 15 loadout on the lower screen](evidence/native-campaign-sectors/sector-15-loadout.png) | ![Stock Serpulo sector 15 after landing](evidence/native-campaign-sectors/sector-15-world.png) |
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,
