@@ -2172,21 +2172,27 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
 
 static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
                                 int32_t next, uint32_t enabled_rows, const int32_t *icons) {
-#ifndef M3DS_CAMPAIGN_PLANET_MARKERS
-    (void)icons;
-#endif
+    // Negative kinds are reserved for special sources. -3 selects the stock block catalog.
+    enum { editor_catalog_icon = -3 };
     for (int32_t i = 0; i < count; i++) {
         const float y = 54 + 26 * i;
         const bool active = i == selected, enabled = ((enabled_rows >> i) & 1u) != 0;
+        const int32_t kind = icons ? icons[i * 2] : 0, id = icons ? icons[i * 2 + 1] : -1;
+        bool has_icon = id >= 0 && kind == editor_catalog_icon;
 #ifdef M3DS_CAMPAIGN_PLANET_MARKERS
-        if (icons && icons[i * 2 + 1] >= 0) {
+        has_icon = id >= 0;
+#endif
+        if (has_icon) {
             linked_cell(8, y, 304, 24, NULL, active, enabled);
-            if (m3ds_planet_draw_icon_2d(icons[i * 2], icons[i * 2 + 1], 24, y + 12, 18)) draws++;
+            if (kind == editor_catalog_icon) {
+                if (draw_menu_icon_at(i, id, block_catalog, 24, y + 12, 18)) draws++;
+            }
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+            else if (m3ds_planet_draw_icon_2d(kind, id, 24, y + 12, 18)) draws++;
+#endif
             catalog_label(rows, 175, y + 5.5f, 0.43f, 268,
                           active ? C2D_Color32(22, 26, 30, 255) : C2D_Color32(233, 236, 238, 255));
-        } else
-#endif
-        {
+        } else {
             linked_cell(8, y, 304, 24, rows, active, enabled);
         }
         rows += strlen(rows) + 1;

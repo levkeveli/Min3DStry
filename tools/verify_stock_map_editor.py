@@ -18,12 +18,16 @@ import verify_upstream_singleplayer as sp
 
 def capture_editor_palette(rpc, destination):
     # The first catalog icon is centered at x=64 on the stacked lower screen.
-    samples = tuple((x, y) for x in range(57, 72) for y in range(299, 314))
+    # Rows 3 through 6 are unselected and share the same background. Their artwork must differ.
+    rows = [tuple((x, y + 26 * row) for x in range(55, 74) for y in range(297, 316)) for row in range(2, 6)]
+    samples = tuple(point for row in rows for point in row)
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline:
         screenshot = rpc.screenshot(res_scale=1)
         colors = sp.az.inspect_png(screenshot, samples)
-        if (colors["width"], colors["height"]) == (400, 480) and len(set(colors["samples"].values())) >= 4:
+        pixels = colors["samples"]
+        patterns = {tuple(pixels[point] for point in row) for row in rows}
+        if (colors["width"], colors["height"]) == (400, 480) and len(patterns) == len(rows):
             destination.write_bytes(screenshot)
             return
         time.sleep(0.1)

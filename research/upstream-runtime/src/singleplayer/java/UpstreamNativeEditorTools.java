@@ -235,7 +235,7 @@ final class UpstreamNativeEditorTools {
             Block block = palette.get(i);
             rows.add(block.localizedName);
             int index = (i - first) * 2;
-            icons[index] = block.getContentType().ordinal();
+            icons[index] = UpstreamTerrainRenderProbe.EDITOR_BLOCK_ICON;
             icons[index + 1] = block.id;
         }
         String title = "Blocks, floors and overlays  " + (first / pageSize + 1) + "/" + ((count - 1) / pageSize + 1);
