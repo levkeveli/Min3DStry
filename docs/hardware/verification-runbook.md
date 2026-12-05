@@ -118,6 +118,23 @@ high-load session.
 | --- | --- |
 | ![Linked World on both screens at 1×](evidence/linked-frame-pacing/world-1x.png) | ![Linked World on both screens at 0.25×](evidence/linked-frame-pacing/world-quarter.png) |
 
+### SD cadence capture
+
+The [New 3DS Azahar menu replay](https://github.com/levkeveli/Min3DStry/actions/runs/47530694427)
+used runtime revision `85297cce977aef74632713cf1a3c9cf9c931d272` and ROM SHA-256
+`c3e7b49cbdabf26b8c7e7dc2cef825b43b1aadd0378d57befd637cf264de3a98`.
+The recorder started off. Enabling it in Advanced and returning to the
+1× World view produced four complete SD records, all matching the emulator
+debug log. Disabling it cleared the persistent flag and left the existing
+records intact after gameplay resumed. The offline fixture had no enemies,
+turrets, or loaded conveyors. This run verifies the recorder on ARM11.
+
+![Frame cadence enabled in the lower Advanced panel](evidence/linked-frame-pacing/advanced-on.png)
+
+The [raw SD capture](evidence/linked-frame-pacing/emulator-sd-records.txt)
+contains 24.65 seconds of completed windows. Its slowest emulator window
+was 19.25 FPS. Physical high-load measurements remain pending.
+
 ## 1. Build and record provenance
 
 Use a build from a merged `main` commit (CI `3DS full build` artifact, or a local `./dev.sh build`).
