@@ -62,6 +62,11 @@ Compare the worst sustained window with the 24 FPS target and report p95 and
 maximum intervals. Captures from Azahar measure emulator pacing. Only physical
 New 3DS and New 3DS XL captures count toward the hardware acceptance target.
 
+For emulator pre-flight, use `tools/verify_native_linked_camera.py --pacing-only`.
+The replay checks the timing records at 1× and 0.25× and checks that the
+sampler excludes the Map and Status views. The optional stock server runs
+the same pre-flight in live client mode.
+
 ## 1. Build and record provenance
 
 Use a build from a merged `main` commit (CI `3DS full build` artifact, or a local `./dev.sh build`).

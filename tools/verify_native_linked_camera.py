@@ -187,6 +187,40 @@ def verify_inspect(proc, rpc, log, output, live):
           flush=True)
 
 
+def verify_frame_pacing(proc, rpc, log, output, live):
+    mode = "client" if live else "offline"
+    record = "UPSTREAM_LINKED_PERF"
+    normal = rf"{record} mode={mode} zoom=1\.0\b"
+    wide = rf"{record} mode={mode} zoom=0\.25\b"
+    map_open = "UPSTREAM_LINKED_MAP open=true"
+    map_closed = "UPSTREAM_LINKED_MAP open=false"
+    status = "UPSTREAM_NATIVE_TAB tab=STATUS"
+    world = "UPSTREAM_NATIVE_TAB tab=WORLD"
+    sp._wait_for_log(log, proc, normal, 60)
+    capture(rpc, output / "pacing-world-1x.png")
+    sp._wait_for_log(log, proc, wide, 80)
+    capture(rpc, output / "pacing-world-quarter.png")
+    sp._wait_for_log(log, proc, rf"(?s){map_open}.*?{map_closed}.*?{wide}", 100)
+    trace = sp._wait_for_log(log, proc, rf"(?s){status}.*?{world}.*?{normal}", 115)
+    for opened, closed in ((map_open, map_closed), (status, world)):
+        hidden = re.search(rf"(?s){opened}.*?{closed}", trace)
+        if hidden is None or record in hidden.group():
+            raise AssertionError("A gameplay cadence window included a hidden World view")
+    windows = [dict(re.findall(r"(\w+)=([^\s]+)", line)) for line in trace.splitlines() if record in line]
+    for fields in windows:
+        elapsed = int(fields["elapsed_us"])
+        frames = int(fields["frames"])
+        p95 = int(fields["p95_us"])
+        worst = int(fields["max_us"])
+        if frames != 120 or not 0 < p95 <= worst <= elapsed:
+            raise AssertionError(f"Inconsistent frame timing record: {fields}")
+        if abs(int(fields["fps_milli"]) - frames * 1_000_000_000 // elapsed) > 1:
+            raise AssertionError(f"FPS disagrees with the recorded window duration: {fields}")
+        if int(fields["min_linear_free"]) <= 0 or fields["mode"] != mode:
+            raise AssertionError(f"Invalid frame timing memory or mode: {fields}")
+    print(f"[PASS] New 3DS emulator {mode}: frame windows at 1× and 0.25×, Map and Status excluded", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -198,6 +232,7 @@ def main():
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
     mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
+    mode.add_argument("--pacing-only", action="store_true", help="Verify linked gameplay cadence and overlay isolation")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Stock v160.8 server JAR for the live match or small-map fixture")
     parser.add_argument("--java", default="java")
@@ -258,6 +293,14 @@ def main():
                    114: sp.KEY_B, 122: sp.KEY_B, 140: sp.KEY_B}
         taps = {56: (160, 120), 74: (160, 140), 82: (160, 62), 130: (60, 227)}
         durations = {}
+    if args.pacing_only:
+        (app_data / "linked-frame-perf.txt").touch()
+        seconds = 244
+        buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9),
+                   106: sp.KEY_SELECT, 132: sp.KEY_SELECT,
+                   162: sp.KEY_SELECT | (1 << 8), 172: sp.KEY_SELECT | (1 << 8)}
+        taps = {190: (50, 12), 215: (160, 12)}
+        durations = {}
     if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},
@@ -295,6 +338,9 @@ def main():
                 return
             if args.inspect_only:
                 verify_inspect(proc, rpc, log, args.output, server is not None)
+                return
+            if args.pacing_only:
+                verify_frame_pacing(proc, rpc, log, args.output, server is not None)
                 return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)
