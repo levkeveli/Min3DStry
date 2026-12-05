@@ -100,6 +100,8 @@ def entryPoint = entryPoints[probe]
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
+def acceleratorPatch = file('patches/stock-accelerator-launch.patch')
+def acceleratorPath = 'mindustry/world/blocks/campaign/Accelerator.java'
 def databaseStatSources = ['mindustry/world/meta/StatValue.java', 'mindustry/world/meta/StatValues.java']
 def databaseAbilitySources = [
     'Ability', 'ArmorPlateAbility', 'EnergyFieldAbility', 'ForceFieldAbility',
@@ -265,7 +267,7 @@ if (usesRenderedClient) {
 if (usesArcSources || usesExecutor) {
     def stagedClasses = []
     def handheldSources = (usesSinglePlayerApp ? sparseTileSources : []) +
-        (usesRenderedClient ? databaseStatSources + databaseAbilitySources : [])
+        (usesRenderedClient ? databaseStatSources + databaseAbilitySources + [acceleratorPath] : [])
     handheldSources.each { path ->
         def type = path.substring(0, path.length() - '.java'.length())
         stagedClasses.addAll([type + '.class', type + '$*.class'])
@@ -763,7 +765,8 @@ tasks.register('prepareUpstreamProbe') {
         outputs.files(sourceDir.map { dir -> sparseTileSources.collect { dir.file(it) } })
     }
     if (usesRenderedClient) {
-        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources).collect { dir.file(it) } })
+        inputs.file(acceleratorPatch)
+        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources + [acceleratorPath]).collect { dir.file(it) } })
     }
     if (usesWorldStream) {
         outputs.file(networkIoFile)
@@ -1283,6 +1286,14 @@ tasks.register('prepareUpstreamProbe') {
             if (values.count(stockDrillCell) != 1) throw new GradleException('Pinned drill rate display changed')
             values = values.replace(stockDrillCell, 'b.add(drillableRate(block, drillTime, drillMultiplier, size, multipliers))')
             valuesFile.setText(values, 'UTF-8')
+            def accelerator = sourceDir.get().file(acceleratorPath).asFile
+            accelerator.parentFile.mkdirs()
+            accelerator.bytes = readUpstream('core/src/' + acceleratorPath)
+            def stageRoot = sourceDir.get().asFile
+            providers.exec {
+                environment 'GIT_CEILING_DIRECTORIES', stageRoot.parentFile.absolutePath
+                commandLine 'git', '-C', stageRoot, '-c', 'core.autocrlf=false', 'apply', '--no-index', acceleratorPatch
+            }.result.get()
         }
         if (usesSinglePlayerApp) {
             sparseTileSources.each { path ->
@@ -1308,6 +1319,32 @@ tasks.register('prepareUpstreamProbe') {
             stagedEditorTile.setText(
                 editorTile.replace(shadowUpdate, 'if(renderer != null) renderer.blocks.updateShadowTile(this);'),
                 'UTF-8')
+            def stagedDrawOperation = sourceDir.get().file('mindustry/editor/DrawOperation.java').asFile
+            def drawOperation = stagedDrawOperation.getText('UTF-8')
+            def historyStorage = 'private LongSeq array = new LongSeq();'
+            def historyAdd = 'array.add(op);'
+            def historyRead = 'long l = array.get(i);'
+            def historyEncode = 'TileOp.get(TileOp.x(l), TileOp.y(l), TileOp.type(l), getTile(editor.tile(TileOp.x(l), TileOp.y(l)), TileOp.type(l)))'
+            def historyWrite = "array.set(i, ${historyEncode});".toString()
+            def historyApply = 'setTile(editor.tile(TileOp.x(l), TileOp.y(l)), TileOp.type(l), TileOp.value(l));'
+            if ([historyStorage, historyAdd, historyRead, historyWrite, historyApply].any { drawOperation.count(it) != 1 }
+                || drawOperation.count('array.size') != 4) {
+                throw new GradleException('Pinned editor history changed')
+            }
+            drawOperation = drawOperation.replace(historyStorage, 'private final Arm11EditorHistory array = new Arm11EditorHistory();')
+                .replace('array.size', 'array.size()')
+                .replace(historyAdd, 'array.add((int)op, (int)(op >>> 32));')
+                .replace(historyWrite, """long inverse = ${historyEncode};
+        array.set(i, (int)inverse, (int)(inverse >>> 32));""")
+            ['undo', 'redo'].each { phase ->
+                def step = "public void ${phase}(){".toString()
+                if (drawOperation.count(step) != 1) throw new GradleException("Pinned editor ${phase} changed")
+                drawOperation = drawOperation.replace(step, step + "\n        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntries(\"${phase}\", array.size());")
+            }
+            stagedDrawOperation.setText(drawOperation.replace(historyRead, '''long l = ((long)array.high(i) << 32) | Integer.toUnsignedLong(array.low(i));
+        if(editor instanceof Arm11MapEditor arm) arm.traceHistoryEntry(i, l);''').replace(historyApply, """if(editor instanceof Arm11MapEditor arm) arm.traceHistory("before", l);
+        ${historyApply}
+        if(editor instanceof Arm11MapEditor arm) arm.traceHistory("after", l);"""), 'UTF-8')
         }
         if (usesLiveAudio) {
             def sound = new String(providers.exec {

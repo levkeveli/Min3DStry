@@ -10,16 +10,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import mindustry.Vars;
+import mindustry.gen.EntitySnapshotCallPacket;
+import mindustry.gen.WorldDataBeginCallPacket;
 import mindustry.net.Administration.Config;
 import mindustry.net.Host;
 import mindustry.net.Net;
 import mindustry.net.NetConnection;
 import mindustry.net.NetworkIO;
 import mindustry.net.Packet;
+import mindustry.net.Packets.AssetRequirementStream;
 import mindustry.net.Packets.Connect;
 import mindustry.net.Packets.Disconnect;
 import mindustry.net.Packets.StreamBegin;
 import mindustry.net.Packets.StreamChunk;
+import mindustry.net.Packets.WorldStream;
 import mindustry.net.Streamable;
 import org.teavm.interop.Address;
 import org.teavm.interop.Import;
@@ -39,6 +43,7 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
     private final int clientSlots;
     private ServerConnectFilter filter;
     private boolean open;
+    private boolean worldTransition;
 
     UpstreamHostedNetProvider(int clientSlots) {
         this.clientSlots = clientSlots;
@@ -87,6 +92,30 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
             peer.pumpStream();
             if (now - peer.lastSentTcp >= keepaliveMillis) peer.write(keepalive, keepalive.length, true);
         }
+    }
+
+    void beginWorldTransition() {
+        if (!open || peers.isEmpty()) return;
+        // A stock empty entity snapshot refreshes the client's snapshot timer without changing any entity.
+        var snapshot = new EntitySnapshotCallPacket();
+        snapshot.amount = 0;
+        snapshot.data = new byte[0];
+        int size = codec.encode(snapshot);
+        if (Native.beginTransition(Address.ofData(codec.output), size) != 0) {
+            worldTransition = true;
+            System.out.println("UPSTREAM_HOST_TRANSITION keepalive=started");
+        } else {
+            Log.warn("Unable to start hosted world transition keepalive");
+        }
+    }
+
+    void endWorldTransition() {
+        if (!worldTransition) return;
+        Native.endTransition();
+        worldTransition = false;
+        // The native worker keeps sockets alive while Java cannot poll incoming acknowledgements.
+        long now = Time.millis();
+        for (var peer : peers.values()) peer.lastReceivedTcp = now;
     }
 
     private void accept(int slot, int address) {
@@ -158,6 +187,7 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
 
     @Override
     public void closeServer() {
+        endWorldTransition();
         for (NetConnection connection : getConnections()) {
             var peer = (Peer)connection;
             peer.close();
@@ -186,6 +216,7 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
         long lastSentTcp = Time.millis(), lastReceivedTcp = lastSentTcp;
         long lastReadError = Long.MIN_VALUE / 2;
         boolean closing;
+        WorldDataBeginCallPacket pendingWorldBegin;
 
         Peer(int slot, String ip) {
             super(ip);
@@ -200,6 +231,10 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
 
         @Override public void send(Object value, boolean reliable) {
             if (closing) return;
+            if (worldTransition && value instanceof WorldDataBeginCallPacket begin) {
+                pendingWorldBegin = begin;
+                return;
+            }
             int size;
             try {
                 size = codec.encode((Packet)value);
@@ -213,6 +248,17 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
 
         @Override public void sendStream(Streamable stream) {
             if (closing) return;
+            if (pendingWorldBegin != null && (stream instanceof WorldStream || stream instanceof AssetRequirementStream)) {
+                // Enqueue the stock reload notice immediately before its prepared data.
+                WorldDataBeginCallPacket notice = pendingWorldBegin;
+                pendingWorldBegin = null;
+                int size = codec.encode(notice);
+                if (!write(codec.output, size, true)) {
+                    close();
+                    return;
+                }
+                System.out.println("UPSTREAM_HOST_TRANSITION world=ready slot=" + slot);
+            }
             StreamBegin begin = new StreamBegin();
             begin.total = stream.stream.available();
             begin.type = Net.getPacketId(stream);
@@ -282,6 +328,8 @@ final class UpstreamHostedNetProvider implements Net.NetProvider {
         @Import(name = "m3ds_host_net_open") static native int open(int port, int peers, int idSeed);
         @Import(name = "m3ds_host_net_multicast") static native int multicast(Address group, int port);
         @Import(name = "m3ds_host_net_close") static native void close();
+        @Import(name = "m3ds_host_net_begin_transition") static native int beginTransition(Address snapshot, int size);
+        @Import(name = "m3ds_host_net_end_transition") static native void endTransition();
         @Import(name = "m3ds_host_net_poll") static native int poll(Address data, int capacity, Address details);
         @Import(name = "m3ds_host_net_send") static native int send(int peer, Address data, int size, int reliable);
         @Import(name = "m3ds_host_net_disconnect") static native void disconnect(int peer);

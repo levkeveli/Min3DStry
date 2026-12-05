@@ -691,6 +691,109 @@ Launch Pad availability and rejects joined clients and stale selections.
 
 ![Launch Pad destination picker on the lower screen, showing the current Frozen Forest route and eligible bases](../ui/evidence/native-launch-destination/launch-destination.png)
 
+## Interplanetary Accelerator
+
+The staged v160.8 Accelerator source exposes the same resource consumption
+and destination preparation used by the original launch dialog. The grouped
+JVM fixture tests an uncharged accelerator, the stock 1,000,000-unit
+battery requirement, surplus cargo transfer and reset after consumption.
+
+The destination picker follows the stock planet candidates, base and
+shield exclusions, tutorial-sector restriction, and procedural landing
+rules. Host input checks cover explicit touch confirmation, controller
+cancel, a stale source sector, and select/confirm restrictions for joined
+clients. A confirmed request leaves cargo untouched until the runtime
+accepts it.
+
+The campaign landing path uses the stock core loadout and prepared cargo. It
+records the destination as its own origin, as desktop `Control.playSector`
+does for Accelerator launches. The campaign JVM reference verifies landing
+with seven coal and a Core Nucleus, both on a fresh numbered Serpulo sector
+and when retrying a lost base. It also verifies rejection of an occupied sector.
+
+In World, open **Inspect → Actions → Launch** on the Accelerator. Choose a
+destination with the D-pad and A or the stylus, then confirm the departure.
+The lower screen owns input during takeoff. The stock sequence spends the
+prepared core and power once, runs the charge effects, and saves the source
+sector before loading the destination. A local host uses the stock world
+reload to send the destination to connected clients.
+
+The top screen follows the Accelerator with the stock charge and takeoff
+camera curves, charge rings, flying core, wrapped clouds and final fade. The
+3DS camera stops at 0.25× during the zoom-out and preserves the chosen World
+zoom for play. The drawing reference checks the original arrow, shadow and
+core atlas regions and the cloud sampling against the stock camera. The
+campaign JVM reference also checks that the confirmed flight stays in its
+origin through the stock transition tick.
+
+A hosted replay of [ARM11 build 47556283499](https://github.com/levkeveli/Min3DStry/actions/runs/47556283499)
+used runtime revision `f63add1e0ea0611cbbe47b162a6a01669ced428a` and ROM SHA-256
+`8f0cde89238eb830aa809e5efa60e0889d055a92cb36002acce865b861345b14`.
+It reached departure with the unmodified Java desktop still connected. During
+early charge, a two-second Azahar RPC sample reported about 60 system frames
+per second and one game frame per second. The replay then captured the
+stock pad during charge and the airborne Core Nucleus, loaded the original
+cloud texture, and retired the GPU command buffer. The host generated and
+saved Serpulo sector 0. Stock Java v160.8 independently reopened that save
+and confirmed a Core Nucleus with seven coal. The connected desktop lost
+its session during destination generation, before the replacement world
+could be sent. The Azahar movie reached its end while the host was
+serializing the new world, so the replay now allows more time.
+Pass `--frame-perf` to the Accelerator replay to collect the native renderer
+counters leading into the flight.
+
+For a hosted launch, the host now sends stock Arc keepalives and empty
+entity snapshots during generation. The empty snapshots refresh the stock
+client's snapshot timer without changing any entities. The host queues
+the original world reset immediately before the replacement stream, so
+the stock loading timer starts once data is ready. A Windows loopback
+test verified that the keepalive follows earlier TCP frames, the heartbeat
+goes to the registered UDP endpoint and inbound packets remain available
+for the game thread.
+
+The [New 3DS Azahar cross-play replay](https://github.com/levkeveli/Min3DStry/actions/runs/47561441092)
+used runtime revision `efcef238e8e5a6b28e8dc626f968a0ff010b5361` and ROM
+SHA-256 `e4bb5e26657a35e25483875412ad4b7403432241eaff1129848fe9056c9ca130`.
+Unmodified desktop v160.8 joined Ground Zero and stayed on its original
+connection until it loaded Serpulo sector 0. The emulator log shows about
+76 seconds from the first transition keepalive to the prepared world stream.
+The stock PC client saw the Core Nucleus and seven coal, and a separate stock
+process reopened the New 3DS save and verified both. The replay also exercised
+the stock cloud texture and GPU command-buffer retirement.
+[Host and desktop telemetry](evidence/native-accelerator/hosted-transition.txt).
+
+| Charge | Liftoff | New 3DS landing |
+| --- | --- | --- |
+| ![Stock pad and charge rings](evidence/native-accelerator/charge.png) | ![Core Nucleus and launch effects](evidence/native-accelerator/liftoff.png) | ![Serpulo sector 0 on the New 3DS host](evidence/native-accelerator/landing.png) |
+
+[Stock desktop landing capture](evidence/native-accelerator/desktop-landing.png).
+
+The `verify_native_accelerator.py` replay uses the saved stock battery fixture
+from `runGraphicalCampaignPresetMapsJvm`. Use `--verify-visuals --verify-clouds`
+to capture the charge and liftoff screens and check the packaged cloud texture.
+Use `--desktop-jar` with the official v160.8 client to check that the PC player
+arrives with the same connection and sees the stock core and cargo.
+The initial New 3DS Azahar replay at `68b053b3` used ROM SHA-256
+`3fee82728a9c3431b5c04ab00c2d9dccf0fa0fcbc403abe863e6b9a38dab95cf`.
+It confirmed one launch from Ground Zero to Serpulo sector 0. The unmodified
+v160.8 Java release reopened the destination save with a Core Nucleus and
+seven coal. [Initial ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47552578508).
+
+The linked world renderer draws the stock pad and arrows in single-player and
+live sessions. When the desktop build shader is unavailable, it composites
+the original core sprites with the current build progress as alpha. The
+renderer JVM test checks the pad and arrows in the packaged atlas.
+
+The [first takeoff-visual replay](https://github.com/levkeveli/Min3DStry/actions/runs/47553577014)
+captured the charge and liftoff, then hit the GPU command-buffer limit as the
+camera zoomed out. The linked renderer now checks the live libctru command
+buffer alongside its geometry budget and submits work to the same screen
+target before either buffer fills. Pass `--verify-command-budget` to require
+this path to run during the New 3DS launch replay.
+
+The latest native visual and PC connection results remain tracked in
+[issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,
