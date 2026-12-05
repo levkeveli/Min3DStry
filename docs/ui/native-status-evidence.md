@@ -1,9 +1,17 @@
 # Native Status, Waves and Alerts
 
-In Status, press X or tap Waves to see the stock wave information. The
-early-wave action follows the stock rules and permissions. The local game
-runs the stock wave action and an authorized live client sends the stock
-admin request. Use Y or tap Alerts for recent warnings.
+In Status, focus Waves or Alerts with the D-pad and press A or X. The stylus
+opens the same rows. An authorized live client sends the original admin
+request. The offline game and local host use the stock early-wave action.
+Open More with Y or touch to reach the map, available campaign actions, the
+Core Database and the live Players roster. The dashboard shows the reason
+when a link is unavailable.
+
+Pass `--verify-dashboard` to `tools/verify_native_session_database.py` with
+`--status-server <server-release.jar>` or `--server <server-release.jar>`
+to exercise these links and the return to Status tools. The grouped host
+suite covers focus restoration and the restricted research and roster routes.
+The capture below used the earlier Waves and Alerts layout.
 
 The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47532194311)
 used runtime revision `8dea408cc6979d9bdb2e09a33a70595003558d09` and ROM SHA-256
