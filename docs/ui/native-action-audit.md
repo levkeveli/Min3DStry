@@ -123,9 +123,12 @@ Java v160.8 reopened the offline save and verified the source lost exactly
 70 copper, the Lead stayed intact, and the Duo held the expected ammo.
 Use `tools/verify_stock_inventory_transfer.py --native-ui` for the offline
 replay. Add `--live` to check a stock server and its authoritative stack.
-The first live run passed those inventory assertions, including the player
-stack after feeding the turret. The disconnect check timed out at the end
-of that run. The replay now uses the final Session row by controller.
+The corrected offline and live runs both passed on the
+[updated ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47570031099),
+runtime revision `93c4950acd6ec070ff56f61fd2e52657c45f1001` and ROM SHA-256
+`df53b3ed6fdd8ffb1e98d42b37e079987e584486aff732c8350e9cc67a239d92`.
+Stock Java verified the authoritative player stack after feeding the turret,
+and the live client disconnected through the final Session row.
 
 ![Stock Container inventory on the New 3DS bottom display](evidence/native-inspect/inventory-transfer.png)
 
