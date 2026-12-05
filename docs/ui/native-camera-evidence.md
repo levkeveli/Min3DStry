@@ -26,3 +26,9 @@ repeated the 32×24 replay at 0.25×. Both screens rendered the same
 inside taps selected the corners, and D-pad Right moved one tile.
 
 ![The combined ROM shows the complete small map and the same outside-map area on both screens](evidence/native-camera/combined-small-map-at-quarter.png)
+
+The same ROM started offline at 1× and selected 0.5× and 0.25× with
+SELECT+L. It then closed Azahar and reused the same virtual SD card in
+a fresh stock-server session. The first displayed frame was already
+at 0.25×. Both checks used ROM SHA-256
+`4e7dc911db63f4c4e1da12f30a7df992c902ad4940e398ac443ad70f18e41fad`.
