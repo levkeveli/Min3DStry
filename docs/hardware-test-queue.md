@@ -53,8 +53,21 @@ Run the active factory under simultaneous combat waves, firing turrets and
 moving items for at least five minutes. Record sustained FPS, frame-time
 percentiles and peak memory at both 1× and 0.25×. The physical pass requires
 at least 24 FPS under that load. Capture the two screens and the raw device
-log. Repeat the gameplay checks in a session joined to an unmodified v160.8
-Java host and record which controls and audio were checked on the console.
+log. Use the [stock Glacier load fixture and cadence recorder](hardware/verification-runbook.md#repeatable-high-load-fixture).
+Reopen the same fixture and use the same camera route at both magnifications.
+Record the slowest completed window, p95 frame interval, minimum free linear
+memory and the active combat and belt counts.
+
+Run the crossplay checks in both directions with unmodified v160.8 Java.
+Join the PC host from the handheld, then host from the handheld and let the
+desktop player mine and build. Record the shared world result and both
+disconnects. Listen for stock music, firing sounds and the alert cue.
+
+Switch focus with HOME while holding SELECT in World, then release before
+returning. Repeat with a stylus line in progress across lid sleep. Confirm
+that resume keeps the staged world draft and that only explicit confirmation
+submits it. In the editor, verify interrupted paint can be retried, then
+export the map and reopen it in stock Java.
 
 ## Software-complete residue
 
