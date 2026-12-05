@@ -99,6 +99,7 @@ Use Search rules to find settings by name across the rules sections and
 team overrides. A matching result focuses its original editable row.
 No planet restrictions resets the environment flags and attributes to
 the stock unrestricted environment.
+Use `--native-rule-search` to replay that reset from the search results.
 The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
@@ -110,6 +111,16 @@ Mindustry v160.8 reopened the edited Glacier map and verified those rules
 and the original spawn groups. Use `--native-rules` to reproduce.
 
 ![Map rules open on the New 3DS bottom screen](evidence/native-editor-tools/map-rules.png)
+
+The [New 3DS map music replay](https://github.com/levkeveli/Min3DStry/actions/runs/47518516732)
+used revision `bc9af1634a851e4d974f0df5dcfc391a2f12b828` and ROM SHA-256
+`42431E18DE5FD772E3D2CAEA0124F01963B390922CF132C136F50F56B1D1093F`.
+The bottom-screen keyboard authored `game2` for ambient music and `game3`
+for dark music. Stock Mindustry v160.8 reopened the export, verified both
+lists and confirmed the original spawn groups were preserved. Use
+`--native-rule-music` to reproduce.
+
+![Bottom-screen keyboard editing the stock ambient music list](evidence/native-editor-tools/map-music-keyboard.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

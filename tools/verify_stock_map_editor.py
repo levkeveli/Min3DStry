@@ -6,12 +6,29 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 
 from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
+
+
+def capture_editor_keyboard(rpc, destination, timeout):
+    # Sample the inside of all ten top-row key cells, in native stacked mode.
+    keys = tuple((42 + 32 * column, 306) for column in range(10))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        screenshot = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(screenshot, keys)
+        if (colors["width"], colors["height"]) == (400, 480) and all(
+            pixel == (38, 45, 52) for pixel in colors["samples"].values()
+        ):
+            destination.write_bytes(screenshot)
+            return
+        time.sleep(0.3)
+    raise AssertionError("The editor keyboard did not appear on the bottom screen")
 
 
 def compare_stock(args, exported, x, y, original, replacement, line_end=None):
@@ -36,13 +53,24 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             checkGroups(edited.rules().spawns);
             checkGroups(Vars.maps.readWaves(Fi.get('waves-clipboard.json').readString('UTF-8')));
         """ if args.native_waves else ""
+        check_music = """
+            if (rules.ambientMusic.size !== 1 || String(rules.ambientMusic.first().name) !== 'game2'
+                || rules.darkMusic.size !== 1 || String(rules.darkMusic.first().name) !== 'game3')
+                throw 'Stock readback missed the two authored music lists';
+        """ if args.native_rule_music else ""
+        check_environment = """
+            const Attribute = Packages.mindustry.world.meta.Attribute;
+            if (String(rules.planet.name) !== 'sun' || rules.env !== Vars.defaultEnv
+                || rules.attributes.get(Attribute.heat) !== 0 || rules.lighting || !rules.onlyDepositCore)
+                throw 'Stock readback missed the Erekir rules or the unrestricted environment reset';
+        """ if args.native_rule_search else ""
         check_rules = """
             const rules = edited.rules();
             if (rules.fog === initialFog || String(rules.waveTeam.name) !== 'malis')
                 throw 'Unexpected authored fog or enemy team';
             if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups)
                 throw 'Editing fog and teams changed stock wave groups';
-        """ if args.native_rules else ""
+        """ + check_music + check_environment if args.native_rules else ""
         initial_rules = """
             const initialFog = original.rules().fog;
             const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
@@ -171,6 +199,32 @@ def replay(args, model, azahar, config, log):
             taps.update({142: (160, 190), 149: (160, 58), 177: (160, 86), 184: (160, 138),
                          205: (160, 58), 226: (160, 190), 242: (160, 112), 254: (160, 190)})
             delay += 90
+            if args.native_rule_search:
+                for moment in (156, 163, 170, 191, 198, 212, 219, 233):
+                    del buttons[moment]
+                for moment in (142, 149, 177, 184, 205, 226, 242, 254):
+                    del taps[moment]
+                buttons.update({142: sp.KEY_RIGHT, 201: sp.KEY_A, 208: sp.KEY_A, 215: sp.KEY_A,
+                                222: sp.KEY_UP, 229: sp.KEY_A, 236: sp.KEY_B, 243: sp.KEY_B,
+                                250: 1 << 5, 257: sp.KEY_A, 264: sp.KEY_B, 271: sp.KEY_B, 285: sp.KEY_A})
+                taps.update({149: (160, 86), 156: (160, 58), 162: (304, 116), 166: (272, 152),
+                             170: (16, 152), 174: (176, 190), 178: (80, 116), 182: (144, 116),
+                             187: (260, 224), 194: (160, 86), 278: (160, 190), 292: (160, 112),
+                             303: (160, 190)})
+                delay += 50
+            if args.native_rule_music:
+                for moment in (212, 219, 233):
+                    del buttons[moment]
+                for moment in (205, 226, 242, 254):
+                    del taps[moment]
+                buttons.update({212: sp.KEY_RIGHT, 219: sp.KEY_RIGHT, 289: sp.KEY_B, 303: sp.KEY_B,
+                                310: sp.KEY_B, 324: sp.KEY_A})
+                taps.update({205: (160, 190), 226: (160, 112), 230: (144, 152), 234: (16, 152),
+                             238: (208, 190), 242: (80, 116), 246: (48, 80), 251: (260, 224),
+                             257: (160, 138), 261: (144, 152), 265: (16, 152), 269: (208, 190),
+                             273: (80, 116), 277: (80, 80), 282: (260, 224), 296: (160, 58),
+                             317: (160, 190), 333: (160, 112), 345: (160, 190)})
+                delay += 92
         write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps,
                     circle=circle)
     else:
@@ -226,9 +280,7 @@ def replay(args, model, azahar, config, log):
             if args.native_overview:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
-                capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false", 30)
+                capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
@@ -255,7 +307,12 @@ def replay(args, model, azahar, config, log):
                 if args.native_rules:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
                     capture(rpc, output / "map-rules.png", (49, 271), 6)
-                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis", 100)
+                    if args.native_rule_music:
+                        capture_editor_keyboard(rpc, output / "map-music-keyboard.png", 110)
+                    if args.native_rule_search:
+                        capture_editor_keyboard(rpc, output / "map-rule-search-keyboard.png", 45)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis",
+                                     125 if args.native_rule_search else 100)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -313,9 +370,17 @@ def main():
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
     parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
+    rule_mode = parser.add_mutually_exclusive_group()
+    rule_mode.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
+    rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
+    parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
+    parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
+    parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
+    if args.native_rule_music or args.native_rule_search:
+        args.native_rules = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
