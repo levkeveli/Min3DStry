@@ -36,10 +36,18 @@ def save_stock_fixture(args, name):
     return output / "config/saves" / f"{name}.msav"
 
 
-def replay_title_address(args):
+def replay_title_address(args, *, native_navigation=False):
     fixture = save_stock_fixture(args, "native-title")
 
     def verify_join(log, proc, rpc, output):
+        if native_navigation:
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TITLE_MENU options=6 pages=1", 70)
+            time.sleep(1)
+            title = rpc.screenshot(res_scale=1)
+            colors = sp.az.inspect_png(title)
+            if colors["bottom_distinct_colors"] < 5 or colors["top_distinct_colors"] > 2:
+                raise AssertionError("The title menu must render its controls only on the lower screen")
+            (output / "native-title-menu.png").write_bytes(title)
         first = r"UPSTREAM_SERVER_ADDRESS status="
         sp._wait_for_log(log, proc, first + "opened", 110)
         time.sleep(1)
@@ -51,6 +59,10 @@ def replay_title_address(args):
         states = re.findall(first + r"(\w+)", trace)
         if states != ["opened", "invalid", "canceled", "opened", "confirmed"]:
             raise AssertionError(f"Unexpected address-entry sequence: {states}")
+        if native_navigation:
+            actions = re.findall(r"UPSTREAM_NATIVE_TITLE_ACTION row=(\d+) input=(touch|button)", trace)
+            if actions != [("0", "button"), ("1", "touch"), ("0", "button"), ("0", "touch")]:
+                raise AssertionError(f"The title tap should choose Join even with Campaign focused: {actions}")
 
     def digit_key(digit):
         return (16 + 32 * ((int(digit) - 1) % 10), 80)
@@ -64,6 +76,10 @@ def replay_title_address(args):
     taps.update({131: (60, 224), 135: (304, 116), 139: (60, 224),
                  170: (260, 224), 229: (240, 125)})
     taps.update({145 + index * 4: digit_key(key) for index, key in enumerate(str(args.port))})
+    if native_navigation:
+        for timestamp in (33, 42, 82):
+            del buttons[timestamp]
+        taps.update({42: (160, 91), 82: (160, 66)})
     replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=248,
                         verify_join=verify_join,
                         verify_input=lambda log, proc, rpc, output: capture(rpc, output / "native-address-joined.png"),
@@ -282,16 +298,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
     mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
+    mode.add_argument("--native-title-navigation", action="store_true",
+                      help="Use the lower-screen titles and keyboard to join a stock server")
     mode.add_argument("--native-players", action="store_true", help="Use the stock Players roster and moderation")
     args = parser.parse_args()
     if args.server:
         args.server = args.server.resolve()
-    if (args.native_chat or args.native_title_address or args.native_players) and not args.server:
+    if (args.native_chat or args.native_title_address or args.native_title_navigation
+            or args.native_players) and not args.server:
         parser.error("This replay requires --server")
     if args.native_chat:
         replay_chat(args)
-    elif args.native_title_address:
-        replay_title_address(args)
+    elif args.native_title_address or args.native_title_navigation:
+        replay_title_address(args, native_navigation=args.native_title_navigation)
     elif args.native_players:
         replay_players(args)
     else:

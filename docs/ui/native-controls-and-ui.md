@@ -193,6 +193,11 @@ FILES: provide a focusable SD-card file picker with directory navigation, names,
 
 ## 12. Map, campaign, session and editor
 
+In the native title menus, tap a visible row or choose it with the D-pad
+and A. Previous and Next page through long action lists and read-only
+details. The lower Back footer and B return to the previous menu. These
+routes use the existing campaign, saves, server and editor actions.
+
 In a live or hosted session, Players opens the roster. Select a player
 with D-pad and A or tap their row. View player centres the camera when
 stock fog and team rules allow it. Admin actions come from the stock
