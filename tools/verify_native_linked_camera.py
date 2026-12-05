@@ -7,6 +7,7 @@ import shutil
 import time
 
 import verify_upstream_singleplayer as sp
+from linked_performance import RECORD as LINKED_PERF, read_windows
 from verify_upstream_factory_plans import stock_command, write_movie
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_live_net import stop, wait_for
@@ -187,6 +188,62 @@ def verify_inspect(proc, rpc, log, output, live):
           flush=True)
 
 
+def verify_frame_pacing(proc, rpc, log, output, live):
+    mode = "client" if live else "offline"
+    normal = rf"{LINKED_PERF} mode={mode} zoom=1\.0\b"
+    wide = rf"{LINKED_PERF} mode={mode} zoom=0\.25\b"
+    map_open = "UPSTREAM_LINKED_MAP open=true"
+    map_closed = "UPSTREAM_LINKED_MAP open=false"
+    status = "UPSTREAM_NATIVE_TAB tab=STATUS"
+    world = "UPSTREAM_NATIVE_TAB tab=WORLD"
+    sp._wait_for_log(log, proc, normal, 60)
+    capture(rpc, output / "pacing-world-1x.png")
+    sp._wait_for_log(log, proc, wide, 150)
+    capture(rpc, output / "pacing-world-quarter.png")
+    sp._wait_for_log(log, proc, rf"(?s){map_open}.*?{map_closed}.*?{wide}", 185)
+    trace = sp._wait_for_log(log, proc, rf"(?s){status}.*?{world}.*?{normal}", 115)
+    for opened, closed in ((map_open, map_closed), (status, world)):
+        hidden = re.search(rf"(?s){opened}.*?{closed}", trace)
+        if hidden is None or LINKED_PERF in hidden.group():
+            raise AssertionError("A gameplay cadence window included a hidden World view")
+    windows = read_windows(trace)
+    if any(window.min_linear_free <= 0 or window.mode != mode for window in windows):
+        raise AssertionError("Invalid frame timing memory or mode")
+    print(f"[PASS] New 3DS emulator {mode}: frame windows at 1× and 0.25×, Map and Status excluded", flush=True)
+
+
+def verify_frame_pacing_menu(proc, rpc, log, output, app_data, live):
+    mode = "client" if live else "offline"
+    record = rf"{LINKED_PERF} mode={mode} zoom=1\.0\b"
+    log_file = app_data / "linked-frame-perf.log"
+    flag = app_data / "linked-frame-perf.txt"
+    advanced = sp._wait_for_log(log, proc, "UPSTREAM_NATIVE_ADVANCED frame_cadence=false", 105)
+    if LINKED_PERF + " " in advanced or log_file.exists() or flag.exists():
+        raise AssertionError("Cadence logged before it was enabled")
+    (output / "pacing-advanced-off.png").write_bytes(rpc.screenshot(res_scale=1))
+    sp._wait_for_log(log, proc, "UPSTREAM_LINKED_PERF_OPTION enabled=true", 30)
+    (output / "pacing-advanced-on.png").write_bytes(rpc.screenshot(res_scale=1))
+    trace = sp._wait_for_log(log, proc, record, 75)
+    deadline = time.monotonic() + 6
+    while not log_file.is_file() or not log_file.stat().st_size:
+        if time.monotonic() >= deadline:
+            raise AssertionError("The debug cadence record did not reach SD storage")
+        time.sleep(0.15)
+    if not flag.is_file() or read_windows(log_file.read_text(encoding="ascii"))[0] != read_windows(trace)[0]:
+        raise AssertionError("The first SD cadence record disagrees with the debug log")
+    disabled = "UPSTREAM_LINKED_PERF_OPTION enabled=false"
+    history = sp._wait_for_log(log, proc, disabled, 95)
+    snapshot = log_file.read_bytes()
+    if read_windows(snapshot.decode("ascii")) != read_windows(history) or flag.exists():
+        raise AssertionError("Complete cadence records were lost or disable failed to clear the flag")
+    sp._wait_for_log(log, proc, rf"(?s){disabled}.*?UPSTREAM_NATIVE_SESSION open=false", 35)
+    time.sleep(15)
+    if log_file.read_bytes() != snapshot or LINKED_PERF + " " in log.read_text(encoding="utf-8").split(disabled, 1)[1]:
+        raise AssertionError("Cadence continued after disable and resume")
+    shutil.copyfile(log_file, output / log_file.name)
+    print(f"[PASS] New 3DS emulator {mode}: Advanced cadence toggle and matching SD records", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -198,6 +255,8 @@ def main():
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
     mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
+    mode.add_argument("--pacing-only", action="store_true", help="Verify linked gameplay cadence and overlay isolation")
+    mode.add_argument("--pacing-menu-only", action="store_true", help="Verify the cadence toggle and persisted SD log")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Stock v160.8 server JAR for the live match or small-map fixture")
     parser.add_argument("--java", default="java")
@@ -258,6 +317,27 @@ def main():
                    114: sp.KEY_B, 122: sp.KEY_B, 140: sp.KEY_B}
         taps = {56: (160, 120), 74: (160, 140), 82: (160, 62), 130: (60, 227)}
         durations = {}
+    if args.pacing_only:
+        (app_data / "linked-frame-perf.txt").touch()
+        # The wide Ground Zero view is expensive under Azahar. Leave time to
+        # render a complete 120-frame window before and after the Map overlay.
+        seconds = 465
+        buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9),
+                   192: sp.KEY_SELECT, 224: sp.KEY_SELECT,
+                   360: sp.KEY_SELECT | (1 << 8), 370: sp.KEY_SELECT | (1 << 8)}
+        taps = {388: (50, 12), 415: (160, 12)}
+        durations = {}
+    if args.pacing_menu_only:
+        for name in ("linked-frame-perf.txt", "linked-frame-perf.log"):
+            if (app_data / name).exists():
+                parser.error("--pacing-menu-only requires an output without previous cadence files")
+        seconds = 198
+        buttons = {55: sp.KEY_START, 62: sp.KEY_UP, 69: sp.KEY_UP, 76: sp.KEY_A,
+                   90: sp.KEY_B, 97: sp.KEY_B,
+                   125: sp.KEY_START, 132: sp.KEY_UP, 139: sp.KEY_UP, 146: sp.KEY_A,
+                   160: sp.KEY_B, 167: sp.KEY_B}
+        taps = {83: (160, 65), 153: (160, 65)}
+        durations = {}
     if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},
@@ -295,6 +375,12 @@ def main():
                 return
             if args.inspect_only:
                 verify_inspect(proc, rpc, log, args.output, server is not None)
+                return
+            if args.pacing_only:
+                verify_frame_pacing(proc, rpc, log, args.output, server is not None)
+                return
+            if args.pacing_menu_only:
+                verify_frame_pacing_menu(proc, rpc, log, args.output, app_data, server is not None)
                 return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)
