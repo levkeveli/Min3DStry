@@ -1840,6 +1840,17 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
+void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
+    if (!linked_pane()) return;
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(0, 0, 264, 24, caption, false, true);
+    linked_cell(264, 0, 56, 24, factor, false, true);
+    linked_cell(0, 216, 108, 24, "Paint", false, true);
+    linked_cell(108, 216, 108, 24, "Erase", false, true);
+    linked_cell(216, 216, 104, 24, "Editor menu", false, true);
+}
+
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
     if (linked_bottom) {
         if (!linked_pane()) return;
@@ -2035,24 +2046,12 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t pag
     if (!linked_pane()) return;
     char heading[36];
     snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
-    linked_cell(8, 28, 104, 24, heading, false, true);
-    linked_cell(112, 28, 100, 24, "X Waves", false, true);
-    linked_cell(212, 28, 100, 24, "Y Alerts", false, true);
+    linked_cell(8, 28, 304, 24, heading, false, true);
     for (int32_t i = 0; i < count; i++) {
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
     linked_page_footer(page, pages, "Resources", zoom);
-}
-
-void m3ds_terrain_linked_alert(const char *message, int32_t show_text) {
-    if (!linked_pane()) return;
-    const u32 gold = C2D_Color32(243, 174, 87, 255);
-    if (show_text) {
-        C2D_DrawRectSolid(8, 26, 0.5f, 304, 20, C2D_Color32(27, 26, 32, 226));
-        catalog_label(message, 160, 29, 0.43f, 292, gold);
-    }
-    C2D_DrawRectSolid(0, 24, 0.5f, 320, 2, gold);
 }
 
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
@@ -2116,19 +2115,6 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
         linked_cell(8, 27, 304, 24, heading, false, true);
     }
     linked_session_rows(rows, count, selected, previous, next, enabled_rows);
-}
-
-void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range) {
-    if (!linked_pane()) return;
-    linked_cell(8, 27, 304, 24, label, false, true);
-    catalog_label(display, 160, 61, 0.56f, 296, C2D_Color32(233, 236, 238, 255));
-    linked_cell(16, 84, 288, 28, NULL, false, true);
-    C2D_DrawRectSolid(17, 97, 0.5f, 286, 3, C2D_Color32(71, 81, 90, 255));
-    float marker = 17 + 286.0f * amount / range;
-    C2D_DrawRectSolid(marker - 3, 90, 0.5f, 6, 16, C2D_Color32(208, 170, 101, 255));
-    linked_cell(8, 128, 152, 30, "<  Decrease", false, amount > 0);
-    linked_cell(160, 128, 152, 30, "Increase  >", false, amount < range);
-    linked_cell(80, 216, 160, 24, "Back", false, true);
 }
 
 void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
