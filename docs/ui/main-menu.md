@@ -104,6 +104,16 @@ canceled an entry, then joined and disconnected from unmodified v160.8. The
 three offline and live captures below are from this ROM, SHA-256
 `a91643dc1e57671965e27e22dad8ec561dc859861576a2679c2ad2fd30cebbd7`.
 
+The [startup-only ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47563203309)
+used runtime revision `453e6a48c2259f4a4fb6d6b7bf362fc5903a8c5c` and ROM SHA-256
+`371851630b3de84cfa136af091976f9ee59e99f3d843a4cef6d878da65f396db`.
+Both marker-free replays passed on New 3DS Azahar. The offline run visited
+all three tabs, paused, resumed and saved. Stock Java independently
+reopened the Glacier save. The live run rejected an empty address,
+canceled and re-entered it, joined the stock server and disconnected cleanly.
+The offline Session and live World captures below are from this ROM. The
+Build capture is from the earlier integrated ROM listed above.
+
 | Offline Build | Offline Session | Live World |
 | --- | --- | --- |
 | ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |

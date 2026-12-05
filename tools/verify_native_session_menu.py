@@ -52,7 +52,7 @@ def replay_default_offline(args):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=STATUS", 50)
         capture(rpc, output / "default-status.png", (49, 274), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 25)
-        capture(rpc, output / "default-build.png", (49, 272), 6)
+        capture(rpc, output / "default-build.png", (350, 245), 6, panel_color=(208, 170, 101))
         sp._wait_for_log(log, proc, r"(?s)tab=BUILD.*?UPSTREAM_NATIVE_TAB tab=WORLD", 25)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=false paused=true", 32)
         capture(rpc, output / "default-session.png", (49, 271), 6)
