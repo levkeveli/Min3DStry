@@ -263,6 +263,8 @@ Every essential action has a sequential touch route and a button-only route. Rig
 
 ## 14. Action audit, performance and implementation process
 
+The [native action audit](native-action-audit.md) records the button and touch routes, availability rules, and verification evidence. The [stock configuration inventory](native-stock-configuration-inventory.md) lists the v160.8 block callbacks by route.
+
 Build an action matrix for the exact port revision: action, native dispatch path, button route, touch route, availability/disabled reason and validation status. Enumerate all enabled action families and every block-specific configuration field. A menu entry alone is insufficient if its dialog contains unreachable controls. Existing platform-specific features need their supported native route or an accurate existing availability restriction; do not fabricate backend support.
 
 Implement in dependency order: inspect and map existing systems; input/state/modifier routing; linked camera and zoom; primary screens; construction/context operations; advanced forms and files; then validation/polish. Keep using the real game throughout. Continue until the requested implementation is complete, rather than stopping after scaffolding the first screens. Preserve permission boundaries and repository conventions; do not publish or push unless separately authorised.
