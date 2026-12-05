@@ -99,9 +99,9 @@ from the file browser to the chooser, then from the chooser to the title.
 Use `--native-picker` with the editor replay to open a bundled map, import a
 nested SD map, and reopen its export in stock Java.
 
-The [New 3DS chooser replay](https://github.com/levkeveli/Min3DStry/actions/runs/47444683467)
-used revision `00e8c755` and ROM SHA-256
-`3F53AEF7ED690E277E039EF32B1D21904E3062CD6E1B443ADE41A6412B555F32`.
+The [combined New 3DS chooser replay](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+used runtime revision `88108ffd735eb63367880dcd16d8da42159fe120` and ROM SHA-256
+`d1a6330d1f81a5216f5063d62d69e1cb5cb6ca456224781c9cc7e9e90ca5376b`.
 Button navigation opened bundled Ancient Caldera and returned to the title.
 The SD browser opened `maps/imports/Glacier-SD.msav`. Export wrote
 `maps/Edited-1.msav`, and Exit editor returned to the title. Stock Java v160.8
