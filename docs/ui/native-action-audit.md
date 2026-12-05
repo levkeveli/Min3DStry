@@ -23,7 +23,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Single, line, area, diagonal placement | worldToolsInput, UpstreamNativeDraftPlanner, primaryAction | Choose tool, A to stage and confirm | Tools, drag or tap, labelled Place | Requires compatible recipe and builder. Host real BuildPlan and stock tile conditions. |
 | Removal and rebuild | primaryAction and plan queue | Tools, then A | Tools and confirm footer | Stock break permission and rebuild records. Azahar sent two Rebuild plans and unmodified v160.8 restored the Lead sorter and rotation-2 conveyor. [Rebuild evidence](https://github.com/levkeveli/Min3DStry/pull/987). |
 | Rotate draft and cancel | rotate and cancelPlacement | L/R and B | World Place footer | Rotates applicable recipes. B clears the draft before leaving the tool. Source and host geometry. |
-| Inspect while preserving draft | UpstreamNativeInspectMenu | World X | Tools, More tools, Inspect here | Requires a cursor tile. New touch route needs native verification. |
+| Inspect while preserving draft | UpstreamNativeInspectMenu | World X | Tools, More tools, Inspect here | Requires a cursor tile. Offline and stock-server New 3DS Azahar opened the same tile via X and More tools, then verified the identical staged Conveyor endpoints with no submission. [Inspect replay](native-inspect-evidence.md#inspect-with-a-staged-placement). |
 | Plan queue | UpstreamNativePlanQueue | World Tools, Plan queue | Tools, Plan queue | Pause/resume, cancel one or all; bulk asks for confirmation. Host. |
 | Schematic capture and requirements | UpstreamNativeSchematics.worldAction | Tools, More tools, Copy area, two A presses | Copy area, drag, Review copy | On New 3DS Azahar the stylus captured three stock buildings and the bottom keyboard named the schematic. Stock PC reopened the file and confirmed its relative bridge link and Lead sorter. Server schematic restrictions remain in effect. [Capture evidence](https://github.com/levkeveli/Min3DStry/pull/952). |
 | Schematic select, place and transform | UpstreamNativeSchematics, UpstreamSchematicTransforms | A selects in library; A confirms placement; Y opens transform tools | Saved details, Place preview, footer tools | Queue and config transformations tested on host. |
@@ -195,9 +195,9 @@ The stock-server logic replay browsed a nested folder, imported
 Stock Java observed one Apply, the retained processor name, and a clean
 disconnect. [Logic file evidence](#integrated-logic-file-replay).
 
-Individual rows give the exact replay evidence for their workflows.
-Final acceptance still includes the remaining Configure and editor
-workflows.
+The same ROM exercised the stock light color and Air Factory command
+reset offline and against the stock server. The individual rows give the
+replay evidence and verification scope for each workflow.
 Physical acceptance requires the controls, display, audio, HOME and lid
 sleep checks, and sustained high-load measurements.
 [Acceptance criteria](native-controls-and-ui.md#15-required-acceptance-checks-and-completion-evidence).

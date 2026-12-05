@@ -49,3 +49,24 @@ In a stock v160.8 Java server session, X and the touch footer both inspected
 Physical New 3DS verification is pending.
 
 ![Stock Glacier terrain details while connected to a Java server](evidence/native-inspect/live-glacier-detail.png)
+
+## Inspect with a staged placement
+
+The [combined ARM11 ROM](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+at revision `b5f2669c` had SHA-256
+`4e7dc911db63f4c4e1da12f30a7df992c902ad4940e398ac443ad70f18e41fad`.
+New 3DS Azahar staged a Conveyor on Ground Zero at (132, 55). X and
+Tools → More tools → Inspect here both opened that tile. The drawer kept
+the staged-draft warning visible. The next Camera action reported the same
+(132, 55) endpoints, with no draft submission in the trace.
+
+![Inspect on the bottom screen with a staged Conveyor draft](evidence/native-inspect/draft-preserved.png)
+
+The stock v160.8 Java server replay repeated the two routes on Glacier
+at (84, 26). The lower screen reported Ice and kept the staged-draft
+warning visible. Both routes preserved the (84, 26) endpoints without
+submitting a plan.
+
+Reproduce with `tools/verify_native_linked_camera.py --inspect-draft-only`
+and the combined ROM. Add `--server <server-release.jar>` for the
+stock-server run.

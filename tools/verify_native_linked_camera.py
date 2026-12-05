@@ -191,6 +191,27 @@ def verify_inspect(proc, rpc, log, output, live):
           flush=True)
 
 
+def verify_inspect_draft(proc, rpc, log, output):
+    stage = r"UPSTREAM_LINKED_WORLD_CURSOR x=(\d+) y=(\d+) factor=1\.0"
+    stage += r".*?UPSTREAM_NATIVE_DRAFT capture=SINGLE.*?UPSTREAM_NATIVE_DRAFT release=staged"
+    target = r"UPSTREAM_NATIVE_INSPECT open=(\d+,\d+)"
+    camera = r"UPSTREAM_NATIVE_CAMERA action=ZOOM_OUT factor=0\.5 follow=\w+ draft=(\S+)"
+    sequence = rf"(?s){stage}.*?{target}.*?{target}.*?{camera}"
+    sp._wait_for_log(log, proc, rf"(?s){stage}.*?{target}", 110)
+    capture(rpc, output / "draft-inspect-button.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, rf"(?s){stage}.*?{target}.*?{target}", 50)
+    capture(rpc, output / "draft-inspect-tools.png", (49, 271), 6)
+    history = sp._wait_for_log(log, proc, sequence, 60)
+    match = re.search(sequence, history)
+    x, y, button, stylus, endpoints = match.groups()
+    tile = f"{x},{y}"
+    if button != tile or stylus != tile or endpoints != f"{tile}-{tile}":
+        raise AssertionError(f"Inspect changed the selected tile or draft: {match.groups()}")
+    if "UPSTREAM_NATIVE_DRAFT submit=" in match.group():
+        raise AssertionError("Inspect submitted the staged placement")
+    print(f"[PASS] Inspect at {tile} via X and Tools preserved the unsubmitted draft {endpoints}", flush=True)
+
+
 def verify_frame_pacing(proc, rpc, log, output, live):
     mode = "client" if live else "offline"
     normal = rf"{LINKED_PERF} mode={mode} zoom=1\.0\b"
@@ -276,6 +297,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
     mode.add_argument("--inspect-only", action="store_true", help="Exercise both Inspect routes and read stock details")
+    mode.add_argument("--inspect-draft-only", action="store_true", help="Inspect via X and More tools with a staged draft")
     mode.add_argument("--build-only", action="store_true", help="Exercise both Build Details routes and favourites")
     mode.add_argument("--bindings-only", action="store_true", help="Swap Build face buttons and verify Map isolation")
     mode.add_argument("--zoom-persistence-only", action="store_true",
@@ -348,6 +370,14 @@ def main():
         buttons = {65: sp.KEY_X, 90: sp.KEY_B, 97: sp.KEY_B, 104: sp.KEY_RIGHT,
                    114: sp.KEY_B, 122: sp.KEY_B, 140: sp.KEY_B}
         taps = {56: (160, 120), 74: (160, 140), 82: (160, 62), 130: (60, 227)}
+        durations = {}
+    if args.inspect_draft_only:
+        delay = 0
+        seconds = 176
+        buttons = {86: sp.KEY_X, 96: sp.KEY_B, 130: sp.KEY_B, 140: sp.KEY_Y}
+        taps = {55: (265, 12), 62: (45, 72), 69: (200, 123),
+                104: (160, 227), 111: (200, 224), 119: (235, 151),
+                147: (200, 224), 154: (235, 74), 161: (160, 91)}
         durations = {}
     if args.build_only:
         seconds = 133
@@ -427,6 +457,9 @@ def main():
                 return
             if args.inspect_only:
                 verify_inspect(proc, rpc, log, args.output, server is not None)
+                return
+            if args.inspect_draft_only:
+                verify_inspect_draft(proc, rpc, log, args.output)
                 return
             if args.build_only:
                 details = r"UPSTREAM_NATIVE_BUILD_DETAIL block=([a-z0-9-]+)"
