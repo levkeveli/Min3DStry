@@ -2125,10 +2125,7 @@ public final class UpstreamSinglePlayerApp {
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
                 if (!panel && !linkedOverlayOwnsFrame) {
-                    // The linked view owns the D-pad and all face button actions.
-                    input = (input & ~0xfffff) | linkedView.movementAxes();
-                    input &= ~(UpstreamSinglePlayerInput.WAVE_PRESSED | UpstreamSinglePlayerInput.X_PRESSED
-                        | UpstreamSinglePlayerInput.X_HELD | UpstreamSinglePlayerInput.Y_HELD);
+                    input = UpstreamSinglePlayerInput.linkedWorldInput(input, linkedView.movementAxes(), linkedView.leftHandedControls());
                     touch = -1;
                 }
             }

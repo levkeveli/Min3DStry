@@ -19,6 +19,11 @@ A button held across a role change must be released before it can perform
 the new action. For example, A held while opening a panel cannot confirm a
 row, and A held when closing it cannot move the player.
 
+The offline and multiplayer native input packets use different fields for
+face buttons. The host fixture checks both layouts for World button
+ownership, Standard bindings, and positive Y for north. The replay uses the
+stock server to check that the player moves east, north and south in order.
+
 The pan dead zone applies to the C-stick camera. The repeat setting changes
 held D-pad cursor timing while keeping a single-tile initial press. Custom
 per-action assignments and a complete audit of the touch paths are still

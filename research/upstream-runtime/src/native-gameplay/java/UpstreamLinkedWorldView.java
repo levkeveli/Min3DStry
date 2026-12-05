@@ -126,6 +126,10 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.open();
     }
 
+    boolean leftHandedControls() {
+        return sessionMenu.controls().leftHanded();
+    }
+
     UpstreamNativeSessionMenu.Action sessionAction() {
         return sessionMenu.takeAction();
     }
@@ -160,7 +164,7 @@ final class UpstreamLinkedWorldView {
         if (modalChanged) requireNeutralPad = true;
         recipeOpenedWorld = false;
         setTab(next);
-        movement = handedness.route(held, pressed, sessionMenu.controls().leftHanded()
+        movement = handedness.route(held, pressed, leftHandedControls()
             && !panel && !localPanel && !mapOpen && tab == GameplayTabs.WORLD);
         var result = select.update(movement.held(), movement.pressed(), Arm11HidInput.released(),
             !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured() || schematics.captured() || command.captured());
@@ -648,7 +652,7 @@ final class UpstreamLinkedWorldView {
             command.enter();
             tools = false;
         } else if (secondToolPage && selected == 5) {
-            if (cursorX >= 0) {
+            if (cursorX >= 0 && cursorY >= 0) {
                 inspectMenu.show(cursorX, cursorY);
                 tools = false;
             }
