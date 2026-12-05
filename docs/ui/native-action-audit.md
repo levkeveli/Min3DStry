@@ -64,6 +64,14 @@ Stock v160.8 prepared the Glacier save and verified both versions. The
 Illuminator changed from `#12345678` to `#123456aa`. The Air Factory kept
 plan index 0 and cleared its output command. [Replay and stock readback log](evidence/native-configuration-forms/readback.txt).
 
+On the [combined ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280),
+a New 3DS Azahar client made the same changes on an unmodified v160.8 server.
+The server recorded one configuration per building, verified light color
+`#123456aa` and the cleared factory command with plan index 0, and saw
+the client disconnect. Reproduce with
+`tools/verify_native_configuration_forms.py --live --rom <rom> --server <server-release.jar> --output <directory>`.
+[Server and client readback](evidence/native-configuration-forms/live-readback.txt).
+
 | Illuminator Configure | Route to Air Factory Configure |
 | --- | --- |
 | ![The stock RGBA field in the lower-screen form](evidence/native-configuration-forms/illuminator-form.png) | ![Air Factory Actions with Configure](evidence/native-configuration-forms/factory-actions.png) |
