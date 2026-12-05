@@ -1,0 +1,20 @@
+New 3DS Azahar - serpulo - ARM11 run 47575657280
+UPSTREAM_SP_LOADED source=campaign map=groundZero size=256x256 wave=1 copper=3
+UPSTREAM_NATIVE_RESEARCH node=conveyor unlocked=false
+UPSTREAM_NATIVE_LOAD confirm=pending
+UPSTREAM_NATIVE_LOAD confirm=cancelled
+UPSTREAM_NATIVE_LOAD confirm=pending
+UPSTREAM_NATIVE_LOAD confirm=accepted
+UPSTREAM_SP_LOADED source=campaign map=groundZero size=256x256 wave=1 copper=0
+UPSTREAM_PAUSE_MENU load=true picker=current saves=0 file=sector-serpulo-170.msav
+
+New 3DS Azahar - erekir - ARM11 run 47575657280
+UPSTREAM_SP_LOADED source=campaign map=onset size=512x512 wave=1 copper=0
+UPSTREAM_NATIVE_RESEARCH node=duct unlocked=true
+UPSTREAM_NATIVE_LOAD confirm=pending
+UPSTREAM_NATIVE_LOAD confirm=cancelled
+UPSTREAM_NATIVE_LOAD confirm=pending
+UPSTREAM_NATIVE_LOAD confirm=accepted
+UPSTREAM_SP_LOADED source=campaign map=onset size=512x512 wave=1 copper=0
+UPSTREAM_PAUSE_MENU load=true picker=current saves=0 file=sector-erekir-10.msav
+

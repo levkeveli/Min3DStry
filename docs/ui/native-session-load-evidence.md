@@ -45,6 +45,15 @@ python3 tools/verify_upstream_campaign_research.py \
   --server <server-release.jar> --output-dir <directory>
 ```
 
+The [combined ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+used revision `b5f2669c` and ROM SHA-256
+`4e7dc911db63f4c4e1da12f30a7df992c902ad4940e398ac443ad70f18e41fad`.
+New 3DS Azahar contributed three copper to Conveyor on Ground Zero and
+completed Duct with four beryllium on the 512×512 Onset map. Each run
+canceled its first reload, confirmed the second and reopened the current
+sector exactly once. Unmodified Java v160.8 independently checked both
+saved inventories and research settings. [Reload log excerpts](evidence/native-session-load/combined-sector-reload.txt).
+
 Run the named-save replay with the original default map directory.
 
 ```sh
