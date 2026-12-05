@@ -96,6 +96,7 @@ public final class UpstreamNativeDraftReference {
         verifyPings();
         verifyInspectDetails();
         verifyNativeLogic();
+        verifyWorldProcessorName();
         verifyNativeSchematics();
         verifyNativeKeyboard();
         verifyNativeChat();
@@ -982,6 +983,68 @@ public final class UpstreamNativeDraftReference {
         menu.input(2, -1);
         require(!menu.open(), "Back closes the object selector");
         System.out.println("UPSTREAM_NATIVE_DETAILS unit=stock effects=stock building=stock inventory=private terrain=stock fog=ok");
+    }
+
+    private static void verifyWorldProcessorName() throws Exception {
+        var rules = Vars.state.rules;
+        boolean originallyAllowed = rules.allowEditWorldProcessors;
+        var tile = Vars.world.tile(122, 66);
+        tile.setBlock(Blocks.worldProcessor, Team.sharded);
+        var processor = (LogicBuild)tile.build;
+        var keyboard = new UpstreamNativeTextEntry();
+        var file = java.nio.file.Files.createTempFile("min3dstry-world-processor-", ".mlog");
+        var clipboard = new Fi(file.toFile());
+        var editor = new UpstreamNativeLogicEditor(clipboard, keyboard::request);
+        try {
+            rules.allowEditWorldProcessors = false;
+            editor.show(processor);
+            require(!editor.open(), "Stock rules block a privileged editor by default");
+            rules.allowEditWorldProcessors = true;
+            processor.configure("Gate");
+            String originalCode = processor.code;
+            clipboard.writeString("set tested 1", false, "UTF-8");
+            editor.show(processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(1 << 4, -1, processor);
+            editor.input(0, touch(160, 86), processor);
+            require(keyboard.open() && keyboard.labels().get(1).equals("Gate|"),
+                "Touch opens the shared keyboard with the current stock name");
+            keyboard.input(2, -1);
+            require("Gate".equals(processor.tag), "Cancel preserves the processor name");
+
+            editor.input(1, -1, processor);
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require(editor.open() && "Gateq".equals(processor.tag) && originalCode.equals(processor.code),
+                "Button-only entry and stock Configure rename the processor without applying logic edits");
+
+            var bytes = new java.io.ByteArrayOutputStream();
+            processor.write(arc.util.io.Writes.get(new java.io.DataOutputStream(bytes)));
+            processor.tag = null;
+            processor.read(arc.util.io.Reads.get(new java.io.DataInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))), processor.version());
+            require("Gateq".equals(processor.tag), "Stock LogicBuild save serialization preserves the name");
+
+            editor.input(1, -1, processor);
+            rules.allowEditWorldProcessors = false;
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require("Gateq".equals(processor.tag), "Revoking stock privileges while typing blocks the rename");
+
+            rules.allowEditWorldProcessors = true;
+            editor.input(1, -1, processor);
+            tile.setBlock(Blocks.air);
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require("Gateq".equals(processor.tag), "Replacing the target while typing blocks the rename");
+            System.out.println("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME touch=ok buttons=ok cancel=ok stale=blocked permissions=stock save=stock");
+        } finally {
+            keyboard.dismiss();
+            editor.close();
+            rules.allowEditWorldProcessors = originallyAllowed;
+            tile.setBlock(Blocks.air);
+            java.nio.file.Files.deleteIfExists(file);
+        }
     }
 
     private static void verifyNativeLogic() throws Exception {
