@@ -1855,6 +1855,17 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
+void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
+    if (!linked_pane()) return;
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(0, 0, 264, 24, caption, false, true);
+    linked_cell(264, 0, 56, 24, factor, false, true);
+    linked_cell(0, 216, 108, 24, "Paint", false, true);
+    linked_cell(108, 216, 108, 24, "Erase", false, true);
+    linked_cell(216, 216, 104, 24, "Editor menu", false, true);
+}
+
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
     if (linked_bottom) {
         if (!linked_pane()) return;
@@ -1949,6 +1960,7 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
             linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
             linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
             linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
+            linked_cell(160, 132, 160, 40, "Inspect here", focus == 5, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
@@ -2082,6 +2094,17 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
     }
 }
 
+static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
+                                int32_t next, uint32_t enabled_rows) {
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 80, 24, "Previous", false, previous);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, next);
+}
+
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
@@ -2093,13 +2116,21 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
         return;
     }
-    for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
-        rows += strlen(rows) + 1;
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+}
+
+void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
+                                  int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser) {
+    if (!linked_pane()) return;
+    if (browser) {
+        linked_cell(8, 27, 40, 24, "L <", false, true);
+        linked_cell(48, 27, 152, 24, heading, false, true);
+        linked_cell(200, 27, 40, 24, "> R", false, true);
+        linked_cell(240, 27, 72, 24, "X Search", false, true);
+    } else {
+        linked_cell(8, 27, 304, 24, heading, false, true);
     }
-    linked_cell(0, 216, 80, 24, "Previous", false, previous);
-    linked_cell(80, 216, 160, 24, "Back", false, true);
-    linked_cell(240, 216, 80, 24, "Next", false, next);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,

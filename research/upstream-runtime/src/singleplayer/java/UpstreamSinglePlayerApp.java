@@ -261,7 +261,7 @@ public final class UpstreamSinglePlayerApp {
                 if (editorRequested) {
                     var source = !titleRequested && args.length >= 2 ? new Fi(args[1]) : mapDir.child("editor-map.msav");
                     var output = !titleRequested && args.length >= 3 ? new Fi(args[2]) : null;
-                    var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"));
+                    var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi());
                     editor.open();
                     loadInterfaceGraphics(atlas);
                     editor.run(viewport);
@@ -702,7 +702,7 @@ public final class UpstreamSinglePlayerApp {
                     if (route == 0) {
                         prepare.run();
                         loadInterfaceGraphics(atlas);
-                        if (!new UpstreamCoreDatabaseMenu(target).run()) return null;
+                        if (!chooseTitleDatabase()) return null;
                     } else if (route == 1 && !chooseTitleAbout()) {
                         return null;
                     } else if (route == 2) {
@@ -887,6 +887,42 @@ public final class UpstreamSinglePlayerApp {
         return linkedView != null;
     }
 
+    private boolean chooseTitleDatabase() {
+        if (!usesNativeUi()) return new UpstreamCoreDatabaseMenu(target).run();
+        var keyboard = new UpstreamNativeTextEntry();
+        var database = new UpstreamNativeDatabase(keyboard::request);
+        database.show();
+        port.input.Arm11HidInput.poll();
+        while (database.open()) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            if (port.input.Arm11HidInput.poll() < 0) {
+                keyboard.dismiss();
+                database.close();
+                requestTitleExit();
+                return false;
+            }
+            int pressed = port.input.Arm11HidInput.pressed();
+            int touch = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+            if (keyboard.open()) keyboard.input(pressed, touch);
+            else database.input(pressed, touch);
+            if (!database.open()) break;
+            target.beginLinked(TITLE_VIEW);
+            try {
+                target.beginLinkedBottom();
+                if (keyboard.open()) drawTitleKeyboard(keyboard);
+                else database.draw(target);
+            } finally {
+                target.end();
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+        return true;
+    }
+
+    private void drawTitleKeyboard(UpstreamNativeTextEntry keyboard) {
+        target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+    }
+
     String editTitleText(String title, String original, int limit) {
         var keyboard = new UpstreamNativeTextEntry();
         var result = new String[1];
@@ -906,7 +942,7 @@ public final class UpstreamSinglePlayerApp {
             target.beginLinked(TITLE_VIEW);
             try {
                 target.beginLinkedBottom();
-                target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+                drawTitleKeyboard(keyboard);
             } finally {
                 target.end();
             }
@@ -2104,10 +2140,8 @@ public final class UpstreamSinglePlayerApp {
                                 return true;
                             }
                         }
-                        case SETTINGS, DATABASE -> {
-                            boolean keep = sessionAction == UpstreamNativeSessionMenu.Action.SETTINGS
-                                ? chooseTitleSettings(Core.settings) : new UpstreamCoreDatabaseMenu(target).run();
-                            if (!keep) return false;
+                        case SETTINGS -> {
+                            if (!chooseTitleSettings(Core.settings)) return false;
                             previousTime = System.nanoTime();
                             accumulator = 0L;
                             continue;
@@ -2133,9 +2167,7 @@ public final class UpstreamSinglePlayerApp {
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
                 if (!panel && !linkedOverlayOwnsFrame) {
-                    // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
-                    input = (input & ~0xfffff) | linkedView.movementAxes();
-                    input &= ~UpstreamSinglePlayerInput.WAVE_PRESSED;
+                    input = UpstreamSinglePlayerInput.linkedWorldInput(input, linkedView.movementAxes(), linkedView.leftHandedControls());
                     touch = -1;
                 }
             }
