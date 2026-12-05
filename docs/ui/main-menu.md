@@ -70,6 +70,32 @@ map, allied core and copper. The live replay entered a numeric address
 from the title, joined an unmodified v160.8 server, rendered the linked
 World view and disconnected cleanly.
 
+The [combined editor and Session build](https://github.com/levkeveli/Min3DStry/actions/runs/47549881839)
+at runtime revision `c66b72e7` repeated the marker-free offline and stock-server
+flows on New 3DS Azahar. Its ROM SHA-256 was
+`b4b1bce5b409537280f1f05998ea2bb502a57d5cdbc50d909d10d7192777f1ab`.
+The title also opened the editor, where the replay changed a World Processor's
+name, icon and program, exported a new map, and returned to the title. Stock
+v160.8 reopened the exported map with the same name, icon and exact program
+bytes. The replay now writes the program fixture without host newline conversion.
+
+That build also hosted Ground Zero through **Play → Load Game → START →
+Host Game** on a virtual SD with neither layout marker. The stock Java client
+joined, rejoined, received the live core snapshot and got its chat echo. The
+unmodified graphical v160.8 client mined copper and built the conveyor at
+tile (125, 50). The New 3DS host drew the same conveyor and recorded the
+client's disconnect. [Hosted replay telemetry](evidence/native-default-startup/hosted-stock.txt).
+
+```bash
+python3 tools/verify_upstream_hosted_world.py --rom upstream-probe.3dsx \
+  --stock-jar server-release.jar --desktop-jar Mindustry.jar \
+  --native-map groundZero.msav --output native-default-host
+```
+
+| Native Session before hosting | Linked World after the PC player built a conveyor |
+| --- | --- |
+| ![Host Game in the bottom Session menu](evidence/native-default-startup/default-host-session.png) | ![The PC player's conveyor in both linked world views](evidence/native-default-startup/default-host-world.png) |
+
 | Offline Build | Offline Session | Live World |
 | --- | --- | --- |
 | ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |
