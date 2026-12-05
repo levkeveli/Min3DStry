@@ -825,6 +825,13 @@ final class UpstreamLinkedWorldView {
         return tab == GameplayTabs.WORLD && (targetActive() || !blocksGameplay());
     }
 
+    void drawSelectionRange() {
+        if (tool == UpstreamNativeDraftPlanner.Tool.INSPECT && tab == GameplayTabs.WORLD && !blocksGameplay()
+                && !targetActive() && !schematics.worldActive() && !command.active()) {
+            UpstreamNativeRangeOverlay.draw(Vars.world.tile(cursorX, cursorY));
+        }
+    }
+
     void drawConstructionResources(UpstreamTerrainRenderProbe target) {
         if (Vars.player == null) return;
         var team = Vars.player.team();

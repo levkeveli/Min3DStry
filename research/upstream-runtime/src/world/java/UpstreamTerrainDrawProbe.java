@@ -170,6 +170,7 @@ public final class UpstreamTerrainDrawProbe {
         private int width = zoomWidth(1f);
         private int height = zoomHeight(1f);
         private float zoom = 1f;
+        private float linkedPixelsPerWorldUnit;
         private final TerrainBatch batch;
         private final boolean drawStaticBlocks;
 
@@ -190,6 +191,12 @@ public final class UpstreamTerrainDrawProbe {
 
         float zoom() {
             return zoom;
+        }
+
+        float pixelsPerWorldUnit() {
+            if (linkedPixelsPerWorldUnit != 0f) return linkedPixelsPerWorldUnit;
+            return Math.min((float)LinkedWorldCamera.TOP_WIDTH / width,
+                (float)LinkedWorldCamera.TOP_HEIGHT / height) / Vars.tilesize;
         }
 
         void moveTo(int x, int y) {
@@ -243,6 +250,7 @@ public final class UpstreamTerrainDrawProbe {
                         boolean bottomWorld, Runnable controls) {
             // The old integer viewport also serves culling. Round out to include edge tiles.
             int oldLeft = left, oldBottom = bottom, oldWidth = width, oldHeight = height;
+            float oldPixelsPerWorldUnit = linkedPixelsPerWorldUnit;
             float tile = view.tileSize();
             left = Math.max(0, (int)Math.floor(view.left() / tile + 0.5f));
             bottom = Math.max(0, (int)Math.floor(view.bottom() / tile + 0.5f));
@@ -251,9 +259,11 @@ public final class UpstreamTerrainDrawProbe {
             try {
                 batch.target.beginLinked(view);
                 try {
+                    linkedPixelsPerWorldUnit = LinkedWorldCamera.TOP_WIDTH / view.width();
                     drawPass(debris, world);
                     if (topOverlay != null) topOverlay.run();
                     batch.target.beginLinkedBottom();
+                    linkedPixelsPerWorldUnit = LinkedWorldCamera.BOTTOM_WIDTH / view.width();
                     if (bottomWorld) drawPass(debris, world);
                     controls.run();
                 } finally {
@@ -264,6 +274,7 @@ public final class UpstreamTerrainDrawProbe {
                 bottom = oldBottom;
                 width = oldWidth;
                 height = oldHeight;
+                linkedPixelsPerWorldUnit = oldPixelsPerWorldUnit;
             }
         }
 
