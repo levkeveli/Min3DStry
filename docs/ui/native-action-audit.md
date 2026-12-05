@@ -38,7 +38,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Building rotation | Call.rotateBlock | Inspect, Actions, Rotate | Inspect, Actions, Rotate row | Stock team and building rules. Host. |
 | Item, liquid, toggle, text and factory fields | UpstreamNativeBuildingConfig | Inspect, Actions, Configure, edit row and Apply | Configure and labelled fields | Visible interactable building and live values rechecked. Host selected fixtures. |
 | Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | Stock RGB/RGBA field, malformed color rejected. Host. |
-| Canvas and Large Canvas pixels | UpstreamNativeCanvasEditor and stock CanvasBuild Configure | D-pad cursor, A edit, L/R color, Y tool, X grid, ZL/ZR import/export, START Apply, B Back | Touch palette, Pencil/Fill/Pick, grid, canvas, file picker and Apply or Back | Host tests verified both stock byte formats, drag, fill, picking, discard, stale-target safety and PNG import/export. `tools/verify_native_canvas_editor.py` has a stock Java fixture and save readback for the New 3DS replay. JPEG decoding and the native replay remain open under #999. |
+| Canvas and Large Canvas pixels | UpstreamNativeCanvasEditor and stock CanvasBuild Configure | D-pad cursor, A edit, L/R color, Y tool, X grid, ZL/ZR import/export, START Apply, B Back | Touch palette, Pencil/Fill/Pick, grid, canvas, file picker and Apply or Back | Host verified both stock byte formats, drag, fill, picking, discard, stale-target safety, PNG import/export, and JPEG import and rejection of damaged JPEGs. New 3DS replay remains open under #999. |
 | Block-specific callback inventory | UpstreamNativeConfigurationManifest | See each route family above | See each route family above | [Generated v160.8 field inventory](native-stock-configuration-inventory.md). The inventory identifies gaps and does not attest that every row has run. |
 | Link or unlink | UpstreamNativeLinkTarget | Inspect Actions, Link, cursor, A | Inspect Actions, Link, tap target, footer | Stock range, alignment, link limits and team. Host representative targets. |
 | Logic source, instructions and parameters | UpstreamNativeLogicEditor | Inspect Actions, Configure and D-pad/A | Configure and labelled rows | Processor must remain visible. Stock parser and source Apply. Host. |
@@ -71,5 +71,13 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Remaining editor operations | Stock editor APIs | Native routes pending | Native routes pending | Brush and palette work is tracked by [#442](https://github.com/levkeveli/Min3DStry/issues/442). Rules, waves, objectives, generation and playtest need integration or evidence. |
 
 ## Acceptance still open
+
+Canvas imports accept PNG, JPEG and JPG. On ARM11 the JPEG decoder uses
+the [same pinned stb_image revision](https://github.com/nothings/stb/blob/013ac3beddff3dbffafd5177e7972067cd2b5083/stb_image.h)
+as Arc. JPEG inputs are capped at 4 MiB and 1,048,576 pixels before decoding
+to fit the handheld memory budget. The ARM11 build verifies the header
+checksum even when supplied with an offline copy via `M3DS_STB_IMAGE`.
+The New 3DS replay script `tools/verify_native_canvas_editor.py` prepares both
+stock block sizes, checks the palettes and reads the saved pixels in Java.
 
 The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include Build favourites and detailed focus, custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.

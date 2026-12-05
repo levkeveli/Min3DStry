@@ -119,7 +119,7 @@ final class UpstreamNativeCanvasEditor {
             return;
         }
         if ((pressed & GameplayTabs.ZL) != 0 || footer && sx < 80) {
-            files.show(new Fi("/3ds/min3dstry"), "png", null, (file, replace) -> importPng(file));
+            files.showImport(new Fi("/3ds/min3dstry"), (file, replace) -> importImage(file), "png", "jpeg", "jpg");
             return;
         }
         if ((pressed & GameplayTabs.ZR) != 0 || footer && sx < 160) {
@@ -220,9 +220,9 @@ final class UpstreamNativeCanvasEditor {
         close();
     }
 
-    private void importPng(Fi file) {
+    private void importImage(Fi file) throws IOException {
         // The stock CanvasEditDialog centers the image, scales down larger images and maps to its palette.
-        var source = new Pixmap(file);
+        var source = UpstreamCanvasImages.read(file);
         int size = block.canvasSize;
         Pixmap transformed = source;
         try {
@@ -258,7 +258,7 @@ final class UpstreamNativeCanvasEditor {
                 }
             }
             dirty = true;
-            notice = "PNG imported";
+            notice = "Image imported";
         } finally {
             if (transformed != source) transformed.dispose();
             source.dispose();

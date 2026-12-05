@@ -564,6 +564,8 @@ public final class UpstreamNativeDraftReference {
         int swatch = ((mindustry.world.blocks.logic.CanvasBlock)large.block).palette[15];
         var imported = root.child("incoming.png");
         var exported = root.child("exported.png");
+        var jpeg = root.child("opaque.jpeg");
+        var invalidJpeg = root.child("broken.jpg");
         try {
             image.fill(swatch);
             imported.writePng(image);
@@ -584,15 +586,32 @@ public final class UpstreamNativeDraftReference {
             canvas.input(8, -1, -1, large);
             require(large.getPixel(275) == 15 && large.getPixel(575) == 0,
                 "The original packed Canvas configuration retains the imported palette entries");
+
+            int jpegColor = ((mindustry.world.blocks.logic.CanvasBlock)large.block).palette[5];
+            var photo = new java.awt.image.BufferedImage(3, 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for (int row = 0; row < 3; row++) {
+                for (int col = 0; col < 3; col++) photo.setRGB(col, row, jpegColor >>> 8);
+            }
+            require(javax.imageio.ImageIO.write(photo, "JPEG", jpeg.file()), "Write host JPEG fixture");
+            invalidJpeg.writeString("invalid jpeg");
+            canvas.show(large);
+            canvas.input(1 << 14, -1, -1, large);
+            canvas.input(1, -1, -1, large);
+            require(canvas.open() && large.getPixel(275) == 15, "Invalid JPG leaves the import picker and source intact");
+            canvas.input(0, touch(160, 138), -1, large);
+            canvas.input(8, -1, -1, large);
+            require(!canvas.open() && large.getPixel(275) == 5, "JPEG import maps decoded pixels to the stock palette");
         } finally {
             image.dispose();
             canvas.close();
             imported.delete();
             exported.delete();
+            jpeg.delete();
+            invalidJpeg.delete();
             java.nio.file.Files.deleteIfExists(directory);
         }
         tile.setBlock(Blocks.air);
-        System.out.println("UPSTREAM_NATIVE_CANVAS sizes=12,24 stock_encoding=ok drag=ok fill=ok pick=ok cancel=ok stale=blocked png=stock");
+        System.out.println("UPSTREAM_NATIVE_CANVAS sizes=12,24 stock_encoding=ok drag=ok fill=ok pick=ok cancel=ok stale=blocked png=stock jpeg=host");
     }
 
     private static void verifyLinkTarget() {
