@@ -513,6 +513,7 @@ public final class UpstreamSinglePlayerApp {
         if (session != null) return;
         session = UpstreamSinglePlayerSession.create(mapDir, bundleTag, new Fi("/romfs/planets"), settings,
             new Fi("/romfs/maps"), audio.open());
+        if (linkedView != null) linkedView.controlGroupSave(session::controlGroups, session::controlGroups);
         Core.camera = new Camera();
         audio.prepareWorld();
         Events.on(BlockBuildEndEvent.class, event -> {
