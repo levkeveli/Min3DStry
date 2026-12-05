@@ -106,8 +106,17 @@ Apply objectives updates the map, and Back offers to discard changed
 drafts. Import and Export use the stock objective graph JSON at
 `/3ds/min3dstry/objectives-clipboard.json`. The host export fixture reopens
 a hidden timer and its dependent core-item objective through the stock
-reader, including the timer's point marker. The New 3DS replay is tracked in
-[#1009](https://github.com/levkeveli/Min3DStry/issues/1009).
+reader, including the timer's point marker.
+
+The [New 3DS objective replay](https://github.com/levkeveli/Min3DStry/actions/runs/47513977466)
+used the integrated editor revision `8a574c1d` and ROM SHA-256
+`887C4C8AB1C84313D023BA84FF497542F104DFCCCB44880E28B173A8748C6C3E`.
+It added both objectives, enabled a point marker on the minimap, and
+linked the core-item objective to the timer. Unmodified Java v160.8
+reopened the exported Glacier map and verified the fields, marker, and
+prerequisite. Use `--native-objectives` to reproduce.
+
+![The Map objectives editor before adding the two goals](evidence/native-editor-tools/map-objectives.png)
 
 Generation filters exposes the stock filter list, numeric options, content
 choices, mirror axis, and generation logic. Use Move, Duplicate, or Remove
