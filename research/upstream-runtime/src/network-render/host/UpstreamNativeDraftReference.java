@@ -9,6 +9,7 @@ import arc.mock.MockAudio;
 import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
+import mindustry.ai.WaveSpawner;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
@@ -23,6 +24,7 @@ import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
 import mindustry.gen.Groups;
+import mindustry.gen.AdminRequestCallPacket;
 import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
@@ -33,6 +35,7 @@ import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
 import mindustry.io.JsonIO;
 import mindustry.net.Net;
+import mindustry.net.Packets.AdminAction;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
@@ -79,6 +82,7 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
         verifySessionMenu();
+        verifyNativeDatabase();
         verifyPilot();
         verifyResourceCounts();
         verifyFrameLog();
@@ -101,7 +105,282 @@ public final class UpstreamNativeDraftReference {
         verifyNativeChat();
         verifyCommandSelectionBackend();
         verifyNativePlayerMenu();
+        verifyNativeWaves();
+        verifyNativeAlerts();
         verifyNativeTitleMenu();
+        verifyNativeSessionSettings();
+        verifyNativeSaveSlots();
+    }
+
+    private static void verifyNativeSaveSlots() throws java.io.IOException {
+        var scratch = java.nio.file.Files.createTempDirectory("min3dstry-session-save-picker-");
+        var lastDirectory = Vars.saveDirectory;
+        var lastMods = Vars.mods;
+        try {
+            var base = new Fi(scratch.toFile());
+            var saves = base.child("saves");
+            saves.mkdirs();
+            if (Vars.mods == null) Vars.mods = new mindustry.mod.Mods();
+            var quick = base.child("Quick.msav");
+            mindustry.io.SaveIO.write(quick);
+            for (int i = 0; i < 7; i++) quick.copyTo(saves.child("Slot-" + i + ".msav"));
+            saves.child("corrupt.msav").writeString("invalid", false);
+
+            var picker = new UpstreamNativeSaveSlots();
+            picker.show(saves, quick, false);
+            var first = picker.labels();
+            require(first.size() == 6 && first.contains("Slot-0"), "Stock save list paginates and skips corrupt saves");
+            require(picker.input(0, touch(280, 225)) == null
+                && picker.labels().equals(java.util.List.of("Slot-5", "Slot-6")),
+                "Stylus paging keeps the named saves and current quick save in deterministic order");
+            picker.input(1, -1);
+            require(picker.input(1, -1) == null && picker.open(), "The default confirmation keeps the current world");
+            picker.input(1, -1);
+            var slot = picker.input(0, touch(240, 128));
+            require(slot != null && slot.picked() && slot.saveCount() == 8 && slot.file().name().equals("Slot-5.msav"),
+                "Confirm returns a valid selected stock save and no extra slot");
+            picker.show(saves, quick, false);
+            picker.input(0, touch(160, 63));
+            require(picker.input(2, -1) == null && picker.open(), "Back cancels confirmation without leaving the list");
+            picker.input(2, -1);
+            require(!picker.open(), "Back closes the list");
+
+            Vars.saveDirectory = saves;
+            var session = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            session.saveContext(quick, false);
+            session.show(false, false, false, false);
+            session.input(0, touch(160, 112));
+            require(session.open() && session.takeAction() == null && session.takeSaveLoad() == null,
+                "Session Load opens the native picker without suspending the parent");
+            session.input(0, touch(160, 62));
+            session.input(1 << 4, -1);
+            session.input(1, -1);
+            var selected = session.takeSaveLoad();
+            require(selected != null && selected.picked() && selected.file().equals(quick) && !session.open(),
+                "Button confirmation delivers the current quick save to the runtime");
+            session.show(true, false, false, false);
+            session.input(0, touch(160, 112));
+            require(session.takeSaveLoad() == null && session.open(), "Live Session has no local load route");
+        } finally {
+            Vars.saveDirectory = lastDirectory;
+            Vars.mods = lastMods;
+            try (var files = java.nio.file.Files.walk(scratch)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_LOAD_FLOW stock=ok paging=ok cancel=ok confirmation=ok live=protected");
+    }
+
+    private static void verifyNativeSessionSettings() throws java.io.IOException {
+        final int a = 1, b = 2, right = 1 << 4, l = 1 << 9;
+        var previous = Core.settings;
+        var folder = java.nio.file.Files.createTempDirectory("min3dstry-stock-session-settings-");
+        try {
+            var settings = new arc.Settings();
+            settings.setDataDirectory(new Fi(folder.toFile()));
+            settings.load();
+            Core.settings = settings;
+
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            menu.show(false, false, false, false);
+            menu.input(0, touch(160, 137));
+            require(menu.open() && menu.takeAction() == null, "Offline Settings stays in Session");
+            menu.input(a, -1);  // Game
+            menu.input(a, -1);  // Save interval
+            menu.input(right, -1);
+            require(settings.getInt("saveinterval") == 70, "D-pad uses the stock ten-second step");
+            menu.input(0, touch(303, 97));
+            require(settings.getInt("saveinterval") == 600, "Slider track reaches the stock maximum");
+            menu.input(b, -1);
+            menu.input(b, -1);
+            menu.input(b, -1);
+            require(menu.open(), "Back from Settings restores Session");
+            menu.input(a, -1);
+            menu.input(0, touch(160, 112));  // Sound
+            menu.input(0, touch(160, 86));   // Music volume
+            menu.input(l, -1);
+            menu.input(0, touch(240, 136));
+            require(settings.getInt("musicvol") == 91, "Coarse steps and stylus increment use the stock slider");
+            menu.input(b, -1);
+            menu.input(0, touch(160, 62));   // Always music
+            require(settings.getBool("alwaysmusic"), "Touch toggles the stock checkbox");
+            menu.input(0, touch(160, 227));
+
+            var fromDisk = new arc.Settings();
+            fromDisk.setDataDirectory(new Fi(folder.toFile()));
+            fromDisk.load();
+            require(fromDisk.getInt("saveinterval") == 600 && fromDisk.getInt("musicvol") == 91
+                && fromDisk.getBool("alwaysmusic"), "Original preferences survive reopening Arc settings");
+
+            menu.show(true, false, false, false);
+            menu.input(0, touch(160, 190));  // Settings on the first live Session page.
+            menu.input(a, -1);
+            menu.input(0, touch(160, 86));   // Autotarget
+            require(!settings.getBool("autotarget", true) && menu.takeAction() == null && menu.open(),
+                "Live Settings changes the local stock preference without leaving the session");
+        } finally {
+            Core.settings = previous;
+            try (var files = java.nio.file.Files.walk(folder)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_SETTINGS_FLOW offline=ok live=ok sliders=stock persist=ok");
+    }
+
+    private static void verifyNativeAlerts() {
+        var status = new UpstreamNativeStatusTab();
+        var alerts = status.alerts();
+        var state = Vars.state;
+        var rules = state.rules;
+        var team = Vars.player.team();
+        var core = team.core();
+        require(core != null, "The stock Glacier fixture has an allied core");
+        float health = core.health;
+        var originalState = state.getState();
+        var spawnGroups = rules.spawns;
+        int wave = state.wave, winWave = rules.winWave;
+        boolean waves = rules.waves;
+        try {
+            state.set(mindustry.core.GameState.State.playing);
+            rules.waves = true;
+            rules.winWave = 20;
+            state.wave = 7;
+            var guardian = new mindustry.game.SpawnGroup(UnitTypes.dagger);
+            guardian.effect = StatusEffects.boss;
+            guardian.begin = 11;
+            guardian.end = 12;
+            guardian.unitAmount = 1;
+            rules.spawns = arc.struct.Seq.with(guardian);
+            long start = 1_000_000_000L;
+            alerts.update(start);
+            require(alerts.active(start) == null, "Initial state is the baseline, not an alert");
+            core.health = health - 1;
+            alerts.update(start + 1);
+            var coreWarning = Core.bundle.get("coreattack");
+            require(coreWarning.equals(alerts.active(start + 1)) && !alerts.open(),
+                "Damage announces an alert without opening a panel");
+            core.health = health - 2;
+            alerts.update(start + 2);
+            require(alerts.rows().equals(java.util.List.of(coreWarning)), "Repeated damage is one alert burst");
+            status.input(1 << 11, -1);
+            require(alerts.open(), "Y opens alert history");
+            alerts.input(2, -1);
+            require(!alerts.open(), "B returns to Status");
+            status.input(0, touch(260, 39));
+            require(alerts.open(), "The Alerts header opens by stylus");
+            state.wave = 8;
+            alerts.update(start + 3);
+            require(alerts.open() && alerts.rows().get(0).equals(
+                arc.util.Strings.stripColors(UpstreamGuardianWarning.find(rules, state.wave))),
+                "A stock guardian warning is recorded without changing UI ownership");
+            require(alerts.active(start + 6_000_000_000L) == null && alerts.rows().size() == 2,
+                "Expired alerts remain readable in history");
+            core.health = health;
+            long now = start + 7_000_000_000L;
+            alerts.update(now);
+            require(alerts.rows().size() == 2, "Repair does not create a warning");
+            for (int i = 1; i <= 25; i++) {
+                core.health = health - i;
+                alerts.update(now + i * 5_000_000_000L);
+            }
+            for (int i = 0; i < 8; i++) alerts.input(1 << 4, -1);
+            require(alerts.rows().size() == 6, "Four full pages retain the latest 24 alerts");
+            alerts.input(0, touch(160, 225));
+            require(!alerts.open(), "Touch Back closes the history panel");
+        } finally {
+            core.health = health;
+            rules.spawns = spawnGroups;
+            rules.winWave = winWave;
+            rules.waves = waves;
+            state.wave = wave;
+            state.set(originalState);
+        }
+        System.out.println("UPSTREAM_NATIVE_ALERTS_FLOW guardian=stock core=stock history=24 passive=ok input=ok");
+    }
+
+    private static void verifyNativeWaves() {
+        var status = new UpstreamNativeStatusTab();
+        var waves = status.waves();
+        status.input(1 << 10, -1);
+        require(waves.open(), "X reaches waves from Status");
+        waves.input(2, -1);
+        status.input(0, touch(160, 39));
+        require(waves.open(), "The Waves header is a stylus target");
+
+        var state = Vars.state;
+        var rules = state.rules;
+        var oldSpawner = Vars.spawner;
+        var offline = Vars.net;
+        boolean admin = Vars.player.admin;
+        boolean originalWaves = rules.waves, originalWaveSending = rules.waveSending;
+        int wave = state.wave, enemies = state.enemies;
+        float time = state.wavetime;
+        var originalGameState = state.getState();
+        var spawns = new int[1];
+        try {
+            state.set(mindustry.core.GameState.State.playing);
+            Vars.spawner = new WaveSpawner() {
+                @Override
+                public void spawnEnemies() {
+                    spawns[0]++;
+                }
+
+                @Override
+                public boolean isSpawning() {
+                    return spawns[0] != 0 && !Vars.net.client();
+                }
+            };
+            rules.waves = rules.waveSending = true;
+            state.enemies = 1;
+            waves.input(1, -1);
+            require(!UpstreamNativeWaveMenu.canSend() && state.wave == wave, "Active enemies block early waves");
+            state.enemies = 0;
+            rules.waveSending = false;
+            waves.input(0, touch(120, 114));
+            require(state.wave == wave, "Rules can disable early waves");
+            rules.waveSending = true;
+            rules.waves = false;
+            require(!UpstreamNativeWaveMenu.canSend(), "No wave action in a wave-free match");
+            rules.waves = true;
+            waves.input(1, -1);
+            require(state.wave == wave + 1 && spawns[0] == 1 && !UpstreamNativeWaveMenu.canSend(),
+                "Offline A calls stock skipWave and prevents another wave while spawning");
+            waves.input(1, -1);
+            require(state.wave == wave + 1, "A cannot bypass the stock spawn check");
+
+            var sent = new AdminRequestCallPacket[1];
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("sendClient")) sent[0] = (AdminRequestCallPacket)args[0];
+                    return null;
+                });
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            Vars.player.admin = false;
+            waves.input(0, touch(120, 114));
+            require(sent[0] == null && !UpstreamNativeWaveMenu.canSend(), "Ordinary clients cannot send waves");
+            Vars.player.admin = true;
+            waves.input(0, touch(120, 114));
+            require(sent[0] != null && sent[0].action == AdminAction.wave && sent[0].other == Vars.player
+                && state.wave == wave + 1, "The admin stylus action sends the stock request without a local wave");
+            waves.input(0, touch(160, 227));
+            require(!waves.open(), "Back returns to the Status overview");
+        } finally {
+            Vars.spawner = oldSpawner;
+            Vars.net = offline;
+            Vars.player.admin = admin;
+            rules.waves = originalWaves;
+            rules.waveSending = originalWaveSending;
+            state.wave = wave;
+            state.wavetime = time;
+            state.enemies = enemies;
+            state.set(originalGameState);
+        }
+        System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
     }
 
     private static void verifyNativePlayerMenu() throws Exception {
@@ -358,7 +637,7 @@ public final class UpstreamNativeDraftReference {
     }
 
     private static void verifySessionMenu() {
-        var menu = new UpstreamNativeSessionMenu();
+        var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
         menu.show(false, false, false, false);
         menu.input(0, touch(120, 90));
         require(menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.SAVE, "Save stays in the session");
@@ -370,14 +649,75 @@ public final class UpstreamNativeDraftReference {
         menu.input(1, -1);
         require(menu.open() && menu.takeAction() == null, "Default confirmation keeps the connection");
         menu.input(1, -1);
+        menu.input(0, touch(160, 228));
         menu.input(1 << 4, -1);
         menu.input(1, -1);
-        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT, "Confirm disconnect");
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT,
+            "Touching the hidden Session footer leaves the disconnect confirmation active");
         menu.show(true, false, false, false);
         menu.input(0, touch(120, 90));
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
         System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
     }
+
+    private static void verifyNativeDatabase() {
+        final int a = 1, b = 2, r = 1 << 8, right = 1 << 4, x = 1 << 10;
+        var search = new String[]{"copper"};
+        var database = new UpstreamNativeDatabase(UpstreamNativeTextEntry.immediate((value, limit) -> search[0]));
+        database.show();
+        var catalogue = new UpstreamCoreDatabase();
+        var planet = catalogue.initialTab(catalogue.tabs());
+        String all = Core.bundle.get("all");
+        String initialTab = planet == mindustry.content.Planets.sun ? all : planet.localizedName;
+        require(database.page().heading().equals(initialTab) && database.page().next(), "Stock planet and catalog pages");
+        database.input(right, -1);
+        require(database.page().previous(), "D-pad pages the catalog");
+        database.input(0, touch(15, 225));
+        require(!database.page().previous(), "Stylus returns to the first catalog page");
+        database.input(r, -1);
+        require(!database.page().heading().equals(initialTab), "Shoulder changes the stock planet tab");
+        for (int i = 0; i < catalogue.tabs().size() && !database.page().heading().equals(all); i++) {
+            database.input(0, touch(220, 37));
+        }
+        require(database.page().heading().equals(all), "Stylus reaches All planets");
+        database.input(x, -1);
+        require(database.page().heading().endsWith("copper")
+            && database.page().labels().contains(Items.copper.localizedName), "Keyboard search finds the stock item");
+        int row = database.page().labels().indexOf(Items.copper.localizedName);
+        database.input(0, touch(100, 61 + row * 26));
+        require(database.page().heading().equals(Items.copper.localizedName)
+            && database.page().labels().equals(UpstreamCoreDatabaseStats.describe(Items.copper).stream().limit(6).toList()),
+            "Touch opens the original content details");
+        database.input(b, -1);
+        require(database.open() && database.page().focus() == row, "Back restores the catalog selection");
+        database.input(a, -1);
+        require(database.page().heading().equals(Items.copper.localizedName), "A opens the selected content details");
+        database.input(0, touch(120, 225));
+        search[0] = "xxyyzz-no-entry";
+        database.input(0, touch(272, 38));
+        require(database.page().labels().equals(java.util.List.of(Core.bundle.get("none.found"))), "Stylus search empty state");
+        database.input(b, -1);
+        require(!database.open(), "Back closes the catalog");
+
+        var keyboard = new UpstreamNativeTextEntry();
+        var session = new UpstreamNativeSessionMenu(keyboard::request);
+        for (boolean live : new boolean[]{false, true}) {
+            session.show(live, false, false, false);
+            session.input(0, touch(120, 165));
+            require(session.open() && session.takeAction() == null, "Database stays inside the Session view");
+            session.input(x, -1);
+            require(keyboard.open(), "Session database uses the shared bottom keyboard");
+            keyboard.input(b, -1);
+            session.input(b, -1);
+            require(session.open() && session.takeAction() == null, "Closing the database returns to Session");
+            session.input(a, -1);
+            session.input(x, -1);
+            require(keyboard.open(), "Session restores the Core database selection");
+            keyboard.dismiss();
+        }
+        System.out.println("UPSTREAM_NATIVE_DATABASE_FLOW stock=ok search=ok detail=ok offline=ok live=ok");
+    }
+
     private static void verifyPilot() {
         var unit = UnitTypes.nova.create(Team.sharded);
         unit.set(648f, 208f);
@@ -911,7 +1251,7 @@ public final class UpstreamNativeDraftReference {
             "Leave releases the controlled unit without requesting an immediate respawn");
 
         var core = player.bestCore();
-        var session = new UpstreamNativeSessionMenu();
+        var session = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
         session.show(true, false, false, false);
         session.input(0, touch(140, 140));
         session.input(1, -1);
@@ -1161,7 +1501,7 @@ public final class UpstreamNativeDraftReference {
         var flag = directory.child("linked-frame-perf.txt");
         try {
             var log = new UpstreamLinkedFrameLog(directory);
-            var menu = new UpstreamNativeSessionMenu();
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
             log.append("hidden");
             if (file.exists()) throw new AssertionError("Disabled cadence created a log");
             menu.frameLog(log);

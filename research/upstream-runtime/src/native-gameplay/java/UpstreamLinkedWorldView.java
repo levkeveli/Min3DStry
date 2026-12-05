@@ -140,6 +140,18 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.takeAction();
     }
 
+    void sessionSaveContext(Fi currentSave, boolean campaign) {
+        sessionMenu.saveContext(currentSave, campaign);
+    }
+
+    UpstreamNativeSaveSlots.Load takeSessionSaveLoad() {
+        return sessionMenu.takeSaveLoad();
+    }
+
+    boolean takeResearchChange() {
+        return sessionMenu.takeResearchChange();
+    }
+
     void sessionNotice(String text) {
         sessionMenu.notice(text);
     }
@@ -147,6 +159,7 @@ final class UpstreamLinkedWorldView {
     SelectGesture.Sample input(boolean panel, int touch, long now) {
         if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
+        status.alerts().update(now);
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
         int held = Arm11HidInput.held();
@@ -204,6 +217,14 @@ final class UpstreamLinkedWorldView {
         }
         if (sessionMenu.open()) {
             if (!changed) sessionMenu.input(result.pressed(), touch);
+            return result;
+        }
+        if (status.waves().open()) {
+            if (!changed) status.waves().input(result.pressed(), touch);
+            return result;
+        }
+        if (status.alerts().open()) {
+            if (!changed) status.alerts().input(result.pressed(), touch);
             return result;
         }
         if (result.toggleMap() && Vars.player != null) {
@@ -272,6 +293,7 @@ final class UpstreamLinkedWorldView {
             return result;
         } else if (tab == GameplayTabs.STATUS) {
             status.input(result.pressed(), touch);
+            if (status.panelOpen()) return result;
         } else if (tab == GameplayTabs.BUILD) {
             int tx = touch & 0xffff;
             if ((result.pressed() & (1 << 11)) != 0 || (touch >= 0 && touch >>> 16 >= 216 && tx >= 80 && tx < 188)) {
@@ -798,6 +820,8 @@ final class UpstreamLinkedWorldView {
             dropTarget = null;
             inspectMenu.reset();
             keyboard.dismiss();
+            sessionMenu.closeSubmenus();
+            status.waves().close();
             schematics.reset();
             command.reset();
             camera.follow();
@@ -819,7 +843,8 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return keyboard.open() || chat.open() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
+        return keyboard.open() || chat.open() || tools || planQueue.open() || sessionMenu.open()
+            || status.panelOpen() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
     }
 
     boolean blocksGameplay() {
@@ -850,6 +875,12 @@ final class UpstreamLinkedWorldView {
     }
 
     void drawControls(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
+        drawControlsPane(target, worldLabel);
+        String alert = status.alerts().active(previousInputTime);
+        if (alert != null) target.linkedAlert(alert, worldVisibleBelow() && !targetActive());
+    }
+
+    private void drawControlsPane(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
         if (keyboard.open()) {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             return;
@@ -897,6 +928,16 @@ final class UpstreamLinkedWorldView {
         }
         if (sessionMenu.open()) {
             sessionMenu.draw(target, !multiplayer && !hosting && Vars.state.isPaused());
+            target.linkedTabs(-1);
+            return;
+        }
+        if (status.waves().open()) {
+            status.waves().draw(target);
+            target.linkedTabs(-1);
+            return;
+        }
+        if (status.alerts().open()) {
+            status.alerts().draw(target);
             target.linkedTabs(-1);
             return;
         }

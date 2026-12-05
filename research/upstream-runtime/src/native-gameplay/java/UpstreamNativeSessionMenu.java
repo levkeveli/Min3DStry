@@ -1,3 +1,4 @@
+import arc.files.Fi;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -23,21 +24,30 @@ final class UpstreamNativeSessionMenu {
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativePlayerMenu players;
+    private final UpstreamNativeDatabase database;
+    private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
+    private final UpstreamNativeResearch research = new UpstreamNativeResearch();
+    private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
+    private UpstreamNativeSaveSlots.Load pendingLoad;
+    private Fi currentSave;
+    private boolean campaignSave;
     private Action pending, confirming;
     private UpstreamLinkedFrameLog frameLog;
     private int selected;
     private boolean opened, multiplayer, hosting, confirmFocus, showingAdvanced;
     private String notice = "";
 
-    UpstreamNativeSessionMenu() {
-        this((title, value, limit, multiline, done) -> {}, player -> {});
+    UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
+        this(editor, player -> {});
     }
 
     UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor, Consumer<Player> view) {
         players = new UpstreamNativePlayerMenu(editor, view);
+        database = new UpstreamNativeDatabase(editor);
     }
 
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
+        closeSubmenus();
         this.multiplayer = multiplayer;
         this.hosting = hosting;
         actions.clear();
@@ -46,6 +56,8 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.CHAT);
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
+            actions.add(Action.DATABASE);
+            actions.add(Action.SETTINGS);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
         } else {
@@ -66,8 +78,8 @@ final class UpstreamNativeSessionMenu {
         selected = 0;
         notice = "";
         confirming = pending = null;
+        pendingLoad = null;
         confirmFocus = showingAdvanced = false;
-        players.close();
         opened = true;
     }
 
@@ -89,10 +101,33 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
+    void saveContext(Fi currentSave, boolean campaign) {
+        this.currentSave = currentSave;
+        campaignSave = campaign;
+    }
+
+    UpstreamNativeSaveSlots.Load takeSaveLoad() {
+        var result = pendingLoad;
+        pendingLoad = null;
+        return result;
+    }
+
+    boolean takeResearchChange() {
+        return research.takeChange();
+    }
+
+    void closeSubmenus() {
+        database.close();
+        preferences.close();
+        research.close();
+        saveSlots.close();
+        players.close();
+    }
+
     void close() {
+        closeSubmenus();
         confirming = pending = null;
         confirmFocus = showingAdvanced = false;
-        players.close();
         opened = false;
     }
 
@@ -105,8 +140,30 @@ final class UpstreamNativeSessionMenu {
     }
 
     void input(int pressed, int touch) {
+        if (database.open()) {
+            database.input(pressed, touch);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.input(pressed, touch);
+            return;
+        }
+        if (research.open()) {
+            research.input(pressed, touch);
+            if (research.takeDatabaseRequest()) database.show();
+            return;
+        }
+        if (saveSlots.open()) {
+            var load = saveSlots.input(pressed, touch);
+            if (load != null) {
+                close();
+                pendingLoad = load;
+            }
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
-        boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
+        boolean backButton = (pressed & (2 | (1 << 3))) != 0;
+        boolean back = backButton || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
         if (showingAdvanced) {
             if (back) showingAdvanced = false;
             else if ((pressed & 1) != 0 || touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + 24) {
@@ -122,7 +179,7 @@ final class UpstreamNativeSessionMenu {
             if ((pressed & (1 << 5)) != 0) confirmFocus = false;
             if ((pressed & (1 << 4)) != 0) confirmFocus = true;
             boolean tapped = touch >= 0 && y >= 110 && y < 150;
-            if (back || (tapped && x < 160)) {
+            if (backButton || (tapped && x < 160)) {
                 confirming = null;
             } else if ((pressed & 1) != 0 || tapped) {
                 var action = confirming;
@@ -167,6 +224,13 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case LOAD -> saveSlots.show(mindustry.Vars.saveDirectory, currentSave, campaignSave);
+            case RESEARCH -> {
+                var sector = mindustry.Vars.state.rules.sector;
+                if (sector != null) research.show(sector.planet.techTree);
+            }
+            case SETTINGS -> preferences.show(arc.Core.settings);
+            case DATABASE -> database.show();
             case PLAYERS -> players.show();
             case ADVANCED -> {
                 showingAdvanced = true;
@@ -182,6 +246,22 @@ final class UpstreamNativeSessionMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
+        if (database.open()) {
+            database.draw(target);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.draw(target);
+            return;
+        }
+        if (research.open()) {
+            research.draw(target);
+            return;
+        }
+        if (saveSlots.open()) {
+            saveSlots.draw(target);
+            return;
+        }
         if (players.open()) {
             players.draw(target);
             return;
