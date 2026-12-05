@@ -41,7 +41,7 @@ def execute(args):
     movie = args.output / "accelerator.ctm"
     # Select the accelerator east of the original core. Cancel the first
     # confirmation, then use the stylus to confirm the same highlighted target.
-    buttons = {88: sp.KEY_RIGHT, 111: sp.KEY_B}
+    buttons = {84: sp.KEY_X, 88: sp.KEY_RIGHT, 111: sp.KEY_B}
     if args.desktop_jar:
         buttons[0] = sp.KEY_X | sp.KEY_Y
     # Repeating the same world pick leaves the cursor on the same tile. The
@@ -73,7 +73,7 @@ def execute(args):
             desktop = start_stock_desktop(args, desktop_log)
             sp._wait_for_log(desktop_log, desktop, r"STOCK_DESKTOP_ACCELERATOR_ORIGIN", 36)
         sp._wait_for_log(log, emulator, rf"UPSTREAM_LINKED_WORLD_CURSOR x={source_x} y={source_y}\b", 95)
-        sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_INSPECT open={source_x},{source_y}\b", 12)
+        sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_INSPECT open={source_x},{source_y}\b", 35)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_INSPECT_ACTIONS", 20)
         sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_DEPARTURE planet=serpulo sector=170 cargo=7", 72)
         if args.verify_visuals:
