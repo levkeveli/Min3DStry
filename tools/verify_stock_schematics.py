@@ -49,6 +49,9 @@ CLIPBOARD_TAPS = {35: (15, 156), 42: (120, 22), 48: (184, 22), 54: (140, 55),
                   60: (120, 22), 66: (140, 55), 72: (200, 152)}
 ROTATE = 1 << 8
 PLACE = 1 << 0
+NATIVE_TAPS = {55: (278, 12), 69: (160, 112), 76: (160, 58), 90: (208, 152),
+               113: (160, 164), 120: (240, 125)}
+NATIVE_BUTTONS = {0: sp.KEY_X, 62: sp.KEY_Y, 83: 1 << 9, 97: sp.KEY_A, 105: sp.KEY_START}
 
 
 def create_fixture(args, output):
@@ -80,6 +83,21 @@ def verify_touch(log, proc, rpc, output, live, *, clipboard=False):
 def read_stock_buildings(server, log):
     stock_command(server, log, "js (() => { " + RESULT + " })()",
                   "STOCK_SCHEMATIC_RESULT builds=3 item=lead bridge=linked")
+
+
+def verify_native_schematic(log, proc, rpc, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=1", 100)
+    time.sleep(0.5)
+    (output / "native-library.png").write_bytes(rpc.screenshot())
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATIC_PREVIEW plans=3", 40)
+    output_before_submit = log.read_text(encoding="utf-8", errors="replace")
+    if "UPSTREAM_NATIVE_SCHEMATIC_SUBMIT" in output_before_submit:
+        raise AssertionError("Selecting a schematic unexpectedly queued construction")
+    time.sleep(1)
+    (output / "native-preview.png").write_bytes(rpc.screenshot())
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATIC_SUBMIT plans=3", 45)
+    for name, y in (("bridge-conveyor", 23), ("sorter", 24), ("bridge-conveyor", 25)):
+        sp._wait_for_log(log, proc, rf"UPSTREAM_LIVE_BUILD block={name} x=84 y={y}\b", 45)
 
 
 def read_stock_clipboard(server, log, clipboard):
@@ -159,11 +177,13 @@ def main():
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--fixture-dir", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", choices=("new3ds",), action="append")
     parser.add_argument("--port", type=int, default=16656)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--native-live", action="store_true", help="Place from the native Build library on stock Java")
     parser.add_argument("--clipboard", action="store_true",
                         help="Round-trip stock clipboard text from the build picker and title library")
     args = parser.parse_args()
@@ -175,6 +195,19 @@ def main():
         fixture, schematic = create_fixture(args, args.output / "stock-fixture")
     original_clipboard = schematic.with_name("clipboard.txt")
     for model in args.model or ("new3ds",):
+        if args.native_live:
+            def prepare_native(app):
+                (app / "native-view.txt").touch()
+                library = app / "schematics"
+                library.mkdir(exist_ok=True)
+                shutil.copyfile(schematic, library / schematic.name)
+
+            replay(args, model, fixture, True, taps=NATIVE_TAPS, buttons=NATIVE_BUTTONS,
+                   movie_seconds=135, verify_input=verify_native_schematic, read_stock=read_stock_buildings,
+                   prepare_sd=prepare_native, live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+            print(f"UPSTREAM_NATIVE_SCHEMATIC_REPLAY model={model} live=True rotation=ok config=ok builds=3",
+                  flush=True)
+            continue
         for live in (False, True) if args.live else (False,):
             scene = args.output / model / ("live" if live else "offline")
             sd = scene / "sdmc/3ds/min3dstry/schematics"
