@@ -5,11 +5,14 @@ import mindustry.audio.MusicContainer;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
+import mindustry.game.MapObjectives.CoreItemObjective;
+import mindustry.game.MapObjectives.PointMarker;
+import mindustry.game.MapObjectives.TimerObjective;
 import mindustry.game.Team;
 import mindustry.io.JsonIO;
+import mindustry.io.MapIO;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
-import mindustry.io.MapIO;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -39,6 +42,15 @@ public final class UpstreamStockMapEditorReference {
             var map = MapIO.createMap(source, true);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
+            String stockRules = editor.tags.get("rules");
+            var stockObjectives = new UpstreamNativeEditorObjectives(editor, () -> {
+                throw new AssertionError("Opening the legacy Glacier objective panel changed the map");
+            });
+            if (!stockObjectives.show()) throw new AssertionError("Open objectives from the original rules");
+            stockObjectives.input(2, -1);
+            if (stockObjectives.open() || !stockRules.equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Close the legacy objective panel without rewriting the rules");
+            }
             int x = map.width / 2, y = map.height / 2;
             var original = editor.tile(x, y).floor();
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
@@ -48,6 +60,7 @@ public final class UpstreamStockMapEditorReference {
             verifyWaveEditing(editor);
             verifyRuleEditing(editor);
             verifyRuleMusic(editor);
+            verifyObjectiveEditing(editor);
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -59,6 +72,13 @@ public final class UpstreamStockMapEditorReference {
                 || waveRules.spawns.first().team != Team.derelict || !waveRules.waves || !waveRules.lighting
                 || !waveRules.fog || waveRules.waveTeam != Team.malis) {
                 throw new AssertionError("Stock map readback must preserve fog, teams and edited wave rules");
+            }
+            var goals = waveRules.objectives;
+            if (goals.all.size != 2 || !(goals.get(0) instanceof TimerObjective timer) || !timer.hidden
+                || !(goals.get(1) instanceof CoreItemObjective item) || !item.parents.contains(timer, true)
+                || item.amount != 2 || timer.duration != 1800f || timer.markers.length != 1
+                || !(timer.markers[0] instanceof PointMarker point) || point.minimap != 1) {
+                throw new AssertionError("Stock map readback must retain edited objectives and prerequisites");
             }
             if (!waveRules.ambientMusic.first().name.equals("game2") || waveRules.darkMusic != null) {
                 throw new AssertionError("Stock map readback must preserve the custom and default music lists");
@@ -452,6 +472,49 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Apply preserves previously authored behavior");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_RULES fog=applied waveTeam=malis cancel=preserved waves=preserved");
+    }
+
+    private static void verifyObjectiveEditing(Arm11MapEditor editor) {
+        String initial = editor.tags.get("rules");
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 86)); // Metadata.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Map objectives.
+        form.input(0, touch(160, 86)); // Add.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Timer.
+        form.input(0, touch(160, 112)); // Hidden.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 112)); // Markers.
+        form.input(0, touch(160, 58)); // Add marker.
+        form.input(0, touch(160, 86)); // Point marker.
+        form.input(0, touch(160, 86)); // Show on minimap.
+        form.input(2, -1);
+        form.input(2, -1);
+        form.input(2, -1);
+        form.input(0, touch(160, 86)); // Add.
+        form.input(0, touch(160, 138)); // Core item.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Prerequisites.
+        form.input(1, -1);             // Link the timer with controller focus.
+        form.input(2, -1);
+        form.input(2, -1);
+        if (!editor.tags.get("rules").equals(initial) || Vars.state.rules.objectives.all.size != 0) {
+            throw new AssertionError("Objective edits must remain staged");
+        }
+        form.input(0, touch(160, 58)); // Apply.
+        String applied = editor.tags.get("rules");
+        form.input(0, touch(160, 86)); // Reopen.
+        form.input(0, touch(160, 138)); // Transfer.
+        form.input(0, touch(160, 112)); // Clear draft.
+        form.input(0, touch(240, 125));
+        form.input(2, -1);
+        form.input(0, touch(240, 125)); // Discard clear.
+        if (!editor.tags.get("rules").equals(applied) || Vars.state.rules.objectives.all.size != 2) {
+            throw new AssertionError("Discard preserves authored objectives");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_OBJECTIVES timer=stock coreItem=stock prerequisite=stock marker=stock discard=preserved");
     }
 
     private static void verifyRuleMusic(Arm11MapEditor editor) {

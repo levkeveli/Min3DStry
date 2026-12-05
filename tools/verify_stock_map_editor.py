@@ -47,6 +47,16 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             const initialFog = original.rules().fog;
             const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
         """ if args.native_rules else ""
+        check_objectives = """
+            const objectives = edited.rules().objectives;
+            const timer = objectives.get(0), item = objectives.get(1);
+            if (objectives.all.size !== 2 || !timer.hidden || timer.duration !== 1800
+                || timer.markers.length !== 1 || timer.markers[0].minimap !== 1
+                || String(timer.markers[0].getClass().getSimpleName()) !== 'PointMarker'
+                || String(item.getClass().getSimpleName()) !== 'CoreItemObjective'
+                || item.amount !== 2 || !item.parents.contains(timer, true))
+                throw 'Stock readback missed the objective fields, point marker, or dependency';
+        """ if args.native_objectives else ""
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -93,6 +103,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             {new_floor}
             {check_waves}
             {check_rules}
+            {check_objectives}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -171,6 +182,16 @@ def replay(args, model, azahar, config, log):
             taps.update({142: (160, 190), 149: (160, 58), 177: (160, 86), 184: (160, 138),
                          205: (160, 58), 226: (160, 190), 242: (160, 112), 254: (160, 190)})
             delay += 90
+        if args.native_objectives:
+            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
+            buttons.update({128: 1 << 4, 149: 1 << 4, 167: 1 << 4, 197: sp.KEY_B, 203: sp.KEY_B,
+                            209: sp.KEY_B, 227: 1 << 4, 239: sp.KEY_A, 245: sp.KEY_B, 251: sp.KEY_B,
+                            263: sp.KEY_B, 269: sp.KEY_B, 281: sp.KEY_A})
+            taps.update({135: (160, 86), 142: (160, 86), 155: (160, 86), 161: (160, 112),
+                         173: (160, 112), 179: (160, 58), 185: (160, 86), 191: (160, 86),
+                         215: (160, 86), 221: (160, 138), 233: (160, 86), 257: (160, 58),
+                         275: (160, 190), 288: (160, 112), 300: (160, 190)})
+            delay += 136
         write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps,
                     circle=circle)
     else:
@@ -256,6 +277,10 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
                     capture(rpc, output / "map-rules.png", (49, 271), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis", 100)
+                if args.native_objectives:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_OPEN count=0", 45)
+                    capture(rpc, output / "map-objectives.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_APPLIED count=2", 155)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -313,6 +338,7 @@ def main():
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
     parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
+    parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
@@ -324,9 +350,13 @@ def main():
         parser.error("--native-waves uses a separate editor replay")
     if args.native_rules and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_waves):
         parser.error("--native-rules uses a separate editor replay")
+    if args.native_objectives and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                   or args.native_waves or args.native_rules):
+        parser.error("--native-objectives uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves or args.native_rules:
+    if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
+            or args.native_rules or args.native_objectives):
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
