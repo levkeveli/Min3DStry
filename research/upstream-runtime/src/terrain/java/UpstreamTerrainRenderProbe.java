@@ -357,6 +357,13 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedKeyboard(Address.ofData(labels), selected, fits ? 1 : 0);
     }
 
+    void linkedCanvasEditor(int[] pixels, int size, int[] palette, int x, int y, int color, int tool,
+                            boolean grid, boolean dirty, String title) {
+        byte[] heading = text(title);
+        NativeTerrain.linkedCanvasEditor(Address.ofData(pixels), size, Address.ofData(palette), palette.length,
+            x, y, color, tool, grid ? 1 : 0, dirty ? 1 : 0, Address.ofData(heading));
+    }
+
     void linkedTabs(int selected) {
         NativeTerrain.linkedTabs(selected);
     }
@@ -619,6 +626,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
 
         @Import(name = "m3ds_terrain_linked_keyboard")
         static native void linkedKeyboard(Address labels, int selected, int fits);
+
+        @Import(name = "m3ds_terrain_linked_canvas_editor")
+        static native void linkedCanvasEditor(Address pixels, int size, Address palette, int colors, int x, int y,
+                                              int color, int tool, int grid, int dirty, Address title);
 
         @Import(name = "m3ds_terrain_linked_tabs")
         static native void linkedTabs(int selected);

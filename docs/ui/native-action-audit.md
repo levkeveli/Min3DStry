@@ -41,6 +41,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Item, liquid, toggle, text and factory fields | UpstreamNativeBuildingConfig | Inspect, Actions, Configure, edit row and Apply | Configure and labelled fields | Visible interactable building and live values rechecked. Host selected fixtures. |
 | Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | New 3DS Azahar entered an RGBA value through the shared keyboard and applied it. Stock Java reopened the new color. The JVM also checked that malformed input preserves the prior value. |
 | Reset a factory or reconstructor output command | UpstreamNativeBuildingConfig and the stock void config callback | Inspect, Actions, Configure, locate Reset output command with D-pad/A, then Apply | Reset output command and Apply rows | Stock command state and the visible building are rechecked before Apply. New 3DS Azahar cleared the Air Factory command. Stock Java reopened the same production plan with the command cleared. The JVM also exercised the reconstructor callback, stale commands and an already-cleared command. |
+| Canvas and Large Canvas pixels | UpstreamNativeCanvasEditor and stock CanvasBuild Configure | D-pad cursor, A edit, L/R color, Y tool, X grid, ZL/ZR import/export, START Apply, B Back | Touch palette, Pencil/Fill/Pick, grid, canvas, file picker and Apply or Back | Host verified both byte formats, editing, cancellation and image file handling. A New 3DS replay verified both complete palettes and saved paint with stock Java. The native file replay imported JPEG into Large Canvas and stock Java and PNG checks verified the saved pixels. |
 | Block-specific callback inventory | UpstreamNativeConfigurationManifest | See each route family above | See each route family above | [Generated v160.8 field inventory](native-stock-configuration-inventory.md). The inventory identifies gaps and does not attest that every row has run. |
 | Launch Pad export destination | UpstreamNativeBuildingConfig and stock SectorInfo | Inspect, Actions, Configure, select and Apply | Configure, sector row and Apply | On New 3DS Azahar a legacy Launch Pad canceled a draft and then changed sector 170's same-planet export destination to 120. Stock Java reopened the saved settings and the inactive sector saves were byte-identical. Both variants and joined-client restrictions were tested on host. [Launch Pad evidence](https://github.com/levkeveli/Min3DStry/pull/1017). |
 | Interplanetary Accelerator | UpstreamNativeAcceleratorMenu, the stock Accelerator resource callbacks and the campaign transition | Inspect, Actions, Launch, D-pad and A, then confirm | Launch, destination, and confirmation rows | Requires a visible charged Accelerator and an eligible unoccupied sector. New 3DS Azahar and a stock v160.8 desktop client reached Serpulo sector 0 on the original connection. Stock Java independently reopened the saved Core Nucleus and seven coal. Host coverage includes one-time resource use and fresh and lost destinations. [Accelerator evidence](https://github.com/levkeveli/Min3DStry/pull/1043). |
@@ -118,5 +119,31 @@ enabled, armor 75, reset time 2.5 seconds, and hit size 2.25 blocks.
 Reproduce with `tools/verify_native_target_dummy.py` and the matching ROM.
 
 ![Target Dummy's stock settings on the New 3DS bottom screen](evidence/native-inspect/target-dummy.png)
+
+
+Canvas imports accept PNG, JPEG and JPG. On ARM11 the JPEG decoder uses
+the [same pinned stb_image revision](https://github.com/nothings/stb/blob/013ac3beddff3dbffafd5177e7972067cd2b5083/stb_image.h)
+as Arc. JPEG inputs are capped at 4 MiB and 1,048,576 pixels before decoding
+to fit the handheld memory budget. The ARM11 build verifies the header
+checksum even when supplied with an offline copy via `M3DS_STB_IMAGE`.
+The New 3DS replay script `tools/verify_native_canvas_editor.py` prepares both
+stock block sizes, checks the palettes and reads the saved pixels in Java.
+The [New 3DS Canvas build](https://github.com/levkeveli/Min3DStry/actions/runs/47507637998)
+used revision `686b7747` and ROM SHA-256
+`60D754D66F910F0DC622B88EC2CAB879FB17A595D453069CF5E18ABA63A2D991`.
+Stock Java v160.8 read back two edited pixels on the 12×12 Canvas and a pixel
+using palette entry 15 on the 24×24 Large Canvas.
+
+The [native JPEG replay build](https://github.com/levkeveli/Min3DStry/actions/runs/47510351497)
+used revision `703c02be` and ROM SHA-256
+`FBD84799CCB628D1932DD61CD1619305B690F1F9B189C5236733DE1D737D9497`.
+In New 3DS Azahar, the bottom-screen picker imported a JPEG into the Large
+Canvas. The exported 24×24 PNG contained the imported green centre and
+the newly painted pink corner. Unmodified Java v160.8 reopened the native
+save and verified both Canvas sizes and the imported pixels. Use
+`tools/verify_native_canvas_editor.py --jpeg` to reproduce the replay.
+
+![Stock Canvas with its eight colors](evidence/native-inspect/canvas-small.png)
+![Stock Large Canvas with its sixteen colors](evidence/native-inspect/canvas-large.png)
 
 The action families above need exact-revision New 3DS replay or physical evidence as specified. Marker-free native startup is tracked under [#1026](https://github.com/levkeveli/Min3DStry/issues/1026). The remaining stock Configure fields, campaign and editor coverage, and SD picker reuse need verification against the final integrated build. The Build favourites and binding replays above cover the recorded scenarios. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.

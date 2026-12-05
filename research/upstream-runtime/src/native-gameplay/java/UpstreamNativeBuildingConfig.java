@@ -18,6 +18,7 @@ import mindustry.world.blocks.campaign.LaunchPad;
 import mindustry.world.blocks.campaign.LaunchPad.LaunchPadBuild;
 import mindustry.world.blocks.defense.TargetDummy;
 import mindustry.world.blocks.defense.TargetDummy.TargetDummyBuild;
+import mindustry.world.blocks.logic.CanvasBlock;
 import mindustry.world.blocks.power.LightBlock;
 import mindustry.world.blocks.power.LightBlock.LightBuild;
 import mindustry.world.blocks.units.Reconstructor;
@@ -117,7 +118,7 @@ final class UpstreamNativeBuildingConfig {
     static boolean supportsForm(Block block) {
         return block instanceof MessageBlock || block instanceof UnitFactory || block instanceof Reconstructor
             || block instanceof Constructor || block instanceof PayloadRouter || block instanceof PayloadSource
-            || block instanceof LaunchPad || block instanceof LightBlock || block instanceof TargetDummy || block.configurations.containsKey(Item.class)
+            || block instanceof LaunchPad || block instanceof LightBlock || block instanceof TargetDummy || block instanceof CanvasBlock || block.configurations.containsKey(Item.class)
             || block.configurations.containsKey(Liquid.class) || block.configurations.containsKey(Boolean.class);
     }
 
