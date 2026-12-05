@@ -19,3 +19,10 @@ The [review-fix ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs
 The same [Pilot and Camera build](https://github.com/levkeveli/Min3DStry/actions/runs/47427708296) opened a 32×24 save created in stock Java v160.8. At 0.25× it rendered the 80×48 span with outside-map background on both screens. Four outside taps left the cursor unchanged. The four corner taps selected (0, 0), (31, 0), (31, 23) and (0, 23), and D-pad Right then selected (1, 23). Run `--small-map-only --server <server-release.jar>` to reproduce the fixture and replay.
 
 ![A 32 by 24 stock map displayed at 0.25× on the two New 3DS screens](evidence/native-camera/small-map-at-quarter.png)
+
+The [combined ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+repeated the 32×24 replay at 0.25×. Both screens rendered the same
+80×48-tile view. The four outside taps left the cursor unchanged, the four
+inside taps selected the corners, and D-pad Right moved one tile.
+
+![The combined ROM shows the complete small map and the same outside-map area on both screens](evidence/native-camera/combined-small-map-at-quarter.png)
