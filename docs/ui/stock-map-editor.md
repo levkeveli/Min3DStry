@@ -47,6 +47,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Map waves | Edit and apply stock enemy spawn groups |
 | Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
 | Map metadata → Next → Map objectives | Author the stock objective graph |
+| Map metadata → Next → Generation filters | Edit the stock generation filter pipeline |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -98,6 +99,15 @@ drafts. Import and Export use the stock objective graph JSON at
 a hidden timer and its dependent core-item objective through the stock
 reader, including the timer's point marker. The New 3DS replay is tracked in
 [#1009](https://github.com/levkeveli/Min3DStry/issues/1009).
+
+Generation filters exposes the stock filter list, numeric options, content
+choices, mirror axis, and generation logic. Use Move, Duplicate, or Remove
+to change the order. The preview samples the staged terrain on the bottom
+screen, and Randomize preview tries new seeds. Apply writes the ordered
+stock filter metadata. Playtest then runs the full stock generator in its
+private world and restores the authored map on return. Import and Export
+transfer the stock JSON list in
+`/3ds/min3dstry/generation-clipboard.json`.
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
