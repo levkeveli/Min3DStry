@@ -43,12 +43,31 @@ active tool, current block, zoom and labelled editor actions.
 | Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
+| Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+Playtest uses a private stock map snapshot of the current editor draft. In
+play, START opens a session with Resume, Respawn and Return to editor.
+Returning restores the authored map and its metadata. The canvas keeps its
+zoom, and the editor reloads the map history using the stock editor
+lifecycle. Campaign and custom save slots are outside the playtest session.
+Use `--native-playtest` for the New 3DS replay and stock Java export readback.
+
+The [New 3DS playtest replay](https://github.com/levkeveli/Min3DStry/actions/runs/47509365689)
+used revision `870be8e0` and ROM SHA-256
+`ED3A0D212911FFA0ACABF9D9211C1020AF384F96814E46CA51B7F62E5C7CA36F`.
+It launched a Sandbox playtest of Glacier, moved the stock player unit with
+the Circle Pad, returned to the 150×250 editor draft and exported it.
+Stock Java v160.8 reopened the export with the authored tile and metadata.
+The original map remained byte-identical and the temporary playtest map
+was removed.
+
+![Select the stock Sandbox mode on the bottom screen](evidence/native-editor-tools/playtest-mode.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

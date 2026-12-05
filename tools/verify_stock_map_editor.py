@@ -90,6 +90,7 @@ def replay(args, model, azahar, config, log):
         buttons = {0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X, 83: sp.KEY_Y,
                    95 + delay: sp.KEY_START, 128 + delay: sp.KEY_B, 143 + delay: sp.KEY_A}
         durations = {0: 24}
+        circle = {}
         taps = {101 + delay: (160, 86), 106 + delay: (160, 112), 114 + delay: (75, 80),
                 121 + delay: (260, 224), 136 + delay: (160, 190), 152 + delay: (160, 112),
                 164 + delay: (160, 190)}
@@ -115,7 +116,15 @@ def replay(args, model, azahar, config, log):
                          189: (48, 80), 195: (260, 224), 201: (160, 164)})
             buttons[209] = sp.KEY_B
             delay += 78
-        write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps)
+        if args.native_playtest:
+            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
+            buttons.update({141: sp.KEY_A, 190: sp.KEY_START, 218: sp.KEY_START, 234: sp.KEY_B})
+            taps.update({128: (160, 165), 198: (160, 112), 207: (240, 125),
+                         226: (160, 190), 242: (160, 112), 254: (160, 190)})
+            circle = {second: (115, 0) for second in range(168, 173)}
+            delay += 92
+        write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps,
+                    circle=circle)
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -177,6 +186,13 @@ def replay(args, model, azahar, config, log):
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
                                      r"shift=-2,0 cursor=78,125 zoom=0\.5\b", 120)
                     (output / "resized.png").write_bytes(rpc.screenshot())
+                if args.native_playtest:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_READY", 45)
+                    capture(rpc, output / "playtest-mode.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=(survival|sandbox|attack|pvp)", 80)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -192,6 +208,8 @@ def replay(args, model, azahar, config, log):
             raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
+        if args.native_playtest and list(root.glob("editor-playtest-*.msav")):
+            raise AssertionError("Playtest left its private map on the SD card")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
         if args.native_resize:
             print(f"[PASS] {model}: stock export resized to 160 by 250 with the edit shifted to (78, 125)",
@@ -222,14 +240,17 @@ def main():
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
+    parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
+    if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
+        parser.error("--native-playtest uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize:
+    if args.native_tools or args.native_resize or args.native_playtest:
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
