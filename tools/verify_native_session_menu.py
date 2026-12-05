@@ -26,6 +26,50 @@ def stock_tick(server, log, marker):
     return int(re.search(re.escape(marker) + r"(\d+)", lines).group(1))
 
 
+def verify_default_stock_save(server, log):
+    script = (
+        "const core=Vars.state.rules.defaultTeam.core(); "
+        "if (Vars.world.width()!==150 || Vars.world.height()!==250 || !core "
+        "|| core.tileX()!==81 || core.tileY()!==26 || core.items.get(Items.copper)!==200) "
+        "throw 'Stock Glacier changed after the title save round trip'; "
+        "return 'STOCK_DEFAULT_STARTUP_SAVE_READBACK';"
+    )
+    stock_command(server, log, "js (()=>{" + script + "})()", "STOCK_DEFAULT_STARTUP_SAVE_READBACK")
+
+
+def replay_default_offline(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "default-offline-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save default-offline", r"Saved to .*default-offline\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "default-offline-fixture/config/saves/default-offline.msav"
+
+    def verify_input(log, proc, rpc, output):
+        sp._wait_for_log(log, proc, r"UPSTREAM_BOOT mode=title\b", 10)
+        sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=1\.0", 30)
+        capture(rpc, output / "default-world.png")
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=STATUS", 50)
+        capture(rpc, output / "default-status.png", (49, 274), 6)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 25)
+        capture(rpc, output / "default-build.png", (350, 245), 6, panel_color=(208, 170, 101))
+        sp._wait_for_log(log, proc, r"(?s)tab=BUILD.*?UPSTREAM_NATIVE_TAB tab=WORLD", 25)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=false paused=true", 32)
+        capture(rpc, output / "default-session.png", (49, 271), 6)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=false live=false paused=false", 20)
+
+    # Play, Load Game, the staged stock save, all three tabs, resume, then Save and quit.
+    # A fresh profile initializes stock content before it can list the saves.
+    buttons = {23: sp.KEY_A, 53: sp.KEY_A, 124: sp.KEY_START, 132: sp.KEY_B,
+               142: sp.KEY_START, 149: sp.KEY_UP, 156: sp.KEY_A, 163: sp.KEY_RIGHT,
+               170: sp.KEY_A, 182: sp.KEY_B}
+    taps = {31: (160, 144), 90: (55, 12), 101: (265, 12), 111: (160, 12)}
+    replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=196,
+                        native_layout=True, title_startup=True, verify_input=verify_input,
+                        offline_ready=r"UPSTREAM_LINKED_WORLD_READY", read_stock=verify_default_stock_save)
+    print("[PASS] New 3DS default offline title, linked tabs, Session, save and exit", flush=True)
+
+
 def replay_title_address(args, *, native_navigation=False):
     fixture_server, fixture_log = stock_session(args, args.output / "title-fixture")
     try:
@@ -78,7 +122,8 @@ def replay_title_address(args, *, native_navigation=False):
     replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=248,
                         verify_join=verify_join,
                         verify_input=lambda log, proc, rpc, output: capture(rpc, output / "native-address-joined.png"),
-                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        native_layout=args.default_layout,
+                        prepare_sd=None if args.default_layout else lambda app: (app / "native-view.txt").touch(),
                         read_stock=lambda server, log: stock_tick(server, log, "STOCK_NATIVE_TITLE_JOIN_TICK="),
                         live_ready=r"UPSTREAM_LINKED_WORLD_READY")
     print("[PASS] New 3DS title keyboard rejected empty input, canceled, and joined stock v160.8", flush=True)
@@ -333,18 +378,26 @@ def main():
     parser.add_argument("--portable-profile", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
+    mode.add_argument("--native-default-offline", action="store_true",
+                      help="Load a stock save from the ordinary marker-free title and use the native tabs")
     mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
     mode.add_argument("--native-title-navigation", action="store_true",
                       help="Use the lower-screen titles and keyboard to join a stock server")
     mode.add_argument("--native-controls", action="store_true", help="Verify the left-handed preset with stock PC")
     mode.add_argument("--world-processor-name", action="store_true", help="Rename a privileged stock world processor")
+    parser.add_argument("--default-layout", action="store_true",
+                        help="Verify ordinary native title startup with neither layout marker")
     args = parser.parse_args()
+    if args.default_layout and not args.native_title_navigation:
+        parser.error("--default-layout requires --native-title-navigation")
     if args.server:
         args.server = args.server.resolve()
     if (args.native_chat or args.native_title_address or args.native_title_navigation
-            or args.native_controls or args.world_processor_name) and not args.server:
-        parser.error("The chat, title, control, and processor-name replays require --server")
-    if args.native_chat:
+            or args.native_default_offline or args.native_controls or args.world_processor_name) and not args.server:
+        parser.error("The stock fixture and cross-play replays require --server")
+    if args.native_default_offline:
+        replay_default_offline(args)
+    elif args.native_chat:
         replay_chat(args)
     elif args.native_title_address or args.native_title_navigation:
         replay_title_address(args, native_navigation=args.native_title_navigation)
