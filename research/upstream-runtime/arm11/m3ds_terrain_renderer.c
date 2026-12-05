@@ -50,6 +50,9 @@ typedef struct {
 #ifdef M3DS_CAMPAIGN_PLANETS
 #include "m3ds_planet_mesh.h"
 #endif
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+#include "m3ds_planet_markers.h"
+#endif
 #ifdef M3DS_STOCK_FONT
 #include "m3ds_stock_text.h"
 
@@ -2098,9 +2101,24 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
 }
 
 static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
-                                int32_t next, uint32_t enabled_rows) {
+                                int32_t next, uint32_t enabled_rows, const int32_t *icons) {
+#ifndef M3DS_CAMPAIGN_PLANET_MARKERS
+    (void)icons;
+#endif
     for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        const float y = 54 + 26 * i;
+        const bool active = i == selected, enabled = ((enabled_rows >> i) & 1u) != 0;
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+        if (icons && icons[i * 2 + 1] >= 0) {
+            linked_cell(8, y, 304, 24, NULL, active, enabled);
+            if (m3ds_planet_draw_icon_2d(icons[i * 2], icons[i * 2 + 1], 24, y + 12, 18)) draws++;
+            catalog_label(rows, 175, y + 5.5f, 0.43f, 268,
+                          active ? C2D_Color32(22, 26, 30, 255) : C2D_Color32(233, 236, 238, 255));
+        } else
+#endif
+        {
+            linked_cell(8, y, 304, 24, rows, active, enabled);
+        }
         rows += strlen(rows) + 1;
     }
     linked_cell(0, 216, 80, 24, "Previous", false, previous);
@@ -2108,9 +2126,10 @@ static void linked_session_rows(const char *rows, int32_t count, int32_t selecte
     linked_cell(240, 216, 80, 24, "Next", false, next);
 }
 
-void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
-                                 int32_t selected, int32_t previous, int32_t next,
-                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
+static void linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+                           int32_t selected, int32_t previous, int32_t next,
+                           const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows,
+                           const int32_t *icons) {
     if (!linked_pane()) return;
     linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
     if (confirmation[0]) {
@@ -2119,7 +2138,7 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
         return;
     }
-    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows, icons);
 }
 
 void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
@@ -2133,7 +2152,23 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
     } else {
         linked_cell(8, 27, 304, 24, heading, false, true);
     }
-    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows, NULL);
+}
+
+void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+                                 int32_t selected, int32_t previous, int32_t next,
+                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
+    linked_session(rows, count, title, notice, selected, previous, next, confirmation, confirm_focused,
+                   enabled_rows, NULL);
+}
+
+void m3ds_terrain_linked_session_icons(const char *rows, int32_t count, const char *title, const char *notice,
+                                       int32_t selected, int32_t previous, int32_t next, const int32_t *icons) {
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+    // Only the current page stays resident. FrameBegin has completed the previous draw.
+    if (frame_open && linked_bottom) m3ds_planet_retain_icons(icons, count);
+#endif
+    linked_session(rows, count, title, notice, selected, previous, next, "", 0, UINT32_MAX, icons);
 }
 
 void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range) {

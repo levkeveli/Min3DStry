@@ -1,5 +1,7 @@
 import java.util.List;
 
+import arc.files.Fi;
+
 import mindustry.editor.Arm11MapEditor;
 
 /** Bottom-screen session actions for the stock map editor. */
@@ -9,12 +11,14 @@ final class UpstreamNativeEditorSession {
     private static final int a = 1, b = 2, start = 8, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final Arm11MapEditor editor;
+    private final UpstreamNativeEditorProcessors processors;
     private boolean open, metadata, dirty, confirming, confirmFocus;
     private int focus;
     private String notice = "";
 
-    UpstreamNativeEditorSession(Arm11MapEditor editor) {
+    UpstreamNativeEditorSession(Arm11MapEditor editor, Fi clipboard) {
         this.editor = editor;
+        processors = new UpstreamNativeEditorProcessors(editor, clipboard, keyboard::request, this::changed);
     }
 
     void show() {
@@ -40,6 +44,10 @@ final class UpstreamNativeEditorSession {
     Action input(int pressed, int touch) {
         if (keyboard.open()) {
             keyboard.input(pressed, touch);
+            return Action.NONE;
+        }
+        if (processors.open()) {
+            processors.input(pressed, touch);
             return Action.NONE;
         }
         int x = touch & 0xffff, y = touch >>> 16;
@@ -68,7 +76,7 @@ final class UpstreamNativeEditorSession {
             }
             return Action.NONE;
         }
-        int count = metadata ? 3 : 6;
+        int count = metadata ? 4 : 6;
         focus = Math.floorMod(focus + ((pressed & down) != 0 ? 1 : 0) - ((pressed & up) != 0 ? 1 : 0), count);
         int row = (y - 54) / 26;
         boolean hit = touch >= 0 && x >= 8 && x < 312 && y >= 54 && row < count && y < 54 + row * 26 + 24;
@@ -80,6 +88,7 @@ final class UpstreamNativeEditorSession {
                 case 0 -> edit("Name", "name", 50, false);
                 case 1 -> edit("Description", "description", 1000, true);
                 case 2 -> edit("Author", "author", 50, false);
+                case 3 -> processors.show();
             }
             return Action.NONE;
         }
@@ -120,9 +129,14 @@ final class UpstreamNativeEditorSession {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             return;
         }
-        var rows = metadata ? List.of(label("Name", "name"), label("Description", "description"), label("Author", "author"))
+        if (processors.open()) {
+            processors.draw(target);
+            return;
+        }
+        var rows = metadata ? List.of(label("Name", "name"), label("Description", "description"), label("Author", "author"),
+            "World processors")
             : List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
-        int enabled = metadata ? 7 : 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
+        int enabled = metadata ? 15 : 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
         target.linkedSession(rows, metadata ? "Map metadata" : "Map editor", notice, focus, false, false,
             confirming ? "Exit and discard unsaved edits?" : "", confirmFocus, enabled);
     }

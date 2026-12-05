@@ -58,7 +58,7 @@ final class UpstreamMapEditorApp {
         this.source = source;
         this.export = export;
         this.mapDirectory = mapDirectory;
-        session = nativeUi ? new UpstreamNativeEditorSession(editor) : null;
+        session = nativeUi ? new UpstreamNativeEditorSession(editor, mapDirectory.parent().child("logic-clipboard.mlog")) : null;
     }
 
     void open() throws IOException {
