@@ -1,6 +1,6 @@
 # Native action audit
 
-This audit traces the native action branch integrated with Controls at `2ea3c1eb` and main at `d73a0171`. The evidence links identify each replay revision and test environment. Use the [controls specification](native-controls-and-ui.md) for acceptance criteria.
+This audit traces the native action branch based on the merged Controls revision `d7dded8a`. The evidence links identify each replay revision and test environment. Use the [controls specification](native-controls-and-ui.md) for acceptance criteria.
 
 Host means the JVM fixture exercises the behavior against pinned v160.8 objects. Source means the native path exists and needs action-level verification. Earlier emulator runs apply to their recorded ROMs. There is no physical New 3DS evidence for this revision.
 
