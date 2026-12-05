@@ -9,6 +9,7 @@ from pathlib import Path
 
 import verify_upstream_singleplayer as sp
 from verify_native_linked_camera import capture
+from verify_stock_command_orders import replay as replay_stock_client
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
@@ -23,6 +24,57 @@ def stock_tick(server, log, marker):
     stock_command(server, log, "js (() => {" + js + "})()", marker + r"\d+")
     lines = log.read_text(encoding="utf-8", errors="replace")
     return int(re.search(re.escape(marker) + r"(\d+)", lines).group(1))
+
+
+def replay_chat(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "chat-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save native-chat", r"Saved to .*native-chat\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "chat-fixture/config/saves/native-chat.msav"
+
+    def prepare_server(server, log):
+        script = """
+            const ChatFilter = Packages.mindustry.net.Administration.ChatFilter;
+            Vars.netServer.admins.addChatFilter(new ChatFilter({
+                filter: function(player, message) {
+                    if (String(player.name) === "Min3DStry ARM11" && String(message) === "a")
+                        Log.info("STOCK_NATIVE_CHAT_FILTER accepted=a");
+                    return message;
+                }
+            }));
+            Events.on(EventType.PlayerJoin, cons(event => Call.sendMessage("[accent]Stock replay notice")));
+            return "STOCK_NATIVE_CHAT_READY";
+        """
+        stock_command(server, log, "js (() => { " + " ".join(script.splitlines()) + " })()",
+                      r"STOCK_NATIVE_CHAT_READY")
+
+    def verify_chat(log, process, rpc, output):
+        sp._wait_for_log(log, process, r"UPSTREAM_LIVE_CHAT_RECEIVED source=server chars=[1-9]\d*", 35)
+        sp._wait_for_log(log, process, r"UPSTREAM_NATIVE_SESSION open=true live=true paused=false", 85)
+        # Allow the movie to open the seeded history row and then enter the Team composer.
+        time.sleep(20)
+        (output / "native-chat-history.png").write_bytes(rpc.screenshot(res_scale=1))
+        time.sleep(24)
+        (output / "native-team-keyboard.png").write_bytes(rpc.screenshot(res_scale=1))
+        trace = sp._wait_for_log(log, process, r"UPSTREAM_LIVE_CHAT_SENT chars=4\b", 65)
+        sends = re.findall(r"UPSTREAM_LIVE_CHAT_SENT chars=(\d+)", trace)
+        if sends != ["4"]:
+            raise AssertionError(f"Canceled composition must stay local. Observed sends: {sends}")
+        sp._wait_for_log(log, process, r"UPSTREAM_LIVE_CHAT_SENT chars=4\b[\s\S]+?"
+                         r"UPSTREAM_LIVE_CHAT_RECEIVED source=player\b", 35)
+
+    taps = {62: (160, 91), 71: (160, 117), 86: (160, 66), 94: (160, 92), 101: (16, 152),
+            115: (160, 92), 122: (16, 152), 129: (260, 224), 166: (240, 125)}
+    buttons = {0: sp.KEY_X, 55: sp.KEY_START, 79: sp.KEY_B, 108: sp.KEY_B, 137: sp.KEY_B,
+               145: sp.KEY_START, 152: sp.KEY_UP, 159: sp.KEY_A}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=185,
+                        verify_input=verify_chat, prepare_server=prepare_server,
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        read_stock=lambda server, log: wait_for(log, server, r"STOCK_NATIVE_CHAT_FILTER accepted=a", 12),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] New 3DS native Team chat reached the stock server and canceled composition sent nothing", flush=True)
 
 
 def replay(args):
@@ -110,10 +162,16 @@ def main():
     parser.add_argument("--port", type=int, default=16675)
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
+    parser.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
     args = parser.parse_args()
     if args.server:
         args.server = args.server.resolve()
-    replay(args)
+    if args.native_chat and not args.server:
+        parser.error("--native-chat requires --server")
+    if args.native_chat:
+        replay_chat(args)
+    else:
+        replay(args)
 
 
 if __name__ == "__main__":
