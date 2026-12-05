@@ -1,0 +1,289 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
+import arc.math.geom.Point2;
+import arc.struct.Seq;
+import arc.util.serialization.Jval;
+import mindustry.Vars;
+import mindustry.content.Blocks;
+import mindustry.content.StatusEffects;
+import mindustry.content.UnitTypes;
+import mindustry.editor.Arm11MapEditor;
+import mindustry.game.SpawnGroup;
+import mindustry.game.Team;
+import mindustry.type.UnitType;
+
+/** Lower-screen editor for the stock WaveInfoDialog spawn-group fields. */
+final class UpstreamNativeEditorWaves {
+    private static final int A = 1, B = 2, LEFT = 1 << 5, RIGHT = 1 << 4, UP = 1 << 6, DOWN = 1 << 7;
+    private static final int rowsPerPage = 6;
+
+    private record Row(String label, Runnable action) {}
+    private enum Page { GROUPS, GROUP, OPTIONS }
+
+    private final Arm11MapEditor editor;
+    private final Runnable edited;
+    private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
+    private final List<Row> rows = new ArrayList<>();
+    private Jval rules;
+    private Seq<SpawnGroup> groups;
+    private SpawnGroup group;
+    private Page page;
+    private int focus, groupFocus, fieldFocus;
+    private boolean dirty, confirming, confirmFocus;
+    private String heading, originalWaves, notice = "";
+
+    UpstreamNativeEditorWaves(Arm11MapEditor editor, Runnable edited) {
+        this.editor = editor;
+        this.edited = edited;
+    }
+
+    boolean open() { return groups != null; }
+
+    boolean show() {
+        try {
+            rules = Jval.read(editor.tags.get("rules", "{}"));
+            if (!rules.isObject()) return false;
+            var waves = rules.get("spawns");
+            groups = waves == null ? defaults() : Vars.maps.readWaves(waves.toString());
+            if (groups.isEmpty()) groups = defaults();
+            originalWaves = Vars.maps.writeWaves(groups);
+            dirty = confirming = confirmFocus = false;
+            notice = "";
+            groupFocus = 0;
+            showGroups();
+            return true;
+        } catch (RuntimeException badRules) {
+            close();
+            return false;
+        }
+    }
+
+    private Seq<SpawnGroup> defaults() {
+        return Vars.maps.readWaves(Vars.maps.writeWaves(Vars.waves.get()));
+    }
+
+    private void close() {
+        keyboard.dismiss();
+        rules = null;
+        groups = null;
+        group = null;
+        rows.clear();
+        confirming = false;
+    }
+
+    private void begin(Page next, String title, int position) {
+        page = next;
+        heading = title;
+        focus = position;
+        rows.clear();
+    }
+
+    private void showGroups() {
+        begin(Page.GROUPS, "Map waves", groupFocus);
+        rows.add(new Row("Apply waves", () -> {
+            String updated = Vars.maps.writeWaves(groups);
+            if (!updated.equals(originalWaves)) {
+                // The stock writer emits the live Rules, and the editor keeps its map tag in sync.
+                Vars.state.rules.spawns = groups;
+                rules.put("spawns", Jval.read(updated));
+                editor.tags.put("rules", rules.toString());
+                edited.run();
+            }
+            close();
+        }));
+        rows.add(new Row("Add group", () -> {
+            group = new SpawnGroup(UnitTypes.dagger);
+            groups.add(group);
+            groupFocus = groups.size + 1;
+            fieldFocus = 0;
+            dirty = true;
+            chooseUnit();
+        }));
+        for (var entry : groups) {
+            rows.add(new Row(entry.type.localizedName + "  /  Wave " + (entry.begin + 1), () -> {
+                group = entry;
+                groupFocus = focus;
+                fieldFocus = 0;
+                showGroup();
+            }));
+        }
+        focus = Math.max(0, Math.min(focus, rows.size() - 1));
+    }
+
+    private void showGroup() {
+        begin(Page.GROUP, group.type.localizedName + " / Spawn group", fieldFocus);
+        rows.add(new Row("Unit  " + group.type.localizedName, this::chooseUnit));
+        integer("First wave", group.begin + 1, 1, value -> group.begin = value - 1);
+        field("Last wave", group.end == SpawnGroup.never ? "" : Integer.toString(group.end + 1), value ->
+            group.end = value.isEmpty() ? SpawnGroup.never : integer(value, 1) - 1);
+        integer("Wave interval", group.spacing, 1, value -> group.spacing = value);
+        integer("Initial units", group.unitAmount, 0, value -> group.unitAmount = value);
+        field("Extra units per wave", group.unitScaling == SpawnGroup.never || group.unitScaling == 0 ? "0"
+            : Float.toString(1f / group.unitScaling), value -> {
+            float increase = positiveFloat(value);
+            float interval = 1f / increase;
+            group.unitScaling = Float.isFinite(interval) ? interval : SpawnGroup.never;
+        });
+        integer("Unit limit", group.max, 0, value -> group.max = value);
+        field("Initial shields", Float.toString(group.shields), value -> group.shields = positiveFloat(value));
+        field("Shields per wave", Float.toString(group.shieldScaling), value -> group.shieldScaling = positiveFloat(value));
+        rows.add(new Row("Team  " + (group.team == null ? "Default wave team" : group.team.localized()), this::chooseTeam));
+        rows.add(new Row("Spawn  " + (group.spawn == -1 ? "All spawns"
+            : Point2.x(group.spawn) + ", " + Point2.y(group.spawn)), this::chooseSpawn));
+        rows.add(new Row("Status  " + (group.effect == null || group.effect == StatusEffects.none
+            ? "None" : group.effect.localizedName), this::chooseStatus));
+        rows.add(new Row("Duplicate group", () -> {
+            int index = groups.indexOf(group, true) + 1;
+            group = group.copy();
+            groups.insert(index, group);
+            groupFocus = index + 2;
+            fieldFocus = 0;
+            dirty = true;
+            showGroup();
+        }));
+        rows.add(new Row("Remove group", () -> {
+            groups.remove(group, true);
+            group = null;
+            dirty = true;
+            showGroups();
+        }));
+    }
+
+    private void integer(String name, int value, int minimum, IntConsumer change) {
+        field(name, Integer.toString(value), edited -> change.accept(integer(edited, minimum)));
+    }
+
+    private static int integer(String value, int minimum) {
+        int number = Integer.parseInt(value);
+        if (number < minimum) throw new NumberFormatException();
+        return number;
+    }
+
+    private static float positiveFloat(String value) {
+        float number = Float.parseFloat(value);
+        if (!Float.isFinite(number) || number < 0) throw new NumberFormatException();
+        return number;
+    }
+
+    private void field(String label, String value, Consumer<String> change) {
+        rows.add(new Row(label + "  " + (value.isEmpty() ? "No limit" : value), () ->
+            keyboard.request(label, value, 32, false, entered -> {
+                if (entered.equals(value)) return;
+                try {
+                    change.accept(entered.trim());
+                    changedField();
+                } catch (NumberFormatException invalid) {
+                    notice = "Invalid " + label;
+                }
+            })));
+    }
+
+    private void changedField() {
+        notice = "";
+        dirty = true;
+        showGroup();
+    }
+
+    private void option(String label, Runnable change) {
+        rows.add(new Row(label, () -> {
+            change.run();
+            changedField();
+        }));
+    }
+
+    private void chooseUnit() {
+        begin(Page.OPTIONS, "Spawn unit", 0);
+        for (UnitType unit : Vars.content.units()) {
+            if (!unit.isHidden() && !unit.internal) option(unit.localizedName, () -> group.type = unit);
+        }
+    }
+
+    private void chooseTeam() {
+        begin(Page.OPTIONS, "Spawn team", 0);
+        option("Default wave team", () -> group.team = null);
+        for (Team team : Team.all) option(team.localized(), () -> group.team = team);
+    }
+
+    private void chooseSpawn() {
+        begin(Page.OPTIONS, "Spawn tile", 0);
+        option("All spawns", () -> group.spawn = -1);
+        for (var tile : editor.tiles()) {
+            if (tile.overlay() == Blocks.spawn) option(tile.x + ", " + tile.y, () -> group.spawn = tile.pos());
+        }
+    }
+
+    private void chooseStatus() {
+        begin(Page.OPTIONS, "Spawn status", 0);
+        option("None", () -> group.effect = null);
+        for (var effect : Vars.content.statusEffects()) {
+            if (effect != StatusEffects.none) option(effect.localizedName, () -> group.effect = effect);
+        }
+    }
+
+    void input(int pressed, int touch) {
+        if (keyboard.open()) {
+            keyboard.input(pressed, touch);
+            return;
+        }
+        int x = touch & 0xffff, y = touch >>> 16;
+        boolean footer = touch >= 0 && y >= 216;
+        boolean back = (pressed & B) != 0 || footer && x >= 80 && x < 240;
+        if (confirming) {
+            if ((pressed & LEFT) != 0) confirmFocus = false;
+            if ((pressed & RIGHT) != 0) confirmFocus = true;
+            boolean hit = touch >= 0 && y >= 110 && y < 150;
+            if (hit) confirmFocus = x >= 160;
+            if (back || hit || (pressed & A) != 0) {
+                confirming = false;
+                if (!back && confirmFocus) close();
+            }
+            return;
+        }
+        if (back) {
+            switch (page) {
+                case OPTIONS -> showGroup();
+                case GROUP -> showGroups();
+                case GROUPS -> {
+                    if (dirty) {
+                        confirming = true;
+                        confirmFocus = false;
+                    } else close();
+                }
+            }
+            return;
+        }
+        if (rows.isEmpty()) return;
+        int page = focus / rowsPerPage;
+        int step = ((pressed & RIGHT) != 0 || footer && x >= 240 ? 1 : 0)
+            - ((pressed & LEFT) != 0 || footer && x < 80 ? 1 : 0);
+        if (step != 0) {
+            focus = Math.max(0, Math.min((rows.size() - 1) / rowsPerPage, page + step)) * rowsPerPage;
+            return;
+        }
+        focus = Math.floorMod(focus + ((pressed & DOWN) != 0 ? 1 : 0) - ((pressed & UP) != 0 ? 1 : 0), rows.size());
+        int row = (y - 54) / 26;
+        int index = page * rowsPerPage + row;
+        boolean hit = touch >= 0 && x >= 8 && x < 312 && y >= 54 && row < rowsPerPage && index < rows.size()
+            && y < 54 + row * 26 + 24;
+        if (hit) focus = index;
+        if (hit || (pressed & A) != 0) {
+            if (this.page == Page.GROUP) fieldFocus = focus;
+            rows.get(focus).action().run();
+        }
+    }
+
+    void draw(UpstreamTerrainRenderProbe target) {
+        if (keyboard.open()) {
+            target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+            return;
+        }
+        int start = focus / rowsPerPage * rowsPerPage;
+        var labels = new ArrayList<String>(rowsPerPage);
+        for (int i = start; i < rows.size() && i < start + rowsPerPage; i++) labels.add(rows.get(i).label());
+        target.linkedSession(labels, heading, notice, focus - start, start > 0,
+            start + rowsPerPage < rows.size(), confirming ? "Discard wave edits?" : "", confirmFocus);
+    }
+}

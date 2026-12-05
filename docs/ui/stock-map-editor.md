@@ -44,6 +44,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
+| Map metadata → Map waves | Edit and apply stock enemy spawn groups |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -57,6 +58,13 @@ Returning restores the authored map and its metadata. The canvas keeps its
 zoom, and the editor reloads the map history using the stock editor
 lifecycle. Campaign and custom save slots are outside the playtest session.
 Use `--native-playtest` for the New 3DS replay and stock Java export readback.
+
+Map waves opens a bottom-screen list of spawn groups. Add, duplicate, or
+remove a group, and edit its unit, first and last waves, interval, unit
+counts, shield scaling, team, spawn tile, and status. Apply waves writes the
+stock spawn groups into the map rules. Back asks before discarding staged
+edits. Wave graph, sorting, reset, and clipboard controls are tracked in
+[#1004](https://github.com/levkeveli/Min3DStry/issues/1004).
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

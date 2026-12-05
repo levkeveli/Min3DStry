@@ -42,11 +42,17 @@ public final class UpstreamStockMapEditorReference {
             editor.stroke(x, y, replacement, false);
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
             verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
+            verifyWaveEditing(editor);
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
             if (!readback.name().equals("3DS edited " + map.name()) || !readback.tags.get("author", "").equals("3")) {
                 throw new AssertionError("Save metadata");
+            }
+            var waveRules = readback.rules();
+            if (waveRules.spawns.size != 2 || waveRules.spawns.first().begin != 2 || waveRules.spawns.first().spacing != 2
+                || waveRules.spawns.first().team != Team.derelict || !waveRules.waves || !waveRules.lighting) {
+                throw new AssertionError("Stock map readback must preserve edited wave rules");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -338,6 +344,54 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Playtest did not remove its isolated snapshot");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_PLAYTEST_REFERENCE mode=sandbox player=stock draft=restored snapshot=cleaned");
+    }
+
+    private static void verifyWaveEditing(Arm11MapEditor editor) {
+        String initial = "{\"waves\":true,\"lighting\":true,\"spawns\":[{\"type\":\"dagger\"}]}";
+        editor.tags.put("rules", initial);
+        Vars.state.rules.waves = Vars.state.rules.lighting = true;
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 86));
+        form.input(0, touch(160, 188));
+        form.input(1 << 7, -1);
+        form.input(1 << 7, -1);
+        form.input(1, -1);
+        form.input(0, touch(160, 86));
+        form.input(0, touch(138, 224));
+        form.input(0, touch(80, 80));
+        form.input(0, touch(260, 224));
+        form.input(0, touch(160, 136));
+        form.input(0, touch(138, 224));
+        form.input(0, touch(48, 80));
+        form.input(0, touch(260, 224));
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 138));
+        form.input(0, touch(160, 86));
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 58));
+        form.input(2, -1);
+        if (!editor.tags.get("rules").equals(initial)) {
+            throw new AssertionError("Wave edits must stay in the subpanel until Apply");
+        }
+        form.input(0, touch(160, 58));
+        String saved = editor.tags.get("rules");
+        var rules = arc.util.serialization.Jval.read(saved);
+        var groups = Vars.maps.readWaves(rules.get("spawns").toString());
+        if (!rules.getBool("waves", false) || !rules.getBool("lighting", false)
+            || groups.size != 2 || groups.first().begin != 2 || groups.first().spacing != 2
+            || groups.first().team != Team.derelict || groups.get(1).begin != 2) {
+            throw new AssertionError("Retain stock wave data and unrelated rules: " + saved);
+        }
+        form.input(0, touch(160, 188));
+        form.input(0, touch(160, 138));
+        form.input(1 << 4, -1);
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 86)); // Remove the second group inside the draft.
+        form.input(2, -1);
+        form.input(0, touch(240, 125));
+        if (!editor.tags.get("rules").equals(saved)) throw new AssertionError("Back must preserve applied waves");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_WAVES unit=stock duplicate=ok begin=3 interval=2 rules=preserved");
     }
 
     private static int touch(int x, int y) {
