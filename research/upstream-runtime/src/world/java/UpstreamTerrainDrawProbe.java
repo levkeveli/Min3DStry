@@ -227,7 +227,7 @@ public final class UpstreamTerrainDrawProbe {
 
         void draw(Runnable debris, Runnable buildings) {
             if (batch.target != null) batch.target.begin(left, bottom, width, height);
-            drawPass(debris, buildings);
+            drawPass(debris, buildings, true, true);
             if (batch.target != null) {
                 batch.target.overlay();
                 batch.target.end();
@@ -241,6 +241,16 @@ public final class UpstreamTerrainDrawProbe {
 
         void drawLinked(LinkedWorldCamera.View view, Runnable debris, Runnable world, Runnable topOverlay,
                         boolean bottomWorld, Runnable controls) {
+            drawLinked(view, debris, world, topOverlay, bottomWorld, controls, true, true);
+        }
+
+        void drawLinked(LinkedWorldCamera.View view, Runnable debris, Runnable world, boolean bottomWorld,
+                        Runnable controls, boolean floor, boolean terrain) {
+            drawLinked(view, debris, world, null, bottomWorld, controls, floor, terrain);
+        }
+
+        private void drawLinked(LinkedWorldCamera.View view, Runnable debris, Runnable world, Runnable topOverlay,
+                                boolean bottomWorld, Runnable controls, boolean floor, boolean terrain) {
             // The old integer viewport also serves culling. Round out to include edge tiles.
             int oldLeft = left, oldBottom = bottom, oldWidth = width, oldHeight = height;
             float tile = view.tileSize();
@@ -251,10 +261,10 @@ public final class UpstreamTerrainDrawProbe {
             try {
                 batch.target.beginLinked(view);
                 try {
-                    drawPass(debris, world);
+                    drawPass(debris, world, floor, terrain);
                     if (topOverlay != null) topOverlay.run();
                     batch.target.beginLinkedBottom();
-                    if (bottomWorld) drawPass(debris, world);
+                    if (bottomWorld) drawPass(debris, world, floor, terrain);
                     controls.run();
                 } finally {
                     batch.target.end();
@@ -267,21 +277,23 @@ public final class UpstreamTerrainDrawProbe {
             }
         }
 
-        private void drawPass(Runnable debris, Runnable buildings) {
+        private void drawPass(Runnable debris, Runnable buildings, boolean floor, boolean terrain) {
             Draw.reset();
             Draw.z(0f);
             int top = Math.min(bottom + height, Vars.world.height());
             int right = Math.min(left + width, Vars.world.width());
             int firstRow = Math.max(0, bottom);
             int firstCol = Math.max(0, left);
-            for (int y = firstRow; y < top; y++) {
-                for (int x = firstCol; x < right; x++) {
-                    Tile tile = Vars.world.tile(x, y);
-                    tile.floor().drawBase(tile);
+            if (floor) {
+                for (int y = firstRow; y < top; y++) {
+                    for (int x = firstCol; x < right; x++) {
+                        Tile tile = Vars.world.tile(x, y);
+                        tile.floor().drawBase(tile);
+                    }
                 }
             }
             if (debris != null) debris.run();
-            if (drawStaticBlocks) {
+            if (drawStaticBlocks && terrain) {
                 for (int y = firstRow; y < top; y++) {
                     for (int x = firstCol; x < right; x++) {
                         Tile tile = Vars.world.tile(x, y);
