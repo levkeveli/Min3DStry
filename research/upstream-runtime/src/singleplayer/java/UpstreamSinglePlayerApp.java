@@ -2075,6 +2075,17 @@ public final class UpstreamSinglePlayerApp {
                     accumulator = 0L;
                     continue;
                 }
+                String newSaveName = linkedView.takeNamedSessionSave();
+                if (newSaveName != null) {
+                    try {
+                        saveFile = session.createNamedOfflineSave(newSaveName);
+                        linkedView.sessionNotice("Saved " + newSaveName);
+                        System.out.println("UPSTREAM_NATIVE_NAMED_SAVE file=" + saveFile.name());
+                    } catch (IOException | RuntimeException failure) {
+                        linkedView.sessionNotice("Could not create save");
+                        System.out.println("UPSTREAM_NATIVE_NAMED_SAVE failed=" + failure.getMessage());
+                    }
+                }
                 var sessionAction = linkedView.sessionAction();
                 if (sessionAction != null) {
                     switch (sessionAction) {

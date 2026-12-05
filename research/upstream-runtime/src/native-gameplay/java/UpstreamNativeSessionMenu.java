@@ -8,7 +8,8 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect");
+        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), NEW_SAVE("New named save"),
+        QUIT("Save and quit"), DISCONNECT("Disconnect");
 
         final String label;
 
@@ -20,10 +21,12 @@ final class UpstreamNativeSessionMenu {
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
+    private final UpstreamNativeTextEntry.Editor editor;
     private final UpstreamNativeDatabase database;
     private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
     private UpstreamNativeSaveSlots.Load pendingLoad;
+    private String namedSave;
     private Fi currentSave;
     private boolean campaignSave;
     private Action pending, confirming;
@@ -34,6 +37,7 @@ final class UpstreamNativeSessionMenu {
     private String notice = "";
 
     UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
+        this.editor = editor;
         database = new UpstreamNativeDatabase(editor);
     }
 
@@ -63,6 +67,7 @@ final class UpstreamNativeSessionMenu {
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
             actions.add(Action.RESPAWN);
             actions.add(Action.CONTROLS);
+            if (!campaign) actions.add(Action.NEW_SAVE);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
         }
@@ -70,6 +75,7 @@ final class UpstreamNativeSessionMenu {
         notice = "";
         confirming = pending = null;
         pendingLoad = null;
+        namedSave = null;
         confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = true;
     }
@@ -94,6 +100,12 @@ final class UpstreamNativeSessionMenu {
         Action action = pending;
         pending = null;
         return action;
+    }
+
+    String takeNamedSave() {
+        String name = namedSave;
+        namedSave = null;
+        return name;
     }
 
     void saveContext(Fi currentSave, boolean campaign) {
@@ -221,6 +233,11 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case NEW_SAVE -> editor.request("New save name", "", 30, false, name -> {
+                if (!opened) return;
+                if (name.isBlank() || name.length() > 30) notice = "Enter a save name";
+                else namedSave = name;
+            });
             case LOAD -> saveSlots.show(mindustry.Vars.saveDirectory, currentSave, campaignSave);
             case RESEARCH -> {
                 var sector = mindustry.Vars.state.rules.sector;
