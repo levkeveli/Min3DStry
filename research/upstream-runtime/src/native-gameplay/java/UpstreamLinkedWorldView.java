@@ -18,6 +18,7 @@ import mindustry.world.blocks.distribution.Duct.DuctBuild;
 import port.input.Arm11HidInput;
 import port.input.GameplayTabs;
 import port.input.LinkedWorldCamera;
+import port.input.LeftHandedStylus;
 import port.input.PilotCommand;
 import port.input.PilotContact;
 import port.input.SelectGesture;
@@ -32,6 +33,8 @@ final class UpstreamLinkedWorldView {
     private static final int stylus = 1 << 20;
     private static final int queueToolSlot = 7;
     private final SelectGesture select = new SelectGesture();
+    private final LeftHandedStylus handedness = new LeftHandedStylus();
+    private LeftHandedStylus.Sample movement;
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final UpstreamNativeChat chat = new UpstreamNativeChat(keyboard::request);
@@ -123,6 +126,10 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.open();
     }
 
+    boolean leftHandedControls() {
+        return sessionMenu.controls().leftHanded();
+    }
+
     UpstreamNativeSessionMenu.Action sessionAction() {
         return sessionMenu.takeAction();
     }
@@ -161,7 +168,9 @@ final class UpstreamLinkedWorldView {
         if (modalChanged) requireNeutralPad = true;
         recipeOpenedWorld = false;
         setTab(next);
-        var result = select.update(held, pressed, Arm11HidInput.released(),
+        movement = handedness.route(held, pressed, leftHandedControls()
+            && !panel && !localPanel && !mapOpen && tab == GameplayTabs.WORLD);
+        var result = select.update(movement.held(), movement.pressed(), Arm11HidInput.released(),
             !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured() || schematics.captured() || command.captured());
         if (result.dragBlocksZoom()) {
             zoomHintUntil = now + 1_300_000_000L;
@@ -615,12 +624,11 @@ final class UpstreamLinkedWorldView {
         }
         int dx = ((pressed & right) != 0 ? 1 : 0) - ((pressed & left) != 0 ? 1 : 0);
         int dy = ((pressed & down) != 0 ? 2 : 0) - ((pressed & up) != 0 ? 2 : 0);
-        toolFocus = secondToolPage ? Mathf.clamp(toolFocus + dx + dy, 0, 4)
+        toolFocus = secondToolPage ? Mathf.clamp(toolFocus + dx + dy, 0, 5)
             : Mathf.clamp(toolFocus + dx + dy, 0, queueToolSlot);
         int selected = (pressed & 1) != 0 ? toolFocus : -1;
         if (secondToolPage && touch >= 0 && y >= 52 && y < 172) {
-            int slot = (y - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
-            if (slot <= 4) selected = slot;
+            selected = (y - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
         }
         if (!secondToolPage && touch >= 0 && y >= 52 && y < 212) {
             selected = ((touch >>> 16) - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
@@ -647,6 +655,11 @@ final class UpstreamLinkedWorldView {
             draft.cancel();
             command.enter();
             tools = false;
+        } else if (secondToolPage && selected == 5) {
+            if (cursorX >= 0 && cursorY >= 0) {
+                inspectMenu.show(cursorX, cursorY);
+                tools = false;
+            }
         } else if (!secondToolPage && selected == queueToolSlot) {
             tools = false;
             planQueue.show();
@@ -734,12 +747,13 @@ final class UpstreamLinkedWorldView {
         float x = (byte)(axes >> 16) / 127f;
         float y = (byte)(axes >> 24) / 127f;
         float length = (float)Math.sqrt(x * x + y * y);
-        if (length <= 0.2f) {
+        float deadZone = sessionMenu.controls().stickDeadZone();
+        if (length <= deadZone) {
             requireNeutralStick = false;
             return;
         }
         if (requireNeutralStick) return;
-        float speed = 160f * seconds * (Math.min(1f, length) - 0.2f) / (0.8f * length);
+        float speed = 160f * seconds * (Math.min(1f, length) - deadZone) / ((1f - deadZone) * length);
         camera.pan(x * speed, y * speed, Vars.world.width(), Vars.world.height());
     }
 
@@ -750,10 +764,10 @@ final class UpstreamLinkedWorldView {
         int move = 0;
         if (held != heldCursorDirections) {
             heldCursorDirections = held;
-            nextCursorRepeat = now + 330_000_000L;
+            nextCursorRepeat = now + sessionMenu.controls().repeatDelay();
             move = pressed;
         } else if (held != 0 && now >= nextCursorRepeat) {
-            nextCursorRepeat = now + 105_000_000L;
+            nextCursorRepeat = now + sessionMenu.controls().repeatInterval();
             move = held;
         }
         int dx = ((move & right) != 0 ? 1 : 0) - ((move & left) != 0 ? 1 : 0);
@@ -820,7 +834,7 @@ final class UpstreamLinkedWorldView {
 
     int movementAxes() {
         int axes = Arm11HidInput.axes() & 0xffff;
-        if (!requireNeutralPad) return axes;
+        if (!requireNeutralPad) return movement == null ? axes : movement.movementAxes(axes);
         int x = (byte)axes, y = (byte)(axes >> 8);
         if (x * x + y * y <= 20 * 20) requireNeutralPad = false;
         return 0;
