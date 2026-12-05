@@ -37,6 +37,7 @@ final class UpstreamLinkedWorldView {
     private LeftHandedStylus.Sample movement;
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
+    private final UpstreamNativeBindings.Router buttons = new UpstreamNativeBindings.Router();
     private final UpstreamNativeChat chat = new UpstreamNativeChat(keyboard::request);
     private final UpstreamLinkedMap map;
     private final UpstreamWorldPings pings = new UpstreamWorldPings();
@@ -164,6 +165,8 @@ final class UpstreamLinkedWorldView {
             && !panel && !localPanel && !mapOpen && tab == GameplayTabs.WORLD);
         var result = select.update(movement.held(), movement.pressed(), Arm11HidInput.released(),
             !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured() || schematics.captured() || command.captured());
+        result = buttons.route(sessionMenu.controls().bindings(), bindingContext(panel, localPanel, mapOpen),
+            result, changed);
         if (result.dragBlocksZoom()) {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
@@ -825,6 +828,16 @@ final class UpstreamLinkedWorldView {
         return keyboard.open() || chat.open() || build.detailsOpen() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
     }
 
+    private UpstreamNativeBindings.Context bindingContext(boolean panel, boolean localPanel, boolean mapOpen) {
+        if (panel || localPanel || map.optionsOpen()) return null;
+        if (mapOpen) return UpstreamNativeBindings.Context.MAP;
+        return switch (tab) {
+            case WORLD -> UpstreamNativeBindings.Context.WORLD;
+            case BUILD -> UpstreamNativeBindings.Context.BUILD;
+            case STATUS -> UpstreamNativeBindings.Context.STATUS;
+        };
+    }
+
     boolean blocksGameplay() {
         return map.open() || localPanelOpen();
     }
@@ -910,6 +923,7 @@ final class UpstreamLinkedWorldView {
         }
         if (map.open()) {
             map.draw(target);
+            if (!map.optionsOpen()) drawBindingHint(target, UpstreamNativeBindings.Context.MAP, 26);
             return;
         }
         if (planQueue.open()) {
@@ -918,7 +932,7 @@ final class UpstreamLinkedWorldView {
             return;
         }
         switch (tab) {
-            case STATUS -> status.draw(target, zoom());
+            case STATUS -> status.draw(target, zoom(), sessionMenu.controls().bindings());
             case BUILD -> build.draw(target, zoom());
             case WORLD -> {
                 if (!tools && command.active() && drawn != null) {
@@ -934,6 +948,16 @@ final class UpstreamLinkedWorldView {
             }
         }
         target.linkedTabs(tools ? -1 : tab.ordinal());
+        if (!tools && !schematics.worldActive() && tab != GameplayTabs.STATUS) {
+            drawBindingHint(target, bindingContext(false, false, false), tab == GameplayTabs.BUILD ? 201 : 26);
+        }
+    }
+
+    private void drawBindingHint(UpstreamTerrainRenderProbe target, UpstreamNativeBindings.Context context, int top) {
+        var controls = sessionMenu.controls();
+        String hint = controls.bindings().hint(context, tab == GameplayTabs.WORLD && !map.open() && controls.leftHanded(),
+            tool == UpstreamNativeDraftPlanner.Tool.INSPECT, command.active());
+        if (!hint.isEmpty()) target.linkedBindingHint(hint, top);
     }
 
     private int drawWorldControls(UpstreamTerrainRenderProbe target) {

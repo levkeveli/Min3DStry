@@ -1876,6 +1876,13 @@ void m3ds_terrain_linked_tabs(int32_t selected) {
     }
 }
 
+void m3ds_terrain_linked_binding_hint(const char *hint, int32_t top) {
+    if (!linked_pane()) return;
+    float width = top == 201 ? 244.0f : 304.0f;
+    C2D_DrawRectSolid(8, top, 0.5f, width, 13, C2D_Color32(21, 25, 29, 230));
+    catalog_label(hint, 8 + width / 2, top + 1, 0.39f, width - 6, C2D_Color32(233, 236, 238, 255));
+}
+
 void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
     if (!linked_bottom || !frame_open) return;
     set_world_blend(0);
@@ -1988,7 +1995,8 @@ static void resource_count_label(char *buffer, size_t capacity, int32_t count) {
     else snprintf(buffer, capacity, "%ld", (long)count);
 }
 
-void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, const char *heading, float zoom) {
+void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, const char *heading, float zoom,
+                                      const char *action) {
     if (!linked_pane()) return;
     linked_cell(8, 26, 304, 24, heading, false, true);
     if (count > 0) {
@@ -2005,7 +2013,7 @@ void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, con
             catalog_label(amount, x + width / 2 - 1, y + height * 0.60f, 0.42f, width - 6, text);
         }
     }
-    linked_cell(80, 216, 108, 24, "Overview", false, true);
+    linked_cell(80, 216, 108, 24, action, false, true);
     char factor[24];
     snprintf(factor, sizeof(factor), "%gx", (double)zoom);
     linked_cell(188, 216, 52, 24, factor, false, true);
@@ -2032,7 +2040,7 @@ void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t c
 }
 
 void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page,
-                                    int32_t pages, float zoom) {
+                                    int32_t pages, float zoom, const char *action) {
     if (!linked_pane()) return;
     char heading[36];
     snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
@@ -2041,7 +2049,7 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t pag
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
-    linked_page_footer(page, pages, "Resources", zoom);
+    linked_page_footer(page, pages, action, zoom);
 }
 
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
