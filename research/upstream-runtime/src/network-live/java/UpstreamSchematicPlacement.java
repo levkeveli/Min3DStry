@@ -471,7 +471,7 @@ final class UpstreamSchematicPlacement {
     }
 
     private static void replaceOnFat(File temporary, File destination) throws IOException {
-        File backup = File.createTempFile("schematic-backup-", ".tmp", destination.getParentFile());
+        File backup = File.createTempFile("export-backup-", ".tmp", destination.getParentFile());
         if (!backup.delete() || !destination.renameTo(backup)) {
             throw new IOException("Unable to back up " + destination.getName());
         }

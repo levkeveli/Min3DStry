@@ -191,6 +191,24 @@ TEXT: provide a shared bottom-screen keyboard for chat, search, names/tags, serv
 
 FILES: provide a focusable SD-card file picker with directory navigation, names, extensions, paging, overwrite confirmation and useful errors. Preserve the existing port's file compatibility and save semantics.
 
+The Logic editor uses the shared SD browser for **Import .mlog from SD**
+and **Export .mlog to SD**. Select directories and files with D-pad and A or
+tap a row. A valid source opens as a draft and changes the processor only
+after Apply. Export saves the draft and requires confirmation before
+overwriting a file. The clipboard actions remain on the first page.
+
+The [New 3DS logic-file replay](https://github.com/levkeveli/Min3DStry/actions/runs/47558877287)
+used runtime revision `966a598f21dcffa29366a49728934fc4ae154b1e` and
+ROM SHA-256 `c7f73107114d7b7c89257f46b622e74fb836db2ac66aae94de8d1fc265e3e86b`.
+It browsed into a directory on the SD, staged a stock program, exported its
+exact bytes on confirmed overwrite and applied it once. Stock Java v160.8
+verified the complete source and the unchanged processor name, then observed
+the client disconnect. Run `tools/verify_native_logic_files.py` to reproduce.
+
+| Import browser | Export browser |
+| --- | --- |
+| ![Stock logic file import on the bottom screen](evidence/native-logic-files/logic-file-import.png) | ![Stock logic file export on the bottom screen](evidence/native-logic-files/logic-file-export.png) |
+
 The Logic editor offers **Edit world processor name** on its second page for
 privileged processors that the current stock rules allow you to edit. Open the
 row by touch or D-pad and A. Done submits the name through the stock Configure
