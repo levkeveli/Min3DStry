@@ -1,3 +1,4 @@
+import arc.files.Fi;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,6 +22,10 @@ final class UpstreamNativeSessionMenu {
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativeDatabase database;
     private final UpstreamNativeResearch research = new UpstreamNativeResearch();
+    private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
+    private UpstreamNativeSaveSlots.Load pendingLoad;
+    private Fi currentSave;
+    private boolean campaignSave;
     private Action pending, confirming;
     private UpstreamLinkedFrameLog frameLog;
     private int selected, playerPage;
@@ -64,6 +69,7 @@ final class UpstreamNativeSessionMenu {
         selected = 0;
         notice = "";
         confirming = pending = null;
+        pendingLoad = null;
         confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = true;
     }
@@ -90,6 +96,17 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
+    void saveContext(Fi currentSave, boolean campaign) {
+        this.currentSave = currentSave;
+        campaignSave = campaign;
+    }
+
+    UpstreamNativeSaveSlots.Load takeSaveLoad() {
+        var result = pendingLoad;
+        pendingLoad = null;
+        return result;
+    }
+
     boolean takeResearchChange() {
         return research.takeChange();
     }
@@ -97,6 +114,7 @@ final class UpstreamNativeSessionMenu {
     void closeSubmenus() {
         database.close();
         research.close();
+        saveSlots.close();
     }
 
     void close() {
@@ -116,8 +134,17 @@ final class UpstreamNativeSessionMenu {
             if (research.takeDatabaseRequest()) database.show();
             return;
         }
+        if (saveSlots.open()) {
+            var load = saveSlots.input(pressed, touch);
+            if (load != null) {
+                close();
+                pendingLoad = load;
+            }
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
-        boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
+        boolean backButton = (pressed & (2 | (1 << 3))) != 0;
+        boolean back = backButton || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
         if (showingAdvanced) {
             if (back) showingAdvanced = false;
             else if ((pressed & 1) != 0 || touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + 24) {
@@ -150,7 +177,7 @@ final class UpstreamNativeSessionMenu {
             if ((pressed & (1 << 5)) != 0) confirmFocus = false;
             if ((pressed & (1 << 4)) != 0) confirmFocus = true;
             boolean tapped = touch >= 0 && y >= 110 && y < 150;
-            if (back || (tapped && x < 160)) {
+            if (backButton || (tapped && x < 160)) {
                 confirming = null;
             } else if ((pressed & 1) != 0 || tapped) {
                 var action = confirming;
@@ -194,6 +221,7 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case LOAD -> saveSlots.show(mindustry.Vars.saveDirectory, currentSave, campaignSave);
             case RESEARCH -> {
                 var sector = mindustry.Vars.state.rules.sector;
                 if (sector != null) research.show(sector.planet.techTree);
@@ -227,6 +255,10 @@ final class UpstreamNativeSessionMenu {
         }
         if (research.open()) {
             research.draw(target);
+            return;
+        }
+        if (saveSlots.open()) {
+            saveSlots.draw(target);
             return;
         }
         if (showingAdvanced) {

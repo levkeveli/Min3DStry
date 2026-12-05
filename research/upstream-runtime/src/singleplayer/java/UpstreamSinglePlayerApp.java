@@ -2059,12 +2059,22 @@ public final class UpstreamSinglePlayerApp {
             if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
                 linkedView.hostingOptions(sessionHooks.canHost(), sessionHooks.hosting());
+                linkedView.sessionSaveContext(saveFile, campaignSlot != null);
                 boolean sessionWasOpen = linkedView.sessionOpen();
                 linkedOverlayOwnsFrame = linkedView.blocksGameplay();
                 SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
                 if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
                 if (linkedView.takeResearchChange()) session.save(saveFile);
+                var load = linkedView.takeSessionSaveLoad();
+                if (load != null) {
+                    unit = null;
+                    loadPauseSave(new PauseLoad(load.file(), load.picked(), load.saveCount(), false));
+                    if (load.picked()) saveFile = load.file();
+                    previousTime = System.nanoTime();
+                    accumulator = 0L;
+                    continue;
+                }
                 var sessionAction = linkedView.sessionAction();
                 if (sessionAction != null) {
                     switch (sessionAction) {
@@ -2073,17 +2083,6 @@ public final class UpstreamSinglePlayerApp {
                             session.save(saveFile);
                             linkedView.sessionNotice("Saved " + saveFile.name());
                             System.out.println("UPSTREAM_NATIVE_SESSION saved=true");
-                        }
-                        case LOAD -> {
-                            var choice = choosePauseSave(saveFile);
-                            if (choice.exit()) return false;
-                            if (choice.file() != null) {
-                                unit = null;
-                                loadPauseSave(choice);
-                            }
-                            previousTime = System.nanoTime();
-                            accumulator = 0L;
-                            continue;
                         }
                         case CAMPAIGN -> {
                             if (campaignSlot != null) {

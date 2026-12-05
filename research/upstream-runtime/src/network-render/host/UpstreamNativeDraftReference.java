@@ -104,6 +104,69 @@ public final class UpstreamNativeDraftReference {
         verifyNativeChat();
         verifyCommandSelectionBackend();
         verifyNativeTitleMenu();
+        verifyNativeSaveSlots();
+    }
+
+    private static void verifyNativeSaveSlots() throws java.io.IOException {
+        var scratch = java.nio.file.Files.createTempDirectory("min3dstry-session-save-picker-");
+        var lastDirectory = Vars.saveDirectory;
+        var lastMods = Vars.mods;
+        try {
+            var base = new Fi(scratch.toFile());
+            var saves = base.child("saves");
+            saves.mkdirs();
+            if (Vars.mods == null) Vars.mods = new mindustry.mod.Mods();
+            var quick = base.child("Quick.msav");
+            mindustry.io.SaveIO.write(quick);
+            for (int i = 0; i < 7; i++) quick.copyTo(saves.child("Slot-" + i + ".msav"));
+            saves.child("corrupt.msav").writeString("invalid", false);
+
+            var picker = new UpstreamNativeSaveSlots();
+            picker.show(saves, quick, false);
+            var first = picker.labels();
+            require(first.size() == 6 && first.contains("Slot-0"), "Stock save list paginates and skips corrupt saves");
+            require(picker.input(0, touch(280, 225)) == null
+                && picker.labels().equals(java.util.List.of("Slot-5", "Slot-6")),
+                "Stylus paging keeps the named saves and current quick save in deterministic order");
+            picker.input(1, -1);
+            require(picker.input(1, -1) == null && picker.open(), "The default confirmation keeps the current world");
+            picker.input(1, -1);
+            picker.input(0, touch(160, 225));
+            var slot = picker.input(0, touch(240, 128));
+            require(slot != null && slot.picked() && slot.saveCount() == 8 && slot.file().name().equals("Slot-5.msav"),
+                "Confirm returns a valid selected stock save and no extra slot");
+            picker.show(saves, quick, false);
+            picker.input(0, touch(160, 63));
+            require(picker.input(2, -1) == null && picker.open(), "Back cancels confirmation without leaving the list");
+            picker.input(2, -1);
+            require(!picker.open(), "Back closes the list");
+
+            Vars.saveDirectory = saves;
+            var session = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            session.saveContext(quick, false);
+            session.show(false, false, false, false);
+            session.input(0, touch(160, 112));
+            require(session.open() && session.takeAction() == null && session.takeSaveLoad() == null,
+                "Session Load opens the native picker without suspending the parent");
+            session.input(0, touch(160, 62));
+            session.input(1 << 4, -1);
+            session.input(1, -1);
+            var selected = session.takeSaveLoad();
+            require(selected != null && selected.picked() && selected.file().equals(quick) && !session.open(),
+                "Button confirmation delivers the current quick save to the runtime");
+            session.show(true, false, false, false);
+            session.input(0, touch(160, 112));
+            require(session.takeSaveLoad() == null && session.open(), "Live Session has no local load route");
+        } finally {
+            Vars.saveDirectory = lastDirectory;
+            Vars.mods = lastMods;
+            try (var files = java.nio.file.Files.walk(scratch)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_LOAD_FLOW stock=ok paging=ok cancel=ok confirmation=ok live=protected");
     }
 
     private static void verifyNativeTitleMenu() {
@@ -266,9 +329,11 @@ public final class UpstreamNativeDraftReference {
         menu.input(1, -1);
         require(menu.open() && menu.takeAction() == null, "Default confirmation keeps the connection");
         menu.input(1, -1);
+        menu.input(0, touch(160, 228));
         menu.input(1 << 4, -1);
         menu.input(1, -1);
-        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT, "Confirm disconnect");
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT,
+            "Touching the hidden Session footer leaves the disconnect confirmation active");
         menu.show(true, false, false, false);
         menu.input(0, touch(120, 90));
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
