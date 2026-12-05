@@ -58,6 +58,7 @@ public final class UpstreamRenderedNetworkProbe {
     private static final ObjectSet<UnitType> drawableUnits = new ObjectSet<>();
     private final Fi atlas;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
+    private final UpstreamHudDeck deck = new UpstreamHudDeck();
     private final UpstreamWorldMessageHud worldMessages = new UpstreamWorldMessageHud();
     private final UpstreamBuildingLayers buildingLayers = new UpstreamBuildingLayers();
     private final UpstreamBuildingPowerHud buildingPowerHud = new UpstreamBuildingPowerHud();
@@ -589,23 +590,21 @@ public final class UpstreamRenderedNetworkProbe {
         var rows = UpstreamStatusHud.collect(winner);
         boolean changed = !rows.equals(lastStatus);
         if (changed) {
-            statusLabels = new byte[rows.size()][];
-            statusCharacters = new int[rows.size()][];
-            for (int i = 0; i < rows.size(); i++) {
-                statusLabels[i] = (rows.get(i).text() + "\0").getBytes(StandardCharsets.UTF_8);
-                statusCharacters[i] = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(rows.get(i).markup())));
-            }
             lastStatus = rows;
             System.out.println("UPSTREAM_STATUS_HUD wave=" + Vars.state.wave
                 + " enemies=" + Math.max(0, Vars.state.enemies)
                 + " copper=" + UpstreamStatusHud.copper()
                 + " rows=" + rows.size());
         }
-        float y = 4f;
-        for (int i = 0; i < rows.size() && y < 240f; i++) {
-            y = target.drawObjective(statusLabels[i], statusCharacters[i], rows.get(i).icon(), y);
+        // Variant B "signal deck": top strip, unit card, framed status column.
+        String center = UpstreamNotification.current();
+        if (center == null) {
+            var objectives = UpstreamObjectiveHud.collect(Vars.state.rules);
+            center = objectives.isEmpty() ? null : objectives.get(0).text();
         }
-        return y;
+        deck.topStrip(target, UpstreamHudDeck.stripWaveText(Vars.state.rules), center, UpstreamHudDeck.stripRightText());
+        deck.unitPanel(target, Vars.player == null ? null : Vars.player.unit());
+        return deck.statusColumn(target, rows, UpstreamHudDeck.COL_TOP);
     }
 
     private void drawObjectives(float y) {
@@ -623,7 +622,7 @@ public final class UpstreamRenderedNetworkProbe {
         }
         for (int i = 0; i < rows.size() && y < 240f; i++) {
             var row = rows.get(i);
-            y = target.drawObjective(objectiveLabels[i], objectiveCharacters[i], row.icon(), y);
+            y = target.drawObjectiveAt(objectiveLabels[i], objectiveCharacters[i], row.icon(), UpstreamHudDeck.COL_X, y);
             if (changed && y < 240f) {
                 System.out.println("UPSTREAM_OBJECTIVE_HUD icon=" + row.contentName()
                     + " text=" + row.text().replace('\n', '|'));

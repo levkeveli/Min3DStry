@@ -511,6 +511,11 @@ if (probe in ['network-render', 'unified']) {
         mainClass = 'UpstreamCameraZoomReference'
         if (!glacierPath.isEmpty()) args glacierPath
     }
+    tasks.register('runHudDeckJvm', JavaExec) {
+        dependsOn 'classes'
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'UpstreamHudDeckReference'
+    }
     tasks.register('runTurretRecoilJvm', JavaExec) {
         dependsOn 'classes'
         classpath = sourceSets.main.runtimeClasspath
