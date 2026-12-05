@@ -109,7 +109,46 @@ public final class UpstreamNativeDraftReference {
         verifyCommandSelectionBackend();
         verifyNativeWaves();
         verifyNativeAlerts();
+        verifyStatusDashboard();
         verifyNativeTitleMenu();
+    }
+
+    private static void verifyStatusDashboard() {
+        var status = new UpstreamNativeStatusTab();
+        status.input(1 << 7, -1, false);
+        status.input(1, -1, false);
+        require(status.submenuOpen(), "Down and A open the focused mission details");
+        status.input(2, -1, false);
+        status.input(1 << 10, -1, false);
+        require(status.submenuOpen() && !status.waves().open(), "X restores details for the same focus after Back");
+        status.input(2, -1, false);
+
+        status.input(1 << 11, -1, false);
+        status.input(1 << 7, -1, false);
+        require(status.input(1, -1, false) == null && status.submenuOpen(), "Offline sandbox has no campaign research");
+        status.input(1 << 7, -1, false);
+        status.input(1 << 7, -1, false);
+        require(status.input(1, -1, false) == UpstreamNativeStatusTab.Link.DATABASE,
+            "The controller opens Core Database through Status tools");
+        status.showMore();
+        require(status.input(0, touch(160, 60), false) == UpstreamNativeStatusTab.Link.MAP,
+            "The stylus opens the map from the same Status tools");
+        status.showMore();
+        require(status.input(0, touch(160, 165), false) == null && status.submenuOpen(),
+            "The Players link stays disabled in offline play");
+        require(status.input(0, touch(160, 165), true) == UpstreamNativeStatusTab.Link.PLAYERS,
+            "The same stylus target opens Players in a live match");
+
+        var session = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+        session.openShortcut(UpstreamNativeSessionMenu.Action.DATABASE, false, false, false, false);
+        require(session.open(), "Status opens the stock session database directly");
+        session.input(2, -1);
+        require(!session.open(), "Database Back closes only the Status shortcut");
+        session.openShortcut(UpstreamNativeSessionMenu.Action.PLAYERS, true, false, false, false);
+        require(session.open(), "Status opens the live roster");
+        session.input(2, -1);
+        require(!session.open(), "Roster Back closes only the Status shortcut");
+        System.out.println("UPSTREAM_NATIVE_STATUS_DASHBOARD focus=preserved tools=stock offlineRestricted=true");
     }
 
     private static void verifyNativeAlerts() {
@@ -147,12 +186,13 @@ public final class UpstreamNativeDraftReference {
             core.health = health - 2;
             alerts.update(start + 2);
             require(alerts.rows().equals(java.util.List.of(coreWarning)), "Repeated damage is one alert burst");
-            status.input(1 << 11, -1);
-            require(alerts.open(), "Y opens alert history");
+            status.input(1 << 6, -1, false);
+            status.input(1, -1, false);
+            require(alerts.open(), "D-pad and A reach the focused alert history");
             alerts.input(2, -1);
             require(!alerts.open(), "B returns to Status");
-            status.input(0, touch(260, 39));
-            require(alerts.open(), "The Alerts header opens by stylus");
+            status.input(0, touch(160, 65), false);
+            require(alerts.open(), "The focused Alerts row reopens by stylus");
             state.wave = 8;
             alerts.update(start + 3);
             require(alerts.open() && alerts.rows().get(0).equals(
@@ -186,11 +226,11 @@ public final class UpstreamNativeDraftReference {
     private static void verifyNativeWaves() {
         var status = new UpstreamNativeStatusTab();
         var waves = status.waves();
-        status.input(1 << 10, -1);
+        status.input(1 << 10, -1, false);
         require(waves.open(), "X reaches waves from Status");
         waves.input(2, -1);
-        status.input(0, touch(160, 39));
-        require(waves.open(), "The Waves header is a stylus target");
+        status.input(0, touch(160, 39), false);
+        require(waves.open(), "The Details header opens the focused Waves row");
 
         var state = Vars.state;
         var rules = state.rules;

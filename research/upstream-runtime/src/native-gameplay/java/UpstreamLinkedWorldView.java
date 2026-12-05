@@ -41,6 +41,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamLinkedMap map;
     private final UpstreamWorldPings pings = new UpstreamWorldPings();
     private final UpstreamNativeStatusTab status = new UpstreamNativeStatusTab();
+    private boolean returnToStatusTools;
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
@@ -147,6 +148,33 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.takeAction();
     }
 
+    private void statusLink(UpstreamNativeStatusTab.Link link) {
+        if (link == null) return;
+        returnToStatusTools = true;
+        if (link == UpstreamNativeStatusTab.Link.MAP) {
+            if (Vars.player != null) {
+                map.open(Vars.player.x(), Vars.player.y());
+                drawn = null;
+            }
+            return;
+        }
+        var action = switch (link) {
+            case RESEARCH -> UpstreamNativeSessionMenu.Action.RESEARCH;
+            case CAMPAIGN -> UpstreamNativeSessionMenu.Action.CAMPAIGN;
+            case DATABASE -> UpstreamNativeSessionMenu.Action.DATABASE;
+            case PLAYERS -> UpstreamNativeSessionMenu.Action.PLAYERS;
+            case MAP -> throw new IllegalStateException("World map uses the linked map");
+        };
+        sessionMenu.openShortcut(action, multiplayer, Vars.state.isCampaign(), canHost, hosting);
+        if (!sessionMenu.open()) restoreStatusTools();
+    }
+
+    private void restoreStatusTools() {
+        if (!returnToStatusTools) return;
+        returnToStatusTools = false;
+        status.showMore();
+    }
+
     void sessionNotice(String text) {
         sessionMenu.notice(text);
     }
@@ -214,6 +242,7 @@ final class UpstreamLinkedWorldView {
         }
         if (sessionMenu.open()) {
             if (!changed) sessionMenu.input(result.pressed(), touch);
+            if (!sessionMenu.open()) restoreStatusTools();
             return result;
         }
         if (status.waves().open()) {
@@ -222,6 +251,10 @@ final class UpstreamLinkedWorldView {
         }
         if (status.alerts().open()) {
             if (!changed) status.alerts().input(result.pressed(), touch);
+            return result;
+        }
+        if (status.submenuOpen()) {
+            if (!changed) statusLink(status.input(result.pressed(), touch, multiplayer));
             return result;
         }
         if (result.toggleMap() && Vars.player != null) {
@@ -289,7 +322,7 @@ final class UpstreamLinkedWorldView {
             worldToolsInput(result.pressed(), touch);
             return result;
         } else if (tab == GameplayTabs.STATUS) {
-            status.input(result.pressed(), touch);
+            statusLink(status.input(result.pressed(), touch, multiplayer));
             if (status.panelOpen()) return result;
         } else if (tab == GameplayTabs.BUILD) {
             int tx = touch & 0xffff;
@@ -758,6 +791,7 @@ final class UpstreamLinkedWorldView {
     }
 
     private void reportMapReturn() {
+        restoreStatusTools();
         System.out.println("UPSTREAM_LINKED_MAP_RETURN worldFactor=" + camera.zoom());
     }
 
@@ -823,7 +857,8 @@ final class UpstreamLinkedWorldView {
             inspectMenu.reset();
             keyboard.dismiss();
             sessionMenu.closeDatabase();
-            status.waves().close();
+            status.resetPanels();
+            returnToStatusTools = false;
             schematics.reset();
             command.reset();
             camera.follow();
@@ -940,6 +975,11 @@ final class UpstreamLinkedWorldView {
         }
         if (status.alerts().open()) {
             status.alerts().draw(target);
+            target.linkedTabs(-1);
+            return;
+        }
+        if (status.submenuOpen()) {
+            status.drawSubmenu(target, multiplayer);
             target.linkedTabs(-1);
             return;
         }
