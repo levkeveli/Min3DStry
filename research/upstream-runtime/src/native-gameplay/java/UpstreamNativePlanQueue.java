@@ -10,7 +10,7 @@ import java.util.ArrayList;
 final class UpstreamNativePlanQueue {
     private static final int rows = 6;
     private static final int left = 1 << 5, right = 1 << 4, up = 1 << 6, down = 1 << 7;
-    private static final int a = 1, b = 2;
+    private static final int a = 1, b = 2, stylus = 1 << 20;
     private final Seq<BuildPlan> last = new Seq<>();
     private final BuildPlan[] visible = new BuildPlan[rows];
     private Unit lastOwner;
@@ -71,6 +71,8 @@ final class UpstreamNativePlanQueue {
     }
 
     void input(int pressed, int touch) {
+        // A coordinate can still be available on held frames. Only contact start can activate an action.
+        if ((pressed & stylus) == 0) touch = -1;
         var unit = Vars.player.unit();
         updateOwner(unit);
         int x = touch & 0xffff, y = touch >>> 16;
@@ -82,6 +84,12 @@ final class UpstreamNativePlanQueue {
                 if ((confirmFocused || tapped) && unit != null) {
                     int count = unit.plans().size;
                     unit.clearBuilding();
+                    selected = null;
+                    page = rowFocus = 0;
+                    if (lastOwner == unit) {
+                        last.clear();
+                        lastOwner = null;
+                    }
                     notice = "Cancelled " + count + " pending plans";
                     System.out.println("UPSTREAM_NATIVE_QUEUE cancelled=all count=" + count);
                 }

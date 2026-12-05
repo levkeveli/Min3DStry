@@ -75,6 +75,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
     private final Runnable drawLinkedControls = this::drawLinkedControls;
+    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
     private final IntSet goneEnemies = new IntSet();
@@ -202,6 +203,7 @@ public final class UpstreamRenderedNetworkProbe {
         lastObjectives = null;
         chatLines.clear();
         nativeChat = null;
+        if (linkedView != null) linkedView.resetChat();
         chatFade = 0;
         return buildingControls;
     }
@@ -220,7 +222,7 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (action == UpstreamNativeSessionMenu.Action.RESPAWN) UpstreamPlayerControl.respawn();
         if (action == UpstreamNativeSessionMenu.Action.CHAT) {
-            linkedView.editChat(message -> nativeChat = message.trim());
+            linkedView.showChat(message -> nativeChat = message);
             return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         }
         if (nativeChat != null) {
@@ -230,11 +232,10 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);
-        if ((routed.held() & SelectGesture.L) == 0) input &= ~(1 << 21);
-        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
+        if ((routed.held() & SelectGesture.L) == 0) input &= ~UpstreamLiveNetworkProbe.L_HELD;
+        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~UpstreamLiveNetworkProbe.R_PRESSED;
         if (!panel) {
-            input = (input & ~0xfffff) | linkedView.movementAxes();
-            input &= ~(1 << 22);
+            input = UpstreamLiveNetworkProbe.linkedWorldInput(input, linkedView.movementAxes(), linkedView.leftHandedControls());
             touch = -1;
         }
         return new UpstreamLiveNetworkProbe.FrameInput(input, touch, panel ? PilotCommand.IDLE : linkedView.pilotCommand());
@@ -351,7 +352,8 @@ public final class UpstreamRenderedNetworkProbe {
             Arm11Audio.updateCamera(centerX, centerY, view.width(), view.height());
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
+                linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }
@@ -558,6 +560,11 @@ public final class UpstreamRenderedNetworkProbe {
     private int latestDrawnChat;
 
     private void receiveChat(String message) {
+        if (linkedView != null) {
+            linkedView.receiveChat(message);
+            Sounds.uiChat.play();
+            return;
+        }
         byte[] text = (message + "\0").getBytes(StandardCharsets.UTF_8);
         int[] characters = UpstreamHudLabels.encodeLabel(UpstreamLabelText.parse(UI.formatIcons(message)));
         chatLines.insert(0, new ChatLine(++chatSequence, text, characters));
@@ -656,6 +663,7 @@ public final class UpstreamRenderedNetworkProbe {
             || UpstreamBuildingLayers.supportsMaterialDraw(block) || block == Blocks.copperWall
             || block == Blocks.berylliumWall || block == Blocks.copperWallLarge
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
+            || block == Blocks.interplanetaryAccelerator
             || block == Blocks.overdriveProjector
             || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
             || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);
