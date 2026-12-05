@@ -165,7 +165,15 @@ public final class Arm11MapEditor extends MapEditor {
     public void export(Fi file, String name) throws IOException {
         if (file.exists()) throw new IOException("Map already exists: " + file.name());
         tags.put("name", name);
-        MapIO.writeMap(file, createMap(file));
+        var map = createMap(file);
+        // The stock writer reads metadata from state.map, which is unset for a new standalone editor.
+        var previousMap = Vars.state.map;
+        Vars.state.map = map;
+        try {
+            MapIO.writeMap(file, map);
+        } finally {
+            Vars.state.map = previousMap;
+        }
     }
 
     private static final class DirectViewport extends EditorRenderer {

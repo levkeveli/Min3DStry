@@ -166,3 +166,20 @@ discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
 and confirmed the author, the horizontal line from (75, 125) to (80, 125),
 and the original floor at the off-axis endpoint (80, 128). The input map
 remained unchanged. Physical verification remains pending.
+
+## World Processors
+
+Use Map metadata → World processors to search or add a processor and open
+its actions. A or a row tap selects a processor. Rename opens the shared
+keyboard. Choose icon lists the stock UI icon codes and visible content
+entries. Choose None to clear the icon. Delete requires confirmation, and B
+or Back cancels. D-pad and the footer move through pages.
+
+The grouped JVM fixture verifies button and touch selection, rename cancel
+and acceptance, icon selection and clearing, and canceled and confirmed
+deletion. It exports a new map through the stock map writer and reopens it
+with the name, icon code, and original processor program. The same fixture
+checks placement on the first available tile and rejects a full map.
+
+Program editing from this panel, native icon rendering, and the New 3DS
+replay are tracked in [issue #1038](https://github.com/levkeveli/Min3DStry/issues/1038).

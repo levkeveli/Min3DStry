@@ -34,6 +34,7 @@ public final class UpstreamStockMapEditorReference {
             verifyNativeTools(editor);
             verifyEditorOverview(editor);
             verifyWorldProcessorTiles(editor);
+            verifyWorldProcessorPanel(editor);
 
             var map = MapIO.createMap(source, true);
             verifyNativePicker(source);
@@ -87,6 +88,62 @@ public final class UpstreamStockMapEditorReference {
         editor.tiles().eachTile(tile -> tile.setBlock(Blocks.conveyor, Team.sharded));
         if (editor.addWorldProcessor() != null) throw new AssertionError("A full synthetic map cannot add a processor");
         System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_TILES add=stock search=stock delete=stock full=protected");
+    }
+    private static void verifyWorldProcessorPanel(Arm11MapEditor editor) throws Exception {
+        editor.beginEdit(16, 16);
+        var session = new UpstreamNativeEditorSession(editor);
+        session.show();
+        session.input(0, touch(160, 86)); // Map metadata
+        session.input(0, touch(160, 138)); // World processors
+        session.input(1 << 7, -1);
+        session.input(1, -1); // Add by controller
+        var processor = editor.worldProcessors("").get(0);
+        processor.updateCode("end");
+
+        session.input(0, touch(160, 112));
+        session.input(1, -1); // Rename
+        session.input(0, touch(75, 80));
+        session.input(2, -1);
+        if (processor.tag != null) throw new AssertionError("Cancel the processor name");
+        session.input(0, touch(160, 60));
+        session.input(0, touch(75, 80));
+        session.input(0, touch(260, 224));
+        if (!"3".equals(processor.tag)) throw new AssertionError("Rename through the shared editor keyboard");
+
+        session.input(0, touch(160, 86)); // Choose icon
+        session.input(0, touch(160, 86)); // First stock icon
+        char icon = processor.iconTag;
+        if (icon == 0) throw new AssertionError("Stock icon selection did not record a code");
+        session.input(0, touch(160, 112)); // Delete
+        session.input(0, touch(16, 190)); // Outside the prompt
+        if (!editor.hasWorldProcessor(processor)) throw new AssertionError("Unrelated touches cannot delete");
+        session.input(2, -1);
+        if (!editor.hasWorldProcessor(processor)) throw new AssertionError("Cancel the processor deletion");
+
+        var temp = new Fi(Files.createTempDirectory("editor-world-processor-").toFile());
+        try {
+            var file = temp.child("processors.msav");
+            editor.export(file, "Processor Test");
+            editor.beginEdit(MapIO.createMap(file, true));
+            var reopened = editor.worldProcessors("3").get(0);
+            if (reopened.iconTag != icon || !"3".equals(reopened.tag) || !"end".equals(reopened.code)) {
+                throw new AssertionError("Stock map readback must retain processor icon, name and program");
+            }
+            session = new UpstreamNativeEditorSession(editor);
+            session.show();
+            session.input(0, touch(160, 86));
+            session.input(0, touch(160, 138));
+            session.input(0, touch(160, 112));
+            session.input(0, touch(160, 86)); // Choose icon
+            session.input(0, touch(160, 60)); // Clear icon
+            if (reopened.iconTag != 0) throw new AssertionError("Clear the saved processor icon");
+            session.input(0, touch(160, 112));
+            session.input(0, touch(240, 126)); // Confirm deletion by touch
+            if (editor.hasWorldProcessor(reopened)) throw new AssertionError("Confirm the processor deletion");
+        } finally {
+            temp.deleteDirectory();
+        }
+        System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_PANEL buttons=ok touch=ok name=stock icon=stock delete=confirmed");
     }
     private static void verifyNativePicker(Fi source) throws Exception {
         var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
