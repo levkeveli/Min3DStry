@@ -139,7 +139,8 @@ def create_display_fixture(args):
         stock_command(server, log, f"config port {args.port}\nhost Glacier survival",
                       rf"Opened a server on port {args.port}\.")
         script = """
-            const rules=Vars.state.rules, team=rules.defaultTeam;
+            const rules=Vars.state.rules, team=rules.defaultTeam, core=team.core();
+            if (!core) throw 'Original allied core missing';
             rules.waves=false;
             rules.weather.clear();
             const a=Vars.world.tile(75,22), b=Vars.world.tile(75,27);
@@ -148,8 +149,9 @@ def create_display_fixture(args):
                 a.build.configured(null, new Packages.java.lang.Integer(b.pos()));
             }
             if (!a.build.power.links.contains(b.pos())) throw 'Stock node link missing';
-            Vars.world.tile(79,24).setBlock(Blocks.graphitePress,team,0);
+            Vars.world.tile(77,23).setBlock(Blocks.graphitePress,team,0);
             Vars.world.tile(78,25).setBlock(Blocks.duo,team,0);
+            if (team.core() !== core) throw 'Overlay fixture replaced the allied core';
             if (Blocks.duo.range !== 160) throw 'Stock Duo range changed';
             return 'STOCK_DISPLAY_OVERLAY_FIXTURE';
         """
@@ -171,7 +173,7 @@ def verify_display_overlays(args, azahar, save, paths):
 
     before = capture(args.output / "hidden", "new3ds", save, args.rom, azahar, settings=preferences(False), paths=paths)
     after = capture(args.output / "shown", "new3ds", save, args.rom, azahar, settings=preferences(True), paths=paths)
-    regions = {"status": (190, 150), "power": (90, 140)}
+    regions = {"status": (150, 170), "power": (90, 140)}
     for name, (x, y) in regions.items():
         points = tuple((x + dx, y + dy) for dx in range(-5, 6) for dy in range(-5, 6))
         hidden = az.inspect_png(before, points)["samples"]
