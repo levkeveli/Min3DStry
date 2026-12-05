@@ -2,12 +2,18 @@ import java.util.ArrayList;
 
 import arc.func.Boolc;
 import arc.func.Boolp;
+import arc.func.Cons;
 import arc.func.Floatc;
 import arc.func.Floatp;
 import arc.func.Intc;
 import arc.func.Intp;
+import arc.func.Prov;
 import arc.graphics.Color;
+import arc.struct.Seq;
+import arc.util.serialization.JsonReader;
+import arc.util.serialization.JsonWriter;
 import mindustry.Vars;
+import mindustry.audio.MusicContainer;
 import mindustry.content.Items;
 import mindustry.content.Planets;
 import mindustry.ctype.ContentType;
@@ -191,6 +197,32 @@ final class UpstreamNativeEditorRules {
         })));
     }
 
+    private void music(String name, Prov<Seq<MusicContainer>> value, Cons<Seq<MusicContainer>> change) {
+        var tracks = value.get();
+        var initial = new StringBuilder();
+        if (tracks != null) {
+            for (var track : tracks) {
+                if (!initial.isEmpty()) initial.append(", ");
+                initial.append(JsonWriter.OutputType.minimal.quoteValue(track.name));
+            }
+        }
+        String current = initial.toString();
+        String label = name + (tracks == null ? "  Default" : "  " + tracks.size + " custom");
+        rows.add(new Row(label, () -> !draft.disableMusic, () ->
+            keyboard.request(name, current, Math.max(2048, current.length()), false, entered -> {
+                if (entered.equals(current)) return;
+                try {
+                    Seq<MusicContainer> updated = entered.isBlank() ? null
+                        : Seq.map(new JsonReader().parse("[" + entered + "]").asStringArray(), MusicContainer::new);
+                    change.get(updated);
+                    changed = true;
+                    show(section, focus);
+                } catch (RuntimeException invalid) {
+                    notice = "Enter track names separated by commas";
+                }
+            })));
+    }
+
     private void waves() {
         Boolp enabled = () -> draft.waves;
         Boolp timed = () -> draft.waves && draft.waveTimer;
@@ -298,6 +330,8 @@ final class UpstreamNativeEditorRules {
                 }
                 show(Section.ENVIRONMENT, focus);
             }));
+        music("Ambient music tracks", () -> draft.ambientMusic, value -> draft.ambientMusic = value);
+        music("Dark music tracks", () -> draft.darkMusic, value -> draft.darkMusic = value);
     }
 
     private void teams() {

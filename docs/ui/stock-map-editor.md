@@ -81,7 +81,10 @@ updates the map. Back asks before discarding a changed draft. Building and
 Units include stock content lists and whitelist switches. Building also
 edits the starting items. Teams includes player and enemy team selection
 and per-team settings. Environment includes weather, ambient light,
-planet rules, and map bounds. The remaining stock selectors are tracked in
+planet rules, map bounds, and the stock ambient and dark music lists.
+Enter comma-separated track names, or clear a list to restore its default
+music. Apply rules saves the music lists with the other map rules.
+The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
 The [New 3DS rules replay](https://github.com/levkeveli/Min3DStry/actions/runs/47512110686)
