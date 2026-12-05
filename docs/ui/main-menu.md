@@ -18,6 +18,33 @@ save. The [multiplayer replay](https://github.com/levkeveli/Min3DStry/actions/ru
 retained the stock German locale and joined and left an unmodified v160.8
 Java server from the title's Join Game route.
 
+## Native title navigation
+
+In the linked native layout, use the bottom-screen rows to choose a title
+action. Move focus with the D-pad and press A, or tap a row to open it
+directly. L/R and the footer page through longer menus. B returns to the
+previous menu and keeps its selection.
+
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47528346141)
+used runtime revision `5956f20c` and ROM SHA-256
+`b1ad823e9d92f9dd130669669b904ba2d4cd59eb8314bf04c06ff6f0e440c9ed`.
+It opened Play by button, tapped Join while Campaign was focused, and
+opened Address once by button and once by touch. The lower-screen keyboard
+rejected a blank address, canceled back to Join, and connected to the
+unmodified v160.8 Java server with the entered IP and TCP port. The World
+view rendered and the client and server recorded a clean disconnect.
+
+![Title actions on the New 3DS lower screen](evidence/native-title-navigation/title-menu.png)
+
+To open this layout manually with the ROM from the replay, place an empty
+`native-view.txt` in `sd:/3ds/min3dstry/` and start the ROM from Homebrew
+Launcher. The replay creates the marker in its isolated SD profile.
+
+```sh
+python3 tools/verify_native_session_menu.py --native-title-navigation \
+  --rom upstream-probe.3dsx --server server-release.jar --output title-evidence
+```
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock
