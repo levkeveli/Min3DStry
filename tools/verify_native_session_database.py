@@ -5,9 +5,11 @@ import argparse
 from functools import partial
 from pathlib import Path
 import shutil
+import tempfile
 import time
 
 import verify_upstream_singleplayer as sp
+from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import start_server, stock_command, write_movie
@@ -37,10 +39,19 @@ def record_movie(args, movie):
     if args.title:
         del taps[start + 7]
     length = start + 95
+    if args.verify_settings:
+        buttons.update({start + 93: sp.KEY_START, start + 141: sp.KEY_B, start + 148: sp.KEY_B,
+                        start + 155: sp.KEY_B, start + 162: sp.KEY_B})
+        taps.update({start + 107: (160, 190 if args.server else 137),  # Settings
+                     start + 115: (160, 112),  # Sound
+                     start + 123: (160, 86),   # Music volume
+                     start + 132: (160, 98)})  # Half volume
+        length = start + 175
     if args.status_server:
-        taps[length] = (55, 12)  # Status
-        buttons.update({length + 8: sp.KEY_X, length + 16: sp.KEY_A,
-                        length + 25: sp.KEY_B, length + 32: sp.KEY_Y, length + 46: sp.KEY_B})
+        status = length
+        taps[status] = (55, 12)  # Status
+        buttons.update({status + 8: sp.KEY_X, status + 16: sp.KEY_A,
+                        status + 25: sp.KEY_B, status + 32: sp.KEY_Y, status + 46: sp.KEY_B})
         length += 55
     write_movie(movie, "new3ds", live=bool(args.server), seconds=length, taps=taps, buttons=buttons)
 
@@ -92,6 +103,20 @@ def verify_status_panels(rpc, proc, log, output):
         time.sleep(0.2)
     raise AssertionError("The bottom alert history did not show the guardian warning")
 
+
+def verify_settings_readback(java, server, settings):
+    with tempfile.TemporaryDirectory(prefix="m3ds-native-settings-readback-") as temporary:
+        root = Path(temporary)
+        target = root / "config/settings.bin"
+        target.parent.mkdir()
+        shutil.copyfile(settings, target)
+        command = (
+            'const volume = Packages.arc.Core.settings.getInt("musicvol", -1); '
+            'if (volume !== 50) throw new Error("Expected musicvol=50, found " + volume); '
+            'return "STOCK_SESSION_SETTINGS_READBACK musicvol=" + volume;'
+        )
+        stock_console(java, server, root, command, "STOCK_SESSION_SETTINGS_READBACK musicvol=50")
+    print("STOCK_SESSION_SETTINGS_READBACK musicvol=50", flush=True)
 
 def replay(args):
     sd = (args.output / "sdmc").resolve()
@@ -148,6 +173,13 @@ def replay(args):
             sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 25)
         else:
             sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 25)
+        if args.verify_settings:
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SETTINGS open=true", 40)
+            capture(rpc, args.output / "session-settings.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SETTINGS key=musicvol value=50", 40)
+            capture(rpc, args.output / "session-settings-volume.png", (49, 271), 6)
+            sp._wait_for_log(log, proc,
+                rf"(?s)UPSTREAM_NATIVE_SETTINGS open=false.*?UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 38)
         if args.status_server:
             verify_status_panels(rpc, proc, log, args.output)
         if server is not None and server.poll() is not None:
@@ -170,6 +202,9 @@ def replay(args):
                 path.write_bytes(data)
 
 
+    if args.verify_settings and (args.server or args.status_server):
+        verify_settings_readback(args.java, args.server or args.status_server, app / "settings.bin")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -181,8 +216,11 @@ def main():
     mode.add_argument("--status-server", type=Path, help="Use the stock server to create an offline Waves/Alerts fixture")
     mode.add_argument("--title", action="store_true", help="Open the native database from the title screen")
     parser.add_argument("--java", default="java")
+    parser.add_argument("--verify-settings", action="store_true", help="Also exercise the native Session Settings editor")
     parser.add_argument("--port", type=int, default=16733)
     args = parser.parse_args()
+    if args.title and args.verify_settings:
+        parser.error("--verify-settings requires a Session replay")
     args.output.mkdir(parents=True)
     replay(args)
 
