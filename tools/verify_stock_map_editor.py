@@ -496,9 +496,7 @@ def replay(args, model, azahar, config, log):
             if args.native_overview:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
-                capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false", 30)
+                capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 55)
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "

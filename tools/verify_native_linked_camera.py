@@ -332,7 +332,7 @@ def main():
         durations = {}
     if args.bindings_only:
         seconds = 170
-        buttons = {49: sp.KEY_START, 56: sp.KEY_UP, 62: sp.KEY_UP, 69: sp.KEY_A,
+        buttons = {49: sp.KEY_START, 56: sp.KEY_RIGHT, 69: sp.KEY_A,
                    98: sp.KEY_B, 104: sp.KEY_B, 110: sp.KEY_B, 116: sp.KEY_B,
                    131: sp.KEY_Y, 139: sp.KEY_B, 148: sp.KEY_SELECT, 156: sp.KEY_Y}
         taps = {77: (160, 164), 84: (160, 86), 91: (160, 112), 124: (278, 12)}
