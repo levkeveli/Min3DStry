@@ -295,11 +295,14 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
-            case NEW_SAVE -> editor.request("New save name", "", 30, false, name -> {
-                if (!opened) return;
-                if (name.isBlank() || name.length() > 30) notice = "Enter a save name";
-                else namedSave = name;
-            });
+            case NEW_SAVE -> {
+                editor.request("New save name", "", 30, false, name -> {
+                    if (!opened) return;
+                    if (name.isBlank() || name.length() > 30) notice = "Enter a save name";
+                    else namedSave = name;
+                });
+                System.out.println("UPSTREAM_NATIVE_SAVE_NAME open=true");
+            }
             case SETTINGS -> preferences.show(arc.Core.settings);
             case LOAD -> saveSlots.show(mindustry.Vars.saveDirectory, currentSave, campaignSave);
             case RESEARCH -> {
