@@ -84,6 +84,7 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
         verifySessionMenu();
+        verifyNamedSaveKeyboard();
         verifyLeftHandedStylus();
         verifyNativeDatabase();
         verifyLaunchLayout();
@@ -184,6 +185,33 @@ public final class UpstreamNativeDraftReference {
             }
         }
         System.out.println("UPSTREAM_NATIVE_LOAD_FLOW stock=ok paging=ok cancel=ok confirmation=ok live=protected");
+    }
+
+    private static void verifyNamedSaveKeyboard() {
+        var keyboard = new UpstreamNativeTextEntry();
+        var menu = new UpstreamNativeSessionMenu(keyboard::request);
+        menu.show(false, false, false, false);
+        menu.input(1 << 6, -1);
+        menu.input(1 << 6, -1);
+        menu.input(1, -1);
+        require(keyboard.open(), "The second-last offline Session entry opens the native save-name keyboard");
+        keyboard.input(2, -1);
+        require(menu.takeNamedSave() == null && menu.open(), "Cancel leaves the session and save untouched");
+        menu.input(1, -1);
+        keyboard.input(1, -1);
+        require(menu.takeNamedSave() == null, "An empty save name cannot create a slot");
+        menu.input(1, -1);
+        keyboard.input(0, touch(16, 80));
+        keyboard.input(0, touch(260, 224));
+        require("1".equals(menu.takeNamedSave()) && menu.takeNamedSave() == null,
+            "The keyboard sends one name to the runtime after Done");
+
+        menu.show(true, false, false, false);
+        menu.input(1 << 6, -1);
+        menu.input(1 << 6, -1);
+        menu.input(1, -1);
+        require(!keyboard.open() && menu.takeNamedSave() == null, "Joined clients have no named world save route");
+        System.out.println("UPSTREAM_NATIVE_NAMED_SAVE_KEYBOARD cancel=ok empty=protected dispatch=once live=protected");
     }
 
     private static void verifyNativeSessionSettings() throws java.io.IOException {
