@@ -171,9 +171,12 @@ def verify_display_overlays(args, azahar, save, paths):
                 + struct.pack(">BBH", 0, int(show), len("lasersopacity")) + b"lasersopacity"
                 + struct.pack(">Bi", 1, 100 if show else 0))
 
-    before = capture(args.output / "hidden", "new3ds", save, args.rom, azahar, settings=preferences(False), paths=paths)
-    after = capture(args.output / "shown", "new3ds", save, args.rom, azahar, settings=preferences(True), paths=paths)
-    regions = {"status": (150, 170), "power": (90, 140)}
+    ready = r"UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor=1\.0"
+    before = capture(args.output / "hidden", "new3ds", save, args.rom, azahar,
+                     frame_pattern=ready, settings=preferences(False), paths=paths, native=True)
+    after = capture(args.output / "shown", "new3ds", save, args.rom, azahar,
+                    frame_pattern=ready, settings=preferences(True), paths=paths, native=True)
+    regions = {"status": (140, 180), "power": (80, 150)}
     for name, (x, y) in regions.items():
         points = tuple((x + dx, y + dy) for dx in range(-5, 6) for dy in range(-5, 6))
         hidden = az.inspect_png(before, points)["samples"]
