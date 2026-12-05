@@ -1149,8 +1149,9 @@ public final class UpstreamNativeDraftReference {
     private static void verifyNativeChat() {
         require(UpstreamNativeChat.wrap("first\r\nsecond\u2028third\n").equals(
             java.util.List.of("first", "second", "third", "")), "History preserves mixed line breaks");
-        require(UpstreamNativeChat.wrap("a".repeat(39) + "💬b").equals(
-            java.util.List.of("a".repeat(39) + "💬", "b")), "History wraps without splitting a supplementary character");
+        String symbol = "\uD83D\uDCAC";
+        require(UpstreamNativeChat.wrap("a".repeat(39) + symbol + "b").equals(
+            java.util.List.of("a".repeat(39) + symbol, "b")), "History wraps without splitting a supplementary character");
         var keyboard = new UpstreamNativeTextEntry();
         var nativeChat = new UpstreamNativeChat(keyboard::request);
         var messages = new java.util.ArrayList<String>();
