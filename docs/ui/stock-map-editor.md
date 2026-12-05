@@ -100,6 +100,16 @@ team overrides. A matching result focuses its original editable row.
 No planet restrictions resets the environment flags and attributes to
 the stock unrestricted environment.
 Use `--native-rule-search` to replay that reset from the search results.
+
+The [New 3DS rule-search replay](https://github.com/levkeveli/Min3DStry/actions/runs/47520745557)
+used revision `47b5308f0a818bbb98b523b3da5e454399f09c73` and ROM SHA-256
+`0FE516D5AC66D9761E9D518050F0C6B0FD06B0EA91B55A4508AAC7B7859911C0`.
+The replay found the Planet rule by name, chose Erekir, and then selected
+No planet restrictions. Unmodified Mindustry v160.8 verified the default
+environment flags and cleared heat attribute in the export. The selected
+Erekir settings and original wave groups were preserved.
+
+![Searching stock editor rules through the lower-screen keyboard](evidence/native-editor-tools/map-rule-search-keyboard.png)
 The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
