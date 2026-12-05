@@ -120,3 +120,8 @@ used revision `7b894c8f` with ROM SHA-256
 `E2E307689BDD4474EFDA6ABDE5FB345840E634928A8575361FA3F0988D750D93`.
 In New 3DS Azahar, Undo read Ice ID 74 at (75, 125) and restored the tile.
 Redo read Crater Stone ID 34 at the same position and restored the edit.
+
+The grouped JVM editor reference also passed on main at `d73a0171`
+with these changes applied. It exercised the stock modes, pencil drag
+and undo, and reopened the exported Glacier map at its original 150×250
+dimensions.
