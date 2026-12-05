@@ -39,6 +39,15 @@ public final class UpstreamStockMapEditorReference {
             var map = MapIO.createMap(source, true);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
+            String stockRules = editor.tags.get("rules");
+            var stockObjectives = new UpstreamNativeEditorObjectives(editor, () -> {
+                throw new AssertionError("Opening the legacy Glacier objective panel changed the map");
+            });
+            if (!stockObjectives.show()) throw new AssertionError("Open objectives from the original rules");
+            stockObjectives.input(2, -1);
+            if (stockObjectives.open() || !stockRules.equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Close the legacy objective panel without rewriting the rules");
+            }
             int x = map.width / 2, y = map.height / 2;
             var original = editor.tile(x, y).floor();
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
