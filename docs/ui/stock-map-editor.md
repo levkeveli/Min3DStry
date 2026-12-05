@@ -78,9 +78,10 @@ Map rules opens the stock settings in sections. A or a touch toggles a
 switch or opens a numeric field in the shared keyboard. Disabled rules
 follow the prerequisites shown by the stock rules dialog. Apply rules
 updates the map. Back asks before discarding a changed draft. Building and
-Units include stock content lists and whitelist switches. Teams includes
-player and enemy team selection and stock per-team settings. Weather,
-loadout and the remaining stock selectors are tracked in
+Units include stock content lists and whitelist switches. Building also
+edits the starting items. Teams includes player and enemy team selection
+and per-team settings. Environment includes weather, ambient light,
+planet rules, and map bounds. The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch

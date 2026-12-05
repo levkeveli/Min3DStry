@@ -6,11 +6,18 @@ import arc.func.Floatc;
 import arc.func.Floatp;
 import arc.func.Intc;
 import arc.func.Intp;
+import arc.graphics.Color;
 import mindustry.Vars;
+import mindustry.content.Items;
+import mindustry.content.Planets;
+import mindustry.ctype.ContentType;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.game.Rules;
 import mindustry.game.Team;
 import mindustry.io.JsonIO;
+import mindustry.type.ItemStack;
+import mindustry.type.Weather;
+import mindustry.type.Weather.WeatherEntry;
 
 /** Bottom-screen controls for the stock CustomRulesDialog model. */
 final class UpstreamNativeEditorRules {
@@ -18,7 +25,7 @@ final class UpstreamNativeEditorRules {
     private static final int pageSize = 6;
     private static final Boolp available = () -> true;
     private enum Section { INDEX, WAVES, BUILDING, UNITS, COMBAT, ENVIRONMENT, TEAMS, PLAYER_TEAM, ENEMY_TEAM,
-        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS }
+        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS, LOADOUT, WEATHER, WEATHER_ENTRY, WEATHER_ADD, PLANET }
     private record Row(String label, Boolp condition, Runnable action) {}
 
     private final Arm11MapEditor editor;
@@ -28,6 +35,7 @@ final class UpstreamNativeEditorRules {
     private Rules draft;
     private Section section;
     private Team team;
+    private WeatherEntry weatherEntry;
     private String baseline, title, notice;
     private int focus;
     private boolean changed, discard, discardFocused;
@@ -90,6 +98,11 @@ final class UpstreamNativeEditorRules {
             case TEAM_RULES -> team.localized() + " / Rules";
             case BANNED_BLOCKS -> draft.blockWhitelist ? "Allowed blocks" : "Banned blocks";
             case BANNED_UNITS -> draft.unitWhitelist ? "Allowed units" : "Banned units";
+            case LOADOUT -> "Starting items";
+            case WEATHER -> "Weather";
+            case WEATHER_ENTRY -> weatherEntry.weather.localizedName + " / Weather";
+            case WEATHER_ADD -> "Add weather";
+            case PLANET -> "Planet rules";
         };
         switch (next) {
             case INDEX -> {
@@ -111,6 +124,11 @@ final class UpstreamNativeEditorRules {
             case TEAM_RULES -> teamRules();
             case BANNED_BLOCKS -> bannedBlocks();
             case BANNED_UNITS -> bannedUnits();
+            case LOADOUT -> loadout();
+            case WEATHER -> weather();
+            case WEATHER_ENTRY -> weatherEntry();
+            case WEATHER_ADD -> weatherChoices();
+            case PLANET -> planets();
         }
         focus = Math.min(position, rows.size() - 1);
     }
@@ -181,6 +199,7 @@ final class UpstreamNativeEditorRules {
         check("Random wave AI", () -> draft.randomWaveAI, value -> draft.randomWaveAI = value, enabled);
         check("Spawn at enemy cores", () -> draft.wavesSpawnAtCores, value -> draft.wavesSpawnAtCores = value, enabled);
         check("Air units use spawns", () -> draft.airUseSpawns, value -> draft.airUseSpawns = value, enabled);
+        integer("Victory wave", () -> draft.winWave, value -> draft.winWave = value, 0, Integer.MAX_VALUE, enabled);
         number("Wave interval (seconds)", () -> draft.waveSpacing / 60f, value -> draft.waveSpacing = value * 60f,
             1, Float.MAX_VALUE / 60f, timed);
         number("Initial delay (seconds)", () -> draft.initialWaveSpacing / 60f,
@@ -212,6 +231,7 @@ final class UpstreamNativeEditorRules {
         check("Hide banned blocks", () -> draft.hideBannedBlocks, value -> draft.hideBannedBlocks = value);
         check("Block list is a whitelist", () -> draft.blockWhitelist, value -> draft.blockWhitelist = value);
         row("Edit block list", () -> show(Section.BANNED_BLOCKS, 0));
+        row("Starting items", () -> show(Section.LOADOUT, 0));
     }
 
     private void units() {
@@ -261,6 +281,21 @@ final class UpstreamNativeEditorRules {
         integer("Area Y", () -> draft.limitY, value -> draft.limitY = value, 0, 10000, bounded);
         integer("Area width", () -> draft.limitWidth, value -> draft.limitWidth = value, 0, 10000, bounded);
         integer("Area height", () -> draft.limitHeight, value -> draft.limitHeight = value, 0, 10000, bounded);
+        row("Weather", () -> show(Section.WEATHER, 0));
+        row("Planet  " + draft.planet.localizedName, () -> show(Section.PLANET, 0));
+        row("Ambient light  " + draft.ambientLight, () ->
+            keyboard.request("Ambient RGBA (hex)", draft.ambientLight.toString(), 8, false, entered -> {
+                if (!entered.matches("[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")) {
+                    notice = "Enter six or eight hex digits";
+                    return;
+                }
+                Color color = Color.valueOf(entered);
+                if (!color.equals(draft.ambientLight)) {
+                    draft.ambientLight.set(color);
+                    changed = true;
+                }
+                show(Section.ENVIRONMENT, focus);
+            }));
     }
 
     private void teams() {
@@ -298,7 +333,7 @@ final class UpstreamNativeEditorRules {
             1, 1000, () -> options.rtsAi);
         number("Minimum RTS attack weight", () -> options.rtsMinWeight, value -> options.rtsMinWeight = value,
             0, Float.MAX_VALUE, () -> options.rtsAi);
-        Boolp buildAi = () -> draft.env != mindustry.content.Planets.erekir.defaultEnv && !draft.pvp;
+        Boolp buildAi = () -> draft.env != Planets.erekir.defaultEnv && !draft.pvp;
         check("Build AI", () -> options.buildAi, value -> options.buildAi = value,
             () -> team != draft.defaultTeam && buildAi.get());
         number("Build AI tier", () -> options.buildAiTier, value -> options.buildAiTier = value, 0, 1,
@@ -342,6 +377,79 @@ final class UpstreamNativeEditorRules {
         }
     }
 
+    private void loadout() {
+        row("Restore 100 copper", () -> {
+            draft.loadout.clear();
+            draft.loadout.add(new ItemStack(Items.copper, 100));
+            changed = true;
+            show(Section.LOADOUT, 0);
+        });
+        for (var item : Vars.content.items()) {
+            var stack = draft.loadout.find(entry -> entry.item == item);
+            integer(item.localizedName, () -> stack == null ? 0 : stack.amount, value -> {
+                if (stack == null && value > 0) draft.loadout.add(new ItemStack(item, value));
+                else if (value == 0) draft.loadout.remove(stack);
+                else stack.amount = value;
+            }, 0, 999999, available);
+        }
+    }
+
+    private void weather() {
+        row("Add weather", () -> show(Section.WEATHER_ADD, 0));
+        for (var entry : draft.weather) {
+            if (entry.weather != null) row(entry.weather.localizedName, () -> {
+                weatherEntry = entry;
+                show(Section.WEATHER_ENTRY, 0);
+            });
+        }
+    }
+
+    private void weatherChoices() {
+        for (Weather weather : Vars.content.<Weather>getBy(ContentType.weather)) {
+            if (!weather.hidden) row(weather.localizedName, () -> {
+                weatherEntry = new WeatherEntry(weather);
+                draft.weather.add(weatherEntry);
+                changed = true;
+                show(Section.WEATHER_ENTRY, 0);
+            });
+        }
+    }
+
+    private void weatherEntry() {
+        final float ticksPerMinute = 60f * 60f;
+        var entry = weatherEntry;
+        Boolp intervals = () -> !entry.always;
+        check("Always active", () -> entry.always, value -> entry.always = value);
+        number("Minimum duration (min)", () -> entry.minDuration / ticksPerMinute,
+            value -> entry.minDuration = value * ticksPerMinute, 0, Float.MAX_VALUE / ticksPerMinute, intervals);
+        number("Maximum duration (min)", () -> entry.maxDuration / ticksPerMinute,
+            value -> entry.maxDuration = value * ticksPerMinute, 0, Float.MAX_VALUE / ticksPerMinute, intervals);
+        number("Minimum frequency (min)", () -> entry.minFrequency / ticksPerMinute,
+            value -> entry.minFrequency = value * ticksPerMinute, 0, Float.MAX_VALUE / ticksPerMinute, intervals);
+        number("Maximum frequency (min)", () -> entry.maxFrequency / ticksPerMinute,
+            value -> entry.maxFrequency = value * ticksPerMinute, 0, Float.MAX_VALUE / ticksPerMinute, intervals);
+        row("Remove this weather", () -> {
+            draft.weather.remove(entry);
+            changed = true;
+            show(Section.WEATHER, 0);
+        });
+    }
+
+    private void planets() {
+        for (var planet : Vars.content.planets()) {
+            if (planet.accessible && planet.visible && planet.isLandable()) row(planet.localizedName, () -> {
+                planet.applyRules(draft, true);
+                changed = true;
+                show(Section.ENVIRONMENT, 12);
+            });
+        }
+        row("No planet restrictions", () -> {
+            draft.planet = Planets.sun;
+            changed = true;
+            show(Section.ENVIRONMENT, 12);
+        });
+    }
+
     void input(int pressed, int touch) {
         if (keyboard.open()) {
             keyboard.input(pressed, touch);
@@ -368,6 +476,9 @@ final class UpstreamNativeEditorRules {
                     case PLAYER_TEAM, ENEMY_TEAM, TEAM_RULES -> show(Section.TEAMS, 0);
                     case BANNED_BLOCKS -> show(Section.BUILDING, 18);
                     case BANNED_UNITS -> show(Section.UNITS, 13);
+                    case LOADOUT -> show(Section.BUILDING, 19);
+                    case WEATHER, PLANET -> show(Section.ENVIRONMENT, section == Section.WEATHER ? 11 : 12);
+                    case WEATHER_ENTRY, WEATHER_ADD -> show(Section.WEATHER, 0);
                     default -> show(Section.INDEX, section.ordinal());
                 }
             } else if (changed && !baseline.equals(JsonIO.write(draft))) {
