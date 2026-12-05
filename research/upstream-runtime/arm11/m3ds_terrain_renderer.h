@@ -53,6 +53,8 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t pag
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
                                    int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,
                                    int32_t confirming, int32_t confirm_focused);
+void m3ds_terrain_linked_session_icons(const char *rows, int32_t count, const char *title, const char *notice,
+                                       int32_t selected, int32_t previous, int32_t next, const int32_t *icons);
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows);

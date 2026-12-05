@@ -3,6 +3,7 @@ import java.util.List;
 import java.util.Objects;
 
 import arc.Core;
+import arc.files.Fi;
 import arc.util.Strings;
 import mindustry.Vars;
 import mindustry.ctype.UnlockableContent;
@@ -15,16 +16,17 @@ import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 final class UpstreamNativeEditorProcessors {
     private enum Page { LIST, ACTIONS, ICONS }
 
-    private record Choice(String label, char value) {}
+    private record Choice(String label, char value, int kind, int id) {}
 
     private static final int a = 1, backButton = 2 | 8, right = 1 << 4, left = 1 << 5;
     private static final int up = 1 << 6, down = 1 << 7;
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
-    private static final List<String> actions = List.of("Rename", "Choose icon", "Delete");
+    private static final List<String> actions = List.of("Rename", "Choose icon", "Delete", "Edit program");
 
     private final Arm11MapEditor editor;
     private final UpstreamNativeTextEntry.Editor keyboard;
     private final Runnable changed;
+    private final UpstreamNativeLogicEditor logic;
     private List<LogicBuild> processors = List.of();
     private List<Choice> icons = List.of();
     private LogicBuild selected;
@@ -33,10 +35,12 @@ final class UpstreamNativeEditorProcessors {
     private String query = "", notice = "";
     private boolean confirming, confirmFocus;
 
-    UpstreamNativeEditorProcessors(Arm11MapEditor editor, UpstreamNativeTextEntry.Editor keyboard, Runnable changed) {
+    UpstreamNativeEditorProcessors(Arm11MapEditor editor, Fi clipboard, UpstreamNativeTextEntry.Editor keyboard,
+                                   Runnable changed) {
         this.editor = editor;
         this.keyboard = keyboard;
         this.changed = changed;
+        logic = new UpstreamNativeLogicEditor(clipboard, keyboard, editor::hasWorldProcessor, changed);
     }
 
     boolean open() {
@@ -66,6 +70,10 @@ final class UpstreamNativeEditorProcessors {
     }
 
     void input(int pressed, int touch) {
+        if (logic.open()) {
+            logic.input(pressed, touch, selected);
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
         if ((pressed & backButton) != 0 || footer && x >= 80 && x < 240) {
@@ -113,6 +121,7 @@ final class UpstreamNativeEditorProcessors {
             if (selected.iconTag != icon) {
                 selected.iconTag = icon;
                 changed.run();
+                System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_ICON code=" + (int)icon);
             }
             showActions(1);
             return;
@@ -124,6 +133,7 @@ final class UpstreamNativeEditorProcessors {
                 confirming = true;
                 confirmFocus = false;
             }
+            case 3 -> logic.show(selected);
         }
     }
 
@@ -174,21 +184,23 @@ final class UpstreamNativeEditorProcessors {
     private void chooseIcon() {
         if (icons.isEmpty()) {
             var available = new ArrayList<Choice>();
-            available.add(new Choice(Core.bundle.get("none"), (char)0));
+            available.add(new Choice(Core.bundle.get("none"), (char)0, -1, -1));
             for (var name : Vars.accessibleIcons) {
                 int code = Iconc.codes.get(name, 0);
-                if (code != 0) available.add(new Choice(name, (char)code));
+                if (code != 0) available.add(new Choice(name, (char)code, UpstreamCampaignMarkers.GLYPH, code));
             }
             for (var type : Vars.defaultContentIcons) {
                 for (UnlockableContent content : Vars.content.getBy(type).<UnlockableContent>as()) {
                     if (!content.isHidden()) {
-                        available.add(new Choice(Strings.stripColors(content.localizedName), (char)content.emojiChar()));
+                        available.add(new Choice(Strings.stripColors(content.localizedName), (char)content.emojiChar(),
+                            type.ordinal(), content.id));
                     }
                 }
             }
             icons = available;
         }
         page = Page.ICONS;
+        System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_ICONS open=true");
         focus = 0;
         for (int i = 0; i < icons.size(); i++) {
             if (icons.get(i).value() == selected.iconTag) {
@@ -214,6 +226,10 @@ final class UpstreamNativeEditorProcessors {
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (logic.open()) {
+            logic.draw(target, selected);
+            return;
+        }
         int first = focus / pageSize * pageSize;
         var rows = new ArrayList<String>();
         for (int row = first; row < Math.min(first + pageSize, count()); row++) {
@@ -228,6 +244,16 @@ final class UpstreamNativeEditorProcessors {
             });
         }
         String heading = page == Page.ICONS ? "World processor icon" : "World processors";
+        if (page == Page.ICONS) {
+            int[] visibleIcons = new int[rows.size() * 2];
+            for (int row = 0; row < rows.size(); row++) {
+                var entry = icons.get(first + row);
+                visibleIcons[row * 2] = entry.kind();
+                visibleIcons[row * 2 + 1] = entry.id();
+            }
+            target.linkedSessionIcons(rows, heading, focus - first, first != 0, first + pageSize < count(), visibleIcons);
+            return;
+        }
         target.linkedSession(rows, heading, notice, focus - first, first != 0, first + pageSize < count(),
             confirming ? "Delete world processor?" : "", confirmFocus);
     }

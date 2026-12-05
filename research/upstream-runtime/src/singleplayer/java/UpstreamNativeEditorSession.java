@@ -1,5 +1,7 @@
 import java.util.List;
 
+import arc.files.Fi;
+
 import mindustry.editor.Arm11MapEditor;
 
 /** Bottom-screen session actions for the stock map editor. */
@@ -14,9 +16,9 @@ final class UpstreamNativeEditorSession {
     private int focus;
     private String notice = "";
 
-    UpstreamNativeEditorSession(Arm11MapEditor editor) {
+    UpstreamNativeEditorSession(Arm11MapEditor editor, Fi clipboard) {
         this.editor = editor;
-        processors = new UpstreamNativeEditorProcessors(editor, keyboard::request, this::changed);
+        processors = new UpstreamNativeEditorProcessors(editor, clipboard, keyboard::request, this::changed);
     }
 
     void show() {

@@ -171,15 +171,17 @@ remained unchanged. Physical verification remains pending.
 
 Use Map metadata → World processors to search or add a processor and open
 its actions. A or a row tap selects a processor. Rename opens the shared
-keyboard. Choose icon lists the stock UI icon codes and visible content
-entries. Choose None to clear the icon. Delete requires confirmation, and B
+keyboard. Choose icon shows the stock UI icon art and visible content
+sprites. Choose None to clear the icon. Edit program opens the stock logic
+editor with the current program and links. Delete requires confirmation, and B
 or Back cancels. D-pad and the footer move through pages.
 
 The grouped JVM fixture verifies button and touch selection, rename cancel
 and acceptance, icon selection and clearing, and canceled and confirmed
 deletion. It exports a new map through the stock map writer and reopens it
-with the name, icon code, and original processor program. The same fixture
+with the name, icon code, edited program, and original links. The same fixture
 checks placement on the first available tile and rejects a full map.
 
-Program editing from this panel, native icon rendering, and the New 3DS
-replay are tracked in [issue #1038](https://github.com/levkeveli/Min3DStry/issues/1038).
+Run the editor verifier with `--native-world-processors` to collect the
+native icon picker screenshot and reopen the exported new map in stock
+PC Java. New 3DS replay evidence is tracked in [issue #1038](https://github.com/levkeveli/Min3DStry/issues/1038).

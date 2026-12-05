@@ -9,6 +9,7 @@ import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.world.blocks.logic.LogicBlock.LogicLink;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -34,7 +35,7 @@ public final class UpstreamStockMapEditorReference {
             verifyNativeTools(editor);
             verifyEditorOverview(editor);
             verifyWorldProcessorTiles(editor);
-            verifyWorldProcessorPanel(editor);
+            verifyWorldProcessorPanel(editor, exported.sibling(exported.name() + ".mlog"));
 
             var map = MapIO.createMap(source, true);
             verifyNativePicker(source);
@@ -45,7 +46,7 @@ public final class UpstreamStockMapEditorReference {
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
             editor.stroke(x, y, replacement, false);
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
-            verifyNativeSession(editor);
+            verifyNativeSession(editor, exported.sibling("logic-clipboard.mlog"));
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
             if (!readback.name().equals("3DS edited " + map.name()) || !readback.tags.get("author", "").equals("3")) {
@@ -89,9 +90,9 @@ public final class UpstreamStockMapEditorReference {
         if (editor.addWorldProcessor() != null) throw new AssertionError("A full synthetic map cannot add a processor");
         System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_TILES add=stock search=stock delete=stock full=protected");
     }
-    private static void verifyWorldProcessorPanel(Arm11MapEditor editor) throws Exception {
+    private static void verifyWorldProcessorPanel(Arm11MapEditor editor, Fi clipboard) throws Exception {
         editor.beginEdit(16, 16);
-        var session = new UpstreamNativeEditorSession(editor);
+        var session = new UpstreamNativeEditorSession(editor, clipboard);
         session.show();
         session.input(0, touch(160, 86)); // Map metadata
         session.input(0, touch(160, 138)); // World processors
@@ -120,16 +121,29 @@ public final class UpstreamStockMapEditorReference {
         session.input(2, -1);
         if (!editor.hasWorldProcessor(processor)) throw new AssertionError("Cancel the processor deletion");
 
+        String nextProgram = "set value 7\nend";
+        processor.links.add(new LogicLink(6, 5, "memory1", true));
+        clipboard.writeString(nextProgram, false, "UTF-8");
+        session.input(0, touch(160, 138)); // Edit program
+        session.input(0, touch(160, 138)); // Import file
+        if (!"end".equals(processor.code)) throw new AssertionError("Draft import does not apply automatically");
+        session.input(0, touch(160, 60)); // Apply
+        if (!nextProgram.equals(processor.code) || processor.links.size != 1
+            || processor.links.first().x != 6 || !processor.links.first().name.equals("memory1")) {
+            throw new AssertionError("Stock program application must preserve the links");
+        }
+
         var temp = new Fi(Files.createTempDirectory("editor-world-processor-").toFile());
         try {
             var file = temp.child("processors.msav");
             editor.export(file, "Processor Test");
             editor.beginEdit(MapIO.createMap(file, true));
             var reopened = editor.worldProcessors("3").get(0);
-            if (reopened.iconTag != icon || !"3".equals(reopened.tag) || !"end".equals(reopened.code)) {
+            if (reopened.iconTag != icon || !"3".equals(reopened.tag) || !nextProgram.equals(reopened.code)
+                || reopened.links.size != 1 || reopened.links.first().x != 6 || reopened.links.first().y != 5) {
                 throw new AssertionError("Stock map readback must retain processor icon, name and program");
             }
-            session = new UpstreamNativeEditorSession(editor);
+            session = new UpstreamNativeEditorSession(editor, clipboard);
             session.show();
             session.input(0, touch(160, 86));
             session.input(0, touch(160, 138));
@@ -142,8 +156,9 @@ public final class UpstreamStockMapEditorReference {
             if (editor.hasWorldProcessor(reopened)) throw new AssertionError("Confirm the processor deletion");
         } finally {
             temp.deleteDirectory();
+            clipboard.delete();
         }
-        System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_PANEL buttons=ok touch=ok name=stock icon=stock delete=confirmed");
+        System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_PANEL buttons=ok touch=ok name=stock icon=stock program=stock links=preserved delete=confirmed");
     }
     private static void verifyNativePicker(Fi source) throws Exception {
         var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
@@ -330,9 +345,9 @@ public final class UpstreamStockMapEditorReference {
         System.out.println("UPSTREAM_NATIVE_EDITOR_OVERVIEW zoom=independent view=free back=preserved line=staged");
     }
 
-    private static void verifyNativeSession(Arm11MapEditor editor) {
+    private static void verifyNativeSession(Arm11MapEditor editor, Fi clipboard) {
         editor.tags.put("author", "");
-        var controls = new UpstreamNativeEditorSession(editor);
+        var controls = new UpstreamNativeEditorSession(editor, clipboard);
         controls.show();
         controls.input(0, touch(160, 86));
         controls.input(0, touch(160, 112));

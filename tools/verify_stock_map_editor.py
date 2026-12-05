@@ -84,6 +84,41 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
 
 
+PROCESSOR_PROGRAM = "set value 7\nend"
+
+
+def verify_world_processors(args, proc, rpc, log, output, root):
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=new width=200 height=200", 150)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_WORLD_PROCESSOR_ICONS open=true", 160)
+    sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_MARKER_ASSET kind=-1 id=\d+", 12)
+    (output / "processor-icons.png").write_bytes(rpc.screenshot(res_scale=1))
+    icon_pattern = r"UPSTREAM_EDITOR_WORLD_PROCESSOR_ICON code=([1-9]\d*)"
+    icon_log = sp._wait_for_log(log, proc, icon_pattern, 20)
+    icon = int(re.search(icon_pattern, icon_log).group(1))
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOGIC_APPLY x=0 y=0", 35)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 85)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 30)
+
+    with tempfile.TemporaryDirectory(prefix="m3ds-editor-processors-readback-") as temp:
+        directory = Path(temp)
+        shutil.copyfile(root / "maps/Edited-1.msav", directory / "edited.msav")
+        script = f"""
+            const file = Packages.arc.files.Fi.get('edited.msav');
+            const map = Packages.mindustry.io.MapIO.createMap(file, true);
+            Packages.mindustry.io.SaveIO.load(map.file);
+            const tile = Vars.world.tile(0, 0);
+            if (map.width !== 200 || map.height !== 200 || tile.block() !== Blocks.worldProcessor)
+                throw 'PC did not reopen the new map with the stock processor';
+            const build = tile.build;
+            if (String(build.tag) !== '3' || build.iconTag != {icon}
+                || String(build.code) !== 'set value 7\\nend')
+                throw 'Name, icon or program differs after PC readback: ' + build.tag + ' ' + build.iconTag;
+            return 'STOCK_EDITOR_PROCESSORS_REOPENED';
+        """
+        stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_PROCESSORS_REOPENED")
+    print(f"[PASS] New 3DS World Processors name, icon {icon}, program and canceled delete reopened in stock Java",
+          flush=True)
+
 def verify_picker(proc, rpc, log, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_PICKER bundled=[1-9]\d*", 95)
     deadline = time.monotonic() + 8
@@ -121,7 +156,17 @@ def replay(args, model, azahar, config, log):
     if args.trace_undo:
         (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
-    if args.native_picker:
+    if args.native_world_processors:
+        (root / "native-view.txt").touch()
+        (root / "logic-clipboard.mlog").write_text(PROCESSOR_PROGRAM, encoding="utf-8")
+        write_movie(movie, model, seconds=272,
+                    buttons={102: sp.KEY_START, 216: sp.KEY_B, 224: sp.KEY_B, 232: sp.KEY_B, 240: sp.KEY_B},
+                    taps={34: (160, 118), 55: (160, 61), 110: (160, 86), 118: (160, 138),
+                          126: (160, 86), 134: (160, 112), 142: (160, 60), 150: (75, 80),
+                          158: (260, 224), 166: (160, 86), 174: (160, 86), 182: (160, 138),
+                          190: (160, 138), 198: (160, 60), 208: (160, 112), 248: (160, 112),
+                          256: (160, 190)})
+    elif args.native_picker:
         (root / "native-view.txt").touch()
         write_movie(movie, model, seconds=230,
                     buttons={110: sp.KEY_START, 179: sp.KEY_A, 194: sp.KEY_START},
@@ -174,8 +219,11 @@ def replay(args, model, azahar, config, log):
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         line_end = None
         try:
-            if args.native_ui or args.native_picker:
+            if args.native_ui or args.native_picker or args.native_world_processors:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
+            if args.native_world_processors:
+                verify_world_processors(args, emulator, rpc, log, output, root)
+                return
             if args.native_picker:
                 replacement = verify_picker(emulator, rpc, log, output)
                 if source.read_bytes() != args.map.read_bytes():
@@ -258,6 +306,7 @@ def main():
     parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--native-world-processors", action="store_true", help="Edit a processor in a new stock map")
     parser.add_argument("--native-picker", action="store_true", help="Open bundled and SD maps through the title")
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
@@ -268,8 +317,8 @@ def main():
         args.native_tools = True
     if args.native_tools:
         args.native_ui = True
-    if args.native_ui and args.native_picker:
-        parser.error("Choose either the editor canvas replay or --native-picker")
+    if sum((args.native_ui, args.native_picker, args.native_world_processors)) > 1:
+        parser.error("Choose one editor replay")
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"

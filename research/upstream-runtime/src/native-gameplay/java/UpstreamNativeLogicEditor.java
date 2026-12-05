@@ -3,6 +3,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 import arc.files.Fi;
 import arc.struct.Seq;
@@ -28,6 +29,8 @@ final class UpstreamNativeLogicEditor {
 
     private final Fi clipboard;
     private final UpstreamNativeTextEntry.Editor editText;
+    private final Predicate<LogicBuild> mapTarget;
+    private final Runnable mapChanged;
     private final Seq<LVar> variables = new Seq<>();
     private final List<String> valueRows = new ArrayList<>();
     private List<String> operandTokens = List.of();
@@ -44,9 +47,21 @@ final class UpstreamNativeLogicEditor {
     }
 
     UpstreamNativeLogicEditor(Fi clipboard, UpstreamNativeTextEntry.Editor editText) {
+        this(clipboard, editText, null, null);
+    }
+
+    UpstreamNativeLogicEditor(Fi clipboard, UpstreamNativeTextEntry.Editor editText,
+                              Predicate<LogicBuild> mapTarget, Runnable mapChanged) {
         this.clipboard = clipboard;
         this.editText = editText;
+        this.mapTarget = mapTarget;
+        this.mapChanged = mapChanged;
     }
+
+    private boolean canEdit(LogicBuild processor) {
+        return mapTarget == null ? available(processor) : mapTarget.test(processor);
+    }
+
 
     static boolean available(LogicBuild processor) {
         return processor != null && processor.isValid() && Vars.player != null && !Vars.player.dead()
@@ -59,7 +74,7 @@ final class UpstreamNativeLogicEditor {
     }
 
     void show(LogicBuild processor) {
-        if (!available(processor)) return;
+        if (!canEdit(processor)) return;
         try {
             program = new UpstreamLogicStatements(processor.code, processor.block.privileged, Vars.state.rules.logicUnitControl);
         } catch (RuntimeException invalid) {
@@ -154,7 +169,7 @@ final class UpstreamNativeLogicEditor {
     }
 
     private void refreshRows(LogicBuild visible) {
-        targetVisible = target == visible && available(visible);
+        targetVisible = target == visible && canEdit(visible);
         if (view == View.VARIABLES) {
             if (targetVisible && UpstreamLogicVariables.showLocals(target.executor)) UpstreamLogicVariables.localRows(target.executor, variables);
             else variables.clear();
@@ -163,7 +178,7 @@ final class UpstreamNativeLogicEditor {
 
     private int count() {
         return switch (view) {
-            case MENU -> menuRows.size() + (target.block.privileged ? 1 : 0);
+            case MENU -> menuRows.size() + (mapTarget == null && target.block.privileged ? 1 : 0);
             case PROGRAM, JUMP -> 1 + program.size();
             case PALETTE -> program.paletteSize();
             case STATEMENT -> statementRows.size();
@@ -189,7 +204,7 @@ final class UpstreamNativeLogicEditor {
             };
             case GLOBALS -> !UpstreamLogicVariables.isSection(Vars.logicVars.getEntries().get(row));
             case VALUE -> valueParent == View.OPERANDS;
-            case LINKS -> targetVisible && row == 0;
+            case LINKS -> mapTarget == null && targetVisible && row == 0;
             default -> true;
         };
     }
@@ -390,7 +405,7 @@ final class UpstreamNativeLogicEditor {
     }
 
     private void apply(LogicBuild visible) {
-        if (target != visible || !available(visible)) {
+        if (target != visible || !canEdit(visible)) {
             notice = "Processor is no longer available";
             return;
         }
@@ -403,7 +418,12 @@ final class UpstreamNativeLogicEditor {
             notice = "Draft exceeds the stock processor limits";
             return;
         }
-        target.configure(config);
+        if (mapTarget == null) {
+            target.configure(config);
+        } else {
+            target.readCompressed(config, true);
+            mapChanged.run();
+        }
         System.out.println("UPSTREAM_NATIVE_LOGIC_APPLY x=" + target.tileX() + " y=" + target.tileY());
         close();
     }
@@ -476,7 +496,8 @@ final class UpstreamNativeLogicEditor {
             case VARIABLES -> row == 0 ? "Globals" : preview(UpstreamLogicVariables.localLabel(variables.get(row - 1)));
             case GLOBALS -> UpstreamLogicVariables.globalLabel(Vars.logicVars.getEntries().get(row));
             case VALUE -> valueRows.get(row);
-            case LINKS -> !targetVisible ? "Processor no longer visible" : row == 0 ? "Target link in World" : linkLabel(target.links.get(row - 1));
+            case LINKS -> !targetVisible ? "Processor no longer visible" : row == 0
+                ? (mapTarget == null ? "Target link in World" : "Saved links") : linkLabel(target.links.get(row - 1));
         };
     }
 
