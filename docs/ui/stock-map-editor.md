@@ -59,6 +59,17 @@ zoom, and the editor reloads the map history using the stock editor
 lifecycle. Campaign and custom save slots are outside the playtest session.
 Use `--native-playtest` for the New 3DS replay and stock Java export readback.
 
+The [New 3DS playtest replay](https://github.com/levkeveli/Min3DStry/actions/runs/47509365689)
+used revision `870be8e0` and ROM SHA-256
+`ED3A0D212911FFA0ACABF9D9211C1020AF384F96814E46CA51B7F62E5C7CA36F`.
+It launched a Sandbox playtest of Glacier, moved the stock player unit with
+the Circle Pad, returned to the 150×250 editor draft and exported it.
+Stock Java v160.8 reopened the export with the authored tile and metadata.
+The original map remained byte-identical and the temporary playtest map
+was removed.
+
+![Select the stock Sandbox mode on the bottom screen](evidence/native-editor-tools/playtest-mode.png)
+
 Map waves opens a bottom-screen list of spawn groups. Add, duplicate, or
 remove a group, and edit its unit, first and last waves, interval, unit
 counts, shield scaling, team, spawn tile, and status. Apply waves writes the
