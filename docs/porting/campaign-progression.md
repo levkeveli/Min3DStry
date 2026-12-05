@@ -638,6 +638,10 @@ The form rechecks the destination still has a base and the current sector
 still matches the one where the form opened. Joined clients cannot change
 campaign export routes.
 
+Use `tools/verify_native_launch_destination.py` with the unified ARM11 ROM
+and an unmodified Mindustry v160.8 server to replay a destination change
+and read the resulting sector settings back in stock Java.
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,
