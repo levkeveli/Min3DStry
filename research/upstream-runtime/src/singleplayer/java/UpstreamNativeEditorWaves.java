@@ -7,7 +7,9 @@ import java.util.function.IntConsumer;
 import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.struct.Seq;
-import arc.util.serialization.Jval;
+import arc.util.serialization.JsonReader;
+import arc.util.serialization.JsonValue;
+import arc.util.serialization.JsonWriter;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.content.StatusEffects;
@@ -33,7 +35,7 @@ final class UpstreamNativeEditorWaves {
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final UpstreamNativeWaveGraph graph = new UpstreamNativeWaveGraph();
     private final List<Row> rows = new ArrayList<>();
-    private Jval rules;
+    private JsonValue rules;
     private Seq<SpawnGroup> groups;
     private SpawnGroup group;
     private UnitType filter;
@@ -54,10 +56,10 @@ final class UpstreamNativeEditorWaves {
 
     boolean show() {
         try {
-            rules = Jval.read(editor.tags.get("rules", "{}"));
+            rules = new JsonReader().parse(editor.tags.get("rules", "{}"));
             if (!rules.isObject()) return false;
             var waves = rules.get("spawns");
-            groups = waves == null ? defaults() : Vars.maps.readWaves(waves.toString());
+            groups = waves == null ? defaults() : Vars.maps.readWaves(waves.toJson(JsonWriter.OutputType.json));
             if (groups.isEmpty()) groups = defaults();
             originalWaves = Vars.maps.writeWaves(groups);
             dirty = reversed = confirmFocus = false;
@@ -68,6 +70,7 @@ final class UpstreamNativeEditorWaves {
             notice = "";
             groupFocus = 0;
             showGroups();
+            System.out.println("UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=" + groups.size);
             return true;
         } catch (RuntimeException badRules) {
             close();
@@ -102,8 +105,9 @@ final class UpstreamNativeEditorWaves {
             if (!updated.equals(originalWaves)) {
                 // The stock writer emits the live Rules, and the editor keeps its map tag in sync.
                 Vars.state.rules.spawns = groups;
-                rules.put("spawns", Jval.read(updated));
-                editor.tags.put("rules", rules.toString());
+                rules.remove("spawns");
+                rules.addChild("spawns", new JsonReader().parse(updated));
+                editor.tags.put("rules", rules.toJson(JsonWriter.OutputType.json));
                 edited.run();
                 System.out.println("UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=" + groups.size);
             }

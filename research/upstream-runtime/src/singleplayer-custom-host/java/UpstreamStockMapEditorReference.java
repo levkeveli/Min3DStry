@@ -347,6 +347,15 @@ public final class UpstreamStockMapEditorReference {
     }
 
     private static void verifyWaveEditing(Arm11MapEditor editor) {
+        String stockRules = editor.tags.get("rules");
+        var legacy = new UpstreamNativeEditorWaves(editor, () -> {
+            throw new AssertionError("Opening Glacier's rules must not alter the map");
+        });
+        if (!legacy.show()) throw new AssertionError("Open Glacier's original stock rule tag");
+        legacy.input(2, -1);
+        if (legacy.open() || !stockRules.equals(editor.tags.get("rules"))) {
+            throw new AssertionError("Back must preserve the legacy stock metadata");
+        }
         String initial = "{\"waves\":true,\"lighting\":true,\"spawns\":[{\"type\":\"dagger\"}]}";
         editor.tags.put("rules", initial);
         Vars.state.rules.waves = Vars.state.rules.lighting = true;

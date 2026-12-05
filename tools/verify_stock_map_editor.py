@@ -221,7 +221,8 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
                 if args.native_waves:
-                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 140)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=27", 28)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 125)
                     capture(rpc, output / "wave-graph.png", (160, 357), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
