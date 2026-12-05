@@ -16,8 +16,8 @@ with the world still on top, and canceled with B. Open and close markers
 were observed at 162.60 and 172.58 emulator seconds. The same offline replay
 completed the camera and map sequence, all three tabs, staged placement,
 plan queue pause and resume, Pilot, Inspect and session actions. This
-capture and replay cover the earlier in-game keyboard build. The title and full chat additions
-still need their own replay on the new revision.
+capture and replay cover the earlier in-game keyboard build. The title
+address replay is still pending.
 
 [Captured screens](evidence/new3ds-keyboard-a73571bd.png) · [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47385628726)
 
@@ -37,4 +37,23 @@ setting. The replay also verified a clean disconnect.
 ```sh
 python3 tools/verify_stock_schematics.py --native-copy \
   --rom upstream-probe.3dsx --server server-release.jar --output capture-evidence
+```
+
+## Live history and Team chat
+
+The [New 3DS ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47525861018)
+used revision `569e212621cd1355301696bc052d172912613f92` and ROM SHA-256
+`709DA1163648611919F3C564F174688880E5199EB119927CB9B8C642F6F80144`.
+In Azahar the client opened a notice sent by unmodified Mindustry v160.8.
+It canceled the first Team draft, then sent `a` through the stock Team
+channel. The server's stock filter received the message, the client
+received the reply and disconnected cleanly. The client logged one send.
+
+| Stock notice in history | Shared keyboard for Team chat |
+| --- | --- |
+| ![Stock notice opened on the lower screen](evidence/native-chat/history.png) | ![Team composition on the lower screen](evidence/native-chat/team-keyboard.png) |
+
+```sh
+python3 tools/verify_native_session_menu.py --native-chat \
+  --rom upstream-probe.3dsx --server server-release.jar --output chat-evidence
 ```
