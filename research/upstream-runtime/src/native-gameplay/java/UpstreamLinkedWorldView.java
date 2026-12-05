@@ -71,7 +71,8 @@ final class UpstreamLinkedWorldView {
     private boolean restored;
     private boolean previousPanel;
     private boolean previousMap;
-    private final UpstreamLinkedFramePacing framePacing = framePacing();
+    private final UpstreamLinkedFramePacing framePacing = new UpstreamLinkedFramePacing();
+    private final UpstreamLinkedFrameLog frameLog = new UpstreamLinkedFrameLog(new Fi("/3ds/min3dstry"));
     private boolean reportedFrame;
     private float presentedZoom;
     private boolean requireNeutralStick;
@@ -87,6 +88,7 @@ final class UpstreamLinkedWorldView {
 
     private UpstreamLinkedWorldView(boolean multiplayer, BiFunction<String, Integer, String> editor) {
         this.multiplayer = multiplayer;
+        sessionMenu.frameLog(frameLog);
         map = new UpstreamLinkedMap(editor);
         inspectMenu = new UpstreamNativeInspectMenu(editor);
         schematics = new UpstreamNativeSchematics(editor);
@@ -114,13 +116,8 @@ final class UpstreamLinkedWorldView {
         sessionMenu.notice(text);
     }
 
-    private static UpstreamLinkedFramePacing framePacing() {
-        var flag = new Fi("/3ds/min3dstry/linked-frame-perf.txt");
-        return flag.exists() && !flag.isDirectory() ? new UpstreamLinkedFramePacing() : null;
-    }
-
     SelectGesture.Sample input(boolean panel, int touch, long now) {
-        if (panel && framePacing != null) framePacing.reset();
+        if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
@@ -759,7 +756,7 @@ final class UpstreamLinkedWorldView {
         UpstreamWorldPings.advance(elapsed);
         if (worldTiles != Vars.world.tiles) {
             worldTiles = Vars.world.tiles;
-            if (framePacing != null) framePacing.reset();
+            framePacing.reset();
             if (map.open()) map.close();
             link.close();
             dropTarget = null;
@@ -944,7 +941,7 @@ final class UpstreamLinkedWorldView {
             presentedZoom = camera.zoom();
             System.out.println("UPSTREAM_LINKED_WORLD_PRESENT factor=" + presentedZoom);
         }
-        if (framePacing != null) sampleFramePacing();
+        if (frameLog.enabled()) sampleFramePacing();
     }
 
     private void sampleFramePacing() {
@@ -962,7 +959,7 @@ final class UpstreamLinkedWorldView {
             if ((building instanceof ConveyorBuild conveyor && conveyor.len > 0)
                     || (building instanceof DuctBuild duct && duct.current != null)) loadedBelts++;
         }
-        System.out.println("UPSTREAM_LINKED_PERF mode=" + mode + " zoom=" + zoom()
+        frameLog.append("UPSTREAM_LINKED_PERF mode=" + mode + " zoom=" + zoom()
             + " frames=" + UpstreamLinkedFramePacing.windowSize + " fps_milli=" + sample.fpsMilli()
             + " elapsed_us=" + sample.elapsedNanos() / 1000 + " p95_us=" + sample.p95Nanos() / 1000
             + " max_us=" + sample.maxNanos() / 1000 + " min_linear_free=" + sample.minLinearBytes()

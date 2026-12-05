@@ -43,9 +43,12 @@ Emulator output is **not** hardware evidence. `./dev.sh emu-test` stays the fast
 ## Linked gameplay frame cadence
 
 Use the playable ARM11 ROM from the verified main revision. Enable the linked
-view and its cadence sampler with empty `sd:/3ds/min3dstry/native-view.txt`
-and `sd:/3ds/min3dstry/linked-frame-perf.txt` files. Use the device capture and
-provenance steps below. Keep `frame-perf.txt` disabled unless the renderer
+view with an empty `sd:/3ds/min3dstry/native-view.txt` file. In gameplay,
+press START, open **Advanced**, and set **Frame cadence** to **On**.
+An empty `sd:/3ds/min3dstry/linked-frame-perf.txt` file enables the same
+sampler at startup for automated runs. Complete windows append to
+`sd:/3ds/min3dstry/linked-frame-perf.log`. Start with a fresh log for
+each test run. Keep `frame-perf.txt` disabled unless the renderer
 breakdown is also needed.
 
 Play a stock match in the World tab with continuously moving items, active
@@ -62,7 +65,7 @@ Compare the worst sustained window with the 24 FPS target and report p95 and
 maximum intervals. Captures from Azahar measure emulator pacing. Only physical
 New 3DS and New 3DS XL captures count toward the hardware acceptance target.
 
-Run `python3 tools/linked_performance.py path/to/device.log` for per-mode
+Run `python3 tools/linked_performance.py path/to/linked-frame-perf.log` for per-mode
 and per-zoom timing and memory summaries from the raw log. Sampled seconds
 are the sum of the completed World timing windows. Workload columns are the highest counts
 observed at window boundaries. The operator's hardware and workload
@@ -70,8 +73,9 @@ record is still needed for acceptance.
 
 For emulator pre-flight, use `tools/verify_native_linked_camera.py --pacing-only`.
 The replay checks the timing records at 1× and 0.25× and checks that the
-sampler excludes the Map and Status views. The optional stock server runs
-the same pre-flight in live client mode.
+sampler excludes the Map and Status views. Use `--pacing-menu-only` with a fresh output directory to check the menu
+toggle and compare the SD log with the emulator debug records. The optional
+stock server runs the same pre-flight in live client mode.
 
 ### Repeatable high-load fixture
 
