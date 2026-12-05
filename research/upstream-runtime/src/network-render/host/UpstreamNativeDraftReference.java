@@ -81,6 +81,7 @@ public final class UpstreamNativeDraftReference {
         verifySessionMenu();
         verifyPilot();
         verifyResourceCounts();
+        verifyFrameLog();
         verifyCameraMenu();
         verifyInspect();
         verifyPickRecipe();
@@ -1116,6 +1117,43 @@ public final class UpstreamNativeDraftReference {
             editor.close();
             java.nio.file.Files.deleteIfExists(temp.resolve("logic-clipboard.mlog"));
             java.nio.file.Files.deleteIfExists(temp);
+        }
+    }
+
+    private static void verifyFrameLog() throws java.io.IOException {
+        var path = java.nio.file.Files.createTempDirectory("linked-frame-log");
+        var directory = new arc.files.Fi(path.toFile());
+        var file = directory.child(UpstreamLinkedFrameLog.fileName);
+        var flag = directory.child("linked-frame-perf.txt");
+        try {
+            var log = new UpstreamLinkedFrameLog(directory);
+            var menu = new UpstreamNativeSessionMenu();
+            log.append("hidden");
+            if (file.exists()) throw new AssertionError("Disabled cadence created a log");
+            menu.frameLog(log);
+            menu.show(false, false, false, false);
+            menu.input(1 << 6, -1);
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            menu.input(0, (65 << 16) | 4);
+            if (log.enabled()) throw new AssertionError("Touch outside cadence row changed its setting");
+            menu.input(0, (65 << 16) | 160);
+            if (!log.enabled() || !new UpstreamLinkedFrameLog(directory).enabled()) {
+                throw new AssertionError("Cadence enable did not persist");
+            }
+            log.append("sample 1");
+            log.append("sample 2");
+            menu.input(1, -1);
+            log.append("hidden");
+            if (log.enabled() || flag.exists() || !file.readString().equals("sample 1\nsample 2\n")) {
+                throw new AssertionError("Cadence did not append records or stop after disable");
+            }
+            menu.input(2, -1);
+            if (!menu.open()) throw new AssertionError("Back from Advanced must return to Session");
+        } finally {
+            java.nio.file.Files.deleteIfExists(file.file().toPath());
+            java.nio.file.Files.deleteIfExists(flag.file().toPath());
+            java.nio.file.Files.delete(path);
         }
     }
 

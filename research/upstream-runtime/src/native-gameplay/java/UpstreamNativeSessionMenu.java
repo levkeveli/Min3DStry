@@ -11,7 +11,7 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        RESPAWN("Respawn"), QUIT("Save and quit"), DISCONNECT("Disconnect");
+        RESPAWN("Respawn"), ADVANCED("Advanced"), QUIT("Save and quit"), DISCONNECT("Disconnect");
 
         final String label;
 
@@ -24,8 +24,9 @@ final class UpstreamNativeSessionMenu {
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativePlayerMenu players;
     private Action pending, confirming;
+    private UpstreamLinkedFrameLog frameLog;
     private int selected;
-    private boolean opened, multiplayer, hosting, confirmFocus;
+    private boolean opened, multiplayer, hosting, confirmFocus, showingAdvanced;
     private String notice = "";
 
     UpstreamNativeSessionMenu() {
@@ -45,6 +46,7 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.CHAT);
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
+            if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
         } else {
             actions.add(Action.SAVE);
@@ -58,18 +60,23 @@ final class UpstreamNativeSessionMenu {
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
             if (hosting) actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
+            if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
         }
         selected = 0;
         notice = "";
         confirming = pending = null;
-        confirmFocus = false;
+        confirmFocus = showingAdvanced = false;
         players.close();
         opened = true;
     }
 
     boolean open() {
         return opened;
+    }
+
+    void frameLog(UpstreamLinkedFrameLog log) {
+        frameLog = log;
     }
 
     void notice(String message) {
@@ -84,7 +91,7 @@ final class UpstreamNativeSessionMenu {
 
     void close() {
         confirming = pending = null;
-        confirmFocus = false;
+        confirmFocus = showingAdvanced = false;
         players.close();
         opened = false;
     }
@@ -100,6 +107,13 @@ final class UpstreamNativeSessionMenu {
     void input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
+        if (showingAdvanced) {
+            if (back) showingAdvanced = false;
+            else if ((pressed & 1) != 0 || touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + 24) {
+                frameLog.toggle();
+            }
+            return;
+        }
         if (players.open()) {
             players.input(pressed, touch);
             return;
@@ -154,6 +168,10 @@ final class UpstreamNativeSessionMenu {
                 confirmFocus = false;
             }
             case PLAYERS -> players.show();
+            case ADVANCED -> {
+                showingAdvanced = true;
+                System.out.println("UPSTREAM_NATIVE_ADVANCED frame_cadence=" + frameLog.enabled());
+            }
             default -> finish(action);
         }
     }
@@ -166,6 +184,12 @@ final class UpstreamNativeSessionMenu {
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
         if (players.open()) {
             players.draw(target);
+            return;
+        }
+        if (showingAdvanced) {
+            target.linkedSession(List.of("Frame cadence / " + (frameLog.enabled() ? "On" : "Off"),
+                    UpstreamLinkedFrameLog.fileName),
+                "Advanced", frameLog.notice(), 0, false, false, "", false, 1);
             return;
         }
         int start = selected / pageSize * pageSize;
