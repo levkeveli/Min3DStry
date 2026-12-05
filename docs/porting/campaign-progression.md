@@ -624,6 +624,22 @@ asserts the generic saves are not treated as sector remaps. It then launches the
 sector, wave and `150x250` world are restored. The graphical startup uses the
 same stock sector world context when resuming actual PC campaign saves.
 
+## Native sector selection and launch
+
+The native Session Planets route opens a focusable list of campaign slots on
+the lower screen. Select a slot with A or tap it, then confirm whether to
+resume or launch. B or the Back footer returns to the list with the sector
+still selected. Planet Map opens the stock globe on the top screen with its
+actions below. Use the Circle Pad to rotate it or return to Sector list to
+choose without aiming at the globe.
+
+For a departure from a different sector, the lower screen shows the source
+and destination. Review the stock loadout, required and available items,
+and cargo before confirming Launch. Cargo edits are staged until Apply
+cargo. Returning from the launch confirmation keeps the selection and
+does not spend resources. The existing campaign save and world generation
+paths consume the confirmed stock loadout.
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,
