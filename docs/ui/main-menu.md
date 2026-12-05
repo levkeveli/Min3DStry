@@ -96,7 +96,7 @@ python3 tools/verify_upstream_hosted_world.py --rom upstream-probe.3dsx \
 | --- | --- |
 | ![Host Game in the bottom Session menu](evidence/native-default-startup/default-host-session.png) | ![The PC player's conveyor in both linked world views](evidence/native-default-startup/default-host-world.png) |
 
-The [current startup build](https://github.com/levkeveli/Min3DStry/actions/runs/47559187098)
+The [integrated startup build](https://github.com/levkeveli/Min3DStry/actions/runs/47559187098)
 at runtime revision `0088127ee39a4894f130cb6a812c89c449dcb39b` repeated both marker-free
 replays on New 3DS Azahar with the merged Controls changes and focus-reset code.
 Stock Java reopened the offline save. The live replay rejected an empty address,
