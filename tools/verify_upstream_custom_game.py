@@ -48,11 +48,13 @@ def verify(model: str, rom: Path, azahar: str, config: Path, log: Path, output: 
     if any(save.with_name("maps").glob("*.msav")):
         raise RuntimeError("Use an Azahar SD directory without user maps for the stock catalog test")
     backup = save.with_name(f"{save.name}-backup.msav")
-    backups = {p: p.read_bytes() if p.is_file() else None for p in (config, save, backup)}
+    legacy = save.with_name("legacy-view.txt")
+    backups = {p: p.read_bytes() if p.is_file() else None for p in (config, save, backup, legacy)}
     save.parent.mkdir(parents=True, exist_ok=True)
     save.unlink(missing_ok=True)
     backup.unlink(missing_ok=True)
     try:
+        sp.az.stage_legacy_controls(save.parents[2])
         game_fps = {}
         for resume in (False, True):
             stage = "resume" if resume else "play"
