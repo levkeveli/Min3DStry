@@ -91,17 +91,17 @@ def replay_named_save(args):
         shutil.copyfile(fixture, app / "saves/0.msav")
 
     def verify_input(log, proc, rpc, output):
-        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SAVE_NAME open=true", 80)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SAVE_NAME open=true", 100)
         capture(rpc, output / "save-name-keyboard.png", (42, 306), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_NAMED_SAVE file=1\.msav\b", 65)
         sp._wait_for_log(log, proc, r"(?s)UPSTREAM_NATIVE_NAMED_SAVE file=1\.msav.*?UPSTREAM_SP_SAVED path=.*?/saves/1\.msav", 55)
 
-    buttons = {76: sp.KEY_START, 83: sp.KEY_UP, 90: sp.KEY_UP, 97: sp.KEY_UP,
-               104: sp.KEY_A, 114: sp.KEY_B, 122: sp.KEY_A,
-               152: sp.KEY_DOWN, 159: sp.KEY_DOWN, 166: sp.KEY_A,
-               173: sp.KEY_RIGHT, 180: sp.KEY_A, 192: sp.KEY_B}
-    taps = {130: (272, 118), 135: (112, 118), 140: (80, 118), 146: (260, 224)}
-    replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=201,
+    buttons = {44: sp.KEY_START, 51: sp.KEY_UP, 58: sp.KEY_UP, 65: sp.KEY_UP,
+               72: sp.KEY_A, 84: sp.KEY_B, 92: sp.KEY_A,
+               125: sp.KEY_DOWN, 132: sp.KEY_DOWN, 139: sp.KEY_A,
+               146: sp.KEY_RIGHT, 153: sp.KEY_A, 164: sp.KEY_B}
+    taps = {100: (272, 118), 105: (112, 118), 110: (80, 118), 116: (260, 224)}
+    replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=176,
                         native_layout=True, prepare_sd=prepare_sd, verify_input=verify_input,
                         offline_ready=r"UPSTREAM_LINKED_WORLD_READY", read_stock=verify_default_stock_save)
     saves = virtual_sd / "saves"
