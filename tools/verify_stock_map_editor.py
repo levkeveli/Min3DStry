@@ -6,12 +6,28 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 
 from campaign_settings_fixture import stock_console
-from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
+
+
+def capture_editor_keyboard(rpc, destination, timeout):
+    # Sample the inside of all ten top-row key cells, in native stacked mode.
+    keys = tuple((42 + 32 * column, 306) for column in range(10))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        screenshot = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(screenshot, keys)
+        if (colors["width"], colors["height"]) == (400, 480) and all(
+            pixel == (38, 45, 52) for pixel in colors["samples"].values()
+        ):
+            destination.write_bytes(screenshot)
+            return
+        time.sleep(0.3)
+    raise AssertionError("The editor keyboard did not appear on the bottom screen")
 
 
 def compare_stock(args, exported, x, y, original, replacement):
@@ -87,9 +103,7 @@ def replay(args, model, azahar, config, log):
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
             (output / "edited.png").write_bytes(rpc.screenshot())
             if args.native_ui:
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
-                capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false", 30)
+                capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
