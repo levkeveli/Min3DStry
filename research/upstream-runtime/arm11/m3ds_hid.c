@@ -2,9 +2,29 @@
 
 static M3dsHidFrame current;
 static int32_t last_touch = -1;
+static aptHookCookie focus_hook;
+static bool focus_hook_installed, focus_interrupted;
+static u32 focus_epoch, held_before_focus;
+static bool wait_for_pad, wait_for_stick;
+
+static void on_focus_event(APT_HookType event, void *param) {
+    (void)param;
+    if (event == APTHOOK_ONSUSPEND || event == APTHOOK_ONSLEEP) focus_interrupted = true;
+}
+
+static circlePosition fresh_stick(circlePosition axes, bool *waiting) {
+    if (!*waiting) return axes;
+    // Wait for a centered stick before accepting another camera or movement input.
+    *waiting = axes.dx * axes.dx + axes.dy * axes.dy > 12 * 12;
+    return (circlePosition){0, 0};
+}
 
 const M3dsHidFrame *m3ds_hid_sample(void) {
     current = (M3dsHidFrame){.touch = -1};
+    if (!focus_hook_installed) {
+        aptHook(&focus_hook, on_focus_event, NULL);
+        focus_hook_installed = true;
+    }
     if (!aptMainLoop()) {
         last_touch = -1;
         return NULL;
@@ -16,6 +36,23 @@ const M3dsHidFrame *m3ds_hid_sample(void) {
     current.released = hidKeysUp();
     hidCircleRead(&current.pad);
     hidCstickRead(&current.stick);
+    if (focus_interrupted) {
+        focus_interrupted = false;
+        focus_epoch++;
+        held_before_focus = current.held;
+        wait_for_pad = wait_for_stick = true;
+        last_touch = -1;
+        current.held = current.pressed = current.released = 0;
+        static const char event[] = "UPSTREAM_NATIVE_HID_FOCUS_RESET\n";
+        svcOutputDebugString(event, sizeof(event) - 1);
+    } else {
+        current.pressed &= ~held_before_focus;
+        current.released &= ~held_before_focus;
+        held_before_focus &= current.held;
+        current.held &= ~held_before_focus;
+    }
+    current.pad = fresh_stick(current.pad, &wait_for_pad);
+    current.stick = fresh_stick(current.stick, &wait_for_stick);
     if (current.held & KEY_TOUCH) {
         touchPosition touch;
         hidTouchRead(&touch);
@@ -40,6 +77,10 @@ int32_t m3ds_hid_pressed(void) {
 
 int32_t m3ds_hid_released(void) {
     return (int32_t)current.released;
+}
+
+int32_t m3ds_hid_focus_epoch(void) {
+    return (int32_t)focus_epoch;
 }
 
 uint8_t m3ds_hid_pack_axis(int value) {

@@ -244,8 +244,8 @@ public final class UpstreamStockMapEditorReference {
 
         editor.beginStroke(EditorTool.pencil, 4, 10, Blocks.sand);
         editor.moveStroke(12, 10);
-        if (!editor.finishStroke(true) || editor.tile(8, 10).floor() != Blocks.sand) {
-            throw new AssertionError("Stock pencil interpolates a gap in touch samples");
+        if (!editor.finishStroke(false) || editor.tile(8, 10).floor() != Blocks.sand) {
+            throw new AssertionError("Interrupted pencil retains interpolated paint");
         }
         editor.undo();
         if (editor.tile(4, 10).floor() != Blocks.stone || editor.tile(12, 10).floor() != Blocks.stone) {
