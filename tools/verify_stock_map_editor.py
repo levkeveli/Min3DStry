@@ -157,9 +157,9 @@ def replay(args, model, azahar, config, log):
             del buttons[128], buttons[143], taps[136], taps[152], taps[164]
             buttons.update({142: 1 << 4, 197: sp.KEY_B, 211: 1 << 4, 225: sp.KEY_X,
                             232: sp.KEY_B, 239: 1 << 4, 260: sp.KEY_B, 274: sp.KEY_B, 289: sp.KEY_A})
-            taps.update({128: (160, 188), 135: (160, 138), 149: (160, 112), 156: (240, 125),
+            taps.update({128: (160, 188), 135: (160, 112), 149: (160, 112), 156: (240, 125),
                          163: (160, 138), 170: (160, 86), 177: (138, 224), 184: (80, 80),
-                         190: (260, 224), 204: (160, 138), 218: (160, 86), 246: (160, 138),
+                         190: (260, 224), 204: (160, 112), 218: (160, 86), 246: (160, 138),
                          253: (240, 125), 267: (160, 58), 282: (160, 190), 298: (160, 112),
                          310: (160, 190)})
             delay += 146
@@ -244,7 +244,13 @@ def replay(args, model, azahar, config, log):
                 if args.native_waves:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=27", 28)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 125)
-                    capture(rpc, output / "wave-graph.png", (160, 357), 6)
+                    graph = output / "wave-graph.png"
+                    capture(rpc, graph, (49, 271), 6)
+                    plot = [(x, y) for y in range(300, 390, 2) for x in range(54, 346, 2)]
+                    colors = sp.az.inspect_png(graph.read_bytes(), plot)["samples"]
+                    peaks = {x for (x, y), color in colors.items() if color == (250, 213, 107) and y < 335}
+                    if len(peaks) < 8:
+                        raise AssertionError("Imported wave groups did not draw visible peaks")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
                 if args.native_rules:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
