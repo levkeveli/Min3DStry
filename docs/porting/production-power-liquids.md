@@ -116,13 +116,9 @@ acceptance run. Keyed consumer and generator bars use the same stock
 
 ## Remaining Scope for Issue #39
 
-Software scope is closed. The two remaining items need physical New Nintendo
-3DS/2DS hardware and are tracked in
-[hardware-test-queue.md](../hardware-test-queue.md); they do not gate the
-software gauge:
-
-- Reduce the ARM11 footprint within the Old 3DS XL (`64 MiB` AppMem) budget.
-- Verify production, power and liquid execution on physical New Nintendo 3DS/2DS hardware.
+Software scope is closed. Physical New Nintendo 3DS/2DS verification of
+production, power and liquid execution is tracked in the
+[hardware test queue](../hardware-test-queue.md).
 
 ## Stock display preferences
 
@@ -141,11 +137,11 @@ toggles the outline. Build previews, modal panels and other teams' units
 do not use this cursor overlay.
 
 The grouped stock JVM test checks visible and hidden power lasers, the
-allied status icon, and the stock fade. The following replay compares
-two configurations against the same original Glacier save in New 3DS
-Azahar.
+allied status icon, the stock fade, and the allied turret range. The replay
+compares Graphics preferences and the Map range toggle against the same original
+Glacier fixture in New 3DS Azahar.
 
 ```sh
-python3 tools/verify_offline_power_buildings.py --overlays \
+python3 tools/verify_offline_power_buildings.py --overlays --ranges \
   --rom upstream-probe.3dsx --server server-release.jar --output graphics-overlays
 ```

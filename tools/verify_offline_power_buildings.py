@@ -162,15 +162,15 @@ def create_display_fixture(args):
     return work / "config/saves/overlays.msav"
 
 
-def verify_display_overlays(args, azahar, save):
+def verify_display_overlays(args, azahar, save, paths):
     # v160.8 Arc Settings writes a count, UTF keys, then typed values.
     def preferences(show):
         return (struct.pack(">IH", 2, len("blockstatus")) + b"blockstatus"
                 + struct.pack(">BBH", 0, int(show), len("lasersopacity")) + b"lasersopacity"
                 + struct.pack(">Bi", 1, 100 if show else 0))
 
-    before = capture(args.output / "hidden", "new3ds", save, args.rom, azahar, settings=preferences(False))
-    after = capture(args.output / "shown", "new3ds", save, args.rom, azahar, settings=preferences(True))
+    before = capture(args.output / "hidden", "new3ds", save, args.rom, azahar, settings=preferences(False), paths=paths)
+    after = capture(args.output / "shown", "new3ds", save, args.rom, azahar, settings=preferences(True), paths=paths)
     regions = {"status": (190, 150), "power": (90, 140)}
     for name, (x, y) in regions.items():
         points = tuple((x + dx, y + dy) for dx in range(-5, 6) for dy in range(-5, 6))
@@ -182,7 +182,7 @@ def verify_display_overlays(args, azahar, save):
         print(f"UPSTREAM_STOCK_GRAPHICS_OVERLAY_PIXELS {name}={changed}", flush=True)
 
 
-def verify_range_options(args, azahar, save):
+def verify_range_options(args, azahar, save, paths):
     out = args.output / "range-options"
     sd = (out / "sdmc").resolve()
     app = sd / "3ds/min3dstry"
@@ -195,7 +195,7 @@ def verify_range_options(args, azahar, save):
         55: singleplayer.KEY_SELECT | (1 << 9), 80: singleplayer.KEY_SELECT,
         89: singleplayer.KEY_Y, 108: singleplayer.KEY_B, 117: singleplayer.KEY_B,
     }, taps={67: (136, 128), 98: (160, 195)})
-    config, log = az.resolve_azahar_paths(azahar)
+    config, log = paths
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
     proc = rpc = None
     try:
@@ -249,17 +249,21 @@ def main():
     parser.add_argument("--fixture", type=Path, help="An existing directory of stock fixture saves")
     parser.add_argument("--live", action="store_true", help="Also verify power graphics in a stock-server session")
     parser.add_argument("--overlays", action="store_true", help="Compare stock status and connection settings")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory for overlay replays")
     parser.add_argument("--ranges", action="store_true", help="Compare the stock Duo range before and after Map options")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     azahar = az.resolve_azahar_bin(args.azahar)
     args.output.mkdir(parents=True)
     if args.overlays or args.ranges:
+        paths = az.resolve_azahar_paths(azahar)
+        if args.portable_profile is not None:
+            paths = (args.portable_profile / "config/qt-config.ini", args.portable_profile / "log/azahar_log.txt")
         save = create_display_fixture(args)
         if args.overlays:
-            verify_display_overlays(args, azahar, save)
+            verify_display_overlays(args, azahar, save, paths)
         if args.ranges:
-            verify_range_options(args, azahar, save)
+            verify_range_options(args, azahar, save, paths)
         return
     fixture = args.fixture or create_fixtures(args, args.output / "stock-server")
     for model in ("new3ds",):
