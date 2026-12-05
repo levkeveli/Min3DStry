@@ -64,8 +64,8 @@ map, stock server JAR and Azahar to reproduce the result.
 
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
-The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. New 3DS emulator and physical input verification
+The replay script's `--native-ui` option opens Editor by touch from the title
+and tests bottom-screen author editing and stock Java readback. New 3DS emulator and physical input verification
 for the native session are pending. Map selection, remaining map-info forms,
 additional stock tools, brush controls, resizing, generation and playtesting
 remain open.

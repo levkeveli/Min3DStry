@@ -9,6 +9,7 @@ from pathlib import Path
 
 import verify_upstream_singleplayer as sp
 from verify_native_linked_camera import capture
+from verify_stock_command_orders import replay as replay_stock_client
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
@@ -23,6 +24,115 @@ def stock_tick(server, log, marker):
     stock_command(server, log, "js (() => {" + js + "})()", marker + r"\d+")
     lines = log.read_text(encoding="utf-8", errors="replace")
     return int(re.search(re.escape(marker) + r"(\d+)", lines).group(1))
+
+
+def replay_title_address(args, *, native_navigation=False):
+    fixture_server, fixture_log = stock_session(args, args.output / "title-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save native-title", r"Saved to .*native-title\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "title-fixture/config/saves/native-title.msav"
+
+    def verify_join(log, proc, rpc, output):
+        if native_navigation:
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TITLE_MENU options=6 pages=1", 70)
+            time.sleep(1)
+            title = rpc.screenshot(res_scale=1)
+            colors = sp.az.inspect_png(title)
+            if colors["bottom_distinct_colors"] < 5 or colors["top_distinct_colors"] > 2:
+                raise AssertionError("The title menu must render its controls only on the lower screen")
+            (output / "native-title-menu.png").write_bytes(title)
+        first = r"UPSTREAM_SERVER_ADDRESS status="
+        sp._wait_for_log(log, proc, first + "opened", 110)
+        time.sleep(1)
+        shot = rpc.screenshot(res_scale=1)
+        if sp.az.inspect_png(shot)["bottom_distinct_colors"] < 5:
+            raise AssertionError("The native title keyboard did not render on the bottom screen")
+        (output / "native-address-keyboard.png").write_bytes(shot)
+        trace = sp._wait_for_log(log, proc, first + "confirmed", 135)
+        states = re.findall(first + r"(\w+)", trace)
+        if states != ["opened", "invalid", "canceled", "opened", "confirmed"]:
+            raise AssertionError(f"Unexpected address-entry sequence: {states}")
+        if native_navigation:
+            actions = re.findall(r"UPSTREAM_NATIVE_TITLE_ACTION row=(\d+) input=(touch|button)", trace)
+            if actions != [("0", "button"), ("1", "touch"), ("0", "button"), ("0", "touch")]:
+                raise AssertionError(f"The title tap should choose Join even with Campaign focused: {actions}")
+
+    def digit_key(digit):
+        return (16 + 32 * ((int(digit) - 1) % 10), 80)
+
+    buttons = {24: sp.KEY_A, 33: sp.KEY_DOWN, 42: sp.KEY_A, 55: sp.KEY_A,
+               63: sp.KEY_A, 73: sp.KEY_B, 82: sp.KEY_A, 205: sp.KEY_START,
+               213: sp.KEY_UP, 221: sp.KEY_A}
+    taps = {91 + index * 4: (240, 188) if key == "." else digit_key(key)
+            for index, key in enumerate("127.0.0.1")}
+    # Switch to symbols for the colon, then back for the explicit TCP port.
+    taps.update({131: (60, 224), 135: (304, 116), 139: (60, 224),
+                 170: (260, 224), 229: (240, 125)})
+    taps.update({145 + index * 4: digit_key(key) for index, key in enumerate(str(args.port))})
+    if native_navigation:
+        for timestamp in (33, 42, 82):
+            del buttons[timestamp]
+        taps.update({42: (160, 91), 82: (160, 66)})
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=248,
+                        verify_join=verify_join,
+                        verify_input=lambda log, proc, rpc, output: capture(rpc, output / "native-address-joined.png"),
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        read_stock=lambda server, log: stock_tick(server, log, "STOCK_NATIVE_TITLE_JOIN_TICK="),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] New 3DS title keyboard rejected empty input, canceled, and joined stock v160.8", flush=True)
+
+
+def replay_chat(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "chat-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save native-chat", r"Saved to .*native-chat\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "chat-fixture/config/saves/native-chat.msav"
+
+    def prepare_server(server, log):
+        script = """
+            const ChatFilter = Packages.mindustry.net.Administration.ChatFilter;
+            Vars.netServer.admins.addChatFilter(new ChatFilter({
+                filter: function(player, message) {
+                    if (String(player.name) === "Min3DStry ARM11" && String(message) === "a")
+                        Log.info("STOCK_NATIVE_CHAT_FILTER accepted=a");
+                    return message;
+                }
+            }));
+            Events.on(EventType.PlayerJoin, cons(event => Call.sendMessage("[accent]Stock replay notice")));
+            return "STOCK_NATIVE_CHAT_READY";
+        """
+        stock_command(server, log, "js (() => { " + " ".join(script.splitlines()) + " })()",
+                      r"STOCK_NATIVE_CHAT_READY")
+
+    def verify_chat(log, process, rpc, output):
+        sp._wait_for_log(log, process, r"UPSTREAM_LIVE_CHAT_RECEIVED source=server chars=[1-9]\d*", 35)
+        sp._wait_for_log(log, process, r"UPSTREAM_NATIVE_SESSION open=true live=true paused=false", 85)
+        # Allow the movie to open the seeded history row and then enter the Team composer.
+        time.sleep(20)
+        (output / "native-chat-history.png").write_bytes(rpc.screenshot(res_scale=1))
+        time.sleep(24)
+        (output / "native-team-keyboard.png").write_bytes(rpc.screenshot(res_scale=1))
+        trace = sp._wait_for_log(log, process, r"UPSTREAM_LIVE_CHAT_SENT chars=4\b", 65)
+        sends = re.findall(r"UPSTREAM_LIVE_CHAT_SENT chars=(\d+)", trace)
+        if sends != ["4"]:
+            raise AssertionError(f"Canceled composition must stay local. Observed sends: {sends}")
+        sp._wait_for_log(log, process, r"UPSTREAM_LIVE_CHAT_SENT chars=4\b[\s\S]+?"
+                         r"UPSTREAM_LIVE_CHAT_RECEIVED source=player\b", 35)
+
+    taps = {62: (160, 91), 71: (160, 117), 86: (160, 66), 94: (160, 92), 101: (16, 152),
+            115: (160, 92), 122: (16, 152), 129: (260, 224), 166: (240, 125)}
+    buttons = {0: sp.KEY_X, 55: sp.KEY_START, 79: sp.KEY_B, 108: sp.KEY_B, 137: sp.KEY_B,
+               145: sp.KEY_START, 152: sp.KEY_UP, 159: sp.KEY_A}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=185,
+                        verify_input=verify_chat, prepare_server=prepare_server,
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        read_stock=lambda server, log: wait_for(log, server, r"STOCK_NATIVE_CHAT_FILTER accepted=a", 12),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] New 3DS native Team chat reached the stock server and canceled composition sent nothing", flush=True)
 
 
 def replay(args):
@@ -110,10 +220,22 @@ def main():
     parser.add_argument("--port", type=int, default=16675)
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
+    mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
+    mode.add_argument("--native-title-navigation", action="store_true",
+                      help="Use the lower-screen titles and keyboard to join a stock server")
     args = parser.parse_args()
     if args.server:
         args.server = args.server.resolve()
-    replay(args)
+    if (args.native_chat or args.native_title_address or args.native_title_navigation) and not args.server:
+        parser.error("The chat and title-address replays require --server")
+    if args.native_chat:
+        replay_chat(args)
+    elif args.native_title_address or args.native_title_navigation:
+        replay_title_address(args, native_navigation=args.native_title_navigation)
+    else:
+        replay(args)
 
 
 if __name__ == "__main__":

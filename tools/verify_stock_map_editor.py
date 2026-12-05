@@ -70,12 +70,11 @@ def replay(args, model, azahar, config, log):
     movie = output / "editor.ctm"
     if args.native_ui:
         (root / "native-view.txt").touch()
-        write_movie(movie, model, seconds=174,
-                    buttons={0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X,
-                             83: sp.KEY_Y, 95: sp.KEY_START, 128: sp.KEY_B, 143: sp.KEY_A},
-                    button_durations={0: 24},
-                    taps={101: (160, 86), 106: (160, 112), 114: (75, 80), 121: (260, 224),
-                          136: (160, 190), 152: (160, 112), 164: (160, 190)})
+        write_movie(movie, model, seconds=196,
+                    buttons={62: 1 << 8, 71: sp.KEY_A, 87: sp.KEY_X, 101: sp.KEY_Y,
+                             113: sp.KEY_START, 146: sp.KEY_B, 161: sp.KEY_A},
+                    taps={34: (160, 118), 119: (160, 86), 124: (160, 112), 132: (75, 80),
+                          139: (260, 224), 154: (160, 190), 170: (160, 112), 182: (160, 190)})
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -94,6 +93,8 @@ def replay(args, model, azahar, config, log):
                           encoding="utf-8")
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         try:
+            if args.native_ui:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
@@ -137,12 +138,17 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     args = parser.parse_args()
     azahar = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
     for model in args.model or ("new3ds",):
         replay(args, model, azahar, config, log)
 
