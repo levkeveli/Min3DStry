@@ -742,6 +742,13 @@ live sessions. When the desktop build shader is unavailable, it composites
 the original core sprites with the current build progress as alpha. The
 renderer JVM test checks the pad and arrows in the packaged atlas.
 
+The [first takeoff-visual replay](https://github.com/levkeveli/Min3DStry/actions/runs/47553577014)
+captured the charge and liftoff, then hit the GPU command-buffer limit as the
+camera zoomed out. The linked renderer now checks the live libctru command
+buffer alongside its geometry budget and submits work to the same screen
+target before either buffer fills. Pass `--verify-command-budget` to require
+this path to run during the New 3DS launch replay.
+
 The latest native visual and PC connection results remain tracked in
 [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 

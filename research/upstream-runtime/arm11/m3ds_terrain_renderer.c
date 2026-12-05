@@ -416,13 +416,23 @@ static bool recycle_world_pass(void) {
 static bool reserve_geometry(unsigned objects) {
     if (!frame_open) return false;
     if (!linked_world) return true;
-    if (world_geometry + objects > world_geometry_limit) {
+    u32 command_words, used_words;
+    GPUCMD_GetBuffer(NULL, &command_words, &used_words);
+    // State changes and immediate quads can fill the command buffer before the vertex buffer.
+    // Leave room for the pending Citro2D batch, the next draw and the frame-end commands.
+    bool commands_full = used_words >= command_words - command_words / 4;
+    if (commands_full || world_geometry + objects > world_geometry_limit) {
         if (!recycle_world_pass()) return false;
-        static bool reported;
-        if (!reported) {
+        static bool reported_commands, reported_geometry;
+        if (commands_full && !reported_commands) {
+            static const char record[] = "UPSTREAM_LINKED_WORLD_COMMANDS buffer=retired\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported_commands = true;
+        }
+        if (!commands_full && !reported_geometry) {
             static const char record[] = "UPSTREAM_LINKED_WORLD_BATCH buffer=retired\n";
             svcOutputDebugString(record, sizeof(record) - 1);
-            reported = true;
+            reported_geometry = true;
         }
     }
     world_geometry += objects;
@@ -1045,8 +1055,6 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
     // The screen framebuffer stores the screen axes in reverse order.
     C3D_Mtx projection;
     Mtx_OrthoTilt(&projection, 0, world_target->frameBuf.height, world_target->frameBuf.width, 0, 1, -1, true);
-    set_world_blend(blend_mode);
-    set_world_mix(0, 0);
     static const int triangles[2][3] = {{0, 1, 2}, {2, 3, 0}};
     int pieces = 0;
     for (int i = 0; i < 2; i++) {
@@ -1061,8 +1069,11 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
                 M3DS_QuadVertex polygon[M3DS_QUAD_MAX_VERTICES];
                 int count = m3ds_quad_clip_triangle(tri, polygon, x, y, x + WORLD_ATLAS_TILE, y + WORLD_ATLAS_TILE);
                 if (count < 3) continue;
+                if (!reserve_geometry(1)) return 0;
                 C2D_SpriteSheet atlas = get_world_texture(page, tile_x, tile_y);
                 if (!atlas) return 0;
+                set_world_blend(blend_mode);
+                set_world_mix(0, 0);
                 draw_quad_piece(C2D_SpriteSheetGetImage(atlas, 0).tex, polygon, count, x, y, mix, &projection);
                 pieces++;
             }
@@ -1092,6 +1103,7 @@ int32_t m3ds_terrain_draw_canvas_quad(int32_t id, int32_t revision, int32_t widt
     int status = read_quad_vertices(vertices + offset, width, height, corners, &mix, true);
     if (status < 0) return 1;
     if (status == 0) return skip_unsupported_quad();
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -1125,6 +1137,7 @@ int32_t m3ds_terrain_draw_logic_display(int32_t id, int32_t revision, int32_t wi
     int status = read_quad_vertices(vertices + offset, width, height, corners, &mix, false);
     if (status < 0) return 1;
     if (status == 0) return skip_unsupported_quad();
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);

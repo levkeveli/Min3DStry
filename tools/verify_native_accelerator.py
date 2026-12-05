@@ -87,6 +87,8 @@ def execute(args):
             raise AssertionError("Expected exactly one launch to a different sector")
         if args.verify_clouds and "UPSTREAM_WEATHER_TEXTURE name=clouds" not in arrival:
             raise AssertionError("The stock launch cloud texture was not loaded during the flight")
+        if args.verify_command_budget and "UPSTREAM_LINKED_WORLD_COMMANDS buffer=retired" not in arrival:
+            raise AssertionError("The launch replay did not exercise retirement of the GPU command buffer")
         sp._wait_for_log(log, emulator, r"(?s)UPSTREAM_ACCELERATOR_ARRIVAL.*?UPSTREAM_SP_READY", 30)
         deadline = time.monotonic() + 12
         while True:
@@ -159,6 +161,7 @@ def main():
                         help="Keep the unmodified graphical PC client connected across the launch")
     parser.add_argument("--verify-visuals", action="store_true")
     parser.add_argument("--verify-clouds", action="store_true")
+    parser.add_argument("--verify-command-budget", action="store_true")
     args = parser.parse_args()
     if args.desktop_jar:
         with args.desktop_jar.open("rb") as stream:
