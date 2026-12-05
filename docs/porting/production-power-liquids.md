@@ -145,3 +145,26 @@ Glacier fixture in New 3DS Azahar.
 python3 tools/verify_offline_power_buildings.py --overlays --ranges \
   --rom upstream-probe.3dsx --server server-release.jar --output graphics-overlays
 ```
+
+### New 3DS overlay replay
+
+The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47537295828)
+compiled revision `7db3da366a3edf2ae965319d2b6e4aac8783f8a2`. New 3DS Azahar
+used ROM SHA-256 `dfbe1d4a6d2ee254d6320a633eabe5ee09ed342c66f9f1b74891cc1ab5c01dff`.
+The linked World views showed the status diamond and the stock node link with
+their settings enabled. With the same Glacier save and the settings disabled,
+the linked views omitted both overlays. The top-screen samples changed by
+108 pixels at the status marker and 44 pixels along the power link.
+
+| Overlays disabled | Overlays enabled |
+| --- | --- |
+| ![Stock Glacier with both overlays disabled](evidence/native-graphics-overlays/overlays-hidden.png) | ![Stock status markers and node link on both world views](evidence/native-graphics-overlays/overlays-shown.png) |
+
+At 0.5×, the replay selected the allied Duo by touch, opened Map Options,
+and disabled **Turret ranges** by touch. Returning to World held the same
+zoom and camera, and the projected range outline cleared. The sampled arc
+contained 528 changed pixels. The SD settings file recorded the disabled value.
+
+| Selected Duo at 0.5× | Map Options after disabling | World with the range hidden |
+| --- | --- | --- |
+| ![Visible stock Duo range on both linked views](evidence/native-graphics-overlays/range-shown.png) | ![Bottom-screen option shows Turret ranges hidden](evidence/native-graphics-overlays/range-toggle.png) | ![The same part of Glacier without the range outline](evidence/native-graphics-overlays/range-hidden.png) |
