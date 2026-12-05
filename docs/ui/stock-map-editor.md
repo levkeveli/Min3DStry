@@ -95,6 +95,8 @@ verification and the remaining editor workflows are tracked separately.
 Use `--native-tools` to choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
+The host fixture checks that the Reset 1x header sits outside the editable
+canvas and that the first pixel row below the header still picks a tile.
 Use `--native-overview` to replay independent zoom, View and Reset 1x in the
 same run. The [New 3DS overview build](https://github.com/levkeveli/Min3DStry/actions/runs/47430352856)
 logged opening the overview at its independent 1× zoom while the canvas was
