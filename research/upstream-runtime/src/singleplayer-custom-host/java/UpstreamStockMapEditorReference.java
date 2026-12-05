@@ -59,6 +59,15 @@ public final class UpstreamStockMapEditorReference {
             if (legacyFilters.open() || !originalFilters.equals(editor.tags.get("genfilters"))) {
                 throw new AssertionError("Close the filter form without rewriting the legacy tag");
             }
+            String stockRules = editor.tags.get("rules");
+            var stockObjectives = new UpstreamNativeEditorObjectives(editor, () -> {
+                throw new AssertionError("Opening the legacy Glacier objective panel changed the map");
+            });
+            if (!stockObjectives.show()) throw new AssertionError("Open objectives from the original rules");
+            stockObjectives.input(2, -1);
+            if (stockObjectives.open() || !stockRules.equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Close the legacy objective panel without rewriting the rules");
+            }
             int x = map.width / 2, y = map.height / 2;
             var original = editor.tile(x, y).floor();
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
@@ -387,6 +396,15 @@ public final class UpstreamStockMapEditorReference {
     }
 
     private static void verifyWaveEditing(Arm11MapEditor editor) {
+        String stockRules = editor.tags.get("rules");
+        var legacy = new UpstreamNativeEditorWaves(editor, () -> {
+            throw new AssertionError("Opening Glacier's rules must not alter the map");
+        });
+        if (!legacy.show()) throw new AssertionError("Open Glacier's original stock rule tag");
+        legacy.input(2, -1);
+        if (legacy.open() || !stockRules.equals(editor.tags.get("rules"))) {
+            throw new AssertionError("Back must preserve the legacy stock metadata");
+        }
         String initial = "{\"waves\":true,\"lighting\":true,\"spawns\":[{\"type\":\"dagger\"}]}";
         editor.tags.put("rules", initial);
         Vars.state.rules.waves = Vars.state.rules.lighting = true;
