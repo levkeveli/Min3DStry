@@ -4,9 +4,9 @@
 import argparse
 from pathlib import Path
 import shutil
+import time
 
 from campaign_settings_fixture import stock_console
-from verify_native_linked_camera import capture
 from verify_upstream_factory_plans import start_server, stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
 import verify_upstream_singleplayer as sp
@@ -61,6 +61,22 @@ def check_stock(args, save):
     stock_console(args.java, args.server, root, " ".join(script.splitlines()), "STOCK_CANVASES_REOPENED")
 
 
+def capture_palette(rpc, destination, size):
+    samples = tuple((218 + col * 36, 303 + row * 18) for row in range(size // 6) for col in range(4))
+    deadline = time.monotonic() + 8
+    while True:
+        png = rpc.screenshot(res_scale=1)
+        info = sp.az.inspect_png(png, samples)
+        palette = info["samples"]
+        if (info["width"], info["height"]) == (400, 480) and len(set(palette.values())) == len(samples):
+            destination.write_bytes(png)
+            return
+        if time.monotonic() >= deadline:
+            destination.write_bytes(png)
+            raise AssertionError(f"Expected every stock {size}×{size} palette color on the lower display")
+        time.sleep(0.15)
+
+
 def replay(args, fixture):
     sd = (args.output / "sdmc").resolve()
     app = sd / "3ds/min3dstry"
@@ -81,9 +97,10 @@ def replay(args, fixture):
         136: (80, 120), 158: (160, 140),
     }
     if args.jpeg:
-        buttons.update({167: 1 << 14, 217: sp.KEY_A, 239: sp.KEY_B, 247: sp.KEY_B, 255: sp.KEY_START})
-        # The isolated SD folder contains the Parent row and settings_backups before incoming.jpeg.
-        taps.update({175: (160, 112), 184: (290, 117), 191: (151, 197), 199: (120, 227),
+        # CTM records the regular PAD service, which does not deliver ZL via New 3DS extended input.
+        buttons.update({217: sp.KEY_A, 239: sp.KEY_B, 247: sp.KEY_B, 255: sp.KEY_START})
+        # This isolated fixture shows incoming.jpeg directly below Parent directory.
+        taps.update({167: (40, 227), 175: (160, 86), 184: (290, 117), 191: (151, 197), 199: (120, 227),
                      207: (160, 86), 231: (280, 227), 266: (160, 86)})
     else:
         buttons.update({190: sp.KEY_B, 198: sp.KEY_B, 206: sp.KEY_START})
@@ -106,11 +123,7 @@ def replay(args, fixture):
         for x, size, length in ((86, 12, 54), (76, 24, 288)):
             sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_CANVAS_OPEN x={x} y=26 size={size}\b", 130)
             image = args.output / f"canvas-{size}.png"
-            capture(rpc, image, (49, 271), 6)
-            bands = tuple((218 + col * 36, 303 + row * 18) for row in range(size // 6) for col in range(4))
-            palette = sp.az.inspect_png(image.read_bytes(), bands)["samples"]
-            if len(set(palette.values())) != len(bands):
-                raise AssertionError(f"Expected every stock {size}×{size} palette color on the lower display")
+            capture_palette(rpc, image, size)
             sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_CANVAS_APPLY x={x} y=26 bytes={length}\b", 110)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_SESSION saved=true", 50)
     finally:

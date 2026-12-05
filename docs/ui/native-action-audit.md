@@ -83,8 +83,16 @@ The [New 3DS Canvas build](https://github.com/levkeveli/Min3DStry/actions/runs/4
 used revision `686b7747` and ROM SHA-256
 `60D754D66F910F0DC622B88EC2CAB879FB17A595D453069CF5E18ABA63A2D991`.
 Stock Java v160.8 read back two edited pixels on the 12×12 Canvas and a pixel
-using palette entry 15 on the 24×24 Large Canvas. Use `--jpeg` with the newer
-ARM11 ROM to also check decoding an imported JPEG and exporting a PNG.
+using palette entry 15 on the 24×24 Large Canvas.
+
+The [native JPEG replay build](https://github.com/levkeveli/Min3DStry/actions/runs/47510351497)
+used revision `703c02be` and ROM SHA-256
+`FBD84799CCB628D1932DD61CD1619305B690F1F9B189C5236733DE1D737D9497`.
+In New 3DS Azahar, the bottom-screen picker imported a JPEG into the Large
+Canvas. The exported 24×24 PNG contained the imported green centre and
+the newly painted pink corner. Unmodified Java v160.8 reopened the native
+save and verified both Canvas sizes and the imported pixels. Use
+`tools/verify_native_canvas_editor.py --jpeg` to reproduce the replay.
 
 ![Stock Canvas with its eight colors](evidence/native-inspect/canvas-small.png)
 ![Stock Large Canvas with its sixteen colors](evidence/native-inspect/canvas-large.png)
