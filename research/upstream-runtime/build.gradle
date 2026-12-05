@@ -100,6 +100,8 @@ def entryPoint = entryPoints[probe]
 def usesMapSources = probe in ['map', 'map-sd']
 def usesSinglePlayerApp = probe in ['singleplayer', 'unified', 'campaign-background']
 def sparseTilePatch = file('patches/sparse-stock-tile-metadata.patch')
+def acceleratorPatch = file('patches/stock-accelerator-launch.patch')
+def acceleratorPath = 'mindustry/world/blocks/campaign/Accelerator.java'
 def databaseStatSources = ['mindustry/world/meta/StatValue.java', 'mindustry/world/meta/StatValues.java']
 def databaseAbilitySources = [
     'Ability', 'ArmorPlateAbility', 'EnergyFieldAbility', 'ForceFieldAbility',
@@ -265,7 +267,7 @@ if (usesRenderedClient) {
 if (usesArcSources || usesExecutor) {
     def stagedClasses = []
     def handheldSources = (usesSinglePlayerApp ? sparseTileSources : []) +
-        (usesRenderedClient ? databaseStatSources + databaseAbilitySources : [])
+        (usesRenderedClient ? databaseStatSources + databaseAbilitySources + [acceleratorPath] : [])
     handheldSources.each { path ->
         def type = path.substring(0, path.length() - '.java'.length())
         stagedClasses.addAll([type + '.class', type + '$*.class'])
@@ -763,7 +765,8 @@ tasks.register('prepareUpstreamProbe') {
         outputs.files(sourceDir.map { dir -> sparseTileSources.collect { dir.file(it) } })
     }
     if (usesRenderedClient) {
-        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources).collect { dir.file(it) } })
+        inputs.file(acceleratorPatch)
+        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources + [acceleratorPath]).collect { dir.file(it) } })
     }
     if (usesWorldStream) {
         outputs.file(networkIoFile)
@@ -1283,6 +1286,14 @@ tasks.register('prepareUpstreamProbe') {
             if (values.count(stockDrillCell) != 1) throw new GradleException('Pinned drill rate display changed')
             values = values.replace(stockDrillCell, 'b.add(drillableRate(block, drillTime, drillMultiplier, size, multipliers))')
             valuesFile.setText(values, 'UTF-8')
+            def accelerator = sourceDir.get().file(acceleratorPath).asFile
+            accelerator.parentFile.mkdirs()
+            accelerator.bytes = readUpstream('core/src/' + acceleratorPath)
+            def stageRoot = sourceDir.get().asFile
+            providers.exec {
+                environment 'GIT_CEILING_DIRECTORIES', stageRoot.parentFile.absolutePath
+                commandLine 'git', '-C', stageRoot, '-c', 'core.autocrlf=false', 'apply', '--no-index', acceleratorPatch
+            }.result.get()
         }
         if (usesSinglePlayerApp) {
             sparseTileSources.each { path ->
