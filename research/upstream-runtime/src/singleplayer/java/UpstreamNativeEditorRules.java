@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.Locale;
 
 import arc.func.Boolc;
 import arc.func.Boolp;
@@ -31,7 +32,10 @@ final class UpstreamNativeEditorRules {
     private static final int pageSize = 6;
     private static final Boolp available = () -> true;
     private enum Section { INDEX, WAVES, BUILDING, UNITS, COMBAT, ENVIRONMENT, TEAMS, PLAYER_TEAM, ENEMY_TEAM,
-        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS, LOADOUT, WEATHER, WEATHER_ENTRY, WEATHER_ADD, PLANET }
+        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS, LOADOUT, WEATHER, WEATHER_ENTRY, WEATHER_ADD, PLANET, SEARCH }
+    private static final Section[] searchable = {
+        Section.WAVES, Section.BUILDING, Section.UNITS, Section.COMBAT, Section.ENVIRONMENT, Section.TEAMS
+    };
     private record Row(String label, Boolp condition, Runnable action) {}
 
     private final Arm11MapEditor editor;
@@ -39,11 +43,11 @@ final class UpstreamNativeEditorRules {
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final ArrayList<Row> rows = new ArrayList<>();
     private Rules draft;
-    private Section section;
+    private Section section, searchedSection;
     private Team team;
     private WeatherEntry weatherEntry;
-    private String baseline, title, notice;
-    private int focus;
+    private String baseline, title, notice, query;
+    private int focus, searchFocus;
     private boolean changed, discard, discardFocused;
 
     UpstreamNativeEditorRules(Arm11MapEditor editor, Runnable edited) {
@@ -62,6 +66,8 @@ final class UpstreamNativeEditorRules {
             baseline = JsonIO.write(draft);
             changed = discard = discardFocused = false;
             notice = "";
+            query = "";
+            searchedSection = null;
             show(Section.INDEX, 0);
             System.out.println("UPSTREAM_NATIVE_EDITOR_RULES_OPEN");
             return true;
@@ -93,7 +99,13 @@ final class UpstreamNativeEditorRules {
     private void show(Section next, int position) {
         section = next;
         rows.clear();
-        title = switch (next) {
+        title = title(next);
+        populate(next);
+        focus = Math.min(position, rows.size() - 1);
+    }
+
+    private String title(Section view) {
+        return switch (view) {
             case INDEX -> "Map rules";
             case WAVES -> "Waves";
             case BUILDING -> "Building and core";
@@ -111,7 +123,11 @@ final class UpstreamNativeEditorRules {
             case WEATHER_ENTRY -> weatherEntry.weather.localizedName + " / Weather";
             case WEATHER_ADD -> "Add weather";
             case PLANET -> "Planet rules";
+            case SEARCH -> "Find a rule";
         };
+    }
+
+    private void populate(Section next) {
         switch (next) {
             case INDEX -> {
                 row("Apply rules", this::apply);
@@ -121,6 +137,7 @@ final class UpstreamNativeEditorRules {
                 row("Combat", () -> show(Section.COMBAT, 0));
                 row("Environment", () -> show(Section.ENVIRONMENT, 0));
                 row("Teams", () -> show(Section.TEAMS, 0));
+                row("Search rules", () -> show(Section.SEARCH, 0));
             }
             case WAVES -> waves();
             case BUILDING -> building();
@@ -129,7 +146,7 @@ final class UpstreamNativeEditorRules {
             case ENVIRONMENT -> environment();
             case TEAMS -> teams();
             case PLAYER_TEAM, ENEMY_TEAM -> chooseTeam();
-            case TEAM_RULES -> teamRules();
+            case TEAM_RULES -> teamRules(draft.teams.get(team));
             case BANNED_BLOCKS -> bannedBlocks();
             case BANNED_UNITS -> bannedUnits();
             case LOADOUT -> loadout();
@@ -137,8 +154,51 @@ final class UpstreamNativeEditorRules {
             case WEATHER_ENTRY -> weatherEntry();
             case WEATHER_ADD -> weatherChoices();
             case PLANET -> planets();
+            case SEARCH -> search();
         }
-        focus = Math.min(position, rows.size() - 1);
+    }
+
+    private void search() {
+        var matches = new ArrayList<Row>();
+        if (!query.isEmpty()) {
+            for (Section source : searchable) {
+                rows.clear();
+                populate(source);
+                addMatches(matches, title(source), source, null);
+            }
+            for (Team candidate : Team.baseTeams) {
+                rows.clear();
+                // Only the field names are needed here. Do not create overrides in the map draft.
+                teamRules(new Rules.TeamRule(candidate));
+                addMatches(matches, candidate.localized(), Section.TEAM_RULES, candidate);
+            }
+        }
+        rows.clear();
+        row(query.isEmpty() ? "Search rules" : "Search  " + query, () ->
+            keyboard.request("Find a rule", query, 80, false, entered -> {
+                query = entered.trim().replaceAll(" +", " ");
+                show(Section.SEARCH, 0);
+                if (!query.isEmpty() && rows.size() == 1) notice = "No matching rules";
+            }));
+        rows.addAll(matches);
+    }
+
+    private void addMatches(ArrayList<Row> matches, String category, Section source, Team candidate) {
+        String normalized = query.toLowerCase(Locale.ROOT);
+        for (int index = 0; index < rows.size(); index++) {
+            String label = rows.get(index).label();
+            int value = label.indexOf("  ");
+            if (value >= 0) label = label.substring(0, value);
+            String name = label + " / " + category;
+            if (!name.toLowerCase(Locale.ROOT).contains(normalized)) continue;
+            int field = index;
+            matches.add(new Row(name, available, () -> {
+                searchedSection = source;
+                searchFocus = focus;
+                if (candidate != null) team = candidate;
+                show(source, field);
+            }));
+        }
     }
 
     private void row(String name, Runnable action) {
@@ -358,8 +418,7 @@ final class UpstreamNativeEditorRules {
         }
     }
 
-    private void teamRules() {
-        var options = draft.teams.get(team);
+    private void teamRules(Rules.TeamRule options) {
         number("Block health", () -> options.blockHealthMultiplier, value -> options.blockHealthMultiplier = value);
         number("Block damage", () -> options.blockDamageMultiplier, value -> options.blockDamageMultiplier = value);
         check("RTS AI", () -> options.rtsAi, value -> options.rtsAi = value, () -> team != draft.defaultTeam);
@@ -480,6 +539,8 @@ final class UpstreamNativeEditorRules {
             });
         }
         row("No planet restrictions", () -> {
+            draft.attributes.clear();
+            draft.env = Vars.defaultEnv;
             draft.planet = Planets.sun;
             changed = true;
             show(Section.ENVIRONMENT, 12);
@@ -508,6 +569,11 @@ final class UpstreamNativeEditorRules {
         if (back) {
             if (section != Section.INDEX) {
                 notice = "";
+                if (section == searchedSection) {
+                    searchedSection = null;
+                    show(Section.SEARCH, searchFocus);
+                    return;
+                }
                 switch (section) {
                     case PLAYER_TEAM, ENEMY_TEAM, TEAM_RULES -> show(Section.TEAMS, 0);
                     case BANNED_BLOCKS -> show(Section.BUILDING, 18);
@@ -515,6 +581,7 @@ final class UpstreamNativeEditorRules {
                     case LOADOUT -> show(Section.BUILDING, 19);
                     case WEATHER, PLANET -> show(Section.ENVIRONMENT, section == Section.WEATHER ? 11 : 12);
                     case WEATHER_ENTRY, WEATHER_ADD -> show(Section.WEATHER, 0);
+                    case SEARCH -> show(Section.INDEX, 7);
                     default -> show(Section.INDEX, section.ordinal());
                 }
             } else if (changed && !baseline.equals(JsonIO.write(draft))) {

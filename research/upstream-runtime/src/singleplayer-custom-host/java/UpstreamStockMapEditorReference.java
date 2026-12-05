@@ -3,6 +3,7 @@ import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.audio.MusicContainer;
 import mindustry.content.Blocks;
+import mindustry.content.Planets;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
 import mindustry.game.Team;
@@ -10,6 +11,7 @@ import mindustry.io.JsonIO;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.world.meta.Attribute;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -48,6 +50,7 @@ public final class UpstreamStockMapEditorReference {
             verifyWaveEditing(editor);
             verifyRuleEditing(editor);
             verifyRuleMusic(editor);
+            verifyRuleSearch(editor);
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -62,6 +65,10 @@ public final class UpstreamStockMapEditorReference {
             }
             if (!waveRules.ambientMusic.first().name.equals("game2") || waveRules.darkMusic != null) {
                 throw new AssertionError("Stock map readback must preserve the custom and default music lists");
+            }
+            if (waveRules.planet != Planets.sun || waveRules.env != Vars.defaultEnv
+                || waveRules.attributes.get(Attribute.heat) != 0f) {
+                throw new AssertionError("Stock map readback must preserve the unrestricted environment");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -480,6 +487,45 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Apply must store the chosen track and the cleared dark list");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_RULES_MUSIC ambient=stock dark=default staged=ok");
+    }
+
+    private static void verifyRuleSearch(Arm11MapEditor editor) {
+        var original = Vars.state.rules;
+        original.planet = Planets.erekir;
+        original.env = Planets.erekir.defaultEnv;
+        original.attributes.set(Attribute.heat, 0.25f);
+        String untouchedTeams = JsonIO.write(original.teams);
+        String initial = JsonIO.write(original);
+        editor.tags.put("rules", initial);
+        var rules = new UpstreamNativeEditorRules(editor, () -> {});
+        if (!rules.show()) throw new AssertionError("Open stock environment rules");
+        rules.input(1 << 4, -1); // Next page.
+        rules.input(0, touch(160, 86)); // Search rules.
+        rules.input(0, touch(160, 58)); // Search field.
+        rules.input(0, touch(304, 116)); // p
+        rules.input(0, touch(272, 152)); // l
+        rules.input(0, touch(16, 152)); // a
+        rules.input(0, touch(176, 190)); // n
+        rules.input(0, touch(80, 116)); // e
+        rules.input(0, touch(144, 116)); // t
+        rules.input(0, touch(260, 224));
+        rules.input(0, touch(160, 86)); // Planet / Environment result.
+        rules.input(1, -1); // Open the focused field.
+        rules.input(1 << 6, -1); // Wrap to No planet restrictions.
+        rules.input(1, -1);
+        rules.input(2, -1); // Return to the search results.
+        rules.input(2, -1); // Return to the rules index.
+        if (Vars.state.rules != original || !editor.tags.get("rules").equals(initial)) {
+            throw new AssertionError("Search and planet selection must stay staged");
+        }
+        rules.input(1 << 5, -1); // First page.
+        rules.input(0, touch(160, 58)); // Apply.
+        var edited = Vars.state.rules;
+        if (edited.planet != Planets.sun || edited.env != Vars.defaultEnv || edited.attributes.get(Attribute.heat) != 0f
+            || !JsonIO.write(edited.teams).equals(untouchedTeams)) {
+            throw new AssertionError("The stock reset must clear attributes and environment flags without changing teams");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RULE_SEARCH route=stock reset=unrestricted teams=preserved");
     }
 
     private static int touch(int x, int y) {

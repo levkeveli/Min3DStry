@@ -95,6 +95,10 @@ and per-team settings. Environment includes weather, ambient light,
 planet rules, map bounds, and the stock ambient and dark music lists.
 Enter comma-separated track names, or clear a list to restore its default
 music. Apply rules saves the music lists with the other map rules.
+Use Search rules to find settings by name across the rules sections and
+team overrides. A matching result focuses its original editable row.
+No planet restrictions resets the environment flags and attributes to
+the stock unrestricted environment.
 The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
