@@ -67,9 +67,13 @@ Illuminator changed from `#12345678` to `#123456aa`. The Air Factory kept
 plan index 0 and cleared its output command. [Replay and stock readback log](evidence/native-configuration-forms/readback.txt).
 
 The [combined ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
-repeated both offline edits. Unmodified v160.8 reopened the resulting
-save, observed `#123456aa`, and verified that plan index 0 was preserved
-and the Air Factory command was cleared.
+repeated both edits offline and on a stock v160.8 server. Stock Java
+reopened the offline save and verified light color `#123456aa`, the
+cleared Air Factory command and unchanged plan index 0. The live server
+verified the same fields, recorded one configuration per building, and
+saw the client disconnect. Reproduce the live case with
+`tools/verify_native_configuration_forms.py --live --rom <rom> --server <server-release.jar> --output <directory>`.
+[Server and client readback](evidence/native-configuration-forms/live-readback.txt).
 
 | Illuminator Configure | Route to Air Factory Configure |
 | --- | --- |
