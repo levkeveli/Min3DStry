@@ -284,7 +284,11 @@ cannot fire or extend the previous gesture.
 The [ARM11 smoke build](https://github.com/levkeveli/Min3DStry/actions/runs/47558182252)
 passed with the focus reset at revision `b3b85bd0`. The host fixture
 exercised canceling a pending SELECT gesture and accepting a fresh press
-after focus loss. The physical HOME and lid sleep checks remain pending.
+after focus loss. The host suite also compiles the shared ARM11 sampler with
+mocked APT and HID to verify suppressed held keys, stale releases, a fresh
+stylus press, independent stick neutrality and exit. The draft fixture
+checks that an interrupted drag keeps its endpoints through the following
+neutral frame. The physical HOME and lid sleep checks remain pending.
 
 Every essential action has a sequential touch route and a button-only route. Right-handed stylus users can rely on Circle Pad/L plus touch; no essential editing action requires ABXY/R/ZR while dragging. Add a documented left-handed stylus preset, with ABXY digital movement in live interaction and touch actions, restoring ordinary face-button menu roles in modal panels. Explain that this is not analog Circle Pad parity. Keep remapping context-aware with consistent displayed hints, conflict handling and restore defaults. Sensitivity/dead-zone/repeat tuning can use existing settings facilities.
 
