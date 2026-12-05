@@ -63,19 +63,19 @@ def replay_title_address(args, *, native_navigation=False):
         return (16 + 32 * ((int(digit) - 1) % 10), 80)
 
     buttons = {24: sp.KEY_A, 33: sp.KEY_DOWN, 42: sp.KEY_A, 55: sp.KEY_A,
-               63: sp.KEY_A, 73: sp.KEY_B, 82: sp.KEY_A, 240: sp.KEY_START,
-               248: sp.KEY_UP, 256: sp.KEY_A}
+               63: sp.KEY_A, 73: sp.KEY_B, 82: sp.KEY_A, 205: sp.KEY_START,
+               213: sp.KEY_UP, 221: sp.KEY_A}
     taps = {91 + index * 4: (240, 188) if key == "." else digit_key(key)
             for index, key in enumerate("127.0.0.1")}
     # Switch to symbols for the colon, then back for the explicit TCP port.
     taps.update({131: (60, 224), 135: (304, 116), 139: (60, 224),
-                 170: (260, 224), 264: (240, 125)})
+                 170: (260, 224), 229: (240, 125)})
     taps.update({145 + index * 4: digit_key(key) for index, key in enumerate(str(args.port))})
     if native_navigation:
         for timestamp in (33, 42, 82):
             del buttons[timestamp]
         taps.update({42: (160, 91), 82: (160, 66)})
-    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=283,
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=248,
                         verify_join=verify_join,
                         verify_input=lambda log, proc, rpc, output: capture(rpc, output / "native-address-joined.png"),
                         prepare_sd=lambda app: (app / "native-view.txt").touch(),
