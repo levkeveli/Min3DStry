@@ -23,3 +23,11 @@ its keyboard, filtered to three Copper results, opened the item detail
 with eleven rows, and returned to unpaused gameplay.
 
 ![Current live Session shared keyboard](evidence/native-core-database/current-live-keyboard.png)
+
+
+## Title route
+
+In native UI mode, **Database → Core Database** on the title opens the
+same lower-screen catalog and keyboard as Session. Browse or search,
+open an item's stock details, then press B to return through the catalog.
+Use `--title` with the database replay to verify the title route.
