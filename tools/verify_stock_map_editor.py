@@ -223,7 +223,13 @@ def replay(args, model, azahar, config, log):
                 if args.native_waves:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=27", 28)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 125)
-                    capture(rpc, output / "wave-graph.png", (160, 357), 6)
+                    graph = output / "wave-graph.png"
+                    capture(rpc, graph, (49, 271), 6)
+                    plot = [(x, y) for y in range(300, 390, 2) for x in range(54, 346, 2)]
+                    colors = sp.az.inspect_png(graph.read_bytes(), plot)["samples"]
+                    peaks = {x for (x, y), color in colors.items() if color == (250, 213, 107) and y < 335}
+                    if len(peaks) < 8:
+                        raise AssertionError("Imported wave groups did not draw visible peaks")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
