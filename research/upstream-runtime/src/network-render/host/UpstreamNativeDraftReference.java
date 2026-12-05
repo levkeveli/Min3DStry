@@ -1707,19 +1707,16 @@ public final class UpstreamNativeDraftReference {
         require(contents[0].equals(IntSeq.with(unit.id)) && contents[9] == null,
             "Recalling the restored group selects the original live unit");
 
-        var preferences = new UpstreamNativeSessionSettings();
-        preferences.show(Core.settings);
-        preferences.input(1, -1);
-        preferences.input(1 << 4, -1);
-        preferences.input(0, touch(160, 138));
-        require(!Core.settings.getBool("distinctcontrolgroups", true), "Native Settings can allow membership in multiple groups");
+        var distinct = UpstreamStockSettings.entries("game").find(entry -> entry.key().equals("distinctcontrolgroups"));
+        require(distinct != null && UpstreamStockSettings.value(Core.settings, distinct),
+            "Stock Game settings expose the enabled distinct group preference");
+        UpstreamStockSettings.toggle(Core.settings, distinct);
         command.input(1 << 4, -1, view);
         command.input(0, touch(160, 164), view);
         contents = JsonIO.read(IntSeq[].class, saves.get(3));
         require(contents[0].equals(IntSeq.with(unit.id)) && contents[9].equals(contents[0]),
             "With the stock distinct groups option off, both groups retain the selected unit");
-        preferences.input(0, touch(160, 138));
-        preferences.close();
+        UpstreamStockSettings.toggle(Core.settings, distinct);
 
         command.reset();
         command.restoreGroups("null");
