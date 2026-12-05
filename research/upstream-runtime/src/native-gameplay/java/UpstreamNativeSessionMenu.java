@@ -12,7 +12,7 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect"), RETURN_EDITOR("Return to editor");
+        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), NEW_SAVE("New named save"), QUIT("Save and quit"), DISCONNECT("Disconnect"), RETURN_EDITOR("Return to editor");
 
         final String label;
 
@@ -25,12 +25,14 @@ final class UpstreamNativeSessionMenu {
     private enum ControlPage { SETTINGS, CONTEXTS, BINDINGS }
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
+    private final UpstreamNativeTextEntry.Editor editor;
     private final UpstreamNativePlayerMenu players;
     private final UpstreamNativeDatabase database;
     private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
     private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
     private UpstreamNativeSaveSlots.Load pendingLoad;
+    private String namedSave;
     private Fi currentSave;
     private boolean campaignSave;
     private Action pending, confirming;
@@ -48,6 +50,7 @@ final class UpstreamNativeSessionMenu {
     }
 
     UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor, Consumer<Player> view) {
+        this.editor = editor;
         players = new UpstreamNativePlayerMenu(editor, view);
         database = new UpstreamNativeDatabase(editor);
     }
@@ -87,6 +90,7 @@ final class UpstreamNativeSessionMenu {
             if (hosting) actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             actions.add(Action.CONTROLS);
+            if (!campaign) actions.add(Action.NEW_SAVE);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
         }
@@ -95,6 +99,7 @@ final class UpstreamNativeSessionMenu {
         notice = "";
         confirming = pending = null;
         pendingLoad = null;
+        namedSave = null;
         confirmFocus = showingAdvanced = showingControls = false;
         opened = true;
     }
@@ -131,6 +136,12 @@ final class UpstreamNativeSessionMenu {
         Action action = pending;
         pending = null;
         return action;
+    }
+
+    String takeNamedSave() {
+        String name = namedSave;
+        namedSave = null;
+        return name;
     }
 
     void saveContext(Fi currentSave, boolean campaign) {
@@ -284,6 +295,11 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case NEW_SAVE -> editor.request("New save name", "", 30, false, name -> {
+                if (!opened) return;
+                if (name.isBlank() || name.length() > 30) notice = "Enter a save name";
+                else namedSave = name;
+            });
             case SETTINGS -> preferences.show(arc.Core.settings);
             case LOAD -> saveSlots.show(mindustry.Vars.saveDirectory, currentSave, campaignSave);
             case RESEARCH -> {
