@@ -230,15 +230,20 @@ static M3dsNetHostEvent drop_peer(M3dsNetHostSocket *host, unsigned index) {
   return event;
 }
 
-static M3dsNetHostEvent poll_peer(M3dsNetHostSocket *host, unsigned i, uint8_t *out) {
-  HostPeer *peer = host->peers[i];
+static bool flush_peer(HostPeer *peer) {
   if (peer->sent < peer->queued) {
     int n = (int)send(peer->fd, (const char *)peer->output + peer->sent,
                      (int)(peer->queued - peer->sent), HOST_TCP_FLAGS);
-    if (n < 0 && !would_block()) return drop_peer(host, i);
+    if (n < 0 && !would_block()) return false;
     if (n > 0) peer->sent += (size_t)n;
     if (peer->sent == peer->queued) peer->sent = peer->queued = 0;
   }
+  return true;
+}
+
+static M3dsNetHostEvent poll_peer(M3dsNetHostSocket *host, unsigned i, uint8_t *out) {
+  HostPeer *peer = host->peers[i];
+  if (!flush_peer(peer)) return drop_peer(host, i);
   if (peer->closing) {
     if (peer->queued == 0) return drop_peer(host, i);
     return (M3dsNetHostEvent){0};
@@ -310,6 +315,19 @@ bool m3ds_net_host_socket_send(M3dsNetHostSocket *host, unsigned index, const ui
 
 void m3ds_net_host_socket_disconnect(M3dsNetHostSocket *host, unsigned peer) {
   if (host && peer < host->count && host->peers[peer]) host->peers[peer]->closing = true;
+}
+
+void m3ds_net_host_socket_transition_keepalive(M3dsNetHostSocket *host, const uint8_t *snapshot, size_t size) {
+  static const uint8_t keepalive[] = {0xfe, 2};
+  if (!host) return;
+  for (unsigned i = 0; i < host->count; ++i) {
+    HostPeer *peer = host->peers[i];
+    if (!peer || peer->closing || !peer->registration.registered || !flush_peer(peer)) continue;
+    if (!peer->queued && m3ds_net_host_socket_send(host, i, keepalive, sizeof(keepalive), true)) {
+      if (!flush_peer(peer)) continue;
+    }
+    m3ds_net_host_socket_send(host, i, snapshot, size, false);
+  }
 }
 
 bool m3ds_net_host_socket_advertise(M3dsNetHostSocket *host, const uint8_t *data, size_t size) {
