@@ -33,6 +33,7 @@ public final class UpstreamStockMapEditorReference {
 
             verifyNativeTools(editor);
             verifyEditorOverview(editor);
+            verifyWorldProcessorTiles(editor);
 
             var map = MapIO.createMap(source, true);
             verifyNativePicker(source);
@@ -58,6 +59,35 @@ public final class UpstreamStockMapEditorReference {
         }
     }
 
+    private static void verifyWorldProcessorTiles(Arm11MapEditor editor) {
+        editor.beginEdit(8, 8);
+        editor.tile(0, 0).setBlock(Blocks.conveyor, Team.sharded);
+        var processor = editor.addWorldProcessor();
+        if (processor == null || processor.tileX() != 1 || processor.tileY() != 0 || processor.team != Team.sharded) {
+            throw new AssertionError("Stock World Processors Add chooses the first non-synthetic tile in row order");
+        }
+        processor.tag = "Launch Gate";
+        if (editor.worldProcessors("GATE").size() != 1 || !editor.worldProcessors("missing").isEmpty()) {
+            throw new AssertionError("Search uses the stock processor tag even without a building group");
+        }
+        if (!editor.removeWorldProcessor(processor) || editor.tile(1, 0).block() != Blocks.air
+            || editor.removeWorldProcessor(processor)) {
+            throw new AssertionError("Open-neighbor deletion clears the tile and rejects a stale processor");
+        }
+
+        editor.beginEdit(8, 8);
+        var enclosed = editor.addWorldProcessor();
+        editor.tile(0, 1).setBlock(Blocks.stoneWall);
+        editor.tile(1, 0).setBlock(Blocks.stoneWall);
+        if (!editor.removeWorldProcessor(enclosed) || editor.tile(0, 0).block() != Blocks.stoneWall) {
+            throw new AssertionError("Stock World Processors Delete restores a wall for an enclosed processor");
+        }
+
+        editor.beginEdit(8, 8);
+        editor.tiles().eachTile(tile -> tile.setBlock(Blocks.conveyor, Team.sharded));
+        if (editor.addWorldProcessor() != null) throw new AssertionError("A full synthetic map cannot add a processor");
+        System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_TILES add=stock search=stock delete=stock full=protected");
+    }
     private static void verifyNativePicker(Fi source) throws Exception {
         var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
         try {

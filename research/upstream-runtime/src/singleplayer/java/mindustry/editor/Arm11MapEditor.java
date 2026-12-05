@@ -3,11 +3,18 @@ package mindustry.editor;
 import arc.files.Fi;
 import arc.math.geom.Bresenham2;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import mindustry.Vars;
+import mindustry.content.Blocks;
 import mindustry.core.GameState.State;
+import mindustry.game.Team;
 import mindustry.gen.TileOp;
 import mindustry.io.MapIO;
 import mindustry.world.Block;
+import mindustry.world.blocks.environment.StaticWall;
+import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Platform boundary for the pinned editor. The 3DS viewport draws the world directly. */
 public final class Arm11MapEditor extends MapEditor {
@@ -107,6 +114,54 @@ public final class Arm11MapEditor extends MapEditor {
         Bresenham2.line(startX, startY, x, y, tile);
     }
 
+    /** Match the stock map editor list, which scans tiles even when Groups.build is empty. */
+    public List<LogicBuild> worldProcessors(String search) {
+        String query = search.toLowerCase(Locale.ROOT);
+        var result = new ArrayList<LogicBuild>();
+        tiles().eachTile(tile -> {
+            if (tile.isCenter() && tile.block() == Blocks.worldProcessor && tile.build instanceof LogicBuild build
+                && (query.isEmpty() || build.tag != null && build.tag.toLowerCase(Locale.ROOT).contains(query))) {
+                result.add(build);
+            }
+        });
+        return result;
+    }
+
+    public LogicBuild addWorldProcessor() {
+        for (int y = 0; y < height(); y++) {
+            for (int x = 0; x < width(); x++) {
+                var tile = tile(x, y);
+                if (tile.synthetic()) continue;
+                tile.setBlock(Blocks.worldProcessor, Team.sharded, 0);
+                flushOp();
+                return (LogicBuild)tile.build;
+            }
+        }
+        return null;
+    }
+
+    public boolean hasWorldProcessor(LogicBuild processor) {
+        return processor != null && processor.block == Blocks.worldProcessor
+            && tiles().in(processor.tileX(), processor.tileY())
+            && tile(processor.tileX(), processor.tileY()).build == processor;
+    }
+
+    public boolean removeWorldProcessor(LogicBuild processor) {
+        if (!hasWorldProcessor(processor)) return false;
+        var tile = processor.tile;
+        boolean surrounded = true;
+        for (int direction = 0; direction < 4; direction++) {
+            var other = tile.nearby(direction);
+            if (other != null && !(other.block().privileged || other.block().isStatic())) {
+                surrounded = false;
+                break;
+            }
+        }
+        var wall = tile.floor().wall;
+        tile.setBlock(surrounded ? (wall instanceof StaticWall ? wall : Blocks.stoneWall) : Blocks.air);
+        flushOp();
+        return true;
+    }
     public void export(Fi file, String name) throws IOException {
         if (file.exists()) throw new IOException("Map already exists: " + file.name());
         tags.put("name", name);
