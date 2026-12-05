@@ -856,7 +856,7 @@ final class UpstreamLinkedWorldView {
             dropTarget = null;
             inspectMenu.reset();
             keyboard.dismiss();
-            sessionMenu.closeDatabase();
+            sessionMenu.closeSubmenus();
             status.resetPanels();
             returnToStatusTools = false;
             schematics.reset();

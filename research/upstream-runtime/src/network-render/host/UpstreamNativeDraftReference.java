@@ -111,6 +111,65 @@ public final class UpstreamNativeDraftReference {
         verifyNativeAlerts();
         verifyStatusDashboard();
         verifyNativeTitleMenu();
+        verifyNativeSessionSettings();
+    }
+
+    private static void verifyNativeSessionSettings() throws java.io.IOException {
+        final int a = 1, b = 2, right = 1 << 4, l = 1 << 9;
+        var previous = Core.settings;
+        var folder = java.nio.file.Files.createTempDirectory("min3dstry-stock-session-settings-");
+        try {
+            var settings = new arc.Settings();
+            settings.setDataDirectory(new Fi(folder.toFile()));
+            settings.load();
+            Core.settings = settings;
+
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            menu.show(false, false, false, false);
+            menu.input(0, touch(160, 137));
+            require(menu.open() && menu.takeAction() == null, "Offline Settings stays in Session");
+            menu.input(a, -1);  // Game
+            menu.input(a, -1);  // Save interval
+            menu.input(right, -1);
+            require(settings.getInt("saveinterval") == 70, "D-pad uses the stock ten-second step");
+            menu.input(0, touch(303, 97));
+            require(settings.getInt("saveinterval") == 600, "Slider track reaches the stock maximum");
+            menu.input(b, -1);
+            menu.input(b, -1);
+            menu.input(b, -1);
+            require(menu.open(), "Back from Settings restores Session");
+            menu.input(a, -1);
+            menu.input(0, touch(160, 112));  // Sound
+            menu.input(0, touch(160, 86));   // Music volume
+            menu.input(l, -1);
+            menu.input(0, touch(240, 136));
+            require(settings.getInt("musicvol") == 91, "Coarse steps and stylus increment use the stock slider");
+            menu.input(b, -1);
+            menu.input(0, touch(160, 62));   // Always music
+            require(settings.getBool("alwaysmusic"), "Touch toggles the stock checkbox");
+            menu.input(0, touch(160, 227));
+
+            var fromDisk = new arc.Settings();
+            fromDisk.setDataDirectory(new Fi(folder.toFile()));
+            fromDisk.load();
+            require(fromDisk.getInt("saveinterval") == 600 && fromDisk.getInt("musicvol") == 91
+                && fromDisk.getBool("alwaysmusic"), "Original preferences survive reopening Arc settings");
+
+            menu.show(true, false, false, false);
+            menu.input(0, touch(160, 190));  // Settings on the first live Session page.
+            menu.input(a, -1);
+            menu.input(0, touch(160, 86));   // Autotarget
+            require(!settings.getBool("autotarget", true) && menu.takeAction() == null && menu.open(),
+                "Live Settings changes the local stock preference without leaving the session");
+        } finally {
+            Core.settings = previous;
+            try (var files = java.nio.file.Files.walk(folder)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_SETTINGS_FLOW offline=ok live=ok sliders=stock persist=ok");
     }
 
     private static void verifyStatusDashboard() {
@@ -537,7 +596,8 @@ public final class UpstreamNativeDraftReference {
             var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
             menu.frameLog(new UpstreamLinkedFrameLog(new Fi(temp.toFile())));
             menu.show(true, false, false, false);
-            menu.input(0, touch(160, 190));
+            menu.input(0, touch(280, 225));
+            menu.input(0, touch(160, 60));
             require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
             menu.input(1 << 6, -1);
             menu.input(1, -1);
