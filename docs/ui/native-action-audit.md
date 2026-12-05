@@ -39,8 +39,8 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Allied turret range | UpstreamNativeRangeOverlay and stock BaseTurretBuild.drawSelect | Move the Inspect cursor onto the turret. SELECT, Y, and the Turret ranges row toggle display. | Tap the turret in World. Tap Map Options and the Turret ranges row. | The JVM fixture drew the original allied range and hid it for enemy turrets and when disabled. New 3DS Azahar verified the range at 0.5�, hid it by touch in Map Options, and recorded the disabled setting on SD. [Graphics overlay evidence](https://github.com/levkeveli/Min3DStry/pull/1030). |
 | Building rotation | Call.rotateBlock | Inspect, Actions, Rotate | Inspect, Actions, Rotate row | Stock team and building rules. Host. |
 | Item, liquid, toggle, text and factory fields | UpstreamNativeBuildingConfig | Inspect, Actions, Configure, edit row and Apply | Configure and labelled fields | Visible interactable building and live values rechecked. Host selected fixtures. |
-| Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | Stock RGB/RGBA field, malformed color rejected. Host. |
-| Reset a factory or reconstructor output command | UpstreamNativeBuildingConfig and the stock void config callback | Inspect, Actions, Configure, locate Reset output command with D-pad/A, then Apply | Reset output command and Apply rows | Stock command state and the visible building are rechecked before Apply. The JVM checks cover the reconstructor callback, preserving the factory plan, stale command changes, and an already-cleared command. |
+| Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | New 3DS Azahar entered an RGBA value through the shared keyboard and applied it. Stock Java reopened the new color. The JVM also checked that malformed input preserves the prior value. |
+| Reset a factory or reconstructor output command | UpstreamNativeBuildingConfig and the stock void config callback | Inspect, Actions, Configure, locate Reset output command with D-pad/A, then Apply | Reset output command and Apply rows | Stock command state and the visible building are rechecked before Apply. New 3DS Azahar cleared the Air Factory command. Stock Java reopened the same production plan with the command cleared. The JVM also exercised the reconstructor callback, stale commands and an already-cleared command. |
 | Block-specific callback inventory | UpstreamNativeConfigurationManifest | See each route family above | See each route family above | [Generated v160.8 field inventory](native-stock-configuration-inventory.md). The inventory identifies gaps and does not attest that every row has run. |
 | Launch Pad export destination | UpstreamNativeBuildingConfig and stock SectorInfo | Inspect, Actions, Configure, select and Apply | Configure, sector row and Apply | On New 3DS Azahar a legacy Launch Pad canceled a draft and then changed sector 170's same-planet export destination to 120. Stock Java reopened the saved settings and the inactive sector saves were byte-identical. Both variants and joined-client restrictions were tested on host. [Launch Pad evidence](https://github.com/levkeveli/Min3DStry/pull/1017). |
 | Interplanetary Accelerator | UpstreamNativeAcceleratorMenu, the stock Accelerator resource callbacks and the campaign transition | Inspect, Actions, Launch, D-pad and A, then confirm | Launch, destination, and confirmation rows | Requires a visible charged Accelerator and an eligible unoccupied sector. New 3DS Azahar and a stock v160.8 desktop client reached Serpulo sector 0 on the original connection. Stock Java independently reopened the saved Core Nucleus and seven coal. Host coverage includes one-time resource use and fresh and lost destinations. [Accelerator evidence](https://github.com/levkeveli/Min3DStry/pull/1043). |
@@ -56,6 +56,17 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Pick up, place or enter payload | UpstreamNativePayloadMenu | Inspect Actions, More, Payloads | Inspect Actions, More, Payloads and world target | Stock carrying, range, valid target and capacity. Host. |
 | Take or leave control, respawn | UpstreamNativePossessionMenu | Inspect Actions, More, possession actions | More, then labelled control or respawn row | Stock team and entity eligibility. Host. |
 | Ping or ping text | UpstreamNativePing | Map X or Inspect More | Map or Inspect ping row | Shared keyboard for text, stock ping packet and visibility. Host. |
+
+The [New 3DS configuration replay](https://github.com/levkeveli/Min3DStry/actions/runs/47562764084)
+used runtime revision `5d5989f89e09e6d01a322aadfd6051edc0b2fde6` and ROM SHA-256
+`b6f88e64985f342d8bb262be60eaf94387e5af9bfc5398abf171927c9800f336`.
+Stock v160.8 prepared the Glacier save and verified both versions. The
+Illuminator changed from `#12345678` to `#123456aa`. The Air Factory kept
+plan index 0 and cleared its output command. [Replay and stock readback log](evidence/native-configuration-forms/readback.txt).
+
+| Illuminator Configure | Route to Air Factory Configure |
+| --- | --- |
+| ![The stock RGBA field in the lower-screen form](evidence/native-configuration-forms/illuminator-form.png) | ![Air Factory Actions with Configure](evidence/native-configuration-forms/factory-actions.png) |
 
 ## Session, campaign and editor
 
