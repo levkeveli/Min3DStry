@@ -4,20 +4,27 @@
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import time
 from pathlib import Path
 
 import verify_upstream_singleplayer as sp
 from campaign_research_fixture import CASES, check
+from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 
 
 def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: Path,
-           fixtures: Path, output: Path, *, globe: bool = False) -> tuple[Path, Path]:
+           fixtures: Path, output: Path, *, globe: bool = False, native_session: bool = False,
+           reload_sector: bool = False) -> tuple[Path, Path]:
     _, name, _, _, block, _, _, unlocked = CASES[planet]
-    prefix = f"{model}-{planet}-globe" if globe else f"{model}-{planet}"
+    prefix = f"{model}-{planet}"
+    if native_session:
+        prefix += "-session"
+    elif globe:
+        prefix += "-globe"
     sd = (output / "virtual-sd" / prefix).resolve()
     root = sd / "3ds/min3dstry"
     saves = root / "saves"
@@ -33,7 +40,16 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
         (115, 117, 1 << 1),
         (129, 131, sp.KEY_START),
     ]
-    if globe:
+    if native_session:
+        taps = {73: (160, 191), 101: (204, 226)}
+        buttons = {65: sp.KEY_START, 80: sp.KEY_DOWN, 87: sp.KEY_A,
+                   113: sp.KEY_B, 120: sp.KEY_B, 127: sp.KEY_B}
+        if reload_sector:
+            buttons.update({138: sp.KEY_START, 154: sp.KEY_A, 162: sp.KEY_B, 170: sp.KEY_A})
+            taps.update({146: (160, 112), 178: (240, 125)})
+        # Azahar pauses when the movie ends. Keep supplying idle input while the 512-tile sector reopens.
+        write_movie(replay, model, seconds=310 if reload_sector else 145, taps=taps, buttons=buttons)
+    elif globe:
         window = [
             (0, 24, 1 << 8),
             (44, 49, sp.KEY_X),
@@ -56,7 +72,9 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
 
     config_snapshot = config.read_bytes() if config.is_file() else None
     saves.mkdir(parents=True)
-    sp.stage_direct_startup(sd, legacy_controls=True)
+    sp.stage_direct_startup(sd, legacy_controls=not native_session)
+    if native_session:
+        (root / "native-view.txt").touch()
     try:
         shutil.copyfile(fixtures / name, slot)
         fixture_settings = "serpulo-globe-settings.bin" if globe else f"{planet}-settings.bin"
@@ -67,6 +85,11 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                           encoding="utf-8")
         proc, rpc = sp._launch_azahar(model, rom, azahar, config, log, replay)
         try:
+            if native_session:
+                verify_session_frames(model, planet, block, unlocked, name, output, prefix, proc, rpc, log)
+                if reload_sector:
+                    verify_sector_reload(output, prefix, proc, rpc, log, name)
+                return slot, settings
             if globe:
                 sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GLOBE_RESEARCH planet=serpulo\b", 200)
             else:
@@ -119,6 +142,40 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             config.write_bytes(config_snapshot)
 
 
+def verify_session_frames(model, planet, block, unlocked, name, output, prefix, proc, rpc, log):
+    sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=campaign\b", 120)
+    sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY", 60)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=false paused=true", 75)
+    sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_RESEARCH open=true root={planet}\b", 30)
+    capture(rpc, output / f"{prefix}-tree.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_RESEARCH detail={block}\b", 30)
+    capture(rpc, output / f"{prefix}-research.png", (49, 271), 6)
+    sp._wait_for_log(log, proc,
+        rf"(?s)UPSTREAM_NATIVE_RESEARCH node={block} unlocked={str(unlocked).lower()}\b.*?"
+        rf"UPSTREAM_SP_SAVED path=[^\r\n]*{name}\b", 35)
+    capture(rpc, output / f"{prefix}-contributed.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=false live=false paused=false", 40)
+    print(f"[PASS] {model} {planet} native Session research returned to gameplay", flush=True)
+
+
+def verify_sector_reload(output, prefix, proc, rpc, log, slot):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD open=true campaign=true slots=1", 40)
+    capture(rpc, output / f"{prefix}-load.png", (49, 271), 6)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=pending", 18)
+    capture(rpc, output / f"{prefix}-load-confirm.png", (49, 306), 6)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=cancelled", 18)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_LOAD confirm=accepted", 35)
+    log_text = sp._wait_for_log(log, proc,
+        r"(?s)UPSTREAM_NATIVE_LOAD confirm=cancelled.*?UPSTREAM_NATIVE_LOAD confirm=accepted"
+        r".*?UPSTREAM_SP_LOADED source=campaign\b"
+        rf".*?UPSTREAM_PAUSE_MENU load=true picker=current[^\r\n]*file={re.escape(slot)}\b", 90)
+    loaded_maps = re.findall(r"UPSTREAM_SP_LOADED source=campaign map=([^\s]+)", log_text)
+    if len(loaded_maps) != 2 or loaded_maps[0] != loaded_maps[1] or log_text.count("UPSTREAM_PAUSE_MENU load=true") != 1:
+        raise AssertionError(f"Expected one reload of the active sector after confirmation: {loaded_maps}")
+    print("[PASS] native Session cancelled the first load and reloaded the current sector after confirmation",
+          flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -126,20 +183,31 @@ def main() -> None:
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path)
+    parser.add_argument("--native-session", action="store_true", help="Exercise research inside the bottom Session UI")
+    parser.add_argument("--reload-sector", action="store_true",
+                        help="After native research, cancel a reload once and then confirm it")
     parser.add_argument("--model", choices=("new3ds",))
     parser.add_argument("--planet", choices=CASES)
     parser.add_argument("--output-dir", type=Path, default=Path("build/campaign-research-emu"))
     args = parser.parse_args()
+    if args.reload_sector and not args.native_session:
+        parser.error("--reload-sector requires --native-session")
 
     azahar = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for model in (args.model,) if args.model else ("new3ds",):
         for planet in (args.planet,) if args.planet else CASES:
-            world, settings = verify(model, planet, args.rom, azahar, config, log, args.fixtures, args.output_dir)
+            world, settings = verify(model, planet, args.rom, azahar, config, log, args.fixtures, args.output_dir,
+                                     native_session=args.native_session, reload_sector=args.reload_sector)
             check(args.java, args.server, planet, world, settings)
             print(f"[PASS] {model} {planet} controller research", flush=True)
-        if args.planet is None:
+        if args.planet is None and not args.native_session:
             world, settings = verify(model, "serpulo", args.rom, azahar, config, log, args.fixtures,
                                      args.output_dir, globe=True)
             check(args.java, args.server, "serpulo", world, settings, globe=True)

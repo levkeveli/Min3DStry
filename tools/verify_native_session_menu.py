@@ -70,13 +70,18 @@ def replay_default_offline(args):
     print("[PASS] New 3DS default offline title, linked tabs, Session, save and exit", flush=True)
 
 
-def replay_title_address(args, *, native_navigation=False):
-    fixture_server, fixture_log = stock_session(args, args.output / "title-fixture")
+def save_stock_fixture(args, name):
+    output = args.output / f"{name}-fixture"
+    fixture_server, fixture_log = stock_session(args, output)
     try:
-        stock_command(fixture_server, fixture_log, "save native-title", r"Saved to .*native-title\.msav")
+        stock_command(fixture_server, fixture_log, f"save {name}", rf"Saved to .*{name}\.msav")
     finally:
         stop(fixture_server)
-    fixture = args.output / "title-fixture/config/saves/native-title.msav"
+    return output / "config/saves" / f"{name}.msav"
+
+
+def replay_title_address(args, *, native_navigation=False):
+    fixture = save_stock_fixture(args, "native-title")
 
     def verify_join(log, proc, rpc, output):
         if native_navigation:
@@ -130,12 +135,7 @@ def replay_title_address(args, *, native_navigation=False):
 
 
 def replay_chat(args):
-    fixture_server, fixture_log = stock_session(args, args.output / "chat-fixture")
-    try:
-        stock_command(fixture_server, fixture_log, "save native-chat", r"Saved to .*native-chat\.msav")
-    finally:
-        stop(fixture_server)
-    fixture = args.output / "chat-fixture/config/saves/native-chat.msav"
+    fixture = save_stock_fixture(args, "native-chat")
 
     def prepare_server(server, log):
         script = """
@@ -236,6 +236,81 @@ def replay_world_processor_name(args):
     print("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME_REPLAY model=new3ds packets=1 canceled=local source=preserved", flush=True)
 
 
+def replay_players(args):
+    fixture = save_stock_fixture(args, "native-players")
+    backend = None
+
+    def prepare_server(server, log):
+        nonlocal backend
+        backend = server, log
+        script = """
+            const NetConnection = Packages.mindustry.net.NetConnection, team = Vars.state.rules.defaultTeam;
+            function addPeer(name, address) {
+                const peer = Packages.mindustry.gen.Player.create();
+                const connection = new JavaAdapter(NetConnection, {send: function(){}, close: function(){}}, address);
+                connection.uuid = name;
+                connection.usid = name + "-usid";
+                connection.player = peer;
+                peer.con = connection;
+                peer.name = name;
+                peer.team(team);
+                peer.add();
+            }
+            addPeer("Fixture peer", "127.0.0.2");
+            addPeer("Fixture witness", "127.0.0.3");
+            Events.on(EventType.AdminRequestEvent, cons(event => {
+                if (String(event.player.name) === "Min3DStry ARM11" && String(event.other.name) === "Fixture peer")
+                    Log.info("STOCK_NATIVE_PLAYER_ADMIN " + event.action.name());
+            }));
+            return "STOCK_NATIVE_PLAYERS_READY";
+        """
+        stock_command(server, log, "js (() => { " + " ".join(script.splitlines()) + " })()",
+                      r"STOCK_NATIVE_PLAYERS_READY")
+
+    def verify_input(log, proc, rpc, output):
+        server, server_log = backend
+        first = r"UPSTREAM_NATIVE_PLAYER_VOTE_REASON"
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=true", 75)
+        # Capture the sorted roster and the selected peer before opening the vote editor.
+        time.sleep(9)
+        (output / "native-players-roster.png").write_bytes(rpc.screenshot(res_scale=1))
+        time.sleep(8)
+        (output / "native-players-actions.png").write_bytes(rpc.screenshot(res_scale=1))
+        sp._wait_for_log(log, proc, first, 40)
+        sp._wait_for_log(log, proc, rf"(?s){first}.*?UPSTREAM_NATIVE_SESSION open=false", 40)
+        stock_command(server, server_log,
+            'js (() => { const p=Groups.player.find(boolf(v=>String(v.name)==="Min3DStry ARM11")); '
+            'Vars.netServer.admins.adminPlayer(p.uuid(),p.usid()); p.admin=true; return "STOCK_NATIVE_PLAYER_GRANTED"; })()',
+            r"STOCK_NATIVE_PLAYER_GRANTED")
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_PLAYER_TRACE_OPEN", 80)
+        time.sleep(1)
+        (output / "native-players-trace.png").write_bytes(rpc.screenshot(res_scale=1))
+        wait_for(server_log, server, r"STOCK_NATIVE_PLAYER_ADMIN kick", 65)
+        trace = log.read_text(encoding="utf-8", errors="replace")
+        if trace.count("UPSTREAM_NATIVE_PLAYER_CONFIRM action=KICK") != 2:
+            raise AssertionError("Kick must offer a prompt on both the canceled and confirmed attempts")
+
+    def verify_server(server, log):
+        trace = log.read_text(encoding="utf-8", errors="replace")
+        if re.findall(r"STOCK_NATIVE_PLAYER_ADMIN (\w+)", trace) != ["trace", "kick"]:
+            raise AssertionError("Only the stock trace and the confirmed kick should reach the server")
+        if "/votekick" in trace:
+            raise AssertionError("The canceled vote reason must not reach the server")
+
+    # Stock spawns the fixture peers, so "View player" precedes moderation actions.
+    taps = {62: (160, 117), 70: (160, 92), 77: (160, 118), 132: (160, 117),
+            140: (160, 92), 148: (160, 169), 166: (160, 118), 182: (160, 118),
+            189: (242, 125), 239: (242, 125)}
+    buttons = {0: sp.KEY_X, 55: sp.KEY_START, 84: sp.KEY_B, 91: sp.KEY_B, 98: sp.KEY_B,
+               105: sp.KEY_B, 125: sp.KEY_START, 158: sp.KEY_B, 174: sp.KEY_B, 196: sp.KEY_B,
+               203: sp.KEY_B, 210: sp.KEY_B, 218: sp.KEY_START, 225: sp.KEY_UP, 232: sp.KEY_A}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=252,
+                        verify_input=verify_input, prepare_server=prepare_server, read_stock=verify_server,
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] New 3DS Players requested stock trace, confirmed one kick and kept canceled input local", flush=True)
+
+
 def replay(args):
     output = args.output.resolve()
     sd = output / "sdmc"
@@ -328,6 +403,7 @@ def main():
     mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
     mode.add_argument("--native-title-navigation", action="store_true",
                       help="Use the lower-screen titles and keyboard to join a stock server")
+    mode.add_argument("--native-players", action="store_true", help="Use the stock Players roster and moderation")
     mode.add_argument("--world-processor-name", action="store_true", help="Rename a privileged stock world processor")
     parser.add_argument("--default-layout", action="store_true",
                         help="Verify ordinary native title startup with neither layout marker")
@@ -337,7 +413,7 @@ def main():
     if args.server:
         args.server = args.server.resolve()
     if (args.native_chat or args.native_title_address or args.native_title_navigation
-            or args.native_default_offline or args.world_processor_name) and not args.server:
+            or args.native_default_offline or args.world_processor_name or args.native_players) and not args.server:
         parser.error("The stock fixture and cross-play replays require --server")
     if args.native_default_offline:
         replay_default_offline(args)
@@ -348,6 +424,8 @@ def main():
     elif args.world_processor_name:
         args.output.mkdir(parents=True, exist_ok=True)
         replay_world_processor_name(args)
+    elif args.native_players:
+        replay_players(args)
     else:
         replay(args)
 

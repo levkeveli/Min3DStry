@@ -1,5 +1,10 @@
+import arc.files.Fi;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+
+import mindustry.gen.Player;
+import mindustry.net.Administration.TraceInfo;
 
 /** Bottom session navigation. The owning offline or live runtime executes its actions. */
 final class UpstreamNativeSessionMenu {
@@ -18,13 +23,31 @@ final class UpstreamNativeSessionMenu {
 
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
+    private final UpstreamNativePlayerMenu players;
+    private final UpstreamNativeDatabase database;
+    private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
+    private final UpstreamNativeResearch research = new UpstreamNativeResearch();
+    private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
+    private UpstreamNativeSaveSlots.Load pendingLoad;
+    private Fi currentSave;
+    private boolean campaignSave;
     private Action pending, confirming;
     private UpstreamLinkedFrameLog frameLog;
-    private int selected, playerPage;
-    private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingAdvanced;
+    private int selected;
+    private boolean opened, multiplayer, hosting, confirmFocus, showingAdvanced;
     private String notice = "";
 
+    UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
+        this(editor, player -> {});
+    }
+
+    UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor, Consumer<Player> view) {
+        players = new UpstreamNativePlayerMenu(editor, view);
+        database = new UpstreamNativeDatabase(editor);
+    }
+
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
+        closeSubmenus();
         this.multiplayer = multiplayer;
         this.hosting = hosting;
         actions.clear();
@@ -33,6 +56,8 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.CHAT);
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
+            actions.add(Action.DATABASE);
+            actions.add(Action.SETTINGS);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
         } else {
@@ -45,6 +70,7 @@ final class UpstreamNativeSessionMenu {
                 actions.add(Action.CAMPAIGN);
             }
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
+            if (hosting) actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
@@ -52,7 +78,8 @@ final class UpstreamNativeSessionMenu {
         selected = 0;
         notice = "";
         confirming = pending = null;
-        confirmFocus = showingPlayers = showingAdvanced = false;
+        pendingLoad = null;
+        confirmFocus = showingAdvanced = false;
         opened = true;
     }
 
@@ -74,15 +101,69 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
+    void saveContext(Fi currentSave, boolean campaign) {
+        this.currentSave = currentSave;
+        campaignSave = campaign;
+    }
+
+    UpstreamNativeSaveSlots.Load takeSaveLoad() {
+        var result = pendingLoad;
+        pendingLoad = null;
+        return result;
+    }
+
+    boolean takeResearchChange() {
+        return research.takeChange();
+    }
+
+    void closeSubmenus() {
+        database.close();
+        preferences.close();
+        research.close();
+        saveSlots.close();
+        players.close();
+    }
+
     void close() {
+        closeSubmenus();
         confirming = pending = null;
-        confirmFocus = showingPlayers = showingAdvanced = false;
+        confirmFocus = showingAdvanced = false;
         opened = false;
     }
 
+    void receiveTrace(Player player, TraceInfo info) {
+        players.receiveTrace(player, info);
+    }
+
+    void resume() {
+        finish(Action.RESUME);
+    }
+
     void input(int pressed, int touch) {
+        if (database.open()) {
+            database.input(pressed, touch);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.input(pressed, touch);
+            return;
+        }
+        if (research.open()) {
+            research.input(pressed, touch);
+            if (research.takeDatabaseRequest()) database.show();
+            return;
+        }
+        if (saveSlots.open()) {
+            var load = saveSlots.input(pressed, touch);
+            if (load != null) {
+                close();
+                pendingLoad = load;
+            }
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
-        boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
+        boolean backButton = (pressed & (2 | (1 << 3))) != 0;
+        boolean back = backButton || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
         if (showingAdvanced) {
             if (back) showingAdvanced = false;
             else if ((pressed & 1) != 0 || touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + 24) {
@@ -90,18 +171,15 @@ final class UpstreamNativeSessionMenu {
             }
             return;
         }
-        if (showingPlayers) {
-            if (back) showingPlayers = false;
-            if ((pressed & (1 << 5)) != 0 || (touch >= 0 && y >= 216 && x < 80)) playerPage--;
-            if ((pressed & (1 << 4)) != 0 || (touch >= 0 && y >= 216 && x >= 240)) playerPage++;
-            playerPage = Math.max(0, Math.min(playerPage, Math.max(0, mindustry.gen.Groups.player.size() - 1) / pageSize));
+        if (players.open()) {
+            players.input(pressed, touch);
             return;
         }
         if (confirming != null) {
             if ((pressed & (1 << 5)) != 0) confirmFocus = false;
             if ((pressed & (1 << 4)) != 0) confirmFocus = true;
             boolean tapped = touch >= 0 && y >= 110 && y < 150;
-            if (back || (tapped && x < 160)) {
+            if (backButton || (tapped && x < 160)) {
                 confirming = null;
             } else if ((pressed & 1) != 0 || tapped) {
                 var action = confirming;
@@ -115,7 +193,8 @@ final class UpstreamNativeSessionMenu {
             return;
         }
         int page = selected / pageSize;
-        if (touch >= 0 && y >= rowTop && y < rowTop + pageSize * rowHeight) {
+        if (touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + pageSize * rowHeight
+                && (y - rowTop) % rowHeight < 24) {
             int row = page * pageSize + (y - rowTop) / rowHeight;
             if (row < actions.size()) {
                 selected = row;
@@ -145,10 +224,14 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
-            case PLAYERS -> {
-                showingPlayers = true;
-                playerPage = 0;
+            case LOAD -> saveSlots.show(mindustry.Vars.saveDirectory, currentSave, campaignSave);
+            case RESEARCH -> {
+                var sector = mindustry.Vars.state.rules.sector;
+                if (sector != null) research.show(sector.planet.techTree);
             }
+            case SETTINGS -> preferences.show(arc.Core.settings);
+            case DATABASE -> database.show();
+            case PLAYERS -> players.show();
             case ADVANCED -> {
                 showingAdvanced = true;
                 System.out.println("UPSTREAM_NATIVE_ADVANCED frame_cadence=" + frameLog.enabled());
@@ -163,6 +246,26 @@ final class UpstreamNativeSessionMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
+        if (database.open()) {
+            database.draw(target);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.draw(target);
+            return;
+        }
+        if (research.open()) {
+            research.draw(target);
+            return;
+        }
+        if (saveSlots.open()) {
+            saveSlots.draw(target);
+            return;
+        }
+        if (players.open()) {
+            players.draw(target);
+            return;
+        }
         if (showingAdvanced) {
             target.linkedSession(List.of("Frame cadence / " + (frameLog.enabled() ? "On" : "Off"),
                     UpstreamLinkedFrameLog.fileName),
@@ -172,30 +275,18 @@ final class UpstreamNativeSessionMenu {
         int start = selected / pageSize * pageSize;
         var labels = new ArrayList<String>(pageSize);
         int enabled = -1;
-        if (showingPlayers) {
-            int index = 0;
-            for (var player : mindustry.gen.Groups.player) {
-                if (index++ < playerPage * pageSize) continue;
-                if (labels.size() == pageSize) break;
-                labels.add(arc.util.Strings.stripColors(player.name));
-            }
-        } else {
-            for (int i = start; i < actions.size() && i < start + pageSize; i++) {
-                var action = actions.get(i);
-                if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
-                    enabled &= ~(1 << (i - start));
-                    labels.add("Respawn unavailable");
-                } else {
-                    labels.add(action.label);
-                }
+        for (int i = start; i < actions.size() && i < start + pageSize; i++) {
+            var action = actions.get(i);
+            if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
+                enabled &= ~(1 << (i - start));
+                labels.add("Respawn unavailable");
+            } else {
+                labels.add(action.label);
             }
         }
-        String heading = showingPlayers ? "Players" : paused ? "Session paused"
-            : multiplayer || hosting ? "Multiplayer is live" : "Session";
-        boolean previous = showingPlayers ? playerPage > 0 : start > 0;
-        boolean next = showingPlayers ? (playerPage + 1) * pageSize < mindustry.gen.Groups.player.size()
-            : start + pageSize < actions.size();
-        target.linkedSession(labels, heading, notice, showingPlayers ? -1 : selected - start,
-            previous, next, confirming == null ? "" : confirming.label + "?", confirmFocus, enabled);
+        String heading = paused ? "Session paused" : multiplayer || hosting ? "Multiplayer is live" : "Session";
+        target.linkedSession(labels, heading, notice, selected - start,
+            start > 0, start + pageSize < actions.size(), confirming == null ? "" : confirming.label + "?",
+            confirmFocus, enabled);
     }
 }

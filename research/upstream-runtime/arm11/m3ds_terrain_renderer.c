@@ -2035,12 +2035,24 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t pag
     if (!linked_pane()) return;
     char heading[36];
     snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
-    linked_cell(8, 28, 304, 24, heading, false, true);
+    linked_cell(8, 28, 104, 24, heading, false, true);
+    linked_cell(112, 28, 100, 24, "X Waves", false, true);
+    linked_cell(212, 28, 100, 24, "Y Alerts", false, true);
     for (int32_t i = 0; i < count; i++) {
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
     linked_page_footer(page, pages, "Resources", zoom);
+}
+
+void m3ds_terrain_linked_alert(const char *message, int32_t show_text) {
+    if (!linked_pane()) return;
+    const u32 gold = C2D_Color32(243, 174, 87, 255);
+    if (show_text) {
+        C2D_DrawRectSolid(8, 26, 0.5f, 304, 20, C2D_Color32(27, 26, 32, 226));
+        catalog_label(message, 160, 29, 0.43f, 292, gold);
+    }
+    C2D_DrawRectSolid(0, 24, 0.5f, 320, 2, gold);
 }
 
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
@@ -2067,6 +2079,17 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
     }
 }
 
+static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
+                                int32_t next, uint32_t enabled_rows) {
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 80, 24, "Previous", false, previous);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, next);
+}
+
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
@@ -2078,13 +2101,50 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
         return;
     }
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+}
+
+void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
+                                  int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser) {
+    if (!linked_pane()) return;
+    if (browser) {
+        linked_cell(8, 27, 40, 24, "L <", false, true);
+        linked_cell(48, 27, 152, 24, heading, false, true);
+        linked_cell(200, 27, 40, 24, "> R", false, true);
+        linked_cell(240, 27, 72, 24, "X Search", false, true);
+    } else {
+        linked_cell(8, 27, 304, 24, heading, false, true);
+    }
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+}
+
+void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, 304, 24, label, false, true);
+    catalog_label(display, 160, 61, 0.56f, 296, C2D_Color32(233, 236, 238, 255));
+    linked_cell(16, 84, 288, 28, NULL, false, true);
+    C2D_DrawRectSolid(17, 97, 0.5f, 286, 3, C2D_Color32(71, 81, 90, 255));
+    float marker = 17 + 286.0f * amount / range;
+    C2D_DrawRectSolid(marker - 3, 90, 0.5f, 6, 16, C2D_Color32(208, 170, 101, 255));
+    linked_cell(8, 128, 152, 30, "<  Decrease", false, amount > 0);
+    linked_cell(160, 128, 152, 30, "Increase  >", false, amount < range);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+}
+
+void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
+                                  int32_t previous, int32_t next, int32_t tree, int32_t switchable,
+                                  int32_t research) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, tree && switchable ? 208 : 304, 24, title, false, true);
+    if (tree && switchable) linked_cell(216, 27, 96, 24, "X Tree", false, true);
     for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        linked_cell(8, 54 + i * 26, 304, 24, rows, i == selected, true);
         rows += strlen(rows) + 1;
     }
-    linked_cell(0, 216, 80, 24, "Previous", false, previous);
-    linked_cell(80, 216, 160, 24, "Back", false, true);
-    linked_cell(240, 216, 80, 24, "Next", false, next);
+    linked_cell(0, 216, 56, 24, "Previous", false, previous);
+    linked_cell(56, 216, 96, 24, "Back", false, true);
+    linked_cell(152, 216, 112, 24, tree ? "Y Database" : "A Research", false, tree || research);
+    linked_cell(264, 216, 56, 24, "Next", false, next);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,

@@ -56,7 +56,9 @@ public final class UpstreamCampaignResearchReference {
             Events.on(ResearchEvent.class, event -> {
                 if (event.content == Blocks.conveyor) unlocks[0]++;
             });
-            if (!research.spend(conveyor) || conveyor.content.unlockedHost() || unlocks[0] != 0
+            verifyNativeCampaignReload(world);
+            verifyNativePartialResearch(conveyor);
+            if (conveyor.content.unlockedHost() || unlocks[0] != 0
                     || Core.settings.getInt("req-conveyor-copper") != 3
                     || remote.info.items.get(Items.copper) != 0 || session.core().items.get(Items.copper) != 0) {
                 throw new AssertionError("Partial stock research consumed or persisted the wrong resources");
@@ -91,6 +93,63 @@ public final class UpstreamCampaignResearchReference {
         } finally {
             session.shutdown();
         }
+    }
+
+    private static void verifyNativeCampaignReload(Fi world) {
+        var panel = new UpstreamNativeSaveSlots();
+        panel.show(Vars.saveDirectory, world, true);
+        if (!panel.labels().equals(java.util.List.of("Reload current sector"))) {
+            throw new AssertionError("Campaign Load must offer the active stock sector only");
+        }
+        panel.input(1, -1);
+        var load = panel.input(0, 240 | (128 << 16));
+        if (load == null || load.picked() || !load.file().equals(world)) {
+            throw new AssertionError("Confirmed campaign reload did not select its original slot");
+        }
+        System.out.println("UPSTREAM_NATIVE_LOAD_CAMPAIGN slots=1 confirmed=campaign");
+    }
+
+    private static void verifyNativePartialResearch(TechNode conveyor) {
+        var sessionMenu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+        sessionMenu.show(false, true, false, false);
+        sessionMenu.input(0, 160 | (191 << 16));
+        if (!sessionMenu.open() || sessionMenu.takeAction() != null) {
+            throw new AssertionError("Campaign research must stay in native Session");
+        }
+        sessionMenu.input(2, -1);
+        if (!sessionMenu.open()) throw new AssertionError("Back must restore Session");
+
+        var panel = new UpstreamNativeResearch();
+        panel.show(Planets.serpulo.techTree);
+        String expected = conveyor.content.localizedName;
+        for (int count = 0; count < 30; count++) {
+            var page = panel.page();
+            if (expected.equals(page.rows().get(page.focus()))) break;
+            panel.input(1 << 7, -1);
+        }
+        var catalog = panel.page();
+        if (!expected.equals(catalog.rows().get(catalog.focus()))) {
+            throw new AssertionError("Could not find the stock Conveyor through the native tree");
+        }
+        int row = catalog.focus();
+        panel.input(0, 160 | ((62 + row * 26) << 16));
+        var detail = panel.page();
+        if (!expected.equals(detail.title()) || !detail.research()
+                || detail.rows().stream().noneMatch(line -> line.contains("(+3)"))) {
+            throw new AssertionError("Native research omitted the actual three available copper");
+        }
+        panel.input(1, -1);
+        if (!panel.takeChange()) throw new AssertionError("Native research did not request a campaign save");
+        panel.input(0, 200 | (226 << 16));
+        if (panel.takeChange()) throw new AssertionError("Empty material stocks should not report another contribution");
+        panel.input(2, -1);
+        var restored = panel.page();
+        if (!catalog.equals(restored)) throw new AssertionError("Back did not restore the selected tech node");
+        panel.input(0, 200 | (226 << 16));
+        if (!panel.takeDatabaseRequest() || !panel.open() || !restored.equals(panel.page())) {
+            throw new AssertionError("Database must open without losing the research selection");
+        }
+        System.out.println("UPSTREAM_NATIVE_RESEARCH_FLOW touch=detail buttons=spend partial=stock save=requested back=retained");
     }
 
     private static void verifySurplusResearch(UpstreamSinglePlayerSession session, Sector remote,
