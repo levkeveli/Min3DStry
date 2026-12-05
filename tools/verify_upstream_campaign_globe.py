@@ -77,6 +77,7 @@ def verify(args):
     sd = (args.output / "sdmc").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
+    sp.az.stage_legacy_controls(sd)
     (root / "startup.txt").write_text("direct\n", encoding="ascii")
     with tempfile.TemporaryDirectory(prefix="m3ds-globe-v1608-") as temp:
         fixtures = Path(temp)

@@ -95,7 +95,7 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
-    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
+    private final Runnable drawLinkedTopOverlay = this::drawLinkedTopOverlay;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -110,6 +110,7 @@ public final class UpstreamSinglePlayerApp {
     private boolean interfaceGraphicsReady;
     private Unit controlled;
     private Fi campaignSlot;
+    private UpstreamAcceleratorFlight acceleratorFlight;
     private boolean pickerExitRequested;
     private boolean returnToTitleRequested;
     private int draws;
@@ -169,6 +170,8 @@ public final class UpstreamSinglePlayerApp {
     interface SessionHooks {
         default void open() throws IOException {}
         default void tick() {}
+        default void beginWorldTransition() {}
+        default void endWorldTransition() {}
         default void close() {}
         default boolean canHost() { return false; }
         default boolean hosting() { return false; }
@@ -301,6 +304,10 @@ public final class UpstreamSinglePlayerApp {
                 try {
                     playWorld(atlas, loadRequested ? null : mapFile, saveFile, customSave, custom, campaign);
                 } finally {
+                    if (acceleratorFlight != null) {
+                        acceleratorFlight.close();
+                        acceleratorFlight = null;
+                    }
                     sessionHooks.close();
                 }
                 if (!titleRequested || !returnToTitleRequested) return;
@@ -359,6 +366,30 @@ public final class UpstreamSinglePlayerApp {
                 session.saveCampaignDefeat(campaignSlot);
             } else {
                 session.save(campaignSlot);
+            }
+            if (acceleratorFlight != null) {
+                var flight = acceleratorFlight;
+                flight.close();
+                acceleratorFlight = null;
+                campaignSlot = null;
+                Sector destination = flight.destination();
+                drawCampaignRows(Strings.stripColors(Core.bundle.get("loading")),
+                    List.of(Strings.stripColors(destination.name())),
+                    -1, false, false);
+                sessionHooks.beginWorldTransition();
+                try {
+                    saveFile = session.landAccelerator(flight.request.source(), destination, flight.cargo);
+                } finally {
+                    sessionHooks.endWorldTransition();
+                }
+                campaignSlot = saveFile;
+                resetWorldInput();
+                previousVisualFrame = 0;
+                weatherLayers.reset();
+                reportWeather();
+                System.out.println("UPSTREAM_ACCELERATOR_ARRIVAL planet=" + destination.planet.name
+                    + " sector=" + destination.id);
+                continue;
             }
             CampaignGame next;
             do {
@@ -2052,16 +2083,27 @@ public final class UpstreamSinglePlayerApp {
             long now = System.nanoTime();
             session.updatePlaytime(now);
             if (input == -1) return false;
-            if (campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
+            if (acceleratorFlight == null && campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
                     && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) return true;
             int touch = UpstreamSinglePlayerInput.touch();
             boolean linkedOverlayOwnsFrame = false;
-            if (linkedView != null) {
+            if (acceleratorFlight != null) {
+                linkedOverlayOwnsFrame = true;
+            } else if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
                 linkedView.hostingOptions(sessionHooks.canHost(), sessionHooks.hosting());
                 boolean sessionWasOpen = linkedView.sessionOpen();
                 linkedOverlayOwnsFrame = linkedView.blocksGameplay();
                 SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
+                var launch = linkedView.takeAcceleratorRequest();
+                if (launch != null && !Vars.state.isPaused()) {
+                    acceleratorFlight = UpstreamAcceleratorFlight.start(launch);
+                    if (acceleratorFlight != null) {
+                        if (campaignSlot == null) campaignSlot = saveFile;
+                        System.out.println("UPSTREAM_ACCELERATOR_DEPARTURE planet=" + launch.origin().planet.name
+                            + " sector=" + launch.origin().id + " cargo=" + acceleratorFlight.cargo.total);
+                    }
+                }
                 if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
                 if (linkedView.takeResearchChange()) session.save(saveFile);
@@ -2125,7 +2167,8 @@ public final class UpstreamSinglePlayerApp {
 
             var sector = Vars.state.rules.sector;
             int researchKeys = UpstreamSinglePlayerInput.L_HELD | UpstreamSinglePlayerInput.SAVE_PRESSED;
-            if (sector != null && sector.planet.techTree != null && (input & researchKeys) == researchKeys) {
+            if (acceleratorFlight == null && sector != null && sector.planet.techTree != null
+                    && (input & researchKeys) == researchKeys) {
                 if (!openResearch(sector.planet.techTree, saveFile)) return false;
                 previousTime = System.nanoTime();
                 session.beginPlaytimeInterval(previousTime);
@@ -2326,7 +2369,9 @@ public final class UpstreamSinglePlayerApp {
                 int steps = 0;
                 while (accumulator >= FRAME_NS && steps < 2) {
                     session.stepSimulation(moveInput.x, moveInput.y);
-                    if (campaignSlot != null && Vars.state.gameOver) return true;
+                    if (acceleratorFlight != null) {
+                        if (acceleratorFlight.tick()) return true;
+                    } else if (campaignSlot != null && Vars.state.gameOver) return true;
                     accumulator -= FRAME_NS;
                     steps++;
                 }
@@ -2418,13 +2463,14 @@ public final class UpstreamSinglePlayerApp {
         float y = unit == null ? Vars.player.y() : unit.y();
         if (linkedView != null && !pauseOpen && !minimapView.open() && !buildingControls.blocksWeaponInput()) {
             var view = linkedView.view(x, y);
+            if (acceleratorFlight != null) view = acceleratorFlight.view(view, linkedView.zoom());
             Core.camera.width = view.width();
             Core.camera.height = view.height();
             Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
-                linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawLinkedTopOverlay,
+                acceleratorFlight == null && linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }
@@ -2474,7 +2520,25 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawLinkedControls() {
-        linkedView.drawControls(target, worldLabel);
+        if (acceleratorFlight == null) {
+            linkedView.drawControls(target, worldLabel);
+        } else {
+            String title = acceleratorFlight.request.source().block.localizedName;
+            String destination = Strings.stripColors(acceleratorFlight.destination().name());
+            target.linkedSession(List.of(destination), title, "", -1, false, false, "", false, 0);
+        }
+    }
+
+    private void drawLinkedTopOverlay() {
+        if (acceleratorFlight == null) {
+            linkedView.drawConstructionResources(target);
+        } else {
+            int alpha = Math.round(acceleratorFlight.fade() * 255f);
+            if (alpha != 0) {
+                target.hudPanel(0f, 0f, LinkedWorldCamera.TOP_WIDTH, LinkedWorldCamera.TOP_HEIGHT,
+                    (alpha << 24) | 0x00ffffff);
+            }
+        }
     }
 
     private void drawEntities() {
@@ -2512,12 +2576,17 @@ public final class UpstreamSinglePlayerApp {
                 loadBulletGraphics(bullet.type());
                 bullet.draw();
             }
+            if (acceleratorFlight != null) {
+                UpstreamClientEffects.draw(viewport);
+                acceleratorFlight.draw();
+            }
         } finally {
             Draw.sort(false);
         }
         if (showHud) UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
             worldLabel);
         if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
+        if (acceleratorFlight != null) acceleratorFlight.drawClouds();
         if (!showHud) {
             port.render.UpstreamBuildingLights.end();
             return;
@@ -2990,6 +3059,7 @@ public final class UpstreamSinglePlayerApp {
             || UpstreamBuildingLayers.supportsMaterialDraw(block) || block instanceof Wall
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
             || block instanceof BaseTurret
+            || block == Blocks.interplanetaryAccelerator
             || block == Blocks.overdriveProjector
             || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
             || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);

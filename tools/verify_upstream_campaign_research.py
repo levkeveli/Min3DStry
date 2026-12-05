@@ -65,7 +65,7 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
 
     config_snapshot = config.read_bytes() if config.is_file() else None
     saves.mkdir(parents=True)
-    sp.stage_direct_startup(sd)
+    sp.stage_direct_startup(sd, legacy_controls=not native_session)
     if native_session:
         (root / "native-view.txt").touch()
     try:
