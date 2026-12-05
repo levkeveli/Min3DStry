@@ -48,11 +48,12 @@ def replay_default_offline(args):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=false live=false paused=false", 20)
 
     # Play, Load Game, the staged stock save, all three tabs, resume, then Save and quit.
-    buttons = {23: sp.KEY_A, 40: sp.KEY_A, 104: sp.KEY_START, 112: sp.KEY_B,
-               122: sp.KEY_START, 129: sp.KEY_UP, 136: sp.KEY_A, 143: sp.KEY_RIGHT,
-               150: sp.KEY_A, 162: sp.KEY_B}
-    taps = {31: (160, 144), 68: (55, 12), 79: (265, 12), 90: (160, 12)}
-    replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=176,
+    # A fresh profile initializes stock content before it can list the saves.
+    buttons = {23: sp.KEY_A, 53: sp.KEY_A, 124: sp.KEY_START, 132: sp.KEY_B,
+               142: sp.KEY_START, 149: sp.KEY_UP, 156: sp.KEY_A, 163: sp.KEY_RIGHT,
+               170: sp.KEY_A, 182: sp.KEY_B}
+    taps = {31: (160, 144), 90: (55, 12), 101: (265, 12), 111: (160, 12)}
+    replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=196,
                         native_layout=True, title_startup=True, verify_input=verify_input,
                         offline_ready=r"UPSTREAM_LINKED_WORLD_READY")
     print("[PASS] New 3DS default offline title, linked tabs, Session, save and exit", flush=True)
