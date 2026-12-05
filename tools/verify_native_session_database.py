@@ -73,7 +73,8 @@ def replay(args):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE search results=[1-9]\d*", 60)
         capture(rpc, args.output / "database-search.png", (49, 271), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE detail=copper rows=[1-9]\d*", 25)
-        capture(rpc, args.output / "database-copper.png", (49, 271), 6)
+        # The selected Copper catalog row is amber. The detail pane has no selected row.
+        capture(rpc, args.output / "database-copper.png", (49, 323), 6)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=false", 35)
         sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_SESSION open=false live={live} paused=false", 25)
         if server is not None and server.poll() is not None:
