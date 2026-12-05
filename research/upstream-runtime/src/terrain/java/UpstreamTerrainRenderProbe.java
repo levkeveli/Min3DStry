@@ -352,9 +352,18 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedDraft(Address.ofData(quads), count);
     }
 
-    void linkedStatusTab(java.util.List<String> rows, boolean resources, int page, int pages, float zoom) {
+    void linkedResourceGrid(int[] resources, int count, String heading, float zoom) {
+        byte[] label = text(heading);
+        NativeTerrain.linkedResourceGrid(Address.ofData(resources), count, Address.ofData(label), zoom);
+    }
+
+    void linkedConstructionResources(int[] resources, int count) {
+        NativeTerrain.linkedConstructionResources(Address.ofData(resources), count);
+    }
+
+    void linkedStatusTab(java.util.List<String> rows, int page, int pages, float zoom) {
         byte[] labels = text(String.join("\0", rows));
-        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), resources ? 1 : 0, page, pages, zoom);
+        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, zoom);
     }
 
     void linkedPlanQueue(java.util.List<String> rows, String title, String notice, int rowFocus, int actionFocus,
@@ -557,8 +566,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_draft")
         static native void linkedDraft(Address quads, int count);
 
+        @Import(name = "m3ds_terrain_linked_resource_grid")
+        static native void linkedResourceGrid(Address values, int count, Address heading, float zoom);
+
+        @Import(name = "m3ds_terrain_linked_construction_resources")
+        static native void linkedConstructionResources(Address values, int count);
+
         @Import(name = "m3ds_terrain_linked_status_tab")
-        static native void linkedStatusTab(Address rows, int count, int resources, int page, int pages, float zoom);
+        static native void linkedStatusTab(Address rows, int count, int page, int pages, float zoom);
 
         @Import(name = "m3ds_terrain_linked_plan_queue")
         static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
