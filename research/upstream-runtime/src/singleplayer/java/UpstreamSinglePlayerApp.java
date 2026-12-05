@@ -110,6 +110,7 @@ public final class UpstreamSinglePlayerApp {
     private boolean interfaceGraphicsReady;
     private Unit controlled;
     private Fi campaignSlot;
+    private UpstreamAcceleratorFlight acceleratorFlight;
     private boolean pickerExitRequested;
     private boolean returnToTitleRequested;
     private int draws;
@@ -359,6 +360,23 @@ public final class UpstreamSinglePlayerApp {
                 session.saveCampaignDefeat(campaignSlot);
             } else {
                 session.save(campaignSlot);
+            }
+            if (acceleratorFlight != null) {
+                var flight = acceleratorFlight;
+                acceleratorFlight = null;
+                campaignSlot = null;
+                Sector destination = flight.destination();
+                drawCampaignRows(Core.bundle.get("loading"), List.of(Strings.stripColors(destination.name())),
+                    -1, false, false);
+                saveFile = session.landAccelerator(flight.request.source(), destination, flight.cargo);
+                campaignSlot = saveFile;
+                resetWorldInput();
+                previousVisualFrame = 0;
+                weatherLayers.reset();
+                reportWeather();
+                System.out.println("UPSTREAM_ACCELERATOR_ARRIVAL planet=" + destination.planet.name
+                    + " sector=" + destination.id);
+                continue;
             }
             CampaignGame next;
             do {
@@ -2016,16 +2034,27 @@ public final class UpstreamSinglePlayerApp {
             long now = System.nanoTime();
             session.updatePlaytime(now);
             if (input == -1) return false;
-            if (campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
+            if (acceleratorFlight == null && campaignSlot != null && (input & UpstreamSinglePlayerInput.CAMPAIGN_HELD) != 0
                     && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) return true;
             int touch = UpstreamSinglePlayerInput.touch();
             boolean linkedOverlayOwnsFrame = false;
-            if (linkedView != null) {
+            if (acceleratorFlight != null) {
+                linkedOverlayOwnsFrame = true;
+            } else if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
                 linkedView.hostingOptions(sessionHooks.canHost(), sessionHooks.hosting());
                 boolean sessionWasOpen = linkedView.sessionOpen();
                 linkedOverlayOwnsFrame = linkedView.blocksGameplay();
                 SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
+                var launch = linkedView.takeAcceleratorRequest();
+                if (launch != null && !Vars.state.isPaused()) {
+                    acceleratorFlight = UpstreamAcceleratorFlight.start(launch);
+                    if (acceleratorFlight != null) {
+                        if (campaignSlot == null) campaignSlot = saveFile;
+                        System.out.println("UPSTREAM_ACCELERATOR_DEPARTURE planet=" + launch.origin().planet.name
+                            + " sector=" + launch.origin().id + " cargo=" + acceleratorFlight.cargo.total);
+                    }
+                }
                 if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
                 var sessionAction = linkedView.sessionAction();
@@ -2100,7 +2129,8 @@ public final class UpstreamSinglePlayerApp {
 
             var sector = Vars.state.rules.sector;
             int researchKeys = UpstreamSinglePlayerInput.L_HELD | UpstreamSinglePlayerInput.SAVE_PRESSED;
-            if (sector != null && sector.planet.techTree != null && (input & researchKeys) == researchKeys) {
+            if (acceleratorFlight == null && sector != null && sector.planet.techTree != null
+                    && (input & researchKeys) == researchKeys) {
                 if (!openResearch(sector.planet.techTree, saveFile)) return false;
                 previousTime = System.nanoTime();
                 session.beginPlaytimeInterval(previousTime);
@@ -2301,7 +2331,9 @@ public final class UpstreamSinglePlayerApp {
                 int steps = 0;
                 while (accumulator >= FRAME_NS && steps < 2) {
                     session.stepSimulation(moveInput.x, moveInput.y);
-                    if (campaignSlot != null && Vars.state.gameOver) return true;
+                    if (acceleratorFlight != null) {
+                        if (acceleratorFlight.tick()) return true;
+                    } else if (campaignSlot != null && Vars.state.gameOver) return true;
                     accumulator -= FRAME_NS;
                     steps++;
                 }
@@ -2449,7 +2481,13 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void drawLinkedControls() {
-        linkedView.drawControls(target, worldLabel);
+        if (acceleratorFlight == null) {
+            linkedView.drawControls(target, worldLabel);
+        } else {
+            String title = acceleratorFlight.request.source().block.localizedName;
+            String destination = Strings.stripColors(acceleratorFlight.destination().name());
+            target.linkedSession(List.of(destination), title, "", -1, false, false, "", false, 0);
+        }
     }
 
     private void drawEntities() {

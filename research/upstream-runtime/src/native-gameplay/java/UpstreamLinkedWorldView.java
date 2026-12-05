@@ -44,6 +44,10 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
+
+    UpstreamNativeAcceleratorMenu.Request takeAcceleratorRequest() {
+        return inspectMenu.takeAcceleratorRequest();
+    }
     private final UpstreamNativeSchematics schematics;
     private final UpstreamNativeCommand command = new UpstreamNativeCommand();
     private final UpstreamNativeLinkTarget link = new UpstreamNativeLinkTarget();

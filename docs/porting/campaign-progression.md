@@ -711,8 +711,17 @@ does for Accelerator launches. The campaign JVM reference verifies landing
 with seven coal and a Core Nucleus, both on a fresh numbered Serpulo sector
 and when retrying a lost base. It also verifies rejection of an occupied sector.
 
-Connecting Inspect and the timed takeoff to this landing path is tracked
-in [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
+In World, open **Inspect → Actions → Launch** on the Accelerator. Choose a
+destination with the D-pad and A or the stylus, then confirm the departure.
+The lower screen owns input during takeoff. The stock sequence spends the
+prepared core and power once, runs the charge effects, and saves the source
+sector before loading the destination. A local host uses the stock world
+reload to send the destination to connected clients.
+
+The campaign JVM reference also checks that the confirmed flight stays in
+its origin through the stock transition tick. The launch camera, New 3DS
+visual replay, and hosted transition replay remain tracked in
+[issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 
 ## Remaining campaign verification
 

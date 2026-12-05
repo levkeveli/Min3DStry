@@ -57,3 +57,63 @@
          }
 
          @Override
+@@ -334,10 +340,7 @@
+         public void beginLaunch(boolean launching){
+             if(!launching) return;
+
+-            this.launching = true;
+-            Fx.coreLaunchConstruct.at(x, y, launchBlock.size);
+-
+-            cloudSeed = Mathf.random(1f);
++            beginLaunchState();
+             float margin = 30f;
+
+             Image image = new Image();
+@@ -353,6 +356,22 @@
+                 }
+             });
+             Core.scene.add(image);
++            scheduleLaunchEffects();
++        }
++
++        /** Start the original launch sequence in a frontend without a desktop Scene. */
++        public void beginHandheldLaunch(){
++            beginLaunchState();
++            scheduleLaunchEffects();
++        }
++
++        private void beginLaunchState(){
++            launching = true;
++            Fx.coreLaunchConstruct.at(x, y, launchBlock.size);
++            cloudSeed = Mathf.random(1f);
++        }
++
++        private void scheduleLaunchEffects(){
+             chargeSound.at(this);
+             constructSound.at(this);
+
+@@ -415,15 +434,15 @@
+
+         @Override
+         public void updateLaunch(){
+-            float in = renderer.getLandTimeIn() * launchDuration();
+-            launchTime = launchDuration() - in;
+-            float tsize = Mathf.sample(CoreBlock.thrusterSizes, (in + 35f) / launchDuration());
+-
+-            float rawFin = renderer.getLandTimeIn();
+-            float chargeFin = 1f - Mathf.clamp((1f - rawFin) / (chargeDuration / (launchDuration + chargeDuration)));
+-            float chargeFout = 1f - chargeFin;
+-
+-            if(in > launchDuration){
++            updateHandheldLaunch(launchDuration() * (1f - renderer.getLandTimeIn()));
++        }
++
++        /** Advance the shared charge effects by elapsed stock simulation ticks. */
++        public void updateHandheldLaunch(float elapsed){
++            launchTime = elapsed;
++            float chargeFout = Mathf.clamp(elapsed / chargeDuration);
++
++            if(elapsed < chargeDuration){
+                 if(Mathf.chanceDelta(lightningLaunchChance * Interp.pow3In.apply(chargeFout))){
+                     float a = Mathf.random(360f);
+                     lightningSound.at(this, 1f + Mathf.range(0.1f), lightningSoundVolume);

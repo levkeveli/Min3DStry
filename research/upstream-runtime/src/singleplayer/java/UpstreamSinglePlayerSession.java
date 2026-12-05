@@ -55,6 +55,7 @@ import mindustry.io.SaveIO;
 import mindustry.io.SaveMeta;
 import mindustry.io.SaveOptions;
 import mindustry.maps.Map;
+import mindustry.net.WorldReloader;
 import mindustry.type.ItemSeq;
 import mindustry.type.Planet;
 import mindustry.type.Sector;
@@ -272,11 +273,14 @@ public final class UpstreamSinglePlayerSession {
             throw new IOException("Unable to identify existing campaign slot: " + slot.name());
         }
         source.prepareLaunchDestination(destination, cargo);
+        WorldReloader reloader = new WorldReloader();
+        if (Vars.net.server()) reloader.begin();
         if (destination.save == null) {
             launchSector(destination, destination, slot, null, new WorldParams(), null, true);
         } else {
             retryCampaignSector(destination, destination, slot, null, true);
         }
+        reloader.end();
         return slot;
     }
 

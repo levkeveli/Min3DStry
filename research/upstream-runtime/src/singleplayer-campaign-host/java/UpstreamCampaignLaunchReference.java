@@ -17,6 +17,7 @@ import mindustry.game.Schematics;
 import mindustry.io.SaveIO;
 import mindustry.type.ItemSeq;
 import mindustry.type.Sector;
+import mindustry.world.blocks.campaign.Accelerator;
 import mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild;
 
 /** Launch original preset and generated campaign sectors through the offline session. */
@@ -230,15 +231,54 @@ public final class UpstreamCampaignLaunchReference {
                 .filter(sector -> sector != target && sector.preset == null && !sector.hasEnemyBase()
                     && sector.planet.generator.allowAcceleratorLanding(sector))
                 .findFirst().orElseThrow();
-            verifyAcceleratorLanding(session, accelerator, unvisited, acceleratorCargo);
+            var flight = simulateAcceleratorFlight(session, zero, unvisited);
+            session.save(origin);
+            verifyAcceleratorLanding(session, flight.request.source(), unvisited, flight.cargo);
             if (!UpstreamSinglePlayerSession.abandonCampaignSector(target)) {
                 throw new AssertionError("The existing destination must have a recorded loss before retry");
             }
             verifyAcceleratorLanding(session, accelerator, target, acceleratorCargo);
-            System.out.println("UPSTREAM_ACCELERATOR_LANDING new=ok retry=ok occupied=blocked cargo=7");
+            System.out.println("UPSTREAM_ACCELERATOR_LANDING timed=ok new=ok retry=ok occupied=blocked cargo=7");
         } finally {
             session.shutdown();
         }
+    }
+
+    private static UpstreamAcceleratorFlight simulateAcceleratorFlight(UpstreamSinglePlayerSession session,
+                                                                      Sector origin, Sector destination) {
+        var team = Vars.player.team();
+        var core = Vars.state.rules.defaultTeam.core();
+        var tile = Vars.world.tile(core.tileX() + 8, core.tileY());
+        var block = (Accelerator)Blocks.interplanetaryAccelerator;
+        tile.setBlock(block, team);
+        var source = (AcceleratorBuild)tile.build;
+        source.progress = source.efficiency = 1f;
+        for (var requirement : block.launchBlock.requirements) source.items.add(requirement.item, requirement.amount);
+        source.items.add(Items.coal, 7);
+        for (int i = 0; i < 20; i++) {
+            var battery = Blocks.batteryLarge.newBuilding().create(Blocks.batteryLarge, team);
+            battery.power.status = 1f;
+            source.power.graph.add(battery);
+        }
+        var launch = new UpstreamNativeAcceleratorMenu.Request(source, origin, destination);
+        if (!launch.available(UpstreamNativeInspectMenu.visibleBuilding(tile))) {
+            throw new AssertionError("Invalid launch fixture: source charged=" + source.canLaunch()
+                + ", player alive=" + !Vars.player.dead() + ", source visible="
+                + (UpstreamNativeInspectMenu.visibleBuilding(tile) == source));
+        }
+        var flight = UpstreamAcceleratorFlight.start(launch);
+        if (flight == null || flight.cargo.get(Items.coal) != 7 || source.items.total() != 0
+                || UpstreamAcceleratorFlight.start(launch) != null) {
+            throw new AssertionError("A confirmed launch must spend its stock costs exactly once");
+        }
+        int arrival = (int)(source.launchDuration() - 6f);
+        for (int tick = 1; tick <= arrival; tick++) {
+            session.stepSimulation(0f, 0f);
+            if (flight.tick() != (tick == arrival) || Vars.state.rules.sector != origin) {
+                throw new AssertionError("Accelerator transferred early or missed the stock transition tick");
+            }
+        }
+        return flight;
     }
 
     private static void verifyAcceleratorLanding(UpstreamSinglePlayerSession session, AcceleratorBuild accelerator,
