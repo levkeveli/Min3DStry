@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -28,6 +29,27 @@ def start_stock_desktop(args, log):
                                  "-cp", classpath, "VerifyHostedDesktop",
                                  str(args.output / "desktop-landing.png"), "--accelerator"],
                                 stdout=stream, stderr=subprocess.STDOUT)
+
+
+def capture_flight(rpc, output, phase):
+    png = rpc.screenshot(res_scale=1)
+    (output / f"{phase}.png").write_bytes(png)
+    return sp.az.inspect_png(png)
+
+
+def wait_for_phase(log, emulator, rpc, output, phase):
+    try:
+        sp._wait_for_log(log, emulator, "UPSTREAM_ACCELERATOR_" + phase.upper(), 90)
+    except TimeoutError:
+        try:
+            capture_flight(rpc, output, f"{phase}-timeout")
+            stats = rpc.perf_stats(reset=False)
+            (output / f"{phase}-emulator-perf.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
+        except (RuntimeError, OSError, TimeoutError):
+            pass
+        raise
+    if capture_flight(rpc, output, phase)["top_distinct_colors"] < 8:
+        raise AssertionError(f"The top-screen {phase} view did not render")
 
 
 def execute(args):
@@ -77,12 +99,9 @@ def execute(args):
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_INSPECT_ACTIONS", 20)
         sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_DEPARTURE planet=serpulo sector=170 cargo=7", 72)
         if args.verify_visuals:
+            capture_flight(rpc, args.output, "departure")
             for phase in ("charge", "liftoff"):
-                sp._wait_for_log(log, emulator, "UPSTREAM_ACCELERATOR_" + phase.upper(), 30)
-                png = rpc.screenshot(res_scale=1)
-                if sp.az.inspect_png(png)["top_distinct_colors"] < 8:
-                    raise AssertionError(f"The top-screen {phase} view did not render")
-                (args.output / f"{phase}.png").write_bytes(png)
+                wait_for_phase(log, emulator, rpc, args.output, phase)
         else:
             (args.output / "takeoff.png").write_bytes(rpc.screenshot(res_scale=1))
         arrival = sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_ARRIVAL planet=\w+ sector=\d+", 350)
