@@ -1,3 +1,5 @@
+import port.input.LinkedWorldCamera;
+import port.input.Arm11HidInput;
 import port.input.SelectGesture;
 import port.input.PilotCommand;
 import port.render.UpstreamCrackAtlas;
@@ -69,6 +71,8 @@ public final class UpstreamSinglePlayerApp {
     private static final long FRAME_NS = 16_666_667L;
     private static final float DEAD_ZONE = 20f / 127f;
     private static final float STOP_SPEED = 0.03f;
+    private static final LinkedWorldCamera.View TITLE_VIEW = new LinkedWorldCamera.View(
+        0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
     private final AudioHooks audio;
     private final UpstreamTerrainRenderProbe target = new UpstreamTerrainRenderProbe(false, true);
     private final UpstreamWorldMessageHud worldMessages = new UpstreamWorldMessageHud();
@@ -86,6 +90,7 @@ public final class UpstreamSinglePlayerApp {
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
+    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -765,6 +770,11 @@ public final class UpstreamSinglePlayerApp {
     }
 
     int chooseTitlePagedRow(String title, int count, int selected, java.util.function.IntFunction<String> option) {
+        if (usesNativeUi()) {
+            String[] labels = new String[count];
+            for (int i = 0; i < count; i++) labels[i] = option.apply(i);
+            return chooseTitleRow(title, selected, labels);
+        }
         while (true) {
             var page = UpstreamSavePicker.page(count, selected);
             var labels = new java.util.ArrayList<String>(page.end() - page.first());
@@ -841,20 +851,21 @@ public final class UpstreamSinglePlayerApp {
         var keyboard = new UpstreamNativeTextEntry();
         var result = new String[1];
         keyboard.request(title, original, limit, false, accepted -> result[0] = accepted);
-        port.input.Arm11HidInput.poll();
+        Arm11HidInput.poll();
         while (keyboard.open()) {
             long nextFrame = System.nanoTime() + FRAME_NS;
-            if (port.input.Arm11HidInput.poll() < 0) {
+            if (Arm11HidInput.poll() < 0) {
                 keyboard.dismiss();
                 requestTitleExit();
                 return null;
             }
-            int pressed = port.input.Arm11HidInput.pressed();
-            int touchscreen = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+            int pressed = Arm11HidInput.pressed();
+            int touchscreen = (pressed & (1 << 20)) != 0 ? Arm11HidInput.touch() : -1;
             keyboard.input(pressed, touchscreen);
             if (!keyboard.open()) break;
-            target.begin(0, 0, UpstreamTerrainDrawProbe.VIEW_WIDTH, UpstreamTerrainDrawProbe.VIEW_HEIGHT);
+            target.beginLinked(TITLE_VIEW);
             try {
+                target.beginLinkedBottom();
                 target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             } finally {
                 target.end();
@@ -865,10 +876,16 @@ public final class UpstreamSinglePlayerApp {
     }
 
     void showTitleStatus(String message) {
-        drawMenuRows(encodeMenuRows(new String[]{Strings.stripColors(message)}));
+        if (usesNativeUi()) {
+            drawNativeTitleMenu(Core.bundle.get("loading"),
+                new UpstreamNativeTitleMenu(new String[]{message}, new String[0], 0));
+        } else {
+            drawMenuRows(encodeMenuRows(new String[]{Strings.stripColors(message)}));
+        }
     }
 
     int chooseTitleRow(String title, int selected, String[] options, String... headings) {
+        if (usesNativeUi()) return chooseNativeTitleRow(title, selected, options, headings);
         int previousY = 0, drawn = -1;
         MenuRows rows = null;
         byte[] controls = ("A  " + Core.bundle.get("ok") + "\0B  " + Core.bundle.get("back") + "\0")
@@ -897,6 +914,47 @@ public final class UpstreamSinglePlayerApp {
             }
             drawMenuRows(rows, controls);
             while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
+    private int chooseNativeTitleRow(String title, int selected, String[] options, String[] headings) {
+        var menu = new UpstreamNativeTitleMenu(headings, options, selected);
+        if (Arm11HidInput.poll() < 0) return -2;
+        int previousY = (byte)(Arm11HidInput.axes() >> 8);
+        System.out.println("UPSTREAM_NATIVE_TITLE_MENU options=" + options.length + " pages=" + menu.pageCount());
+        while (true) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            if (Arm11HidInput.poll() < 0) return -2;
+            int pressed = Arm11HidInput.pressed();
+            if ((pressed & (1 << 3)) != 0) return -2;
+            if ((pressed & (1 << 1)) != 0) return UpstreamNativeTitleMenu.back;
+            int y = (byte)(Arm11HidInput.axes() >> 8);
+            boolean up = (pressed & (1 << 6)) != 0 || y > 60 && previousY <= 20;
+            boolean down = (pressed & (1 << 7)) != 0 || y < -60 && previousY >= -20;
+            if (up != down) menu.move(up ? -1 : 1);
+            previousY = y;
+            if ((pressed & ((1 << 5) | (1 << 9))) != 0) menu.turnPage(-1);
+            if ((pressed & ((1 << 4) | (1 << 8))) != 0) menu.turnPage(1);
+            boolean touch = (pressed & (1 << 20)) != 0;
+            int action = touch ? menu.touch(Arm11HidInput.touch())
+                : (pressed & 1) != 0 ? menu.action() : UpstreamNativeTitleMenu.noAction;
+            if (action != UpstreamNativeTitleMenu.noAction) {
+                System.out.println("UPSTREAM_NATIVE_TITLE_ACTION row=" + action + " input=" + (touch ? "touch" : "button"));
+                return action;
+            }
+            drawNativeTitleMenu(title, menu);
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
+    private void drawNativeTitleMenu(String title, UpstreamNativeTitleMenu menu) {
+        target.beginLinked(TITLE_VIEW);
+        try {
+            target.beginLinkedBottom();
+            target.linkedSession(menu.labels(), Strings.stripColors(title), "", menu.focusOnPage(),
+                menu.previousPage(), menu.nextPage(), "", false, menu.enabledRows());
+        } finally {
+            target.end();
         }
     }
 
@@ -2049,7 +2107,8 @@ public final class UpstreamSinglePlayerApp {
             Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
+                linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }

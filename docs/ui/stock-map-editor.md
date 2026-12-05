@@ -68,8 +68,8 @@ map, stock server JAR and Azahar to reproduce the result.
 
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
-The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. Use `--native-tools` to also choose the stock Line
+The replay script's `--native-ui` option opens Editor by touch from the title
+and tests bottom-screen author editing and stock Java readback. Use `--native-tools` to also choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
