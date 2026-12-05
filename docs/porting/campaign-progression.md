@@ -726,6 +726,14 @@ core atlas regions and the cloud sampling against the stock camera. The
 campaign JVM reference also checks that the confirmed flight stays in its
 origin through the stock transition tick.
 
+A hosted replay of [ARM11 build 47556283499](https://github.com/levkeveli/Min3DStry/actions/runs/47556283499)
+reached departure with the unmodified Java desktop still connected. During
+early charge, a two-second Azahar RPC sample reported about 60 system frames
+per second and one game frame per second. The top screen showed the stock
+pad and charge geometry. The current hosted landing remains unverified.
+Pass `--frame-perf` to the Accelerator replay to collect the native renderer
+counters leading into the flight.
+
 The `verify_native_accelerator.py` replay uses the saved stock battery fixture
 from `runGraphicalCampaignPresetMapsJvm`. Use `--verify-visuals --verify-clouds`
 to capture the charge and liftoff screens and check the packaged cloud texture.

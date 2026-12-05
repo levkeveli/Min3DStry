@@ -59,6 +59,8 @@ def execute(args):
     shutil.copytree(args.fixture, app, ignore=shutil.ignore_patterns("source.txt"))
     sp.stage_direct_startup(sd)
     (app / "native-view.txt").touch()
+    if args.frame_perf:
+        (app / "frame-perf.txt").touch()
 
     movie = args.output / "accelerator.ctm"
     # Select the accelerator east of the original core. Cancel the first
@@ -187,6 +189,8 @@ def main():
     parser.add_argument("--verify-visuals", action="store_true")
     parser.add_argument("--verify-clouds", action="store_true")
     parser.add_argument("--verify-command-budget", action="store_true")
+    parser.add_argument("--frame-perf", action="store_true",
+                        help="Log native renderer timings and atlas reuse around the flight")
     args = parser.parse_args()
     if args.desktop_jar:
         with args.desktop_jar.open("rb") as stream:
