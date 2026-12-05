@@ -45,9 +45,13 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
-    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu();
+    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu(keyboard::request);
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
+
+    UpstreamNativeAcceleratorMenu.Request takeAcceleratorRequest() {
+        return inspectMenu.takeAcceleratorRequest();
+    }
     private final UpstreamNativeSchematics schematics;
     private final UpstreamNativeCommand command = new UpstreamNativeCommand();
     private final UpstreamNativeLinkTarget link = new UpstreamNativeLinkTarget();
@@ -87,6 +91,7 @@ final class UpstreamLinkedWorldView {
     private long nextCursorRepeat;
     private int heldCursorDirections;
     private int suppressedCursorDirections;
+    private int focusEpoch;
     private LinkedWorldCamera.View drawn;
     private Tiles worldTiles;
     private int cursorX = -1, cursorY = -1, targetReturnX, targetReturnY;
@@ -127,6 +132,10 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.open();
     }
 
+    boolean leftHandedControls() {
+        return sessionMenu.controls().leftHanded();
+    }
+
     UpstreamNativeSessionMenu.Action sessionAction() {
         return sessionMenu.takeAction();
     }
@@ -135,14 +144,27 @@ final class UpstreamLinkedWorldView {
         sessionMenu.notice(text);
     }
 
+    private void interruptWorldContact(boolean touching) {
+        draft.interrupt(touching);
+        schematics.interrupt(touching);
+        command.interrupt(touching);
+        pilotContact.interrupt(touching);
+    }
+
     SelectGesture.Sample input(boolean panel, int touch, long now) {
         if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
         int held = Arm11HidInput.held();
+        int currentFocusEpoch = Arm11HidInput.focusEpoch();
+        boolean focusChanged = currentFocusEpoch != focusEpoch;
+        focusEpoch = currentFocusEpoch;
         boolean touching = (held & stylus) != 0;
-        if (!touching) {
+        if (focusChanged) {
+            interruptWorldContact(false);
+            touch = -1;
+        } else if (!touching) {
             if (draft.captured()) System.out.println("UPSTREAM_NATIVE_DRAFT release=staged");
             draft.release();
             schematics.release();
@@ -157,11 +179,11 @@ final class UpstreamLinkedWorldView {
         boolean localPanel = localPanelOpen();
         GameplayTabs next = panel || mapOpen || localPanel ? tab : tab.navigate(pressed, touch);
         boolean modalChanged = previousPanel != panel || previousMap != mapOpen || previousTools != localPanel;
-        boolean changed = modalChanged || next != tab || recipeOpenedWorld;
-        if (modalChanged) requireNeutralPad = true;
+        boolean changed = focusChanged || modalChanged || next != tab || recipeOpenedWorld;
+        if (modalChanged || focusChanged) requireNeutralPad = true;
         recipeOpenedWorld = false;
         setTab(next);
-        movement = handedness.route(held, pressed, sessionMenu.controls().leftHanded()
+        movement = handedness.route(held, pressed, leftHandedControls()
             && !panel && !localPanel && !mapOpen && tab == GameplayTabs.WORLD);
         var result = select.update(movement.held(), movement.pressed(), Arm11HidInput.released(),
             !panel && !localPanel && !map.optionsOpen(), changed, draft.captured() || pilotContact.captured() || schematics.captured() || command.captured());
@@ -171,12 +193,7 @@ final class UpstreamLinkedWorldView {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
         }
-        if (changed) {
-            draft.interrupt(touching);
-            schematics.interrupt(touching);
-            command.interrupt(touching);
-            pilotContact.interrupt(touching);
-        }
+        if (changed && !focusChanged) interruptWorldContact(touching);
         previousPanel = panel;
         previousMap = mapOpen;
         previousTools = localPanel;
@@ -656,7 +673,7 @@ final class UpstreamLinkedWorldView {
             command.enter();
             tools = false;
         } else if (secondToolPage && selected == 5) {
-            if (cursorX >= 0) {
+            if (cursorX >= 0 && cursorY >= 0) {
                 inspectMenu.show(cursorX, cursorY);
                 tools = false;
             }
@@ -803,6 +820,7 @@ final class UpstreamLinkedWorldView {
             dropTarget = null;
             inspectMenu.reset();
             keyboard.dismiss();
+            sessionMenu.closeDatabase();
             schematics.reset();
             build.closeDetails();
             command.reset();

@@ -347,6 +347,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
     }
 
+    void linkedEditorFooter(String caption, float zoom) {
+        byte[] text = text(caption);
+        NativeTerrain.linkedEditorFooter(Address.ofData(text), zoom);
+    }
+
     void linkedKeyboard(java.util.List<String> rows, int selected, boolean fits) {
         byte[] labels = text(String.join("\0", rows));
         NativeTerrain.linkedKeyboard(Address.ofData(labels), selected, fits ? 1 : 0);
@@ -411,6 +416,13 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedSession(Address.ofData(labels), rows.size(), Address.ofData(heading),
             Address.ofData(message), selected, previous ? 1 : 0, next ? 1 : 0, Address.ofData(confirm),
             confirmFocused ? 1 : 0, enabledRows);
+    }
+
+    void linkedDatabase(java.util.List<String> rows, String heading, int selected, boolean previous,
+                        boolean next, int enabledRows, boolean browser) {
+        byte[] labels = text(String.join("\0", rows)), title = text(heading);
+        NativeTerrain.linkedDatabase(Address.ofData(labels), rows.size(), Address.ofData(title), selected,
+            previous ? 1 : 0, next ? 1 : 0, enabledRows, browser ? 1 : 0);
     }
 
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
@@ -584,6 +596,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_map_controls")
         static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
 
+        @Import(name = "m3ds_terrain_linked_editor_footer")
+        static native void linkedEditorFooter(Address caption, float zoom);
+
         @Import(name = "m3ds_terrain_linked_keyboard")
         static native void linkedKeyboard(Address labels, int selected, int fits);
 
@@ -619,6 +634,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_session")
         static native void linkedSession(Address rows, int count, Address title, Address notice, int selected,
                                          int previous, int next, Address confirmation, int confirmFocused, int enabledRows);
+
+        @Import(name = "m3ds_terrain_linked_database")
+        static native void linkedDatabase(Address rows, int count, Address heading, int selected, int previous,
+                                          int next, int enabledRows, int browser);
 
         @Import(name = "m3ds_terrain_linked_build_tab")
         static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,

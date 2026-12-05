@@ -20,6 +20,11 @@ A button held across a role change must be released before it can perform
 the new action. For example, A held while opening a panel cannot confirm a
 row, and A held when closing it cannot move the player.
 
+The offline and multiplayer native input packets use different fields for
+face buttons. The host fixture checks both layouts for World button
+ownership, Standard bindings, and positive Y for north. The replay uses the
+stock server to check that the player moves east, north and south in order.
+
 The pan dead zone applies to the C-stick camera. The repeat setting changes
 held D-pad cursor timing while keeping a single-tile initial press.
 
@@ -52,13 +57,24 @@ Run the replay against the stock Java server.
 python3 tools/verify_native_session_menu.py --native-controls --rom <rom> --server <server-release.jar> --output <directory>
 ~~~
 
-[ARM11 build 47542317367](https://github.com/levkeveli/Min3DStry/actions/runs/47542317367)
-used revision `10b4f0c7be8962a716900736f29e61fe18c480f0` and ROM SHA-256
-`b422862b3fcd51c94e095eddd0100877cb2ffdb11a64d4233362e410cf380e34`.
-In New 3DS Azahar, the replay opened the Controls page and enabled the preset
-with A. After returning to World, a short A hold moved the player east.
-The unmodified v160.8 server read back position (755.74, 208.13).
-A then acted as menu confirm again in Session, and the client disconnected
-cleanly. The screenshot shows the preset and movement hint on the lower screen.
+[ARM11 build 47544637322](https://github.com/levkeveli/Min3DStry/actions/runs/47544637322)
+used revision `1bfefb0726f4851e89958170ed94c231413f5951` and ROM SHA-256
+`fd03df4b4ffb20041bba3325e13866975e3e692eab4e37da76c5c95294bfeedb`.
+In New 3DS Azahar, the replay enabled the preset with A in Controls. After
+returning to World, a short A hold moved the player east. The unmodified
+v160.8 server read back position (755.74, 208.11). A then acted as menu
+confirm again in Session, and the client disconnected cleanly.
+
+A second replay on the same ROM edited the stock world processor name.
+The server received one rename, the canceled draft stayed local, and
+the original program source was preserved.
+
+[ARM11 build 47557540254](https://github.com/levkeveli/Min3DStry/actions/runs/47557540254)
+used runtime revision `2ea3c1eb941d69123d974be5582ed36138a1a0c9`
+and ROM SHA-256
+`f9bbefdb6f11da46cf21a0e76f4350142bef90b7ab5d76bec0558a4169df0ab4`.
+The stock v160.8 server recorded east, north and south movement in order
+from A, X and B. A then confirmed the Session action and the client
+disconnected cleanly. The capture below is from that run.
 
 ![Left-handed stylus preset in the lower-screen Controls menu](evidence/native-control-settings/left-handed-controls.png)

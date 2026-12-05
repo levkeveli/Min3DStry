@@ -70,6 +70,16 @@ final class UpstreamHostedSession implements UpstreamSinglePlayerApp.SessionHook
     }
 
     @Override
+    public void beginWorldTransition() {
+        if (provider != null) provider.beginWorldTransition();
+    }
+
+    @Override
+    public void endWorldTransition() {
+        if (provider != null) provider.endWorldTransition();
+    }
+
+    @Override
     public void close() {
         if (!hosting()) return;
         try {

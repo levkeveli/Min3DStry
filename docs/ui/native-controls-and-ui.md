@@ -216,9 +216,22 @@ MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-
 
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. Handle supported destructive sector operations with explicit confirmation.
 
-SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
+SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
+Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
 EDITOR, if included: retain every supported tool and operation: pencil, line, eraser, fill, spray, picker, alternate tool modes, brush size, team, block/floor/overlay palette, rotation, grid/layers, real editor Undo/Redo, map metadata/rules/waves/objectives, supported resizing/generation, save/import/export and playtest. Reuse tile cursor, pan, zoom, focusable forms and keyboard. Treat it as its own editing context with unsaved-change handling, not an escape route into gameplay. Its preview is world content; its UI stays below.
+
+Open the editor tool selector with **Tools** or ZL. Choose a stock tool and its
+alternate mode using touch or the D-pad and A. The active tool, mode and block
+are named above the canvas. Draw with the stylus or apply the tool at the shared
+cursor with A or **Apply tool**. Pencil, Eraser and Spray interpolate between
+stylus samples and group each stroke into one undo step. Line previews its
+stock path while dragging, then applies on lift. For a controller line, press
+A to anchor, move the cursor, and press A again to apply. B cancels an anchored
+line. Within the tool selector, R or **Next** opens the paint options for
+the stock team and rotation. On the canvas, L/R select a block, X/Y undo and
+redo, and B otherwise uses the normal
+Eraser. Picker selects the stock block, floor or overlay under the cursor.
 
 ## 13. Input ownership, accessibility and state safety
 
@@ -226,9 +239,31 @@ Use one authoritative input/state model with main tab, active tool, modal stack,
 
 Touch and buttons manipulate the same world cursor and selection. Do not maintain two competing targets. A held A that selected a recipe cannot place it in the new context. Changed meanings require release/neutral, including R fire -> rotate and C-stick aim -> pan. Preserve Circle Pad movement across main tabs where its meaning is unchanged; require fresh gameplay input after exiting a modal. Suspend/focus-loss paths clear held actions and pending map/chord gestures safely.
 
+After the New 3DS HOME menu or lid sleep, the shared input sampler discards
+the first frame and waits for held buttons, stylus contact and deflected
+sticks to return to neutral. World drops touch capture and cancels any
+pending SELECT gesture. Staged construction remains available for explicit
+confirmation. The editor clears the pending SELECT gesture, retains edits
+already applied, and discards an interrupted stylus line preview. On
+physical New 3DS, hold SELECT when suspending and release
+it after resuming. The map should stay closed until the next fresh press
+and release. Repeat while aiming or dragging and check that resumed input
+cannot fire or extend the previous gesture.
+
+The [ARM11 smoke build](https://github.com/levkeveli/Min3DStry/actions/runs/47558182252)
+passed with the focus reset at revision `b3b85bd0`. The host fixture
+exercised canceling a pending SELECT gesture and accepting a fresh press
+after focus loss. The host suite also compiles the shared ARM11 sampler with
+mocked APT and HID to verify suppressed held keys, stale releases, a fresh
+stylus press, independent stick neutrality and exit. The draft fixture
+checks that an interrupted drag keeps its endpoints through the following
+neutral frame. The physical HOME and lid sleep checks remain pending.
+
 Every essential action has a sequential touch route and a button-only route. Right-handed stylus users can rely on Circle Pad/L plus touch; no essential editing action requires ABXY/R/ZR while dragging. Add a documented left-handed stylus preset, with ABXY digital movement in live interaction and touch actions, restoring ordinary face-button menu roles in modal panels. Explain that this is not analog Circle Pad parity. Keep remapping context-aware with consistent displayed hints, conflict handling and restore defaults. Sensitivity/dead-zone/repeat tuning can use existing settings facilities.
 
 ## 14. Action audit, performance and implementation process
+
+The [native action audit](native-action-audit.md) records the button and touch routes, availability rules, and verification evidence. The [stock configuration inventory](native-stock-configuration-inventory.md) lists the v160.8 block callbacks by route.
 
 Build an action matrix for the exact port revision: action, native dispatch path, button route, touch route, availability/disabled reason and validation status. Enumerate all enabled action families and every block-specific configuration field. A menu entry alone is insufficient if its dialog contains unreachable controls. Existing platform-specific features need their supported native route or an accurate existing availability restriction; do not fabricate backend support.
 

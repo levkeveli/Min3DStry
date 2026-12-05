@@ -22,6 +22,7 @@ public final class LeftHandedStylus {
         int motionKeys = movingRole ? held & faceButtons & ~waitForRelease : 0;
         int mask = ~(waitForRelease | (movingRole ? faceButtons : 0));
         int dx = ((motionKeys & a) != 0 ? 1 : 0) - ((motionKeys & y) != 0 ? 1 : 0);
+        // Match the Circle Pad ABI and Mindustry world coordinates: north is positive Y.
         int dy = ((motionKeys & x) != 0 ? 1 : 0) - ((motionKeys & b) != 0 ? 1 : 0);
         int scale = dx != 0 && dy != 0 ? 90 : 127;
         int axes = (dx * scale & 255) | (dy * scale & 255) << 8;

@@ -232,11 +232,10 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);
-        if ((routed.held() & SelectGesture.L) == 0) input &= ~(1 << 21);
-        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
+        if ((routed.held() & SelectGesture.L) == 0) input &= ~UpstreamLiveNetworkProbe.L_HELD;
+        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~UpstreamLiveNetworkProbe.R_PRESSED;
         if (!panel) {
-            input = (input & ~0xfffff) | linkedView.movementAxes();
-            input &= ~((1 << 20) | (1 << 22)); // Linked view owns X and Y.
+            input = UpstreamLiveNetworkProbe.linkedWorldInput(input, linkedView.movementAxes(), linkedView.leftHandedControls());
             touch = -1;
         }
         return new UpstreamLiveNetworkProbe.FrameInput(input, touch, panel ? PilotCommand.IDLE : linkedView.pilotCommand());
@@ -664,6 +663,7 @@ public final class UpstreamRenderedNetworkProbe {
             || UpstreamBuildingLayers.supportsMaterialDraw(block) || block == Blocks.copperWall
             || block == Blocks.berylliumWall || block == Blocks.copperWallLarge
             || UpstreamBuildingLayers.supportsExtractorDraw(block)
+            || block == Blocks.interplanetaryAccelerator
             || block == Blocks.overdriveProjector
             || block == Blocks.overdriveDome || block == Blocks.shockwaveTower
             || build instanceof PayloadConveyorBuild conveyor && UpstreamBuildingLayers.supportsPayloadConveyorDraw(conveyor);

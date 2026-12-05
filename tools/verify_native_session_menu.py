@@ -154,20 +154,37 @@ def replay_native_controls(args):
         (output / "native-left-handed-controls.png").write_bytes(png)
         sp._wait_for_log(log, proc, rf"(?s){enabled}.*?UPSTREAM_NATIVE_SESSION open=true live=true", 90)
 
+    def prepare_stock(server, log):
+        script = (
+            "var faceMotion = {phase: 0, eastX: 0, northY: 0}; "
+            "Events.run(Packages.mindustry.game.EventType.Trigger.update, () => { "
+            "const p=Groups.player.find(boolf(v=>String(v.name)==='Min3DStry ARM11')); "
+            "if (!p || p.dead()) return; "
+            "if (faceMotion.phase===0 && p.x>660 && p.x<780 && Math.abs(p.y-208)<8) { "
+            "faceMotion.eastX=p.x; faceMotion.phase=1; "
+            "} else if (faceMotion.phase===1 && p.y>222 && p.x>=faceMotion.eastX-4) { "
+            "faceMotion.northY=p.y; faceMotion.phase=2; "
+            "} else if (faceMotion.phase===2) { "
+            "faceMotion.northY=Math.max(faceMotion.northY,p.y); "
+            "if (p.y<faceMotion.northY-14) faceMotion.phase=3; "
+            "} }); 'STOCK_LEFT_HANDED_RECORDING';"
+        )
+        stock_command(server, log, "js " + script, "STOCK_LEFT_HANDED_RECORDING")
+
     def read_stock(server, log):
         script = (
-            "const player=Groups.player.find(boolf(p=>String(p.name)==='Min3DStry ARM11')); "
-            "if (!player || player.x<660 || player.x>780 || Math.abs(player.y-208)>8) "
-            "throw 'Expected eastward movement from the face button: '+(player && [player.x,player.y]); "
-            "return 'STOCK_LEFT_HANDED_POSITION x='+player.x+' y='+player.y;"
+            "if (faceMotion.phase!==3) throw 'Expected east, north and south: '+JSON.stringify(faceMotion); "
+            "return 'STOCK_LEFT_HANDED_MOVEMENT east=true north=true south=true';"
         )
-        stock_command(server, log, "js (()=>{" + script + "})()", r"STOCK_LEFT_HANDED_POSITION x=\d+(?:\.\d+)? y=")
+        stock_command(server, log, "js (()=>{" + script + "})()",
+                      "STOCK_LEFT_HANDED_MOVEMENT east=true north=true south=true")
 
     buttons = {0: sp.KEY_X, 55: sp.KEY_START, 71: sp.KEY_A, 79: sp.KEY_B, 86: sp.KEY_B,
-               94: sp.KEY_A, 105: sp.KEY_START, 112: sp.KEY_UP, 119: sp.KEY_A}
-    taps = {63: (160, 165), 126: (240, 125)}
-    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=145,
-                        button_durations={94: 0.45}, verify_input=inspect, read_stock=read_stock,
+               94: sp.KEY_A, 102: sp.KEY_X, 110: sp.KEY_B, 122: sp.KEY_START, 129: sp.KEY_UP, 136: sp.KEY_A}
+    taps = {63: (160, 190), 143: (240, 125)}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=162,
+                        button_durations={94: 0.45, 102: 0.45, 110: 0.45},
+                        verify_input=inspect, prepare_server=prepare_stock, read_stock=read_stock,
                         prepare_sd=lambda app: (app / "native-view.txt").touch(),
                         live_ready=r"UPSTREAM_LINKED_WORLD_READY")
     print("UPSTREAM_NATIVE_CONTROLS_REPLAY model=new3ds preset=left-handed movement=stock menu=stock", flush=True)
