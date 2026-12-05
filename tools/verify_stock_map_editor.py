@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from campaign_settings_fixture import stock_console
+from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
