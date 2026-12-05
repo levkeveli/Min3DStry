@@ -53,8 +53,8 @@ public final class UpstreamStockMapEditorReference {
             var waveRules = readback.rules();
             if (waveRules.spawns.size != 2 || waveRules.spawns.first().begin != 2 || waveRules.spawns.first().spacing != 2
                 || waveRules.spawns.first().team != Team.derelict || !waveRules.waves || !waveRules.lighting
-                || !waveRules.fog) {
-                throw new AssertionError("Stock map readback must preserve fog and edited wave rules");
+                || !waveRules.fog || waveRules.waveTeam != Team.malis) {
+                throw new AssertionError("Stock map readback must preserve fog, teams and edited wave rules");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -424,11 +424,18 @@ public final class UpstreamStockMapEditorReference {
         form.input(0, touch(160, 190));
         form.input(1, -1);
         form.input(2, -1);
+        form.input(1 << 4, -1);
+        form.input(1, -1);
+        form.input(0, touch(160, 86));
+        form.input(0, touch(160, 138));
+        form.input(2, -1);
+        form.input(1 << 5, -1);
         form.input(0, touch(160, 58));
-        if (!Vars.state.rules.fog || Vars.state.rules.spawns.size != 2 || !Vars.state.rules.lighting) {
+        if (!Vars.state.rules.fog || Vars.state.rules.spawns.size != 2 || !Vars.state.rules.lighting
+            || Vars.state.rules.waveTeam != Team.malis) {
             throw new AssertionError("Apply preserves previously authored behavior");
         }
-        System.out.println("UPSTREAM_NATIVE_EDITOR_RULES fog=applied cancel=preserved waves=preserved");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RULES fog=applied waveTeam=malis cancel=preserved waves=preserved");
     }
 
     private static int touch(int x, int y) {

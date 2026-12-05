@@ -4,9 +4,12 @@ import arc.func.Boolc;
 import arc.func.Boolp;
 import arc.func.Floatc;
 import arc.func.Floatp;
+import arc.func.Intc;
+import arc.func.Intp;
 import mindustry.Vars;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.game.Rules;
+import mindustry.game.Team;
 import mindustry.io.JsonIO;
 
 /** Bottom-screen controls for the stock CustomRulesDialog model. */
@@ -14,7 +17,8 @@ final class UpstreamNativeEditorRules {
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private static final int pageSize = 6;
     private static final Boolp available = () -> true;
-    private enum Section { INDEX, WAVES, BUILDING, UNITS, COMBAT, ENVIRONMENT }
+    private enum Section { INDEX, WAVES, BUILDING, UNITS, COMBAT, ENVIRONMENT, TEAMS, PLAYER_TEAM, ENEMY_TEAM,
+        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS }
     private record Row(String label, Boolp condition, Runnable action) {}
 
     private final Arm11MapEditor editor;
@@ -23,9 +27,10 @@ final class UpstreamNativeEditorRules {
     private final ArrayList<Row> rows = new ArrayList<>();
     private Rules draft;
     private Section section;
+    private Team team;
     private String baseline, title, notice;
     private int focus;
-    private boolean discard, discardFocused;
+    private boolean changed, discard, discardFocused;
 
     UpstreamNativeEditorRules(Arm11MapEditor editor, Runnable edited) {
         this.editor = editor;
@@ -41,7 +46,7 @@ final class UpstreamNativeEditorRules {
             String stored = editor.tags.get("rules");
             draft = stored == null ? Vars.state.rules.copy() : JsonIO.read(Rules.class, stored);
             baseline = JsonIO.write(draft);
-            discard = discardFocused = false;
+            changed = discard = discardFocused = false;
             notice = "";
             show(Section.INDEX, 0);
             return true;
@@ -60,7 +65,7 @@ final class UpstreamNativeEditorRules {
 
     private void apply() {
         String serialized = JsonIO.write(draft);
-        if (!baseline.equals(serialized)) {
+        if (changed && !baseline.equals(serialized)) {
             // SaveVersion writes the live Rules even when the Map already has a rules tag.
             Vars.state.rules = draft;
             editor.tags.put("rules", serialized);
@@ -79,6 +84,12 @@ final class UpstreamNativeEditorRules {
             case UNITS -> "Units";
             case COMBAT -> "Combat";
             case ENVIRONMENT -> "Environment";
+            case TEAMS -> "Map teams";
+            case PLAYER_TEAM -> "Player team";
+            case ENEMY_TEAM -> "Enemy team";
+            case TEAM_RULES -> team.localized() + " / Rules";
+            case BANNED_BLOCKS -> draft.blockWhitelist ? "Allowed blocks" : "Banned blocks";
+            case BANNED_UNITS -> draft.unitWhitelist ? "Allowed units" : "Banned units";
         };
         switch (next) {
             case INDEX -> {
@@ -88,12 +99,18 @@ final class UpstreamNativeEditorRules {
                 row("Units", () -> show(Section.UNITS, 0));
                 row("Combat", () -> show(Section.COMBAT, 0));
                 row("Environment", () -> show(Section.ENVIRONMENT, 0));
+                row("Teams", () -> show(Section.TEAMS, 0));
             }
             case WAVES -> waves();
             case BUILDING -> building();
             case UNITS -> units();
             case COMBAT -> combat();
             case ENVIRONMENT -> environment();
+            case TEAMS -> teams();
+            case PLAYER_TEAM, ENEMY_TEAM -> chooseTeam();
+            case TEAM_RULES -> teamRules();
+            case BANNED_BLOCKS -> bannedBlocks();
+            case BANNED_UNITS -> bannedUnits();
         }
         focus = Math.min(position, rows.size() - 1);
     }
@@ -109,6 +126,7 @@ final class UpstreamNativeEditorRules {
     private void check(String name, Boolp value, Boolc change, Boolp condition) {
         rows.add(new Row(name + (value.get() ? "  On" : "  Off"), condition, () -> {
             change.get(!value.get());
+            changed = true;
             show(section, focus);
         }));
     }
@@ -123,7 +141,28 @@ final class UpstreamNativeEditorRules {
             try {
                 float updated = Float.parseFloat(entered.trim());
                 if (!Float.isFinite(updated) || updated < min || updated > max) throw new NumberFormatException();
-                if (updated != value.get()) change.get(updated);
+                if (updated != value.get()) {
+                    change.get(updated);
+                    changed = true;
+                }
+                notice = "";
+                show(section, focus);
+            } catch (NumberFormatException invalid) {
+                notice = "Invalid " + name;
+            }
+        })));
+    }
+
+    private void integer(String name, Intp value, Intc change, int min, int max, Boolp condition) {
+        String current = Integer.toString(value.get());
+        rows.add(new Row(name + "  " + current, condition, () -> keyboard.request(name, current, 12, false, entered -> {
+            try {
+                int updated = Integer.parseInt(entered.trim());
+                if (updated < min || updated > max) throw new NumberFormatException();
+                if (updated != value.get()) {
+                    change.get(updated);
+                    changed = true;
+                }
                 notice = "";
                 show(section, focus);
             } catch (NumberFormatException invalid) {
@@ -169,11 +208,16 @@ final class UpstreamNativeEditorRules {
             value -> draft.deconstructRefundMultiplier = value, 0, 1, () -> !draft.infiniteResources);
         number("Block health", () -> draft.blockHealthMultiplier, value -> draft.blockHealthMultiplier = value);
         number("Block damage", () -> draft.blockDamageMultiplier, value -> draft.blockDamageMultiplier = value);
+        check("Clean up dead teams", () -> draft.cleanupDeadTeams, value -> draft.cleanupDeadTeams = value, () -> draft.pvp);
+        check("Hide banned blocks", () -> draft.hideBannedBlocks, value -> draft.hideBannedBlocks = value);
+        check("Block list is a whitelist", () -> draft.blockWhitelist, value -> draft.blockWhitelist = value);
+        row("Edit block list", () -> show(Section.BANNED_BLOCKS, 0));
     }
 
     private void units() {
         check("Unit cap varies by cores", () -> draft.unitCapVariable, value -> draft.unitCapVariable = value);
         check("Unit payloads explode", () -> draft.unitPayloadsExplode, value -> draft.unitPayloadsExplode = value);
+        integer("Unit cap", () -> draft.unitCap, value -> draft.unitCap = value, -999, 999, available);
         number("Factory delay (seconds)", () -> draft.unitFactoryActivationDelay / 60f,
             value -> draft.unitFactoryActivationDelay = value * 60f, 0, Float.MAX_VALUE / 60f, available);
         number("Unit damage", () -> draft.unitDamageMultiplier, value -> draft.unitDamageMultiplier = value);
@@ -186,6 +230,8 @@ final class UpstreamNativeEditorRules {
         check("Logic building", () -> draft.logicUnitBuild, value -> draft.logicUnitBuild = value, () -> draft.logicUnitControl);
         check("Logic deconstruction", () -> draft.logicUnitDeconstruct, value -> draft.logicUnitDeconstruct = value,
             () -> draft.logicUnitControl);
+        check("Unit list is a whitelist", () -> draft.unitWhitelist, value -> draft.unitWhitelist = value);
+        row("Edit unit list", () -> show(Section.BANNED_UNITS, 0));
     }
 
     private void combat() {
@@ -209,6 +255,91 @@ final class UpstreamNativeEditorRules {
         check("Always play music", () -> draft.alwaysPlayMusic, value -> draft.alwaysPlayMusic = value,
             () -> !draft.disableMusic);
         check("Disable music", () -> draft.disableMusic, value -> draft.disableMusic = value);
+        check("Limit map area", () -> draft.limitMapArea, value -> draft.limitMapArea = value);
+        Boolp bounded = () -> draft.limitMapArea;
+        integer("Area X", () -> draft.limitX, value -> draft.limitX = value, 0, 10000, bounded);
+        integer("Area Y", () -> draft.limitY, value -> draft.limitY = value, 0, 10000, bounded);
+        integer("Area width", () -> draft.limitWidth, value -> draft.limitWidth = value, 0, 10000, bounded);
+        integer("Area height", () -> draft.limitHeight, value -> draft.limitHeight = value, 0, 10000, bounded);
+    }
+
+    private void teams() {
+        row("Player team  " + draft.defaultTeam.localized(), () -> show(Section.PLAYER_TEAM, 0));
+        row("Enemy team  " + draft.waveTeam.localized(), () -> show(Section.ENEMY_TEAM, 0));
+        for (Team choice : Team.baseTeams) row(choice.localized() + " rules", () -> {
+            team = choice;
+            show(Section.TEAM_RULES, 0);
+        });
+    }
+
+    private void chooseTeam() {
+        boolean player = section == Section.PLAYER_TEAM;
+        for (Team choice : Team.baseTeams) {
+            Team current = player ? draft.defaultTeam : draft.waveTeam;
+            row(choice.localized() + (choice == current ? "  Selected" : ""), () -> {
+                if (choice != current) {
+                    if (player) draft.defaultTeam = choice;
+                    else draft.waveTeam = choice;
+                    changed = true;
+                }
+                show(Section.TEAMS, player ? 0 : 1);
+            });
+        }
+    }
+
+    private void teamRules() {
+        var options = draft.teams.get(team);
+        number("Block health", () -> options.blockHealthMultiplier, value -> options.blockHealthMultiplier = value);
+        number("Block damage", () -> options.blockDamageMultiplier, value -> options.blockDamageMultiplier = value);
+        check("RTS AI", () -> options.rtsAi, value -> options.rtsAi = value, () -> team != draft.defaultTeam);
+        integer("Minimum RTS squad", () -> options.rtsMinSquad, value -> options.rtsMinSquad = value,
+            0, 100, () -> options.rtsAi);
+        integer("Maximum RTS squad", () -> options.rtsMaxSquad, value -> options.rtsMaxSquad = value,
+            1, 1000, () -> options.rtsAi);
+        number("Minimum RTS attack weight", () -> options.rtsMinWeight, value -> options.rtsMinWeight = value,
+            0, Float.MAX_VALUE, () -> options.rtsAi);
+        Boolp buildAi = () -> draft.env != mindustry.content.Planets.erekir.defaultEnv && !draft.pvp;
+        check("Build AI", () -> options.buildAi, value -> options.buildAi = value,
+            () -> team != draft.defaultTeam && buildAi.get());
+        number("Build AI tier", () -> options.buildAiTier, value -> options.buildAiTier = value, 0, 1,
+            () -> options.buildAi && buildAi.get());
+        check("Protect cores", () -> options.protectCores, value -> options.protectCores = value);
+        number("Extra core radius (tiles)", () -> Math.min(options.extraCoreBuildRadius / Vars.tilesize, 200),
+            value -> options.extraCoreBuildRadius = value * Vars.tilesize, 0, Float.MAX_VALUE / Vars.tilesize,
+            () -> !draft.polygonCoreProtection && options.protectCores);
+        check("Check placement", () -> options.checkPlacement, value -> options.checkPlacement = value);
+        check("Infinite resources", () -> options.infiniteResources, value -> options.infiniteResources = value);
+        check("Fill items", () -> options.fillItems, value -> options.fillItems = value);
+        number("Build speed", () -> options.buildSpeedMultiplier, value -> options.buildSpeedMultiplier = value,
+            0.001f, 50, available);
+        number("Unit factory delay (seconds)", () -> options.unitFactoryActivationDelay / 60f,
+            value -> options.unitFactoryActivationDelay = value * 60,
+            0, Float.MAX_VALUE / 60f, available);
+        number("Unit damage", () -> options.unitDamageMultiplier, value -> options.unitDamageMultiplier = value);
+        number("Unit crash damage", () -> options.unitCrashDamageMultiplier, value -> options.unitCrashDamageMultiplier = value);
+        number("Unit mining speed", () -> options.unitMineSpeedMultiplier, value -> options.unitMineSpeedMultiplier = value);
+        number("Unit build speed", () -> options.unitBuildSpeedMultiplier, value -> options.unitBuildSpeedMultiplier = value,
+            0.001f, 50, available);
+        number("Unit cost", () -> options.unitCostMultiplier, value -> options.unitCostMultiplier = value);
+        number("Unit health", () -> options.unitHealthMultiplier, value -> options.unitHealthMultiplier = value);
+    }
+
+    private void bannedBlocks() {
+        for (var block : Vars.content.blocks()) {
+            if (block.canBeBuilt()) check(block.localizedName, () -> draft.bannedBlocks.contains(block), value -> {
+                if (value) draft.bannedBlocks.add(block);
+                else draft.bannedBlocks.remove(block);
+            });
+        }
+    }
+
+    private void bannedUnits() {
+        for (var unit : Vars.content.units()) {
+            if (!unit.isHidden()) check(unit.localizedName, () -> draft.bannedUnits.contains(unit), value -> {
+                if (value) draft.bannedUnits.add(unit);
+                else draft.bannedUnits.remove(unit);
+            });
+        }
     }
 
     void input(int pressed, int touch) {
@@ -233,8 +364,13 @@ final class UpstreamNativeEditorRules {
         if (back) {
             if (section != Section.INDEX) {
                 notice = "";
-                show(Section.INDEX, section.ordinal());
-            } else if (!baseline.equals(JsonIO.write(draft))) {
+                switch (section) {
+                    case PLAYER_TEAM, ENEMY_TEAM, TEAM_RULES -> show(Section.TEAMS, 0);
+                    case BANNED_BLOCKS -> show(Section.BUILDING, 18);
+                    case BANNED_UNITS -> show(Section.UNITS, 13);
+                    default -> show(Section.INDEX, section.ordinal());
+                }
+            } else if (changed && !baseline.equals(JsonIO.write(draft))) {
                 discard = true;
                 discardFocused = false;
             } else close();
