@@ -799,6 +799,45 @@ public final class UpstreamNativeDraftReference {
             menu.input(0, touch(160, 112));
             require(menu.controls().stickDeadZone() == 0.12f && menu.controls().repeatInterval() == 80_000_000L,
                 "Touch changes camera dead zone and cursor repeat");
+            var bindingContext = UpstreamNativeBindings.Context.BUILD;
+            menu.input(0, touch(160, 163));
+            menu.input(1 << 7, -1);
+            menu.input(1, -1);
+            menu.input(0, touch(160, 111));
+            var bindings = menu.controls().bindings();
+            require(bindings.rows(bindingContext).get(2).equals("Details  /  Y")
+                && bindings.rows(bindingContext).get(3).equals("Schematics  /  X"),
+                "Reassigning Build Details swaps the other action and cannot duplicate a button");
+            var route = new UpstreamNativeBindings.Router();
+            route.route(bindings, bindingContext, buildButtons(0), true);
+            var reassigned = route.route(bindings, bindingContext, buildButtons(1 << 11), false);
+            var build = new UpstreamNativeBuildTab();
+            require(build.input(reassigned, -1, 0) == null && build.detailsOpen(),
+                "Physical Y opens the stock details through the normal logical X route");
+            require(route.route(bindings, null, buildButtons(1 << 11), true).pressed() == 0,
+                "Held Y cannot activate a new modal action");
+            route.route(bindings, null, buildButtons(0), false);
+            require(route.route(bindings, null, buildButtons(1 << 11), false).pressed() == (1 << 11),
+                "A fresh Y retains its ordinary modal role");
+            route.route(bindings, UpstreamNativeBindings.Context.MAP, buildButtons(0), true);
+            require(route.route(bindings, UpstreamNativeBindings.Context.MAP, buildButtons(1 << 11), false).pressed()
+                == (1 << 11), "Build remapping must not change the Map options button");
+            var statusContext = UpstreamNativeBindings.Context.STATUS;
+            bindings.activate(statusContext, 2);
+            require(bindings.buttonLabel(statusContext, 2, "Details").equals("Y Details")
+                && bindings.buttonLabel(statusContext, 3, "More").equals("X More"),
+                "Status shows the physical buttons for its two dashboard actions");
+            var dashboard = new UpstreamNativeStatusTab();
+            route.route(bindings, statusContext, buildButtons(0), true);
+            dashboard.input(route.route(bindings, statusContext, buildButtons(1 << 10), false).pressed(), -1, false);
+            require(dashboard.submenuOpen() && !dashboard.waves().open(),
+                "The physical X button opens Status More after swapping X and Y");
+            dashboard.input(2, -1, false);
+            route.route(bindings, statusContext, buildButtons(0), false);
+            dashboard.input(route.route(bindings, statusContext, buildButtons(1 << 11), false).pressed(), -1, false);
+            require(dashboard.waves().open(), "The physical Y button opens the focused stock Waves panel");
+            menu.input(2, -1);
+            menu.input(2, -1);
             var saved = arc.Core.settings;
             byte[] bytes = java.nio.file.Files.readAllBytes(saved.getSettingsFile().file().toPath());
             var reloaded = new arc.Settings();
@@ -811,10 +850,16 @@ public final class UpstreamNativeDraftReference {
             var restored = new UpstreamNativeControlSettings();
             require(restored.leftHanded() && restored.stickDeadZone() == 0.12f
                 && restored.repeatInterval() == 80_000_000L, "All three options survive loading settings from disk");
+            require(restored.bindings().rows(bindingContext).get(2).equals("Details  /  Y")
+                && restored.bindings().hint(bindingContext, false, false, false).contains("Y Details"),
+                "Build bindings and displayed hints survive loading settings from disk");
             arc.Core.settings = saved;
             menu.input(0, touch(160, 138));
             require(!menu.controls().leftHanded() && menu.controls().repeatInterval() == 105_000_000L,
                 "Restore defaults clears the preset and repeat tuning");
+            require(menu.controls().bindings().rows(bindingContext).get(2).equals("Details  /  X")
+                && menu.controls().bindings().hint(bindingContext, false, false, false).isEmpty(),
+                "Restore defaults also clears all custom button roles");
             menu.input(2, -1);
             require(menu.open(), "Backing out of Controls retains the Session menu");
         } finally {
@@ -825,7 +870,7 @@ public final class UpstreamNativeDraftReference {
                 }
             }
         }
-        System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok");
+        System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok bindings=context");
     }
 
     private static void verifyNativeDatabase() {

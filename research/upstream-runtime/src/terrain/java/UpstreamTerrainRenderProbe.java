@@ -368,6 +368,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedTabs(selected);
     }
 
+    void linkedBindingHint(String hint, int top) {
+        byte[] label = text(hint);
+        NativeTerrain.linkedBindingHint(Address.ofData(label), top);
+    }
+
     void linkedWorldFooter(int tool, boolean staged, int count, boolean tools, boolean hasRecipe, int focus,
                            boolean zoomHint, boolean secondToolPage, boolean copyAllowed) {
         NativeTerrain.linkedWorldFooter(tool, staged ? 1 : 0, count, tools ? 1 : 0, hasRecipe ? 1 : 0, focus,
@@ -383,18 +388,21 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedDraft(Address.ofData(quads), count);
     }
 
-    void linkedResourceGrid(int[] resources, int count, String heading, float zoom) {
-        byte[] label = text(heading);
-        NativeTerrain.linkedResourceGrid(Address.ofData(resources), count, Address.ofData(label), zoom);
+    void linkedResourceGrid(int[] resources, int count, String heading, float zoom, String action) {
+        byte[] label = text(heading), actionLabel = text(action);
+        NativeTerrain.linkedResourceGrid(Address.ofData(resources), count, Address.ofData(label), zoom,
+            Address.ofData(actionLabel));
     }
 
     void linkedConstructionResources(int[] resources, int count) {
         NativeTerrain.linkedConstructionResources(Address.ofData(resources), count);
     }
 
-    void linkedStatusTab(java.util.List<String> rows, int page, int pages, int selected, float zoom) {
+    void linkedStatusTab(java.util.List<String> rows, int page, int pages, int selected, float zoom,
+                         String details, String more) {
         byte[] labels = text(String.join("\0", rows));
-        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, selected, zoom);
+        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, selected, zoom,
+            Address.ofData(text(details)), Address.ofData(text(more)));
     }
 
     void linkedAlert(String label, boolean showText) {
@@ -634,6 +642,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_tabs")
         static native void linkedTabs(int selected);
 
+        @Import(name = "m3ds_terrain_linked_binding_hint")
+        static native void linkedBindingHint(Address hint, int top);
+
         @Import(name = "m3ds_terrain_linked_world_footer")
         static native void linkedWorldFooter(int tool, int staged, int count, int tools, int hasRecipe, int focus,
                                              int zoomHint, int secondToolPage, int copyAllowed);
@@ -645,13 +656,14 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void linkedDraft(Address quads, int count);
 
         @Import(name = "m3ds_terrain_linked_resource_grid")
-        static native void linkedResourceGrid(Address values, int count, Address heading, float zoom);
+        static native void linkedResourceGrid(Address values, int count, Address heading, float zoom, Address action);
 
         @Import(name = "m3ds_terrain_linked_construction_resources")
         static native void linkedConstructionResources(Address values, int count);
 
         @Import(name = "m3ds_terrain_linked_status_tab")
-        static native void linkedStatusTab(Address rows, int count, int page, int pages, int selected, float zoom);
+        static native void linkedStatusTab(Address rows, int count, int page, int pages, int selected, float zoom,
+                                           Address details, Address more);
 
         @Import(name = "m3ds_terrain_linked_alert")
         static native void linkedAlert(Address message, int showText);

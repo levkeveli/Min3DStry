@@ -256,6 +256,7 @@ def main():
     mode.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
     mode.add_argument("--inspect-only", action="store_true", help="Exercise both Inspect routes and read stock details")
     mode.add_argument("--build-only", action="store_true", help="Exercise both Build Details routes and favourites")
+    mode.add_argument("--bindings-only", action="store_true", help="Swap Build face buttons and verify Map isolation")
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
     mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
@@ -328,6 +329,13 @@ def main():
         seconds = 133
         buttons = {62: sp.KEY_X, 70: sp.KEY_A, 78: sp.KEY_B, 101: sp.KEY_B, 117: sp.KEY_B}
         taps = {55: (278, 12), 86: (194, 226), 94: (257, 226), 109: (126, 226)}
+        durations = {}
+    if args.bindings_only:
+        seconds = 170
+        buttons = {49: sp.KEY_START, 56: sp.KEY_UP, 62: sp.KEY_UP, 69: sp.KEY_A,
+                   98: sp.KEY_B, 104: sp.KEY_B, 110: sp.KEY_B, 116: sp.KEY_B,
+                   131: sp.KEY_Y, 139: sp.KEY_B, 148: sp.KEY_SELECT, 156: sp.KEY_Y}
+        taps = {77: (160, 164), 84: (160, 86), 91: (160, 112), 124: (278, 12)}
         durations = {}
     if args.pacing_only:
         (app_data / "linked-frame-perf.txt").touch()
@@ -403,6 +411,17 @@ def main():
                     raise AssertionError("Browsing details or the local selectors queued a build")
                 capture(rpc, args.output / "build-schematics.png", (49, 271), 6)
                 print(f"[PASS] Build button and touch Details reopened {block} from Favourites; library opened", flush=True)
+                return
+            if args.bindings_only:
+                sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BINDING context=BUILD mapping=180", 110)
+                capture(rpc, args.output / "button-bindings.png", (49, 271), 6)
+                sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 50)
+                capture(rpc, args.output / "remapped-build.png", (49, 272), 6)
+                checked = sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_DETAIL block=[a-z0-9-]+", 28)
+                if "UPSTREAM_NATIVE_SCHEMATICS_LIBRARY" in checked:
+                    raise AssertionError("Physical Y opened the old Build action")
+                sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_MAP_OPTIONS open=true", 70)
+                print("[PASS] Physical Y opened remapped Build Details and retained Map options", flush=True)
                 return
             if args.pacing_only:
                 verify_frame_pacing(proc, rpc, log, args.output, server is not None)

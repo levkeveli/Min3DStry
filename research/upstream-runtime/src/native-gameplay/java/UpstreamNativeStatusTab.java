@@ -187,14 +187,15 @@ final class UpstreamNativeStatusTab {
         }
     }
 
-    void draw(UpstreamTerrainRenderProbe target, float zoom) {
+    void draw(UpstreamTerrainRenderProbe target, float zoom, UpstreamNativeBindings bindings) {
         if (resources) {
             var core = Vars.player == null ? null : Vars.player.team().core();
             UpstreamNativeResourceCounts.stocked(core == null ? null : core.items, resourceCounts);
             String heading = "Resources";
             if (core == null) heading += "  /  No allied core";
             else if (resourceCounts.isEmpty()) heading += "  /  Core empty";
-            target.linkedResourceGrid(resourceCounts.items, resourceCounts.size / 2, heading, zoom);
+            target.linkedResourceGrid(resourceCounts.items, resourceCounts.size / 2, heading, zoom,
+                bindings.actionLabel(UpstreamNativeBindings.Context.STATUS, 0, "Overview"));
             return;
         }
         int page = focus / rowsPerPage;
@@ -208,7 +209,9 @@ final class UpstreamNativeStatusTab {
                 default -> title(entry);
             });
         }
-        target.linkedStatusTab(rows, page + 1, (entries.length + rowsPerPage - 1) / rowsPerPage, focus - first, zoom);
+        target.linkedStatusTab(rows, page + 1, (entries.length + rowsPerPage - 1) / rowsPerPage,
+            focus - first, zoom, bindings.buttonLabel(UpstreamNativeBindings.Context.STATUS, 2, "Details"),
+            bindings.buttonLabel(UpstreamNativeBindings.Context.STATUS, 3, "More"));
     }
 
     private static String title(Entry entry) {

@@ -22,6 +22,7 @@ final class UpstreamNativeSessionMenu {
     }
 
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
+    private enum ControlPage { SETTINGS, CONTEXTS, BINDINGS }
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativePlayerMenu players;
@@ -39,6 +40,8 @@ final class UpstreamNativeSessionMenu {
     private int controlFocus;
     private boolean shortcut;
     private String notice = "";
+    private ControlPage controlPage = ControlPage.SETTINGS;
+    private UpstreamNativeBindings.Context bindingContext;
 
     UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
         this(editor, player -> {});
@@ -204,16 +207,27 @@ final class UpstreamNativeSessionMenu {
         }
         if (showingControls) {
             if (back) {
-                showingControls = false;
+                switch (controlPage) {
+                    case SETTINGS -> showingControls = false;
+                    case CONTEXTS -> {
+                        controlPage = ControlPage.SETTINGS;
+                        controlFocus = 4;
+                    }
+                    case BINDINGS -> {
+                        controlPage = ControlPage.CONTEXTS;
+                        controlFocus = bindingContext.ordinal();
+                    }
+                }
                 return;
             }
             int delta = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
-            controlFocus = Math.floorMod(controlFocus + delta, 4);
+            int count = controlPage == ControlPage.CONTEXTS ? UpstreamNativeBindings.Context.values().length : 5;
+            controlFocus = Math.floorMod(controlFocus + delta, count);
             int row = (y - rowTop) / rowHeight;
             boolean hit = touch >= 0 && x >= 8 && x < 312 && y >= rowTop
-                && row < 4 && y < rowTop + row * rowHeight + 24;
+                && row < count && y < rowTop + row * rowHeight + 24;
             if (hit) controlFocus = row;
-            if (hit || (pressed & 1) != 0) controls.activate(controlFocus);
+            if (hit || (pressed & 1) != 0) activateControl();
             return;
         }
         if (players.open()) {
@@ -279,6 +293,7 @@ final class UpstreamNativeSessionMenu {
             case CONTROLS -> {
                 showingControls = true;
                 controlFocus = 0;
+                controlPage = ControlPage.SETTINGS;
             }
             case DATABASE -> database.show();
             case PLAYERS -> players.show();
@@ -293,6 +308,24 @@ final class UpstreamNativeSessionMenu {
     private void finish(Action action) {
         if (action != Action.SAVE) close();
         pending = action;
+    }
+
+    private void activateControl() {
+        switch (controlPage) {
+            case SETTINGS -> {
+                if (controlFocus < 4) controls.activate(controlFocus);
+                else {
+                    controlPage = ControlPage.CONTEXTS;
+                    controlFocus = 0;
+                }
+            }
+            case CONTEXTS -> {
+                bindingContext = UpstreamNativeBindings.Context.values()[controlFocus];
+                controlPage = ControlPage.BINDINGS;
+                controlFocus = 0;
+            }
+            case BINDINGS -> controls.bindings().activate(bindingContext, controlFocus);
+        }
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
@@ -324,7 +357,16 @@ final class UpstreamNativeSessionMenu {
             return;
         }
         if (showingControls) {
-            target.linkedSession(controls.rows(), "Controls", "", controlFocus, false, false, "", false, 15);
+            switch (controlPage) {
+                case SETTINGS ->
+                    target.linkedSession(controls.rows(), "Controls", "", controlFocus, false, false, "", false, 31);
+                case CONTEXTS ->
+                    target.linkedSession(UpstreamNativeBindings.contextRows(), "Button bindings", "", controlFocus,
+                        false, false, "", false);
+                case BINDINGS ->
+                    target.linkedSession(controls.bindings().rows(bindingContext), bindingContext.label + " / Face buttons",
+                        "", controlFocus, false, false, "", false, 31);
+            }
             return;
         }
         int start = selected / pageSize * pageSize;
