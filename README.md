@@ -10,7 +10,20 @@ Min3DStry is an experimental **1:1 port of upstream Mindustry (v8 build 160.8)**
 
 *Granular Mindustry v160.8 gameplay parity is computed from [docs/mechanics-parity.json](docs/mechanics-parity.json) (`missing=0%`, `harness-only=15%`, `probe-arm11=40%`, `partial-arm11=60%`, `live-arm11=85%`, `complete=100%`) and checked in CI via `python3 tools/mechanics_parity.py --check`.*
 
-Run `./dev.sh doctor` for environment diagnostics, `./dev.sh test` for host unit and bootstrap checks, `./dev.sh build` to build `build/min3dstry.3dsx` (via local devkitARM or Docker `devkitpro/devkitarm:latest`), `./dev.sh emu-test` for automated Azahar verification in New 3DS mode, and `./dev.sh device` for `3dslink` / SD deployment and TCP log capture. See [Contributing](CONTRIBUTING.md), the [architecture notes](docs/architecture.md) and the [Java-to-native feasibility study](docs/research/java-to-native.md) before taking a task.
+To play the port on a New 3DS, use the unified ARM11 `upstream-probe.3dsx`.
+Compile it with the [playable build guide](research/upstream-runtime/README.md#combined-offline-and-stock-server-build),
+or download the `unified-arm11-smoke` artifact from a successful **Upstream ARM11 smoke**
+run on the intended revision. Follow the
+[native controls deployment and capture procedure](docs/hardware/verification-runbook.md#playable-native-controls-acceptance)
+for SD staging, controls and performance evidence.
+
+Run `./dev.sh doctor` for environment diagnostics and `./dev.sh test` for host
+and bootstrap checks. The platform harness uses `./dev.sh build` to create
+`build/min3dstry.3dsx` and `./dev.sh emu-test` for its New 3DS Azahar replay.
+`./dev.sh device` handles deployment. See [Contributing](CONTRIBUTING.md),
+the [architecture notes](docs/architecture.md) and the
+[Java-to-native feasibility study](docs/research/java-to-native.md) before
+taking a task.
 
 - [Project dashboard](https://levkeveli.github.io/Min3DStry/)
 - [Roadmap and tasks](https://github.com/levkeveli/Min3DStry/issues)
