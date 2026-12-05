@@ -8,7 +8,9 @@ import mindustry.Vars;
 import mindustry.entities.units.BuildPlan;
 import mindustry.gen.Building;
 import mindustry.gen.Groups;
+import mindustry.gen.Player;
 import mindustry.gen.Unit;
+import mindustry.net.Administration.TraceInfo;
 import mindustry.world.Block;
 import mindustry.world.Build;
 import mindustry.world.Tiles;
@@ -45,7 +47,7 @@ final class UpstreamLinkedWorldView {
     private final UpstreamNativeBuildTab build = new UpstreamNativeBuildTab();
     private final WorldDraftGesture draft = new WorldDraftGesture();
     private final UpstreamNativePlanQueue planQueue = new UpstreamNativePlanQueue();
-    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu(keyboard::request);
+    private final UpstreamNativeSessionMenu sessionMenu = new UpstreamNativeSessionMenu(keyboard::request, this::viewPlayer);
     private final UpstreamNativeCameraMenu cameraMenu = new UpstreamNativeCameraMenu();
     private final UpstreamNativeInspectMenu inspectMenu;
 
@@ -129,6 +131,17 @@ final class UpstreamLinkedWorldView {
 
     void receiveChat(String message) {
         chat.receive(message);
+    }
+
+    void receiveTrace(Player player, TraceInfo info) {
+        sessionMenu.receiveTrace(player, info);
+    }
+
+    private void viewPlayer(Player player) {
+        camera.viewLocation(player.x, player.y);
+        resumeFollow = false;
+        requireNeutralStick = true;
+        sessionMenu.resume();
     }
 
     void resetChat() {
