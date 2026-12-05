@@ -1,0 +1,26 @@
+Runtime revision efcef238e8e5a6b28e8dc626f968a0ff010b5361
+ROM SHA-256 e4bb5e26657a35e25483875412ad4b7403432241eaff1129848fe9056c9ca130
+
+New 3DS Azahar debug log
+[  30.858754] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_READY version=160.8 port=6567 map=Ground Zero tiles=256x256
+[  38.230168] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_WORLD writing=true
+[  39.096454] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_WORLD bytes=18267
+[  39.100172] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_WORLD queued=true
+[ 130.325297] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_ACCELERATOR_DEPARTURE planet=serpulo sector=170 cargo=7
+[ 219.482512] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_ACCELERATOR_CHARGE
+[ 250.619224] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_ACCELERATOR_LIFTOFF
+[ 407.871937] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_TRANSITION keepalive=started
+[ 481.551460] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_SP_LOADED source=campaign-new map=sector-serpulo-0 size=350x350 wave=1 copper=0
+[ 481.552032] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_WORLD writing=true
+[ 484.339220] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_WORLD bytes=102417
+[ 484.340703] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_TRANSITION world=ready slot=0
+[ 484.340969] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_WORLD queued=true
+[ 484.343291] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_ACCELERATOR_ARRIVAL planet=serpulo sector=0
+[ 531.635958] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_PEER_LEFT slot=0
+
+Stock v160.8 graphical client log
+[I] Connecting to server: /127.0.0.1:6567
+[I] Received world data: 18.3 kB
+STOCK_DESKTOP_ACCELERATOR_ORIGIN core=core-foundation
+[I] Received world data: 102.4 kB
+STOCK_DESKTOP_ACCELERATOR_ARRIVAL core=core-nucleus cargo=7

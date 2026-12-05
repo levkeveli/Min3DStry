@@ -32,6 +32,8 @@ M3dsNetHostEvent m3ds_net_host_socket_poll(M3dsNetHostSocket *host, uint8_t *pay
 /* TCP queues whole payloads. A full queue returns false and leaves it intact. */
 bool m3ds_net_host_socket_send(M3dsNetHostSocket *host, unsigned peer, const uint8_t *payload,
                                size_t size, bool reliable);
+/* Keep established peers on their current world until the next stock stream is ready. */
+void m3ds_net_host_socket_transition_keepalive(M3dsNetHostSocket *host, const uint8_t *snapshot, size_t size);
 void m3ds_net_host_socket_disconnect(M3dsNetHostSocket *host, unsigned peer);
 /* Respond to the current discovery event before polling again. */
 bool m3ds_net_host_socket_advertise(M3dsNetHostSocket *host, const uint8_t *data, size_t size);
