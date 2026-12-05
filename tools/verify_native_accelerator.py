@@ -44,8 +44,11 @@ def execute(args):
     buttons = {88: sp.KEY_RIGHT, 111: sp.KEY_B}
     if args.desktop_jar:
         buttons[0] = sp.KEY_X | sp.KEY_Y
+    # Repeating the same world pick leaves the cursor on the same tile. The
+    # hosted emulator can skip a touch sample while drawing the world.
     write_movie(movie, "new3ds", seconds=480, taps={
-        65: (160, 12), 73: (288, 120), 80: (55, 228), 96: (150, 144),
+        63: (160, 12), 69: (288, 120), 73: (288, 120), 77: (288, 120),
+        80: (55, 228), 96: (150, 144),
         104: (150, 64), 118: (150, 64), 127: (242, 125),
     }, buttons=buttons, button_durations={0: 20})
 
@@ -69,7 +72,8 @@ def execute(args):
             sp._wait_for_log(log, emulator, r"UPSTREAM_HOST_READY version=160\.8 port=6567\b", 40)
             desktop = start_stock_desktop(args, desktop_log)
             sp._wait_for_log(desktop_log, desktop, r"STOCK_DESKTOP_ACCELERATOR_ORIGIN", 36)
-        sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_INSPECT open={source_x},{source_y}\b", 95)
+        sp._wait_for_log(log, emulator, rf"UPSTREAM_LINKED_WORLD_CURSOR x={source_x} y={source_y}\b", 95)
+        sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_INSPECT open={source_x},{source_y}\b", 12)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_INSPECT_ACTIONS", 20)
         sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_DEPARTURE planet=serpulo sector=170 cargo=7", 72)
         if args.verify_visuals:
