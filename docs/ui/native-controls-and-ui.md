@@ -244,6 +244,22 @@ Use one authoritative input/state model with main tab, active tool, modal stack,
 
 Touch and buttons manipulate the same world cursor and selection. Do not maintain two competing targets. A held A that selected a recipe cannot place it in the new context. Changed meanings require release/neutral, including R fire -> rotate and C-stick aim -> pan. Preserve Circle Pad movement across main tabs where its meaning is unchanged; require fresh gameplay input after exiting a modal. Suspend/focus-loss paths clear held actions and pending map/chord gestures safely.
 
+After the New 3DS HOME menu or lid sleep, the shared input sampler discards
+the first frame and waits for held buttons, stylus contact and deflected
+sticks to return to neutral. World drops touch capture and cancels any
+pending SELECT gesture. Staged construction remains available for explicit
+confirmation. The editor clears the pending SELECT gesture, retains edits
+already applied, and discards an interrupted stylus line preview. On
+physical New 3DS, hold SELECT when suspending and release
+it after resuming. The map should stay closed until the next fresh press
+and release. Repeat while aiming or dragging and check that resumed input
+cannot fire or extend the previous gesture.
+
+The [ARM11 smoke build](https://github.com/levkeveli/Min3DStry/actions/runs/47558182252)
+passed with the focus reset at revision `b3b85bd0`. The host fixture
+exercised canceling a pending SELECT gesture and accepting a fresh press
+after focus loss. The physical HOME and lid sleep checks remain pending.
+
 Every essential action has a sequential touch route and a button-only route. Right-handed stylus users can rely on Circle Pad/L plus touch; no essential editing action requires ABXY/R/ZR while dragging. Add a documented left-handed stylus preset, with ABXY digital movement in live interaction and touch actions, restoring ordinary face-button menu roles in modal panels. Explain that this is not analog Circle Pad parity. Keep remapping context-aware with consistent displayed hints, conflict handling and restore defaults. Sensitivity/dead-zone/repeat tuning can use existing settings facilities.
 
 ## 14. Action audit, performance and implementation process
