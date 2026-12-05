@@ -31,3 +31,16 @@ In native UI mode, **Database → Core Database** on the title opens the
 same lower-screen catalog and keyboard as Session. Browse or search,
 open an item's stock details, then press B to return through the catalog.
 Use `--title` with the database replay to verify the title route.
+
+[ARM11 build 47534855454](https://github.com/levkeveli/Min3DStry/actions/runs/47534855454)
+compiled revision `be1adb67da63473c7200fd07085bb010d8b26476`. The New 3DS
+Azahar replay used ROM SHA-256
+`58918172bef277909f46db50e69185d880e121018d4d100c12294ce709f7f93f`.
+It opened the catalog from the title, typed `copper` with the bottom-screen
+keyboard, found three results, opened the eleven stock Copper detail rows, and
+returned to the title. The upper screen stayed clear throughout the catalog,
+keyboard, results, and details.
+
+| Title search keyboard | Stock Copper details |
+| --- | --- |
+| ![Title search keyboard on the lower screen](evidence/native-core-database/title-database-keyboard.png) | ![Stock Copper details on the lower screen](evidence/native-core-database/title-database-copper.png) |
