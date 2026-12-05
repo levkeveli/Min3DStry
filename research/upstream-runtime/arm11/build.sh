@@ -112,6 +112,19 @@ if [[ $# -gt 0 ]]; then
     terrain_flags=(-DM3DS_TERRAIN_RENDERER -I"$root" -I"$1")
     terrain_sources=("$root/m3ds_terrain_renderer.c")
     terrain_libraries=(-lcitro2d -lcitro3d)
+    if [[ $mode == --network || $mode == --singleplayer || $mode == --unified ]]; then
+        # Same source revision as the pinned Arc build. Supply a verified local copy for offline builds.
+        stb_header="$output/nativeinclude/stb_image.h"
+        if [[ -n "${M3DS_STB_IMAGE:-}" ]]; then
+            cp "$M3DS_STB_IMAGE" "$stb_header"
+        else
+            curl --fail --silent --show-error --location --retry 3 \
+                https://raw.githubusercontent.com/nothings/stb/013ac3beddff3dbffafd5177e7972067cd2b5083/stb_image.h \
+                -o "$stb_header"
+        fi
+        printf '594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3  %s\n' "$stb_header" | sha256sum -c -
+        terrain_sources+=("$root/m3ds_canvas_jpeg.c")
+    fi
     mkdir "$output/romfs"
     if [[ $mode == --unified ]]; then
         portlibs="$DEVKITPRO/portlibs/3ds"

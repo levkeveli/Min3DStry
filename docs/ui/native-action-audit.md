@@ -38,6 +38,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Building rotation | Call.rotateBlock | Inspect, Actions, Rotate | Inspect, Actions, Rotate row | Stock team and building rules. Host. |
 | Item, liquid, toggle, text and factory fields | UpstreamNativeBuildingConfig | Inspect, Actions, Configure, edit row and Apply | Configure and labelled fields | Visible interactable building and live values rechecked. Host selected fixtures. |
 | Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | Stock RGB/RGBA field, malformed color rejected. Host. |
+| Canvas and Large Canvas pixels | UpstreamNativeCanvasEditor and stock CanvasBuild Configure | D-pad cursor, A edit, L/R color, Y tool, X grid, ZL/ZR import/export, START Apply, B Back | Touch palette, Pencil/Fill/Pick, grid, canvas, file picker and Apply or Back | Host verified both byte formats, editing, cancellation and image file handling. A New 3DS replay verified both complete palettes and saved paint with stock Java. ARM11 JPEG import and PNG export replay remain open under #999. |
 | Block-specific callback inventory | UpstreamNativeConfigurationManifest | See each route family above | See each route family above | [Generated v160.8 field inventory](native-stock-configuration-inventory.md). The inventory identifies gaps and does not attest that every row has run. |
 | Link or unlink | UpstreamNativeLinkTarget | Inspect Actions, Link, cursor, A | Inspect Actions, Link, tap target, footer | Stock range, alignment, link limits and team. Host representative targets. |
 | Logic source, instructions and parameters | UpstreamNativeLogicEditor | Inspect Actions, Configure and D-pad/A | Configure and labelled rows | Processor must remain visible. Stock parser and source Apply. Host. |
@@ -75,5 +76,30 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Remaining editor tools | Stock editor APIs | Routes tracked per operation | Routes tracked per operation | Brush and palette work is tracked by [#442](https://github.com/levkeveli/Min3DStry/issues/442). |
 
 ## Acceptance still open
+
+Canvas imports accept PNG, JPEG and JPG. On ARM11 the JPEG decoder uses
+the [same pinned stb_image revision](https://github.com/nothings/stb/blob/013ac3beddff3dbffafd5177e7972067cd2b5083/stb_image.h)
+as Arc. JPEG inputs are capped at 4 MiB and 1,048,576 pixels before decoding
+to fit the handheld memory budget. The ARM11 build verifies the header
+checksum even when supplied with an offline copy via `M3DS_STB_IMAGE`.
+The New 3DS replay script `tools/verify_native_canvas_editor.py` prepares both
+stock block sizes, checks the palettes and reads the saved pixels in Java.
+The [New 3DS Canvas build](https://github.com/levkeveli/Min3DStry/actions/runs/47507637998)
+used revision `686b7747` and ROM SHA-256
+`60D754D66F910F0DC622B88EC2CAB879FB17A595D453069CF5E18ABA63A2D991`.
+Stock Java v160.8 read back two edited pixels on the 12×12 Canvas and a pixel
+using palette entry 15 on the 24×24 Large Canvas.
+
+The [native JPEG replay build](https://github.com/levkeveli/Min3DStry/actions/runs/47510351497)
+used revision `703c02be` and ROM SHA-256
+`FBD84799CCB628D1932DD61CD1619305B690F1F9B189C5236733DE1D737D9497`.
+In New 3DS Azahar, the bottom-screen picker imported a JPEG into the Large
+Canvas. The exported 24×24 PNG contained the imported green centre and
+the newly painted pink corner. Unmodified Java v160.8 reopened the native
+save and verified both Canvas sizes and the imported pixels. Use
+`tools/verify_native_canvas_editor.py --jpeg` to reproduce the replay.
+
+![Stock Canvas with its eight colors](evidence/native-inspect/canvas-small.png)
+![Stock Large Canvas with its sixteen colors](evidence/native-inspect/canvas-large.png)
 
 The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include Build favourites and detailed focus, custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.

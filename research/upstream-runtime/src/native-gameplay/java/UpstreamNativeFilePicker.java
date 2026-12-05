@@ -25,6 +25,7 @@ final class UpstreamNativeFilePicker {
     private Action action;
     private boolean saving, confirmFocused;
     private String extension, suggested, notice;
+    private List<String> importExtensions = List.of();
     private int focused;
 
     UpstreamNativeFilePicker(Fi root, UpstreamNativeTextEntry.Editor editor) {
@@ -37,6 +38,16 @@ final class UpstreamNativeFilePicker {
     }
 
     void show(Fi start, String extension, String suggested, Action action) {
+        show(start, List.of(extension), suggested, action);
+    }
+
+    void showImport(Fi start, Action action, String... extensions) {
+        show(start, List.of(extensions), null, action);
+    }
+
+    private void show(Fi start, List<String> extensions, String suggested, Action action) {
+        this.importExtensions = extensions;
+        String extension = extensions.get(0);
         this.extension = extension;
         this.suggested = suggested;
         this.action = action;
@@ -83,7 +94,7 @@ final class UpstreamNativeFilePicker {
             for (var name : names) {
                 var file = directory.child(name);
                 boolean folder = file.isDirectory();
-                if (folder || file.extEquals(extension)) children.add(new Entry(file, folder));
+                if (folder || importExtensions.stream().anyMatch(file::extEquals)) children.add(new Entry(file, folder));
             }
             children.sort(Comparator.comparing((Entry entry) -> !entry.directory())
                 .thenComparing(entry -> entry.file().name().toLowerCase(Locale.ROOT))
@@ -194,7 +205,7 @@ final class UpstreamNativeFilePicker {
             action.accept(file, replace);
             close();
         } catch (IOException | RuntimeException error) {
-            notice = saving ? "Could not write the file" : "Could not read the ." + extension + " file";
+            notice = saving ? "Could not write the file" : "Could not read the ." + file.extension() + " file";
         }
     }
 
@@ -202,7 +213,7 @@ final class UpstreamNativeFilePicker {
         int size = rows(), start = focused / rowsPerPage * rowsPerPage;
         List<String> labels = new ArrayList<>();
         for (int i = start; i < Math.min(start + rowsPerPage, size); i++) labels.add(label(i));
-        if (size == 0) labels.add("No ." + extension + " files in this folder");
+        if (size == 0) labels.add("No ." + String.join(" / .", importExtensions) + " files");
         String title = (saving ? "Export  " : "Import  ") + directory.path();
         renderer.linkedSession(labels, title, notice, size == 0 ? -1 : focused - start, start > 0,
             start + rowsPerPage < size, overwrite == null ? "" : "Overwrite " + display(overwrite.name()) + "?",
