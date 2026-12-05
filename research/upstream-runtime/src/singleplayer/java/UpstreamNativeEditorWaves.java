@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.struct.Seq;
 import arc.util.serialization.Jval;
@@ -23,12 +24,14 @@ final class UpstreamNativeEditorWaves {
     private static final int rowsPerPage = 6;
 
     private record Row(String label, Runnable action) {}
-    private enum Page { GROUPS, GROUP, OPTIONS, TOOLS, FILTER }
+    private enum Page { GROUPS, GROUP, OPTIONS, TOOLS, FILTER, GRAPH }
     private enum Sort { FIRST_WAVE, HEALTH, UNIT }
 
     private final Arm11MapEditor editor;
     private final Runnable edited;
+    private final Fi clipboard = new Fi("/3ds/min3dstry/waves-clipboard.json");
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
+    private final UpstreamNativeWaveGraph graph = new UpstreamNativeWaveGraph();
     private final List<Row> rows = new ArrayList<>();
     private Jval rules;
     private Seq<SpawnGroup> groups;
@@ -102,6 +105,7 @@ final class UpstreamNativeEditorWaves {
                 rules.put("spawns", Jval.read(updated));
                 editor.tags.put("rules", rules.toString());
                 edited.run();
+                System.out.println("UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=" + groups.size);
             }
             close();
         }));
@@ -209,6 +213,39 @@ final class UpstreamNativeEditorWaves {
         rows.add(new Row("Restore stock defaults", () -> ask("Restore stock waves?", () -> changeGroups(defaults()))));
         rows.add(new Row("Generate random waves", () -> ask("Replace current wave groups?",
             () -> changeGroups(Waves.generate(1f / 10f)))));
+        rows.add(new Row("Wave graph", () -> {
+            begin(Page.GRAPH, "Wave graph", 0);
+            graph.show(groups);
+            System.out.println("UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=" + groups.size);
+        }));
+        rows.add(new Row("Import waves-clipboard.json", this::importWaves));
+        rows.add(new Row("Export waves-clipboard.json", () -> {
+            if (clipboard.exists()) ask("Overwrite waves clipboard?", this::exportWaves);
+            else exportWaves();
+        }));
+    }
+
+    private void importWaves() {
+        try {
+            if (!clipboard.exists() || clipboard.isDirectory() || clipboard.length() > 4L * 1024 * 1024) {
+                throw new IllegalArgumentException();
+            }
+            String text = clipboard.readString("UTF-8").strip();
+            if (!text.startsWith("[")) throw new IllegalArgumentException();
+            var imported = Vars.maps.readWaves(text);
+            ask("Replace staged wave groups?", () -> changeGroups(imported));
+        } catch (RuntimeException invalid) {
+            notice = "Could not read waves-clipboard.json";
+        }
+    }
+
+    private void exportWaves() {
+        try {
+            clipboard.writeString(Vars.maps.writeWaves(groups), false, "UTF-8");
+            notice = "Exported waves-clipboard.json";
+        } catch (RuntimeException failure) {
+            notice = "Could not write waves-clipboard.json";
+        }
     }
 
     private void filterUnits() {
@@ -333,12 +370,20 @@ final class UpstreamNativeEditorWaves {
             switch (page) {
                 case OPTIONS -> showGroup();
                 case FILTER -> showTools();
+                case GRAPH -> {
+                    graph.close();
+                    showTools();
+                }
                 case TOOLS, GROUP -> showGroups();
                 case GROUPS -> {
                     if (dirty) ask("Discard wave edits?", this::close);
                     else close();
                 }
             }
+            return;
+        }
+        if (page == Page.GRAPH) {
+            graph.input(pressed, touch);
             return;
         }
         if (rows.isEmpty()) return;
@@ -364,6 +409,10 @@ final class UpstreamNativeEditorWaves {
     void draw(UpstreamTerrainRenderProbe target) {
         if (keyboard.open()) {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+            return;
+        }
+        if (page == Page.GRAPH) {
+            graph.draw(target);
             return;
         }
         int start = focus / rowsPerPage * rowsPerPage;

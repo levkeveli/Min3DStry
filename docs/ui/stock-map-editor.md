@@ -65,8 +65,13 @@ counts, shield scaling, team, spawn tile, and status. Apply waves writes the
 stock spawn groups into the map rules. Back asks before discarding staged
 edits. Wave tools filters by wave and unit, sorts the displayed list, and
 can clear, reset, or regenerate the staged groups after confirmation.
-Wave graph and clipboard controls are tracked in
-[#1004](https://github.com/levkeveli/Min3DStry/issues/1004).
+The wave graph plots stock unit counts and base health. D-pad left/right
+or touch selects a wave, L/R or Previous/Next changes the range, X changes
+the metric, and Y selects a unit in the per-type view. The same options
+are available by touch. Import and Export transfer stock wave JSON through
+`/3ds/min3dstry/waves-clipboard.json`. Import stages the replacement, so
+the authored map keeps its current waves until Apply. Export asks before
+overwriting the transfer file.
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
