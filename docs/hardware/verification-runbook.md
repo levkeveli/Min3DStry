@@ -87,11 +87,12 @@ python3 tools/prepare_linked_load_fixture.py \
 ```
 
 The generator lays out stocked conveyor lanes, copper-fed Duos and recurring
-Dagger waves around the core. It uses stock rules to limit damage and the
-spawn drop-zone radius so the workload remains active across measurements.
-The stock server reopens the save and checks concurrent combat and moving
-items after two more waves. The observed readback had 113 enemies, 539
-loaded conveyors, 15 Duos and four active Duo projectiles on wave 3.
+Dagger waves around the core. The fixture uses a 25-second stock wave interval
+and reduced enemy damage. The stock server reopens the save and checks it
+every five seconds for five minutes. Each minute requires a sample with at
+least 20 enemies and active turret projectiles together. Every sample requires
+the core, all 15 Duos and at least 400 loaded conveyors. The generator prints
+the save checksum after these stock-server checks pass.
 
 Use the generated `linked-load.msav` as a separate test save. Start following
 the core area from the same fixture for each zoom and record the save hash
