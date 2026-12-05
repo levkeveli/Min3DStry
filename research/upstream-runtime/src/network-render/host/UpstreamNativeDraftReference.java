@@ -1,17 +1,24 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.Settings;
+import arc.assets.AssetManager;
 import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.mock.MockAudio;
+import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
+import mindustry.content.Planets;
 import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
 import mindustry.entities.units.BuildPlan;
+import mindustry.game.Saves;
+import mindustry.game.SectorInfo;
+import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
@@ -23,8 +30,10 @@ import mindustry.gen.PickedBuildPayloadCallPacket;
 import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
+import mindustry.io.JsonIO;
 import mindustry.net.Net;
 import mindustry.logic.LStatements.JumpStatement;
+import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
@@ -72,12 +81,14 @@ public final class UpstreamNativeDraftReference {
         verifyLeftHandedStylus();
         verifyPilot();
         verifyResourceCounts();
+        verifyFrameLog();
         verifyCameraMenu();
         verifyInspect();
         verifyPickRecipe();
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        verifyLaunchPadDestination();
         if (args.length > 1) UpstreamNativeConfigurationManifest.write(java.nio.file.Path.of(args[1]));
         verifyLinkTarget();
         verifyInventory();
@@ -90,6 +101,40 @@ public final class UpstreamNativeDraftReference {
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
+        verifyNativeTitleMenu();
+    }
+
+    private static void verifyNativeTitleMenu() {
+        var labels = new String[]{"Play", "Database", "Editor", "Settings", "Mods", "Quit", "Server 1", "Server 2"};
+        var menu = new UpstreamNativeTitleMenu(new String[0], labels, 6);
+        require(menu.previousPage() && !menu.nextPage() && menu.focusOnPage() == 0 && menu.action() == 6,
+            "Restoring the highlighted title option opens its page");
+        require(menu.touch(touch(160, 90)) == 7, "A title tap chooses the touched row, regardless of D-pad focus");
+        require(menu.touch(touch(48, 224)) == UpstreamNativeTitleMenu.noAction && menu.action() == 0,
+            "The paging footer cannot activate an option");
+        menu.move(-1);
+        require(menu.action() == 7 && menu.previousPage(), "D-pad wraps through all actions and pages");
+        require(menu.touch(touch(160, 223)) == UpstreamNativeTitleMenu.back,
+            "The bottom Back footer returns to the caller");
+        require(menu.touch(touch(160, 78)) == UpstreamNativeTitleMenu.noAction,
+            "A gap between title rows cannot activate either row");
+        var warning = new UpstreamNativeTitleMenu(new String[]{"Read this line\n".repeat(7)},
+            new String[]{"Delete", "Back"}, 1);
+        require(warning.focusOnPage() == -1 && warning.enabledRows() == 0
+                && warning.touch(touch(160, 66)) == UpstreamNativeTitleMenu.noAction
+                && warning.action() == UpstreamNativeTitleMenu.noAction,
+            "Read-only warnings cannot activate an off-page action");
+        warning.turnPage(1);
+        require(warning.action() == 1 && warning.enabledRows() == 12,
+            "Paging past the warning preserves the original Back focus");
+        var address = "1234567890".repeat(7);
+        var wrapped = new UpstreamNativeTitleMenu(new String[0], new String[]{address, "Back"}, 0);
+        require(String.join("", wrapped.labels().subList(0, 3)).equals(address)
+                && wrapped.touch(touch(160, 111)) == 0,
+            "Long addresses retain their labels and every wrapped fragment selects the same action");
+        wrapped.move(1);
+        require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
+        System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
     }
 
     private static void verifyQueue() {
@@ -240,6 +285,7 @@ public final class UpstreamNativeDraftReference {
             arc.Core.settings.setDataDirectory(new Fi(temp.toFile()));
             arc.Core.settings.load();
             var menu = new UpstreamNativeSessionMenu();
+            menu.frameLog(new UpstreamLinkedFrameLog(new Fi(temp.toFile())));
             menu.show(true, false, false, false);
             menu.input(0, touch(160, 165));
             require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
@@ -547,6 +593,94 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyLaunchPadDestination() {
+        var tile = Vars.world.tile(100, 30);
+        tile.setBlock(Blocks.launchPad, Team.sharded);
+        var pad = tile.build;
+        var campaign = Vars.state.rules.sector;
+        var planet = Planets.serpulo;
+        var source = planet.sectors.get(0);
+        var previous = planet.sectors.get(1);
+        var destination = planet.sectors.get(2);
+        var otherPlanet = Planets.erekir.sectors.first();
+        var files = Core.files;
+        var assets = Core.assets;
+        var settings = Core.settings;
+        Core.files = new MockFiles();
+        Core.assets = new AssetManager();
+        Core.settings = new Settings();
+        Core.settings.setJson(JsonIO.json);
+        var saves = new Saves();
+        var eligible = new Sector[]{source, previous, destination, otherPlanet};
+        var oldSaves = new Saves.SaveSlot[eligible.length];
+        var oldInfo = new SectorInfo[eligible.length];
+        String settingsKey = planet.name + "-s-" + source.id + "-info";
+        for (int i = 0; i < eligible.length; i++) {
+            var sector = eligible[i];
+            oldSaves[i] = sector.save;
+            oldInfo[i] = sector.info;
+            sector.save = saves.new SaveSlot(new Fi("sector-" + sector.planet.name + "-" + sector.id + ".msav"));
+            sector.info = new SectorInfo();
+            sector.info.hasCore = true;
+        }
+        try {
+            Vars.state.rules.sector = null;
+            require(UpstreamNativeBuildingConfig.unavailable(pad) != null, "Launch destination needs a campaign");
+            Vars.state.rules.sector = source;
+            var offline = Vars.net;
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+            try {
+                Vars.net = new Net(provider);
+                Vars.net.setClientConnected();
+                require(UpstreamNativeBuildingConfig.unavailable(pad) != null, "Joined clients cannot change campaign exports");
+            } finally {
+                Vars.net = offline;
+            }
+            source.info.destination = previous;
+            source.info.export.get(Items.copper, ExportStat::new).mean = 4f;
+            require(previous.info.getImportRate(planet, Items.copper) == 4f, "Stock destination receives the old export rate");
+
+            var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
+            inspect.show(tile.x, tile.y);
+            inspect.input(1 << 4, -1, true, 0L);
+            inspect.input(0, touch(160, 140), true, 0L);
+            inspect.input(1 << 4, -1, true, 0L); // Cross-planet bases cannot add a second page.
+            inspect.input(0, touch(160, 138), true, 0L); // Stage the third same-planet base.
+            require(source.info.destination == previous, "Selecting an export destination does not apply it");
+            inspect.input(2, -1, true, 0L);
+            inspect.input(0, touch(245, 123), true, 0L);
+            require(source.info.destination == previous, "Discard preserves the campaign destination");
+
+            inspect.input(0, touch(160, 140), true, 0L);
+            inspect.input(0, touch(160, 138), true, 0L);
+            destination.info.hasCore = false;
+            inspect.input(0, touch(160, 164), true, 0L);
+            require(source.info.destination == previous, "Apply rejects a destination that lost its base");
+            destination.info.hasCore = true;
+            inspect.input(0, touch(160, 164), true, 0L);
+            require(Vars.state.rules.sector == source && source.info.destination == destination
+                && previous.info.getImportRate(planet, Items.copper) == 0f,
+                "Apply changes the stock destination and refreshes the previous base's import rate");
+            require(Core.settings.getJson(settingsKey, SectorInfo.class, SectorInfo::new).destination == destination,
+                "The destination round-trips through stock sector settings");
+            tile.setBlock(Blocks.advancedLaunchPad, Team.sharded);
+            require(UpstreamNativeBuildingConfig.unavailable(tile.build) == null,
+                "The advanced Launch Pad exposes the same campaign action");
+        } finally {
+            Vars.state.rules.sector = campaign;
+            Core.files = files;
+            Core.assets = assets;
+            Core.settings = settings;
+            for (int i = 0; i < eligible.length; i++) {
+                eligible[i].save = oldSaves[i];
+                eligible[i].info = oldInfo[i];
+            }
+            tile.setBlock(Blocks.air);
+        }
+        System.out.println("UPSTREAM_NATIVE_LAUNCH_DESTINATION_REFERENCE stock=ok stale=blocked cancel=ok persisted=ok");
     }
 
     private static void verifyLinkTarget() {
@@ -996,6 +1130,43 @@ public final class UpstreamNativeDraftReference {
         }
     }
 
+    private static void verifyFrameLog() throws java.io.IOException {
+        var path = java.nio.file.Files.createTempDirectory("linked-frame-log");
+        var directory = new arc.files.Fi(path.toFile());
+        var file = directory.child(UpstreamLinkedFrameLog.fileName);
+        var flag = directory.child("linked-frame-perf.txt");
+        try {
+            var log = new UpstreamLinkedFrameLog(directory);
+            var menu = new UpstreamNativeSessionMenu();
+            log.append("hidden");
+            if (file.exists()) throw new AssertionError("Disabled cadence created a log");
+            menu.frameLog(log);
+            menu.show(false, false, false, false);
+            menu.input(1 << 6, -1);
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            menu.input(0, (65 << 16) | 4);
+            if (log.enabled()) throw new AssertionError("Touch outside cadence row changed its setting");
+            menu.input(0, (65 << 16) | 160);
+            if (!log.enabled() || !new UpstreamLinkedFrameLog(directory).enabled()) {
+                throw new AssertionError("Cadence enable did not persist");
+            }
+            log.append("sample 1");
+            log.append("sample 2");
+            menu.input(1, -1);
+            log.append("hidden");
+            if (log.enabled() || flag.exists() || !file.readString().equals("sample 1\nsample 2\n")) {
+                throw new AssertionError("Cadence did not append records or stop after disable");
+            }
+            menu.input(2, -1);
+            if (!menu.open()) throw new AssertionError("Back from Advanced must return to Session");
+        } finally {
+            java.nio.file.Files.deleteIfExists(file.file().toPath());
+            java.nio.file.Files.deleteIfExists(flag.file().toPath());
+            java.nio.file.Files.delete(path);
+        }
+    }
+
     private static void verifyResourceCounts() {
         var items = new mindustry.world.modules.ItemModule();
         items.set(Items.copper, 1207);
@@ -1242,6 +1413,11 @@ public final class UpstreamNativeDraftReference {
     }
 
     private static void verifyNativeChat() {
+        require(UpstreamNativeChat.wrap("first\r\nsecond\u2028third\n").equals(
+            java.util.List.of("first", "second", "third", "")), "History preserves mixed line breaks");
+        String symbol = "\uD83D\uDCAC";
+        require(UpstreamNativeChat.wrap("a".repeat(39) + symbol + "b").equals(
+            java.util.List.of("a".repeat(39) + symbol, "b")), "History wraps without splitting a supplementary character");
         var keyboard = new UpstreamNativeTextEntry();
         var nativeChat = new UpstreamNativeChat(keyboard::request);
         var messages = new java.util.ArrayList<String>();

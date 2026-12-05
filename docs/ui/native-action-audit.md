@@ -1,6 +1,6 @@
 # Native action audit
 
-This audit traces the linked gameplay branch based on `1dd6ea20` with the Illuminator color change in this PR. It also records follow-up results for the native-view path. The individual evidence links identify the revision and test environment. Use the [controls specification](native-controls-and-ui.md) for acceptance criteria.
+This audit traces the linked gameplay branch based on `10b4f0c7` with the Illuminator color and output-command reset changes in this PR. It also records follow-up results for the native-view path. The individual evidence links identify the revision and test environment. Use the [controls specification](native-controls-and-ui.md) for acceptance criteria.
 
 Host means the JVM fixture exercises the behavior against pinned v160.8 objects. Source means the native path exists and needs action-level verification. Earlier emulator runs apply to their recorded ROMs. There is no physical New 3DS evidence for this revision.
 

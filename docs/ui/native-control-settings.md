@@ -23,3 +23,11 @@ The pan dead zone applies to the C-stick camera. The repeat setting changes
 held D-pad cursor timing while keeping a single-tile initial press. Custom
 per-action assignments and a complete audit of the touch paths are still
 pending. Native sizes and physical hand comfort require a New 3DS check.
+
+Replay the Controls page and face-button movement against the stock v160.8
+server with the New 3DS build.
+
+```sh
+python3 tools/verify_native_session_menu.py --native-controls \
+  --rom upstream-probe.3dsx --server server-release.jar --output controls-evidence
+```
