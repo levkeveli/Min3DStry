@@ -433,8 +433,8 @@ def replay(args, model, azahar, config, log):
             if args.native_paint:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PALETTE open=true", 120)
                 capture(rpc, output / "editor-palette.png", (49, 271), 5)
-                replacement = "craters"
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BLOCK block=craters\b", 30)
+                replacement = "crater-stone"
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BLOCK block=crater-stone\b", 30)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BRUSH radius=2\.0\b", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor=ice\b", 60)
                 sp._wait_for_log(log, emulator, rf"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor={re.escape(replacement)}\b", 30)
