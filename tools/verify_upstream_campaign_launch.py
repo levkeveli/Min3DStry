@@ -13,6 +13,7 @@ from pathlib import Path
 
 import verify_upstream_singleplayer as sp
 from campaign_settings_fixture import stock_console
+from verify_upstream_factory_plans import write_movie
 
 NUMBERED_GENERATION_SECONDS = 330
 
@@ -67,7 +68,7 @@ def write_input_replay(path: Path, model: str, windows: list[tuple[int, int, int
 
 def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: Path, output: Path,
            departure: Path | None = None, manual_cargo: bool = False,
-           in_game: bool = False) -> tuple[int, int] | None:
+           in_game: bool = False, native_picker: bool = False) -> tuple[int, int] | None:
     if departure:
         sector_id, size = (int(value) for value in (departure / "destination.txt").read_text().split())
         name, world = f"sector-serpulo-{sector_id}.msav", f"Serpulo;_Sector_{sector_id}"
@@ -91,7 +92,17 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
     replay = output / f"{prefix}.ctm"
     row = int((departure / "campaign-select.txt").read_text()) if in_game else None
-    write_replay(replay, model, planet, manual_cargo, row)
+    if native_picker:
+        buttons = {0: 1 << 8, 60: sp.KEY_START, 68: sp.KEY_RIGHT, 75: sp.KEY_A,
+                   89: sp.KEY_B, 96: sp.KEY_B, 105: sp.KEY_START, 113: sp.KEY_RIGHT, 121: sp.KEY_A,
+                   132: sp.KEY_DOWN, 140: sp.KEY_A, 550: sp.KEY_START, 559: sp.KEY_UP, 566: sp.KEY_A}
+        taps = {82: (160, 112), 208: (160, 64), 216: (160, 64), 574: (242, 125)}
+        if manual_cargo:
+            taps.update({149: (160, 144), 160: (160, 169), 170: (160, 92), 180: (160, 64), 198: (160, 64)})
+            buttons[190] = sp.KEY_B
+        write_movie(replay, model, taps=taps, buttons=buttons, seconds=594, button_durations={0: 24})
+    else:
+        write_replay(replay, model, planet, manual_cargo, row)
     staged_saves = []
     try:
         if departure:
@@ -101,7 +112,11 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                 staged_saves.append(slot)
                 shutil.copyfile(departure / "saves" / starter, slot)
             shutil.copyfile(departure / "settings.bin", settings)
-            if not in_game:
+            if native_picker:
+                (root / "native-view.txt").touch()
+                # The departure fixture was saved in Ground Zero immediately before export.
+                override.write_text("0\n", encoding="ascii")
+            elif not in_game:
                 shutil.copyfile(departure / "campaign-select.txt", override)
             if has_custom:
                 staged_schematic.parent.mkdir(parents=True, exist_ok=True)
@@ -114,7 +129,22 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
         try:
             menu_marker = (rf"UPSTREAM_CAMPAIGN_LOADOUT sector={sector_id} origin=170 affordable=true\b"
                            if departure else r"UPSTREAM_CAMPAIGN_MENU slots=2\b")
-            if in_game:
+            if native_picker:
+                opened = r"UPSTREAM_CAMPAIGN_WORLD_MENU sector=170\b"
+                inspect = r"UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector=170\b"
+                resumed = r"UPSTREAM_CAMPAIGN_WORLD_RESUME sector=170\b"
+                sp._wait_for_log(log, proc, rf"(?s){opened}.*?{inspect}.*?{resumed}.*?{opened}", 170)
+                chosen = rf"UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector={sector_id}\b"
+                sp._wait_for_log(log, proc, chosen, 60)
+                time.sleep(1)
+                menu = rpc.screenshot(res_scale=1)
+                colors = sp.az.inspect_png(menu)
+                if colors["bottom_distinct_colors"] < 5 or colors["top_distinct_colors"] > 2:
+                    raise AssertionError(f"{prefix}: loadout controls must render only on the lower screen")
+                (output / f"{prefix}-menu.png").write_bytes(menu)
+                sp._wait_for_log(log, proc,
+                    rf"UPSTREAM_NATIVE_CAMPAIGN_LAUNCH from=170 to={sector_id} planet=serpulo", 100)
+            elif in_game:
                 pause = r"UPSTREAM_PAUSE_MENU open=true selected=0 options=7\b"
                 menu = r"UPSTREAM_CAMPAIGN_WORLD_MENU sector=170\b"
                 sp._wait_for_log(log, proc, pause, 150)
@@ -127,7 +157,7 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                 resume = r"UPSTREAM_CAMPAIGN_WORLD_RESUME sector=170\b"
                 sp._wait_for_log(log, proc, rf"{action}(?s:.*?){menu}(?s:.*?){globe}(?s:.*?){resume}(?s:.*?){menu}",
                                  120)
-            if in_game:
+            if in_game and not native_picker:
                 launch = r"UPSTREAM_CAMPAIGN_LOADOUT sector=(\d+) origin=170 affordable=true\b"
                 text = sp._wait_for_log(log, proc, launch, 120)
                 selected = re.search(launch, text)
@@ -137,18 +167,22 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                 if sector_id not in destinations:
                     raise AssertionError(f"{prefix}: sector {sector_id} was not an eligible stock destination")
                 size = destinations[sector_id]
-            else:
+            elif not native_picker:
                 sp._wait_for_log(log, proc, menu_marker, 120)
-            time.sleep(2)
-            menu = rpc.screenshot()
-            if sp.az.inspect_png(menu)["top_distinct_colors"] < 8:
-                raise AssertionError(f"{prefix}: the starter selector did not render")
-            (output / f"{prefix}-menu.png").write_bytes(menu)
-            if manual_cargo:
+            if not native_picker:
+                time.sleep(2)
+                menu = rpc.screenshot()
+                if sp.az.inspect_png(menu)["top_distinct_colors"] < 8:
+                    raise AssertionError(f"{prefix}: the starter selector did not render")
+                (output / f"{prefix}-menu.png").write_bytes(menu)
+            if manual_cargo and not native_picker:
                 sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_CARGO item=copper amount=8\b", 70)
             loaded = rf"UPSTREAM_SP_LOADED source=campaign-new map={re.escape(world)} size={size}x{size}\b"
             sp._wait_for_log(log, proc, loaded, 600 if departure else 150)
-            sp._wait_for_log(log, proc, rf"{loaded}(?s:.*?)UPSTREAM_SP_FRAME .*\bsprites=[1-9]\d*\b", 120)
+            ready = r"UPSTREAM_SP_READY unit=\d+" if native_picker else r"UPSTREAM_SP_FRAME .*\bsprites=[1-9]\d*\b"
+            sp._wait_for_log(log, proc, rf"{loaded}(?s:.*?){ready}", 120)
+            if native_picker:
+                time.sleep(2)
             screenshot = rpc.screenshot()
             if sp.az.inspect_png(screenshot)["top_distinct_colors"] < 8:
                 raise AssertionError(f"{prefix}: the starter world did not render")
@@ -310,16 +344,25 @@ def main() -> int:
     parser.add_argument("--manual-cargo", action="store_true", help="Edit a departure fixture using the cargo controls")
     parser.add_argument("--output-dir", type=Path, default=Path("build/campaign-launch-emu"))
     parser.add_argument("--in-game", action="store_true", help="Open the selector from the running origin sector")
+    parser.add_argument("--native-sector-picker", action="store_true",
+                        help="Use the lower-screen Session Planets, sector and launch controls")
+    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     if (args.manual_cargo or args.in_game) and not args.departure:
         parser.error("--manual-cargo and --in-game require --departure")
+    if args.native_sector_picker and not (args.in_game and args.departure and args.server):
+        parser.error("--native-sector-picker requires --in-game, --departure and --server")
     azahar = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(azahar)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(azahar)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for model in (args.model,) if args.model else ("new3ds",):
         if args.departure:
             destination = verify(model, "numbered", args.rom, azahar, config, log, args.output_dir,
-                                 args.departure, args.manual_cargo, args.in_game)
+                                 args.departure, args.manual_cargo, args.in_game, args.native_sector_picker)
             if args.server:
                 check_numbered_stock(args.java, args.server, args.output_dir, model,
                                      args.departure, args.manual_cargo, args.in_game, destination)
