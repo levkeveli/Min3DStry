@@ -367,6 +367,13 @@ def replay(args, model, azahar, config, log):
                          205: (160, 164), 226: (160, 58), 247: (160, 190), 262: (160, 112),
                          274: (160, 190)})
             delay += 110
+        if args.native_bindings:
+            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
+            buttons.update({128: 1 << 4, 149: sp.KEY_B, 156: sp.KEY_B, 163: sp.KEY_B, 170: sp.KEY_B,
+                            177: sp.KEY_Y, 184: sp.KEY_X, 191: sp.KEY_START, 205: sp.KEY_A})
+            taps.update({135: (160, 164), 142: (160, 112), 198: (160, 190),
+                         214: (160, 112), 226: (160, 190)})
+            delay += 72
         write_movie(movie, model, seconds=174 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -417,6 +424,8 @@ def replay(args, model, azahar, config, log):
                                    r"UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor=([\w-]+)", 190)
             redo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
+            original = re.search(r"action=undo x=75 y=125 floor=([\w-]+)", undo).group(1)
+            replacement = re.search(r"action=redo x=75 y=125 floor=([\w-]+)", redo).group(1)
             (output / "edited.png").write_bytes(rpc.screenshot())
             if args.native_overview:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=0\.5\b", 85)
@@ -482,6 +491,13 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_PREVIEW filters=1", 135)
                     capture(rpc, output / "generation-preview.png", (49, 271), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_APPLIED count=1", 55)
+                if args.native_bindings:
+                    binding = r"UPSTREAM_NATIVE_BINDING context=EDITOR mapping=180\b"
+                    sp._wait_for_log(log, emulator, binding, 50)
+                    capture(rpc, output / "editor-bindings.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"(?s)" + binding
+                        + rf".*?UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor={original}\b"
+                        + rf".*?UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor={replacement}\b", 70)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -498,8 +514,6 @@ def replay(args, model, azahar, config, log):
             rpc.close()
             sp._stop_proc(emulator, azahar)
             (output / "editor.log").write_bytes(log.read_bytes())
-        original = re.search(r"floor=([\w-]+)", undo.split("action=undo x=75 y=125")[-1]).group(1)
-        replacement = re.search(r"floor=([\w-]+)", redo.split("action=redo x=75 y=125")[-1]).group(1)
         if original == replacement:
             raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
@@ -545,6 +559,7 @@ def main():
     parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
     parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--native-display", action="store_true", help="Verify the editor grid and layers in a focused replay")
+    parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_resize and (args.native_tools or args.native_overview):
@@ -561,10 +576,14 @@ def main():
     if args.native_generation and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
                                    or args.native_waves or args.native_rules or args.native_objectives):
         parser.error("--native-generation uses a separate editor replay")
+    if args.native_bindings and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                 or args.native_waves or args.native_rules or args.native_objectives
+                                 or args.native_generation):
+        parser.error("--native-bindings uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
     if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
-            or args.native_rules or args.native_objectives or args.native_generation):
+            or args.native_rules or args.native_objectives or args.native_generation or args.native_bindings):
         args.native_ui = True
     if sum((args.native_ui, args.native_picker, args.native_world_processors)) > 1:
         parser.error("Choose one editor replay")

@@ -9,7 +9,7 @@ import mindustry.game.Gamemode;
 final class UpstreamNativeEditorSession {
     enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, PREPARE_PLAYTEST, CANCEL_PLAYTEST, PLAYTEST, EXIT }
 
-    private enum Page { MENU, METADATA, MAP_SETTINGS, RESIZE, PLAYTEST }
+    private enum Page { MENU, METADATA, MAP_SETTINGS, EDITOR_BINDINGS, RESIZE, PLAYTEST }
 
     record Resize(int width, int height, int shiftX, int shiftY) {
         boolean canApply(Arm11MapEditor editor) {
@@ -23,6 +23,7 @@ final class UpstreamNativeEditorSession {
     private static final int minSize = 50, maxSize = 800;
     private static final String[] resizeFields = {"Width", "Height", "Shift X", "Shift Y"};
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
+    private final UpstreamNativeBindings bindings = new UpstreamNativeBindings();
     private final Arm11MapEditor editor;
     private final UpstreamNativeEditorProcessors processors;
     private final UpstreamNativeEditorWaves waves;
@@ -65,6 +66,8 @@ final class UpstreamNativeEditorSession {
     }
 
     boolean open() { return open; }
+    UpstreamNativeBindings bindings() { return bindings; }
+
     void changed() {
         dirty = true;
         notice = "";
@@ -86,6 +89,7 @@ final class UpstreamNativeEditorSession {
     }
 
     void playtestFinished(String message) {
+        bindings.reload();
         page = Page.MENU;
         open = false;
         playtestModes = List.of();
@@ -160,6 +164,10 @@ final class UpstreamNativeEditorSession {
                     page = Page.METADATA;
                     focus = 5;
                 }
+                case EDITOR_BINDINGS -> {
+                    page = Page.MAP_SETTINGS;
+                    focus = 4;
+                }
                 case MENU -> open = false;
             }
             return Action.NONE;
@@ -179,7 +187,8 @@ final class UpstreamNativeEditorSession {
         int count = switch (page) {
             case MENU -> 6;
             case METADATA -> 6;
-            case MAP_SETTINGS -> 4;
+            case MAP_SETTINGS -> 5;
+            case EDITOR_BINDINGS -> 5;
             case RESIZE -> 5;
             case PLAYTEST -> playtestModes.size();
         };
@@ -195,6 +204,14 @@ final class UpstreamNativeEditorSession {
             if (focus == 1 && !objectives.show()) notice = "Could not read map objectives";
             if (focus == 2 && !generation.show()) notice = "Could not read map generation filters";
             if (focus == 3) processors.show();
+            if (focus == 4) {
+                page = Page.EDITOR_BINDINGS;
+                focus = 0;
+            }
+            return Action.NONE;
+        }
+        if (page == Page.EDITOR_BINDINGS) {
+            bindings.activate(UpstreamNativeBindings.Context.EDITOR, focus);
             return Action.NONE;
         }
         if (page == Page.RESIZE) {
@@ -320,7 +337,8 @@ final class UpstreamNativeEditorSession {
             case MENU -> List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
             case METADATA -> List.of(label("Name", "name"), label("Description", "description"), label("Author", "author"),
                 "Resize map", playtestingAvailable ? "Playtest" : "Playtest unavailable", "Map waves");
-            case MAP_SETTINGS -> List.of("Map rules", "Map objectives", "Generation filters", "World processors");
+            case MAP_SETTINGS -> List.of("Map rules", "Map objectives", "Generation filters", "World processors", "Editor controls");
+            case EDITOR_BINDINGS -> bindings.rows(UpstreamNativeBindings.Context.EDITOR);
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
             case PLAYTEST -> playtestModes.stream().map(mode -> "Play " + mode).toList();
         };
@@ -328,13 +346,15 @@ final class UpstreamNativeEditorSession {
             case MENU -> "Map editor";
             case METADATA -> "Map metadata";
             case MAP_SETTINGS -> "Map settings";
+            case EDITOR_BINDINGS -> "Editor / Face buttons";
             case RESIZE -> "Resize map";
             case PLAYTEST -> "Editor playtest / Choose mode";
         };
         int enabled = switch (page) {
             case MENU -> 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
             case METADATA -> playtestingAvailable ? 63 : 47;
-            case MAP_SETTINGS -> 15;
+            case MAP_SETTINGS -> 31;
+            case EDITOR_BINDINGS -> 31;
             case RESIZE -> resize().canApply(editor) ? 31 : 15;
             case PLAYTEST -> -1;
         };
