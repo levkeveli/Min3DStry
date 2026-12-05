@@ -84,6 +84,15 @@ and per-team settings. Environment includes weather, ambient light,
 planet rules, and map bounds. The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
+The [New 3DS rules replay](https://github.com/levkeveli/Min3DStry/actions/runs/47512110686)
+used revision `be82c1a7` and ROM SHA-256
+`80273C73651DD77376D339A0F604845A2672706FDE25E05E971192D369D5E338`.
+The replay enabled fog and set Malis as the enemy team. Unmodified
+Mindustry v160.8 reopened the edited Glacier map and verified those rules
+and the original spawn groups. Use `--native-rules` to reproduce.
+
+![Map rules open on the New 3DS bottom screen](evidence/native-editor-tools/map-rules.png)
+
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
 values. Applying runs the upstream tile and building shift, fills new space
