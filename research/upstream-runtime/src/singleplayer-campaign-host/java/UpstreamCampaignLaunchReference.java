@@ -231,7 +231,16 @@ public final class UpstreamCampaignLaunchReference {
                 .filter(sector -> sector != target && sector.preset == null && !sector.hasEnemyBase()
                     && sector.planet.generator.allowAcceleratorLanding(sector))
                 .findFirst().orElseThrow();
-            var flight = simulateAcceleratorFlight(session, zero, unvisited);
+            var launcher = prepareAccelerator();
+            session.save(origin);
+            var acceleratorFixture = root.child("accelerator");
+            acceleratorFixture.child("saves").mkdirs();
+            origin.copyTo(acceleratorFixture.child("saves").child(origin.name()));
+            settings.getSettingsFile().copyTo(acceleratorFixture.child("settings.bin"));
+            acceleratorFixture.child("source.txt").writeString(launcher.tileX() + " " + launcher.tileY());
+            session.start(null, origin, "campaign", zero);
+            var flight = simulateAcceleratorFlight(session, (AcceleratorBuild)Vars.world.build(launcher.tileX(),
+                launcher.tileY()), zero, unvisited);
             session.save(origin);
             verifyAcceleratorLanding(session, flight.request.source(), unvisited, flight.cargo);
             if (!UpstreamSinglePlayerSession.abandonCampaignSector(target)) {
@@ -244,25 +253,37 @@ public final class UpstreamCampaignLaunchReference {
         }
     }
 
-    private static UpstreamAcceleratorFlight simulateAcceleratorFlight(UpstreamSinglePlayerSession session,
-                                                                      Sector origin, Sector destination) {
+    private static AcceleratorBuild prepareAccelerator() {
         var team = Vars.player.team();
         var core = Vars.state.rules.defaultTeam.core();
         var tile = Vars.world.tile(core.tileX() + 8, core.tileY());
         var block = (Accelerator)Blocks.interplanetaryAccelerator;
         tile.setBlock(block, team);
         var source = (AcceleratorBuild)tile.build;
-        source.progress = source.efficiency = 1f;
+        source.progress = 1f;
         for (var requirement : block.launchBlock.requirements) source.items.add(requirement.item, requirement.amount);
         source.items.add(Items.coal, 7);
-        for (int i = 0; i < 20; i++) {
-            var battery = Blocks.batteryLarge.newBuilding().create(Blocks.batteryLarge, team);
-            battery.power.status = 1f;
-            source.power.graph.add(battery);
+        // A stock, serializable battery array. Adjacent batteries share the accelerator's power graph.
+        for (int row = 0; row < 8; row++) {
+            for (int column = -1; column <= 1; column++) {
+                var batteryTile = Vars.world.tile(tile.x + 3 * column, tile.y + 5 + 3 * row);
+                batteryTile.setBlock(Blocks.batteryLarge, team);
+                batteryTile.build.power.status = 1f;
+            }
         }
+        return source;
+    }
+
+    private static UpstreamAcceleratorFlight simulateAcceleratorFlight(UpstreamSinglePlayerSession session,
+                                                                      AcceleratorBuild source, Sector origin,
+                                                                      Sector destination) {
+        for (int tick = 0; tick < 60 && !source.canLaunch(); tick++) session.stepSimulation(0f, 0f);
+        var tile = source.tile;
         var launch = new UpstreamNativeAcceleratorMenu.Request(source, origin, destination);
         if (!launch.available(UpstreamNativeInspectMenu.visibleBuilding(tile))) {
             throw new AssertionError("Invalid launch fixture: source charged=" + source.canLaunch()
+                + ", buffer=" + source.power.graph.getBatteryStored() + ", efficiency=" + source.efficiency
+                + ", progress=" + source.progress
                 + ", player alive=" + !Vars.player.dead() + ", source visible="
                 + (UpstreamNativeInspectMenu.visibleBuilding(tile) == source));
         }
