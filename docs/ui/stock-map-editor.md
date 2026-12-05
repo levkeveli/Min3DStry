@@ -84,6 +84,17 @@ are available by touch. Import and Export transfer stock wave JSON through
 the authored map keeps its current waves until Apply. Export asks before
 overwriting the transfer file.
 
+The [New 3DS wave replay](https://github.com/levkeveli/Min3DStry/actions/runs/47514962605)
+used revision `cbc9c1a81b435ef7157237c9c603ceba2477c801` and ROM SHA-256
+`8B58D76190F2FD51ACFAA764BE5B274E513E8E1E6C4C5011465B5D089466BABA`.
+It opened Glacier's 27 original groups, imported a stock Dagger group,
+set its first spawn to wave 3, graphed it, and exported both the edited
+map and the clipboard. Unmodified Mindustry v160.8 read the same group
+from both exports, with four Dagger units every other wave. Use
+`--native-waves` to reproduce.
+
+![Stock Dagger spawn counts in the editor wave graph](evidence/native-editor-tools/wave-graph.png)
+
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
 values. Applying runs the upstream tile and building shift, fills new space
