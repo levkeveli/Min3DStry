@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.zip.InflaterInputStream;
 import mindustry.Vars;
@@ -97,6 +98,7 @@ import mindustry.gen.SetUnitStanceCallPacket;
 import mindustry.gen.StateSnapshotCallPacket;
 import mindustry.gen.TakeItemsCallPacket;
 import mindustry.gen.TileConfigCallPacket;
+import mindustry.gen.TraceInfoCallPacket;
 import mindustry.gen.TransferItemToCallPacket;
 import mindustry.gen.Unit;
 import mindustry.gen.UnitBuildingControlSelectCallPacket;
@@ -113,6 +115,7 @@ import mindustry.gen.WorldDataBeginCallPacket;
 import mindustry.mod.DataBundleLoader;
 import mindustry.mod.Mods;
 import mindustry.net.Host;
+import mindustry.net.Administration.TraceInfo;
 import mindustry.net.Net;
 import mindustry.net.NetConnection;
 import mindustry.net.NetworkIO;
@@ -141,6 +144,7 @@ public final class UpstreamLiveNetworkProbe {
     private final Supplier<UpstreamLiveBuildControls> building;
     private final Runnable reconnecting;
     private final Consumer<String> chat;
+    private final BiConsumer<Player, TraceInfo> trace;
     private final UpstreamChatInput chatInput;
     private final Consumer<Team> roundResult;
     private final UpstreamServerAssets assets;
@@ -168,13 +172,15 @@ public final class UpstreamLiveNetworkProbe {
     private UpstreamLiveNetworkProbe(Mode mode, Runnable deferredGraphics, Consumer<Unit> frame,
                                      Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                                      UpstreamChatInput chatInput, UpstreamPlayerIdentity identity, Consumer<Team> roundResult,
-                                     UpstreamServerAssets assets, Runnable reconnecting, InputRoute inputRoute) {
+                                     UpstreamServerAssets assets, Runnable reconnecting, InputRoute inputRoute,
+                                     BiConsumer<Player, TraceInfo> trace) {
         this.mode = mode;
         this.deferredGraphics = deferredGraphics;
         this.frame = frame;
         this.inputRoute = inputRoute;
         this.building = building;
         this.chat = chat;
+        this.trace = trace;
         this.chatInput = chatInput;
         this.identity = identity;
         this.roundResult = roundResult;
@@ -184,7 +190,7 @@ public final class UpstreamLiveNetworkProbe {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         var endpoint = endpointFile(args);
-        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null, null, null);
+        run(endpoint.parent(), endpoint.readString(), null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     static Fi endpointFile(String[] args) {
@@ -194,7 +200,8 @@ public final class UpstreamLiveNetworkProbe {
     static ServerKick run(Fi directory, String address, Runnable beforeConnect, Runnable deferredGraphics,
                     Consumer<Unit> frame, Supplier<UpstreamLiveBuildControls> building, Consumer<String> chat,
                     UpstreamChatInput chatInput, Consumer<Team> roundResult, Runnable reconnecting,
-                    UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings, InputRoute inputRoute)
+                    UpstreamWorldLoadProbe.ProbeApplication preparedApp, Settings settings, InputRoute inputRoute,
+                    BiConsumer<Player, TraceInfo> trace)
                     throws IOException, InterruptedException {
         String[] endpoint = address.trim().split("\\s+");
         if (endpoint.length < 2 || endpoint.length > 3) {
@@ -229,7 +236,7 @@ public final class UpstreamLiveNetworkProbe {
             var identity = UpstreamPlayerIdentity.load(directory, endpoint[0]);
             stage = "session";
             return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity,
-                roundResult, assets, reconnecting, inputRoute).run(host, port, app);
+                roundResult, assets, reconnecting, inputRoute, trace).run(host, port, app);
         } catch (IOException | RuntimeException | LinkageError error) {
             Throwable cause = error;
             while (cause.getCause() != null) cause = cause.getCause();
@@ -810,6 +817,9 @@ public final class UpstreamLiveNetworkProbe {
                 var message = decode(new SendMessageCallPacket2(), received);
                 message.handleClient();
                 receiveChat(message.message, "player");
+            } else if (trace != null && id == unsignedId(TraceInfoCallPacket.class)) {
+                var response = decode(new TraceInfoCallPacket(), received);
+                trace.accept(response.player, response.info);
             } else if (frame != null && id == unsignedId(SoundCallPacket.class)) {
                 decode(new SoundCallPacket(), received).handleClient();
             } else if (frame != null && id == unsignedId(SoundAtCallPacket.class)) {

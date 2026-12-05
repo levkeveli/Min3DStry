@@ -23,6 +23,7 @@ import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.Groups;
 import mindustry.gen.AdminRequestCallPacket;
 import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
@@ -103,6 +104,7 @@ public final class UpstreamNativeDraftReference {
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
+        verifyNativePlayerMenu();
         verifyNativeWaves();
         verifyNativeAlerts();
         verifyNativeTitleMenu();
@@ -379,6 +381,124 @@ public final class UpstreamNativeDraftReference {
             state.set(originalGameState);
         }
         System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
+    }
+
+    private static void verifyNativePlayerMenu() throws Exception {
+        var viewer = Player.create();
+        var peer = Player.create();
+        var third = Player.create();
+        var sent = new java.util.ArrayList<mindustry.net.Packet>();
+        var edits = new java.util.ArrayList<java.util.function.Consumer<String>>();
+        var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+            new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
+                if (method.getName().equals("sendClient")) sent.add((mindustry.net.Packet)args[0]);
+                return null;
+            });
+        var originalPlayer = Vars.player;
+        var originalNet = Vars.net;
+        var originalServer = Vars.netServer;
+        var rules = Vars.state.rules;
+        boolean pvp = rules.pvp;
+        boolean fog = rules.fog;
+        boolean infinite = rules.infiniteResources;
+        var originalRoster = new arc.struct.Seq<Player>();
+        Groups.player.copy(originalRoster);
+        for (var player : originalRoster) player.remove();
+        try {
+            for (var player : new Player[]{viewer, peer, third}) {
+                player.team(Team.sharded);
+                player.name("Test player " + player.id);
+                player.add();
+            }
+            Vars.player = viewer;
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            rules.pvp = true;
+            rules.fog = true;
+            var menu = new UpstreamNativePlayerMenu((title, value, limit, multiline, callback) -> edits.add(callback),
+                player -> {});
+            menu.show();
+            menu.input(0, touch(160, 91));
+            menu.input(0, touch(160, 91));
+            require(edits.size() == 1 && sent.isEmpty(), "A team peer offers the stock vote reason field");
+            edits.get(0).accept("idle");
+            require(sent.size() == 1 && sent.get(0) instanceof mindustry.gen.SendChatMessageCallPacket vote
+                && vote.message.equals("/votekick #" + peer.id + " idle"), "Vote uses the original stock command");
+            peer.team(Team.crux);
+            edits.get(0).accept("stale");
+            require(sent.size() == 1, "A former teammate cannot be targeted by a pending vote");
+            var remoteUnit = UnitTypes.dagger.create(Team.crux);
+            peer.unit(remoteUnit);
+            require(!UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.VIEW, peer),
+                "Fogged PvP does not give enemy player coordinates");
+            peer.unit(null);
+            peer.team(Team.sharded);
+            viewer.admin(true);
+            peer.admin(true);
+            require(!UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.KICK, peer),
+                "A client admin cannot target another admin");
+            peer.admin(false);
+            menu.input(0, touch(160, 91));
+            menu.input(2, -1);
+            require(sent.size() == 1, "Cancel keeps the other player connected");
+            menu.input(0, touch(160, 91));
+            menu.input(1 << 4, -1);
+            menu.input(1, -1);
+            require(sent.size() == 2 && sent.get(1) instanceof mindustry.gen.AdminRequestCallPacket kick
+                && kick.other == peer && kick.action == mindustry.net.Packets.AdminAction.kick,
+                "Confirmed kick delegates to the stock admin packet");
+            require(UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.TEAM, peer),
+                "PvP permits an admin team selection");
+            rules.pvp = rules.infiniteResources = false;
+            require(!UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.TEAM, peer),
+                "Survival blocks team switching");
+            menu.input(0, touch(160, 91));
+            var client = Vars.net;
+            Vars.net = originalNet;
+            peer.remove();
+            Vars.net = client;
+            menu.input(0, touch(240, 125));
+            require(sent.size() == 2, "A disconnected player cannot receive a pending action");
+
+            peer.add();
+            peer.con = new mindustry.net.NetConnection("127.0.0.2") {
+                @Override public void send(Object data, boolean reliable) {}
+                @Override public void close() {}
+            };
+            peer.con.uuid = "native-player-host-fixture";
+            peer.con.usid = "native-player-usid";
+            Vars.net = new Net(provider);
+            Vars.netServer = new mindustry.core.NetServer();
+            Vars.net.host(0);
+            require(UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.GRANT, peer)
+                && !UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.VOTE, peer),
+                "The host can administer connected peers without a vote");
+            require(!UpstreamNativePlayerMenu.available(UpstreamNativePlayerMenu.Action.BAN, viewer),
+                "The host cannot ban itself");
+            menu.show();
+            menu.input(0, touch(160, 91));
+            menu.input(0, touch(160, 167));
+            menu.input(1, -1);
+            require(!peer.admin(), "The default Back focus cancels a privilege change");
+            menu.input(0, touch(160, 167));
+            menu.input(0, touch(240, 125));
+            require(peer.admin() && Vars.netServer.admins.isAdmin(peer.uuid(), peer.usid()),
+                "Confirmed grant uses the stock hosted admin store");
+            menu.input(0, touch(160, 167));
+            menu.input(0, touch(240, 125));
+            require(!peer.admin() && !Vars.netServer.admins.isAdmin(peer.uuid(), peer.usid()),
+                "Confirmed revoke clears the stock hosted admin record");
+        } finally {
+            Vars.net = originalNet;
+            for (var player : new Player[]{viewer, peer, third}) player.remove();
+            for (var player : originalRoster) player.add();
+            Vars.player = originalPlayer;
+            Vars.netServer = originalServer;
+            rules.pvp = pvp;
+            rules.fog = fog;
+            rules.infiniteResources = infinite;
+        }
+        System.out.println("UPSTREAM_NATIVE_PLAYERS vote=stock kick=stock fog=guarded stale=blocked admin=stock");
     }
 
     private static void verifyNativeTitleMenu() {
