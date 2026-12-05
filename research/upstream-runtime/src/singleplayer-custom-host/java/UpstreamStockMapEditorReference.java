@@ -526,7 +526,7 @@ public final class UpstreamStockMapEditorReference {
         form.input(0, touch(160, 58)); // Apply.
         String applied = editor.tags.get("rules");
         form.input(0, touch(160, 86)); // Reopen.
-        form.input(0, touch(160, 138)); // Transfer.
+        form.input(0, touch(160, 112)); // Transfer.
         form.input(0, touch(160, 112)); // Clear draft.
         form.input(0, touch(240, 125));
         form.input(2, -1);
