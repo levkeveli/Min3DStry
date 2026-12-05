@@ -434,6 +434,24 @@ public final class UpstreamSinglePlayerSession {
             && Core.settings.has(sector.planet.name + "-s-" + sector.id + "-info");
     }
 
+    /** Apply the pinned PlanetDialog abandonment action after an explicit confirmation. */
+    static boolean abandonCampaignSector(Sector sector) {
+        if (sector == null || !sector.hasBase() || Vars.net != null && Vars.net.client()) return false;
+        if (sector.isBeingPlayed()) {
+            Team team = Vars.player.team();
+            Time.run(7f, () -> {
+                if (!sector.isBeingPlayed() || Vars.state.gameOver) return;
+                for (var core : team.cores().copy()) core.kill();
+            });
+        } else {
+            sector.info.items.clear();
+            sector.info.hasCore = false;
+            sector.info.production.clear();
+            sector.saveInfo();
+        }
+        return true;
+    }
+
     private void addLaunchSlot(List<SectorSlot> slots, Sector sector, Sector selectedOrigin) {
         if (sector.save != null) return;
         Sector origin = landingOrigin(sector, selectedOrigin);

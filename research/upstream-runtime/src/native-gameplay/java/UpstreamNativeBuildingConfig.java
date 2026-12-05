@@ -40,6 +40,7 @@ final class UpstreamNativeBuildingConfig {
     private Sector launchSource;
     private List<Choice> choices = List.of();
     private Object original, pending;
+    private UnitCommand originalFactoryCommand;
     private int page, focus;
     private boolean dirty, confirmDiscard, discardFocused;
     private String notice;
@@ -77,6 +78,7 @@ final class UpstreamNativeBuildingConfig {
         launchSource = building instanceof LaunchPadBuild ? Vars.state.rules.sector : null;
         choices = choices(building, launchSource);
         original = current(building);
+        originalFactoryCommand = building instanceof UnitFactoryBuild factory ? factory.command : null;
         pending = original;
         dirty = confirmDiscard = discardFocused = false;
         notice = launchSource != null && choices.isEmpty() ? "No bases on this planet" : "";
@@ -211,8 +213,13 @@ final class UpstreamNativeBuildingConfig {
 
     private void stage(Object value) {
         pending = value;
-        dirty = !Objects.equals(pending, original);
+        Object before = editingFactoryCommand() ? originalFactoryCommand : original;
+        dirty = !Objects.equals(pending, before);
         notice = "";
+    }
+
+    private boolean editingFactoryCommand() {
+        return target instanceof UnitFactoryBuild && (pending == null || pending instanceof UnitCommand);
     }
 
     private void apply(Building visible) {
@@ -225,7 +232,8 @@ final class UpstreamNativeBuildingConfig {
             notice = "Campaign sector changed. Cancel and reopen.";
             return;
         }
-        if (!Objects.equals(original, current(target))) {
+        if (!Objects.equals(original, current(target))
+            || editingFactoryCommand() && ((UnitFactoryBuild)target).command != originalFactoryCommand) {
             notice = "Configuration changed. Cancel and reopen.";
             return;
         }

@@ -165,7 +165,7 @@ def replay_native_controls(args):
 
     buttons = {0: sp.KEY_X, 55: sp.KEY_START, 71: sp.KEY_A, 79: sp.KEY_B, 86: sp.KEY_B,
                94: sp.KEY_A, 105: sp.KEY_START, 112: sp.KEY_UP, 119: sp.KEY_A}
-    taps = {63: (160, 165), 126: (240, 125)}
+    taps = {63: (160, 190), 126: (240, 125)}
     replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=145,
                         button_durations={94: 0.45}, verify_input=inspect, read_stock=read_stock,
                         prepare_sd=lambda app: (app / "native-view.txt").touch(),
