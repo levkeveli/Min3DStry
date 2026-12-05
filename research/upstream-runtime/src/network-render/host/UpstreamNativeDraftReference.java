@@ -49,7 +49,7 @@ import port.input.SelectGesture;
 
 public final class UpstreamNativeDraftReference {
     public static void main(String[] args) throws Exception {
-        UpstreamWorldLoadProbe.load(args, () -> Vars.indexer = new BlockIndexer());
+        UpstreamWorldLoadProbe.load(new String[]{args[0]}, () -> Vars.indexer = new BlockIndexer());
         var line = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.LINE,
             Blocks.conveyor, 1, new Endpoints(84, 25, 87, 25));
         require(line.size == 4, "line count");
@@ -91,6 +91,7 @@ public final class UpstreamNativeDraftReference {
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
         verifyLaunchPadDestination();
+        if (args.length > 1) UpstreamNativeConfigurationManifest.write(java.nio.file.Path.of(args[1]));
         verifyStockAcceleratorResources();
         verifyLinkTarget();
         verifyInventory();
@@ -721,6 +722,39 @@ public final class UpstreamNativeDraftReference {
         config.input(0, touch(160, 110), message, null);
         require(!config.open() && "New text".equals(message.config()), "Apply uses the stock message callback");
 
+        tile.setBlock(Blocks.illuminator, Team.sharded);
+        var light = tile.build;
+        int previousColor = (Integer)light.config();
+        config.show(light);
+        config.input(1, -1, light, (title, original, limit, multiline, accepted) -> accepted.accept("nothex"));
+        config.input(0, touch(160, 110), light, null);
+        require(previousColor == (Integer)light.config() && config.open(), "Invalid hex preserves the stock light color");
+        config.input(0, touch(160, 85), light, (title, original, limit, multiline, accepted) -> accepted.accept("123456aa"));
+        require(previousColor == (Integer)light.config(), "Editing the color does not apply it");
+        config.input(0, touch(160, 110), light, null);
+        require(Integer.valueOf(0x123456aa).equals(light.config()) && !config.open(),
+            "Apply invokes the stock LightBuild RGBA callback");
+        System.out.println("UPSTREAM_NATIVE_LIGHT_CONFIG format=rgba stages=ok invalid=blocked");
+
+        tile.setBlock(Blocks.additiveReconstructor, Team.sharded);
+        var reconstructor = tile.build;
+        var originalCommand = mindustry.ai.UnitCommand.moveCommand;
+        reconstructor.configure(originalCommand);
+        require(UpstreamNativeBuildingConfig.unavailable(reconstructor) == null,
+            "The stock reconstructor exposes its output command");
+        config.show(reconstructor);
+        int resetIndex = Vars.content.unitCommands().size;
+        for (int i = 0; i < resetIndex / 3; i++) config.input(1 << 4, -1, reconstructor, null);
+        int resetRow = resetIndex % 3 + 1;
+        config.input(0, touch(160, 60 + 26 * resetRow), reconstructor, null);
+        require(reconstructor.config() == originalCommand, "Selecting reset leaves the stock command staged");
+        config.input(0, touch(160, 60 + 26 * (resetRow + 1)), reconstructor, null);
+        require(reconstructor.config() == null, "Apply invokes the stock command clear callback");
+        System.out.println("UPSTREAM_NATIVE_OUTPUT_COMMAND_RESET config=stock");
+
+        tile.setBlock(Blocks.airFactory, Team.sharded);
+        verifyFactoryCommandReset((mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild)tile.build, config);
+
         tile.setBlock(Blocks.liquidSource, Team.sharded);
         var liquidSource = tile.build;
         liquidSource.configure(Liquids.water);
@@ -744,6 +778,43 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyFactoryCommandReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,
+                                                   UpstreamNativeBuildingConfig config) {
+        var block = (mindustry.world.blocks.units.UnitFactory)factory.block;
+        int plan = block.plans.indexOf(entry -> entry.unit.allowChangeCommands && entry.unit.commands.size > 1);
+        require(plan >= 0, "The stock fixture has a configurable factory output");
+        factory.configure(plan);
+        var commands = factory.unit().commands;
+        factory.configure(commands.first());
+        stageFactoryReset(factory, config);
+        factory.configure(commands.get(1));
+        config.input(1, -1, factory, null);
+        require(config.open() && factory.command == commands.get(1), "Apply refuses a changed factory command");
+        config.close();
+
+        stageFactoryReset(factory, config);
+        config.input(1, -1, factory, null);
+        require(!config.open() && factory.command == null && factory.currentPlan == plan,
+            "Stock command reset preserves the factory production plan");
+
+        stageFactoryReset(factory, config);
+        config.input(1, -1, factory, null);
+        require(config.open() && factory.command == null, "Reset with no command does not dirty the form");
+        config.close();
+        System.out.println("UPSTREAM_NATIVE_FACTORY_COMMAND_RESET plan=preserved stale=blocked empty=unchanged");
+    }
+
+    private static void stageFactoryReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,
+                                          UpstreamNativeBuildingConfig config) {
+        config.show(factory);
+        int choices = ((mindustry.world.blocks.units.UnitFactory)factory.block).plans.size
+            + factory.unit().commands.size + 2;
+        for (int page = 0; page < choices / 3; page++) config.input(1 << 4, -1, factory, null);
+        for (int action = 0; action < 3; action++) config.input(1 << 6, -1, factory, null);
+        config.input(1, -1, factory, null);
+        config.input(1 << 7, -1, factory, null);
     }
 
     private static void verifyStockAcceleratorResources() {

@@ -295,6 +295,13 @@ after rotation. The ARM11 log must report the new map on the original
 player ID and then receive its second wave. CI also requires the client to
 receive the stock match result before rotation.
 
+The client waits for zlib's checksum and the end of the declared stream
+before accepting the world. The JVM replay puts the last four compressed
+bytes into a separate packet for both Glacier and Ancient Caldera. The
+New 3DS Azahar replay of the [ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47572678823)
+then loaded Glacier, switched to Ancient Caldera as player 213, and
+received wave 2 while continuing to send input on the same connection.
+
 ### Stock server asset streams
 
 The ARM11 smoke job also replays the exchange on Azahar:
