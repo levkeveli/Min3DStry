@@ -129,6 +129,14 @@ line staged. View kept the canvas at 0.5×. The next overview visit restored
 the map's 1.5× zoom and Back left the staged line intact. It applied once
 when A was pressed on the canvas, and the Reset control returned to 1×.
 
+The [combined chooser and editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+also imported Glacier through the nested SD picker before entering the
+overview. View kept the canvas at 0.5× and centered it at (82, 128).
+The next visit retained 1.5× overview zoom. One A press applied the
+staged line, and Reset returned the canvas to 1×. Stock Java reopened
+the export and verified the orthogonal line from (75, 125) to (81, 125)
+and the unchanged off-axis tile at (81, 128).
+
 ![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
 
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
