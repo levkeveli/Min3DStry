@@ -72,7 +72,7 @@ final class UpstreamCoreDatabaseStats {
         }
     }
 
-    static void wrap(List<String> lines, String text) {
+    private static void wrap(List<String> lines, String text) {
         for (String paragraph : arc.util.Strings.stripColors(text).split("\n", -1)) {
             var line = new StringBuilder();
             for (String word : paragraph.split("\\s+")) {

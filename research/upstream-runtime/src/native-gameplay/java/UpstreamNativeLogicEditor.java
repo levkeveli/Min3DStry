@@ -3,6 +3,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiFunction;
 
 import arc.files.Fi;
@@ -12,6 +13,7 @@ import mindustry.core.GameState.State;
 import mindustry.entities.Units;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.logic.LVar;
+import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Paged native editor backed by the original statement objects and processor config. */
@@ -22,6 +24,7 @@ final class UpstreamNativeLogicEditor {
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private static final List<String> menuRows = List.of("Apply", "Instructions", "Edit source text", "Import clipboard",
         "Export clipboard", "Variables", "Links", "Import .mlog from SD", "Export .mlog to SD");
+    private static final int nameRow = 7;
     private static final List<String> statementRows = List.of("Edit operands", "Jump destination", "Duplicate",
         "Move up", "Move down", "Delete");
 
@@ -174,7 +177,7 @@ final class UpstreamNativeLogicEditor {
 
     private int count() {
         return switch (view) {
-            case MENU -> menuRows.size();
+            case MENU -> menuRows.size() + (target.block.privileged ? 1 : 0);
             case PROGRAM, JUMP -> 1 + program.size();
             case PALETTE -> program.paletteSize();
             case STATEMENT -> statementRows.size();
@@ -188,7 +191,7 @@ final class UpstreamNativeLogicEditor {
 
     private boolean enabled(int row) {
         return switch (view) {
-            case MENU -> (row != 0 || dirty()) && (row != 1 || program != null);
+            case MENU -> row == nameRow ? targetVisible : (row != 0 || dirty()) && (row != 1 || program != null);
             case PROGRAM -> row != 0 || program.canInsert();
             case STATEMENT -> switch (row) {
                 case 0 -> program.tokens(statement).size() > 1;
@@ -247,6 +250,13 @@ final class UpstreamNativeLogicEditor {
     }
 
     private void menuAction(int row, LogicBuild visible) {
+        if (target.block.privileged && row >= nameRow) {
+            if (row == nameRow) {
+                editName(visible);
+                return;
+            }
+            row--;
+        }
         switch (row) {
             case 0 -> apply(visible);
             case 1 -> setView(View.PROGRAM, 0);
@@ -259,11 +269,44 @@ final class UpstreamNativeLogicEditor {
             }
             case 5 -> setView(View.VARIABLES, 0);
             case 6 -> setView(View.LINKS, 0);
-            case 7 -> files.show(clipboard.parent(), "mlog", null, (source, ignored) -> {
-                if (!importSource(source)) throw new IOException("Invalid processor source");
-            });
-            case 8 -> files.show(clipboard.parent(), "mlog", "processor.mlog", this::exportSource);
+            case 7 -> {
+                files.show(clipboard.parent(), "mlog", null, (source, ignored) -> {
+                    if (!importSource(source)) throw new IOException("Invalid processor source");
+                });
+                System.out.println("UPSTREAM_NATIVE_LOGIC_FILE open=import");
+            }
+            case 8 -> {
+                files.show(clipboard.parent(), "mlog", "processor.mlog", this::exportSource);
+                System.out.println("UPSTREAM_NATIVE_LOGIC_FILE open=export");
+            }
         }
+    }
+
+    private void editName(LogicBuild processor) {
+        if (processor != target || !available(processor) || !processor.block.privileged) return;
+        String originalName = processor.tag;
+        int nameLimit = LogicBlock.maxNameLength - 1;
+        System.out.println("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME_EDIT x=" + processor.tileX() + " y=" + processor.tileY());
+        editText.request("World processor name", originalName == null ? "" : originalName, nameLimit, false, name -> {
+            if (target != processor || !available(processor)
+                || UpstreamNativeInspectMenu.visibleBuilding(processor.tile) != processor) {
+                notice = "Processor is no longer available";
+                return;
+            }
+            if (!Objects.equals(originalName, processor.tag)) {
+                notice = "Processor name changed. Reopen the name field.";
+                return;
+            }
+            if (name.length() > nameLimit) {
+                notice = "Name exceeds the stock limit";
+                return;
+            }
+            if (!Objects.equals(originalName, name)) {
+                processor.configure(name);
+                notice = Vars.net.client() ? "Name change sent" : "Name updated";
+                System.out.println("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME x=" + processor.tileX() + " y=" + processor.tileY());
+            }
+        });
     }
 
     private void statementAction(int row) {
@@ -473,7 +516,13 @@ final class UpstreamNativeLogicEditor {
 
     private String rowLabel(int row) {
         return switch (view) {
-            case MENU -> menuRows.get(row);
+            case MENU -> {
+                if (target.block.privileged && row >= nameRow) {
+                    if (row == nameRow) yield "Edit world processor name";
+                    row--;
+                }
+                yield menuRows.get(row);
+            }
             case PROGRAM -> row == 0 ? "Add instruction" : instructionLabel(row - 1);
             case PALETTE -> program.paletteEntry(row).localizedName();
             case STATEMENT -> statementRows.get(row);

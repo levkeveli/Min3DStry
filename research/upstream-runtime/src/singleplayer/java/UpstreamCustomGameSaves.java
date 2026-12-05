@@ -55,7 +55,7 @@ final class UpstreamCustomGameSaves {
         });
     }
 
-    static Slot read(Fi file, String fallbackName) {
+    private static Slot read(Fi file, String fallbackName) {
         if (!file.exists() || !SaveIO.isSaveValid(file)) return null;
         try {
             var meta = SaveIO.getMeta(file);

@@ -271,7 +271,7 @@ static void begin_world_scene(void) {
     C2D_SetTintMode(C2D_TintMult);
 }
 
-static int32_t begin_frame(int32_t left, int32_t bottom) {
+static int32_t begin_frame(int32_t perf_left, int32_t perf_bottom) {
     if (!sheet) {
         int32_t status = m3ds_terrain_initialize();
         if (status < 0) return status;
@@ -289,11 +289,11 @@ static int32_t begin_frame(int32_t left, int32_t bottom) {
     if (!frame_open) return -7;
     if (perf_enabled) {
         perf.begin_wait += svcGetSystemTick() - perf.start;
-        perf.left = left;
-        perf.bottom_tile = bottom;
+        perf.left = perf_left;
+        perf.bottom_tile = perf_bottom;
         if (!perf.frames) {
-            perf.first_left = left;
-            perf.first_bottom = bottom;
+            perf.first_left = perf_left;
+            perf.first_bottom = perf_bottom;
         }
         perf.bottom_start = 0;
     }
@@ -339,6 +339,7 @@ int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float h
     clip_left = clip_top = 0;
     clip_right = 400;
     clip_bottom = 240;
+    // Round telemetry to tile coordinates. Rendering retains the fractional camera origin.
     return begin_frame((int32_t)floorf(left / tile_size + 0.5f),
         (int32_t)floorf(bottom / tile_size + 0.5f));
 }
@@ -347,6 +348,7 @@ int32_t m3ds_terrain_linked_bottom(void) {
     if (!linked_world || !frame_open || linked_bottom) return 0;
     if (!palette) palette = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!palette) return 0;
+    // Citro2D flushes pending draws here but keeps the current frame's geometry buffers.
     C2D_Flush();
     if (perf_enabled) perf.bottom_start = svcGetSystemTick();
     C2D_TargetClear(palette, C2D_Color32(21, 25, 29, 255));
@@ -359,6 +361,10 @@ int32_t m3ds_terrain_linked_bottom(void) {
     linked_bottom = true;
     begin_world_scene();
     return 1;
+}
+
+int32_t m3ds_terrain_linear_free_bytes(void) {
+    return (int32_t)linearSpaceFree();
 }
 
 void m3ds_terrain_finish_terrain(void) {
@@ -382,7 +388,16 @@ static bool recycle_world_pass(void) {
         perf.recycles++;
         perf.recycle_wait += svcGetSystemTick() - start;
     }
-    if (!frame_open) return false;
+    if (!frame_open) {
+        // Both outputs are attached again. Keep the last complete image and resume on the next frame.
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE_FAILED\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+        return false;
+    }
 
     // FrameBegin waited for the previous command queue. Clear Citro2D's saved texture
     // pointer before freeing any sheet, then continue without clearing the framebuffer.
@@ -399,6 +414,7 @@ static bool recycle_world_pass(void) {
 }
 
 static bool reserve_geometry(unsigned objects) {
+    if (!frame_open) return false;
     if (!linked_world) return true;
     if (world_geometry + objects > world_geometry_limit) {
         if (!recycle_world_pass()) return false;
@@ -640,12 +656,12 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
                                      float progress, float r, float g, float b, float alpha, float phase,
                                      int32_t vertex_color) {
 #ifdef M3DS_WORLD_ATLAS
-    if (!reserve_geometry(8)) return 0;
     if (!frame_open || width <= 0 || height <= 0
             || width > M3DS_UNIT_BUILD_TEXTURE_LIMIT || height > M3DS_UNIT_BUILD_TEXTURE_LIMIT
             || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
             || left < 0 || top < 0 || width > world_atlas_sizes[page][0] - left
             || height > world_atlas_sizes[page][1] - top) return 0;
+    if (!reserve_geometry(8)) return 0;
     unsigned texture_width = 8, texture_height = 8;
     while (texture_width < (unsigned)width) texture_width *= 2;
     while (texture_height < (unsigned)height) texture_height *= 2;
@@ -820,9 +836,9 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
                                 float draw_width, float draw_height, float rotation,
                                 int32_t color, int32_t mix_color, int32_t blend_mode) {
 #ifdef M3DS_WORLD_ATLAS
-    if (!reserve_geometry(1)) return 0;
     if (!frame_open || id == 0 || width < 1 || width > canvas_texture_size
             || height < 1 || height > canvas_texture_size) return 0;
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -1819,7 +1835,20 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
         : enabled ? C2D_Color32(233, 236, 238, 255) : C2D_Color32(170, 180, 188, 255);
     C2D_DrawRectSolid(x, y, 0.5f, w, h, edge);
     C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill);
+    // A bottom-only menu can finish the frame without submitting terrain.
+    draws += 2;
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
+}
+
+void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
+    if (!linked_pane()) return;
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(0, 0, 264, 24, caption, false, true);
+    linked_cell(264, 0, 56, 24, factor, false, true);
+    linked_cell(0, 216, 108, 24, "Paint", false, true);
+    linked_cell(108, 216, 108, 24, "Erase", false, true);
+    linked_cell(216, 216, 104, 24, "Editor menu", false, true);
 }
 
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
@@ -1866,9 +1895,6 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
     const u32 valid = C2D_Color32(146, 210, 180, 110);
     const u32 remove = C2D_Color32(243, 171, 155, 230);
     for (int32_t i = 0; i < count; i++, quads += 4) {
-#ifdef M3DS_WORLD_ATLAS
-        if (!reserve_geometry(1)) return;
-#endif
         const float size = quads[2] * scale;
         const float x = screen_left + (quads[0] - world_left) * scale;
         const float y = screen_bottom - (quads[1] - world_bottom) * scale;
@@ -1919,7 +1945,6 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
             linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
             linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
             linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
-            linked_cell(160, 132, 160, 40, "Inspect here", focus == 5, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
@@ -2021,24 +2046,12 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t pag
     if (!linked_pane()) return;
     char heading[36];
     snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
-    linked_cell(8, 28, 104, 24, heading, false, true);
-    linked_cell(112, 28, 100, 24, "X Waves", false, true);
-    linked_cell(212, 28, 100, 24, "Y Alerts", false, true);
+    linked_cell(8, 28, 304, 24, heading, false, true);
     for (int32_t i = 0; i < count; i++) {
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
     linked_page_footer(page, pages, "Resources", zoom);
-}
-
-void m3ds_terrain_linked_alert(const char *message, int32_t show_text) {
-    if (!linked_pane()) return;
-    const u32 gold = C2D_Color32(243, 174, 87, 255);
-    if (show_text) {
-        C2D_DrawRectSolid(8, 26, 0.5f, 304, 20, C2D_Color32(27, 26, 32, 226));
-        catalog_label(message, 160, 29, 0.43f, 292, gold);
-    }
-    C2D_DrawRectSolid(0, 24, 0.5f, 320, 2, gold);
 }
 
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
@@ -2104,42 +2117,12 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
     linked_session_rows(rows, count, selected, previous, next, enabled_rows);
 }
 
-void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range) {
-    if (!linked_pane()) return;
-    linked_cell(8, 27, 304, 24, label, false, true);
-    catalog_label(display, 160, 61, 0.56f, 296, C2D_Color32(233, 236, 238, 255));
-    linked_cell(16, 84, 288, 28, NULL, false, true);
-    C2D_DrawRectSolid(17, 97, 0.5f, 286, 3, C2D_Color32(71, 81, 90, 255));
-    float marker = 17 + 286.0f * amount / range;
-    C2D_DrawRectSolid(marker - 3, 90, 0.5f, 6, 16, C2D_Color32(208, 170, 101, 255));
-    linked_cell(8, 128, 152, 30, "<  Decrease", false, amount > 0);
-    linked_cell(160, 128, 152, 30, "Increase  >", false, amount < range);
-    linked_cell(80, 216, 160, 24, "Back", false, true);
-}
-
-void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
-                                  int32_t previous, int32_t next, int32_t tree, int32_t switchable,
-                                  int32_t research) {
-    if (!linked_pane()) return;
-    linked_cell(8, 27, tree && switchable ? 208 : 304, 24, title, false, true);
-    if (tree && switchable) linked_cell(216, 27, 96, 24, "X Tree", false, true);
-    for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + i * 26, 304, 24, rows, i == selected, true);
-        rows += strlen(rows) + 1;
-    }
-    linked_cell(0, 216, 56, 24, "Previous", false, previous);
-    linked_cell(56, 216, 96, 24, "Back", false, true);
-    linked_cell(152, 216, 112, 24, tree ? "Y Database" : "A Research", false, tree || research);
-    linked_cell(264, 216, 56, 24, "Next", false, next);
-}
-
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
-                                   const char *requirements, int32_t page, int32_t pages, float zoom,
-                                   int32_t category_focus, int32_t footer_focus, int32_t favourites) {
+                                   const char *requirements, int32_t page, int32_t pages, float zoom) {
     if (!linked_pane()) return;
-    linked_cell(8, 26, 40, 26, "<", category_focus == 0, !favourites);
+    linked_cell(8, 26, 40, 26, "<", false, true);
     linked_cell(48, 26, 224, 26, category, false, true);
-    linked_cell(272, 26, 40, 26, ">", category_focus == 1, !favourites);
+    linked_cell(272, 26, 40, 26, ">", false, true);
     for (int i = 0; i < 12; i++) {
         int x = 8 + 76 * (i % 4), y = 56 + 36 * (i / 4);
         linked_cell(x, y, 73, 33, NULL, i == focus, ids[i] >= 0);
@@ -2147,15 +2130,7 @@ void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char
     }
     catalog_label(name, 160, 169, 0.47f, 302, C2D_Color32(233, 236, 238, 255));
     catalog_label(requirements, 160, 188, 0.43f, 302, C2D_Color32(170, 180, 188, 255));
-    char factor[24];
-    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
-    catalog_label(factor, 286, 203, 0.38f, 52, C2D_Color32(170, 180, 188, 255));
-    static const int32_t edges[] = {0, 38, 88, 163, 234, 284, 320};
-    static const char *const labels[] = {"<", "Blocks", "Schematics", "Favourites", "Details", ">"};
-    for (int i = 0; i < 6; i++) {
-        bool enabled = i == 0 ? page > 1 : i == 4 ? ids[0] >= 0 : i == 5 ? page < pages : true;
-        linked_cell(edges[i], 216, edges[i + 1] - edges[i], 24, labels[i], i == footer_focus && enabled, enabled);
-    }
+    linked_page_footer(page, pages, "Schematics", zoom);
 }
 
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {

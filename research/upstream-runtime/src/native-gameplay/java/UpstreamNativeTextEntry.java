@@ -52,11 +52,9 @@ final class UpstreamNativeTextEntry {
         row = keyRows;
         col = 6;
         complete = recipient;
-        System.out.println("UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true");
     }
 
     void dismiss() {
-        if (open()) System.out.println("UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false");
         complete = null;
         text.setLength(0);
     }

@@ -191,6 +191,30 @@ public final class UpstreamCampaignLaunchReference {
             if (zero.items().get(Items.copper) != remaining) {
                 throw new AssertionError("Resuming the old base must apply its post-launch inventory");
             }
+            var onsetBytes = onsetSave.readBytes();
+            onset.info.items.add(Items.beryllium, 17);
+            onset.saveInfo();
+            if (!UpstreamSinglePlayerSession.abandonCampaignSector(onset)) {
+                throw new AssertionError("A confirmed inactive base can be abandoned");
+            }
+            onset.loadInfo();
+            if (onset.hasBase() || onset.info.items.get(Items.beryllium) != 0 || !onset.info.production.isEmpty()
+                    || !java.util.Arrays.equals(onsetBytes, onsetSave.readBytes())
+                    || !zero.hasBase() || Vars.state.rules.sector != zero
+                    || UpstreamSinglePlayerSession.abandonCampaignSector(onset)) {
+                throw new AssertionError("Abandoning an inactive base changes only its stock sector information");
+            }
+            if (!UpstreamSinglePlayerSession.abandonCampaignSector(zero) || Vars.state.rules.sector != zero
+                    || Vars.state.rules.defaultTeam.core() == null) {
+                throw new AssertionError("Active abandonment schedules core destruction after the menu closes");
+            }
+            for (int i = 0; i < 12 && Vars.state.rules.defaultTeam.core() != null; i++) {
+                session.stepSimulation(0f, 0f);
+            }
+            if (Vars.state.rules.defaultTeam.core() != null) {
+                throw new AssertionError("Confirmed active abandonment must destroy the stock core");
+            }
+            System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON stock_active=ok stock_inactive=ok");
         } finally {
             session.shutdown();
         }

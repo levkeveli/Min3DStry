@@ -21,15 +21,11 @@ public final class UpstreamSavePicker {
     }
 
     public static Page page(int count, int selected) {
-        return page(count, selected, PAGE_SIZE);
-    }
-
-    static Page page(int count, int selected, int pageSize) {
         if (count <= 0) return new Page(0, 0, false, false);
         int index = Math.max(0, Math.min(count - 1, selected));
-        int page = index / pageSize;
-        int first = page * pageSize;
-        int end = Math.min(first + pageSize, count);
+        int page = index / PAGE_SIZE;
+        int first = page * PAGE_SIZE;
+        int end = Math.min(first + PAGE_SIZE, count);
         return new Page(first, end, first > 0, end < count);
     }
 
