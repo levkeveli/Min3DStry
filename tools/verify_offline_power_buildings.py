@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import shutil
+import struct
 import time
 
 import verify_upstream_singleplayer as singleplayer
@@ -128,6 +129,59 @@ def verify_live(args, model, azahar, fixture, terrain, output, samples=SAMPLES, 
                 path.write_bytes(data)
 
 
+def create_display_fixture(args):
+    work = args.output / "stock-overlay-fixture"
+    work.mkdir()
+    log = work / "server.log"
+    server = start_server(args, work, log)
+    try:
+        wait_for(log, server, r"Server loaded\.", 30)
+        stock_command(server, log, f"config port {args.port}\nhost Glacier survival",
+                      rf"Opened a server on port {args.port}\.")
+        script = """
+            const rules=Vars.state.rules, team=rules.defaultTeam;
+            rules.waves=false;
+            rules.weather.clear();
+            const a=Vars.world.tile(75,22), b=Vars.world.tile(75,27);
+            a.setBlock(Blocks.powerNode,team,0); b.setBlock(Blocks.powerNode,team,0);
+            if (!a.build.power.links.contains(b.pos())) {
+                a.build.configured(null, new Packages.java.lang.Integer(b.pos()));
+            }
+            if (!a.build.power.links.contains(b.pos())) throw 'Stock node link missing';
+            Vars.world.tile(79,24).setBlock(Blocks.graphitePress,team,0);
+            return 'STOCK_DISPLAY_OVERLAY_FIXTURE';
+        """
+        stock_command(server, log, 'js (()=>{' + ' '.join(script.splitlines()) + '})()',
+                      'STOCK_DISPLAY_OVERLAY_FIXTURE')
+        stock_command(server, log, 'save overlays', r"Saved to .*overlays\.msav")
+    finally:
+        stop(server)
+
+    return work / "config/saves/overlays.msav"
+
+
+def verify_display_overlays(args, azahar):
+    save = create_display_fixture(args)
+
+    # v160.8 Arc Settings writes a count, UTF keys, then typed values.
+    def preferences(show):
+        return (struct.pack(">IH", 2, len("blockstatus")) + b"blockstatus"
+                + struct.pack(">BBH", 0, int(show), len("lasersopacity")) + b"lasersopacity"
+                + struct.pack(">Bi", 1, 100 if show else 0))
+
+    before = capture(args.output / "hidden", "new3ds", save, args.rom, azahar, settings=preferences(False))
+    after = capture(args.output / "shown", "new3ds", save, args.rom, azahar, settings=preferences(True))
+    regions = {"status": (190, 150), "power": (90, 140)}
+    for name, (x, y) in regions.items():
+        points = tuple((x + dx, y + dy) for dx in range(-5, 6) for dy in range(-5, 6))
+        hidden = az.inspect_png(before, points)["samples"]
+        shown = az.inspect_png(after, points)["samples"]
+        changed = sum(hidden[point] != shown[point] for point in points)
+        if changed < 6:
+            raise AssertionError(f"The original {name} overlay did not appear at the stock fixture coordinates")
+        print(f"UPSTREAM_STOCK_GRAPHICS_OVERLAY_PIXELS {name}={changed}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -137,10 +191,14 @@ def main():
     parser.add_argument("--port", type=int, default=16590)
     parser.add_argument("--fixture", type=Path, help="An existing directory of stock fixture saves")
     parser.add_argument("--live", action="store_true", help="Also verify power graphics in a stock-server session")
+    parser.add_argument("--overlays", action="store_true", help="Compare stock status and connection settings")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     azahar = az.resolve_azahar_bin(args.azahar)
     args.output.mkdir(parents=True)
+    if args.overlays:
+        verify_display_overlays(args, azahar)
+        return
     fixture = args.fixture or create_fixtures(args, args.output / "stock-server")
     for model in ("new3ds",):
         out = args.output / model

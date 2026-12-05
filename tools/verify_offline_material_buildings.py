@@ -77,12 +77,14 @@ def create_fixtures(output, java, server_jar, port):
 
 
 def capture(output, model, save, rom, azahar, reference=None, buildings=BUILDINGS, min_changed=12,
-            frame_pattern=r"UPSTREAM_SP_FRAME .*left=73 bottom=20 sprites=1 wave=1"):
+            frame_pattern=r"UPSTREAM_SP_FRAME .*left=73 bottom=20 sprites=1 wave=1", settings=None):
     sd = (output / "sdmc").resolve()
     sd_save = sd / "3ds/min3dstry/singleplayer-save.msav"
     sd_save.parent.mkdir(parents=True)
     singleplayer.stage_direct_startup(sd)
     shutil.copyfile(save, sd_save)
+    if settings is not None:
+        sd_save.with_name("settings.bin").write_bytes(settings)
 
     config, log = singleplayer.az.resolve_azahar_paths(azahar)
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}

@@ -123,3 +123,24 @@ software gauge:
 
 - Reduce the ARM11 footprint within the Old 3DS XL (`64 MiB` AppMem) budget.
 - Verify production, power and liquid execution on physical New Nintendo 3DS/2DS hardware.
+
+## Stock display preferences
+
+The Graphics preferences for power, unit and bridge laser opacity feed
+the original v160.8 renderer fields. Changing them changes the stock draw
+calls for visible connections without changing the simulation.
+
+Block Status uses the original status icon and color reported by each
+eligible allied consumer building. The icon fades according to the
+upstream threshold for the projected world scale on each display. Enemy
+buildings do not show status icons.
+
+The grouped stock JVM test checks visible and hidden power lasers, the
+allied status icon, and the stock fade. The following replay compares
+two configurations against the same original Glacier save in New 3DS
+Azahar.
+
+```sh
+python3 tools/verify_offline_power_buildings.py --overlays \
+  --rom upstream-probe.3dsx --server server-release.jar --output graphics-overlays
+```
