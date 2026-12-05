@@ -73,6 +73,15 @@ map, allied core and copper. The live replay entered a numeric address
 from the title, joined an unmodified v160.8 server, rendered the linked
 World view and disconnected cleanly.
 
+The [combined editor and Session build](https://github.com/levkeveli/Min3DStry/actions/runs/47549881839)
+at runtime revision `c66b72e7` repeated the marker-free offline and stock-server
+flows on New 3DS Azahar. Its ROM SHA-256 was
+`b4b1bce5b409537280f1f05998ea2bb502a57d5cdbc50d909d10d7192777f1ab`.
+The title also opened the editor, where the replay changed a World Processor's
+name, icon and program, exported a new map, and returned to the title. Stock
+v160.8 reopened the exported map with the same name, icon and exact program
+bytes. The replay now writes the program fixture without host newline conversion.
+
 | Offline Build | Offline Session | Live World |
 | --- | --- | --- |
 | ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |

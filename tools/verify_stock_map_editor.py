@@ -2,6 +2,7 @@
 """Replay the stock ARM11 map editor and inspect its export in unmodified Java."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import shutil
@@ -91,8 +92,22 @@ PROCESSOR_PROGRAM = "set value 7\nend"
 def verify_world_processors(args, proc, rpc, log, output, root):
     sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=new width=200 height=200", 150)
     sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_WORLD_PROCESSOR_ICONS open=true", 160)
-    sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_MARKER_ASSET kind=-1 id=\d+", 12)
-    (output / "processor-icons.png").write_bytes(rpc.screenshot(res_scale=1))
+    sp._wait_for_log(log, proc,
+                     r"(?s)UPSTREAM_EDITOR_WORLD_PROCESSOR_ICONS open=true.*?UPSTREAM_CAMPAIGN_MARKER_ASSET kind=-1 id=\d+",
+                     12)
+    icon_pixels = tuple((x, y) for x in range(56, 75) for y in range(322, 344))
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        screenshot = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(screenshot, icon_pixels)
+        if (colors["width"], colors["height"]) == (400, 480) and any(
+            min(pixel) >= 224 for pixel in colors["samples"].values()
+        ):
+            (output / "processor-icons.png").write_bytes(screenshot)
+            break
+        time.sleep(0.15)
+    else:
+        raise AssertionError("The original World Processor icon did not draw")
     icon_pattern = r"UPSTREAM_EDITOR_WORLD_PROCESSOR_ICON code=([1-9]\d*)"
     icon_log = sp._wait_for_log(log, proc, icon_pattern, 20)
     icon = int(re.search(icon_pattern, icon_log).group(1))
@@ -105,7 +120,7 @@ def verify_world_processors(args, proc, rpc, log, output, root):
           flush=True)
 
 
-def compare_world_processors(java, server, exported, icon, map_size=200):
+def compare_world_processors(java, server, exported, icon, map_size=200, program=PROCESSOR_PROGRAM):
     with tempfile.TemporaryDirectory(prefix="m3ds-editor-processors-readback-") as temp:
         directory = Path(temp)
         shutil.copyfile(exported, directory / "edited.msav")
@@ -120,7 +135,7 @@ def compare_world_processors(java, server, exported, icon, map_size=200):
             const savedIcon = String(build.iconTag);
             const iconCode = savedIcon.length === 1 ? savedIcon.charCodeAt(0) : Number(savedIcon);
             if (String(build.tag) !== '3' || iconCode !== {icon}
-                || String(build.code) !== 'set value 7\\nend')
+                || String(build.code) !== {json.dumps(program)})
                 throw 'Name, icon or program differs after PC readback: ' + build.tag + ' ' + build.iconTag;
             return 'STOCK_EDITOR_PROCESSORS_REOPENED';
         """
@@ -167,7 +182,7 @@ def replay(args, model, azahar, config, log):
         (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
     if args.native_world_processors:
-        (root / "logic-clipboard.mlog").write_text(PROCESSOR_PROGRAM, encoding="utf-8")
+        (root / "logic-clipboard.mlog").write_bytes(PROCESSOR_PROGRAM.encode("utf-8"))
         write_movie(movie, model, seconds=272,
                     buttons={102: sp.KEY_START, 216: sp.KEY_B, 224: sp.KEY_B, 232: sp.KEY_B, 240: sp.KEY_B},
                     taps={34: (160, 118), 55: (160, 61), 110: (160, 86), 118: (160, 138),
