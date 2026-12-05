@@ -123,6 +123,7 @@ final class UpstreamMapEditorApp {
         camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
         Arm11HidInput.poll();
         int held;
+        int focusEpoch = Arm11HidInput.focusEpoch();
         long lastFrame = System.nanoTime();
         boolean previousPanel = false;
         while ((held = Arm11HidInput.poll()) >= 0) {
@@ -131,7 +132,12 @@ final class UpstreamMapEditorApp {
             int pointer = Arm11HidInput.touch();
             int touch = (pressed & stylus) != 0 ? pointer : -1;
             boolean panel = session.open() || tools.open();
-            var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, previousPanel != panel, stylusStroke);
+            int currentFocusEpoch = Arm11HidInput.focusEpoch();
+            boolean focusChanged = currentFocusEpoch != focusEpoch;
+            focusEpoch = currentFocusEpoch;
+            if (focusChanged && stylusStroke) endNativeStroke(false);
+            var sample = select.update(held, pressed, Arm11HidInput.released(), !panel,
+                focusChanged || previousPanel != panel, stylusStroke);
             previousPanel = panel;
             if (tools.open()) {
                 tools.input(sample.pressed(), touch);
