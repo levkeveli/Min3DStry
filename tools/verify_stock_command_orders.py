@@ -79,7 +79,8 @@ def verify_native_commands(log, proc, rpc, output):
 def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
            verify_input=verify_commands, read_stock=read_stock_orders, prepare_server=None, prepare_sd=None,
            button_durations=None, circle=None, offline_ready=r"UPSTREAM_SP_READY .*x=648\.0 y=208\.0",
-           movie_seconds=102, live_ready=r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1", verify_join=None):
+           movie_seconds=102, live_ready=r"UPSTREAM_NETWORK_FRAME .*left=73 bottom=20 sprites=1",
+           verify_join=None, native_layout=False, title_startup=False):
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     profile = getattr(args, "portable_profile", None)
     if profile is None:
@@ -91,11 +92,16 @@ def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
     sd = (output / "sdmc").resolve()
     save = sd / "3ds/min3dstry/singleplayer-save.msav"
     save.parent.mkdir(parents=True, exist_ok=True)
-    if verify_join is None:
+    startup_overrides = ("legacy-view.txt", "native-view.txt", "startup.txt", "server-endpoint.txt")
+    if native_layout and any((save.parent / filename).exists() for filename in startup_overrides):
+        raise ValueError("The default layout replay requires a virtual SD without startup overrides")
+    if verify_join is None and not title_startup:
         sp.stage_direct_startup(sd)
     shutil.copyfile(fixture, save)
     if prepare_sd is not None:
         prepare_sd(save.parent)
+    if not native_layout and not (save.parent / "native-view.txt").is_file():
+        sp.az.stage_legacy_controls(sd)
     movie = output / "commands.ctm"
     if buttons is None:
         buttons = {0: sp.KEY_X, 94: sp.KEY_START} if live else {84: sp.KEY_SELECT, 94: sp.KEY_START}

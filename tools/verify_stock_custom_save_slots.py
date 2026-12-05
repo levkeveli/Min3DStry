@@ -69,6 +69,7 @@ def readback(args, save):
 def replay(args, model, fixture, azahar, config, log):
     output = args.output / model
     sd = (output / "virtual-sd").resolve()
+    sp.az.stage_legacy_controls(sd)
     directory = sd / "3ds/min3dstry"
     shutil.copytree(fixture / "saves", directory / "saves")
     shutil.copyfile(fixture / "config/settings.bin", directory / "settings.bin")

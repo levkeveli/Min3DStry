@@ -78,6 +78,7 @@ def verify(args):
     sd = output / "virtual-sd"
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
+    sp.az.stage_legacy_controls(sd)
     (root / "startup.txt").write_text("direct\n", encoding="ascii")
     movie = output / "new3ds-host.ctm"
     # Open the local world's pause menu and choose its Host Game shortcut.
