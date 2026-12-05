@@ -10,7 +10,10 @@ import shutil
 import subprocess
 
 import verify_upstream_singleplayer as sp
+from campaign_settings_fixture import stock_console
+from verify_native_linked_camera import capture as capture_linked_screen
 from verify_upstream_campaign_launch import write_input_replay
+from verify_upstream_factory_plans import write_movie
 from verify_upstream_live_net import SERVER_SHA256
 
 
@@ -58,6 +61,31 @@ def play_stock_desktop(java, classpath, output, log, emulator_process, rpc):
     print(f"STOCK_DESKTOP_HOST_REPLAY model=new3ds conveyor={x},{y} disconnect=ok")
 
 
+def stage_native_host(args, root, movie):
+    fixture = args.output / "native-host-fixture"
+    fixture.mkdir()
+    shutil.copyfile(args.native_map, fixture / "ground-zero.msav")
+    script = """
+        const Fi = Packages.arc.files.Fi;
+        const MapIO = Packages.mindustry.io.MapIO;
+        const SaveIO = Packages.mindustry.io.SaveIO;
+        Vars.logic.reset();
+        const map = MapIO.createMap(Fi.get("ground-zero.msav"), false);
+        Vars.world.loadMap(map, map.applyRules(Packages.mindustry.game.Gamemode.survival));
+        Vars.logic.play();
+        const core = Vars.state.rules.defaultTeam.core();
+        if (Vars.world.width() !== 256 || Vars.world.height() !== 256 ||
+            String(core.block.name) !== "core-shard") throw Error("Expected the original Ground Zero map");
+        SaveIO.save(Fi.get("native-host.msav"));
+        return "STOCK_NATIVE_HOST_SAVE_READY";
+    """
+    stock_console(args.java, args.stock_jar, fixture, " ".join(script.splitlines()), "STOCK_NATIVE_HOST_SAVE_READY")
+    shutil.copyfile(fixture / "native-host.msav", root / "singleplayer-save.msav")
+    # Load through the ordinary title and choose Host game from the linked Session panel.
+    write_movie(movie, "new3ds", seconds=255, buttons={23: sp.KEY_A, 53: sp.KEY_A, 95: sp.KEY_START},
+                taps={31: (160, 144), 103: (160, 190)})
+
+
 def verify(args):
     with args.stock_jar.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != SERVER_SHA256:
@@ -78,14 +106,21 @@ def verify(args):
     sd = output / "virtual-sd"
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
-    sp.az.stage_legacy_controls(sd)
-    (root / "startup.txt").write_text("direct\n", encoding="ascii")
     movie = output / "new3ds-host.ctm"
-    # Open the local world's pause menu and choose its Host Game shortcut.
-    write_input_replay(movie, "new3ds", [(42, 45, sp.KEY_X), (58, 61, 1 << 8)], 220, b"Min3DStry Host")
+    if args.native_map:
+        stage_native_host(args, root, movie)
+    else:
+        sp.az.stage_legacy_controls(sd)
+        (root / "startup.txt").write_text("direct\n", encoding="ascii")
+        # Open the legacy pause menu and choose its Host Game shortcut.
+        write_input_replay(movie, "new3ds", [(42, 45, sp.KEY_X), (58, 61, 1 << 8)], 220, b"Min3DStry Host")
 
     emulator = sp.az.resolve_azahar_bin(args.azahar)
-    config, log = sp.az.resolve_azahar_paths(emulator)
+    if args.portable_profile:
+        config = args.portable_profile / "config/qt-config.ini"
+        log = args.portable_profile / "log/azahar_log.txt"
+    else:
+        config, log = sp.az.resolve_azahar_paths(emulator)
     originals = {file: file.read_bytes() if file.is_file() else None for file in (config, log)}
     try:
         config.parent.mkdir(parents=True, exist_ok=True)
@@ -93,7 +128,13 @@ def verify(args):
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode(), storage), encoding="utf-8")
         proc, rpc = sp._launch_azahar("new3ds", args.rom, emulator, config, log, movie)
         try:
-            sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU open=true\b", 120)
+            if args.native_map:
+                sp._wait_for_log(log, proc, r"UPSTREAM_BOOT mode=title\b", 70)
+                sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY", 120)
+                sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=false paused=true", 50)
+                capture_linked_screen(rpc, output / "native-host-session.png", (49, 271), 6)
+            else:
+                sp._wait_for_log(log, proc, r"UPSTREAM_PAUSE_MENU open=true\b", 120)
             sp._wait_for_log(log, proc, r"UPSTREAM_HOST_READY version=160\.8 port=6567 .*tiles=256x256\b", 150)
             classpath = f"{classes}{os.pathsep}{args.stock_jar.resolve()}"
             joined = join_stock_world(args.java, classpath, output, "join")
@@ -105,7 +146,7 @@ def verify(args):
             if sp.az.inspect_png(rom_frame)["top_distinct_colors"] < 8:
                 raise AssertionError("The handheld did not draw the hosted world")
             print(f"UPSTREAM_HOSTED_WORLD_REPLAY model=new3ds stock-bytes={joined} "
-                  f"rejoin-bytes={rejoined} snapshot=ok chat=ok core-sync=ok")
+                  f"rejoin-bytes={rejoined} snapshot=ok chat=ok core-sync=ok default-layout={bool(args.native_map)}")
             if args.desktop_jar:
                 desktop_classpath = f"{classes}{os.pathsep}{args.desktop_jar.resolve()}"
                 play_stock_desktop(args.java, desktop_classpath, output, log, proc, rpc)
@@ -128,7 +169,10 @@ def main():
     parser.add_argument("--stock-jar", type=Path, required=True)
     parser.add_argument("--desktop-jar", type=Path,
                         help="Also mine and build with the stock graphical v160.8 client")
+    parser.add_argument("--native-map", type=Path,
+                        help="Use original Ground Zero to replay Host Game from the marker-free native title")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--java", default="java")
     parser.add_argument("--javac", default="javac")
     parser.add_argument("--output", type=Path, required=True)

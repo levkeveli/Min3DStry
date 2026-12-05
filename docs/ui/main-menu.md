@@ -82,6 +82,23 @@ name, icon and program, exported a new map, and returned to the title. Stock
 v160.8 reopened the exported map with the same name, icon and exact program
 bytes. The replay now writes the program fixture without host newline conversion.
 
+That build also hosted Ground Zero through **Play → Load Game → START →
+Host Game** on a virtual SD with neither layout marker. The stock Java client
+joined, rejoined, received the live core snapshot and got its chat echo. The
+unmodified graphical v160.8 client mined copper and built the conveyor at
+tile (125, 50). The New 3DS host drew the same conveyor and recorded the
+client's disconnect. [Hosted replay telemetry](evidence/native-default-startup/hosted-stock.txt).
+
+```bash
+python3 tools/verify_upstream_hosted_world.py --rom upstream-probe.3dsx \
+  --stock-jar server-release.jar --desktop-jar Mindustry.jar \
+  --native-map groundZero.msav --output native-default-host
+```
+
+| Native Session before hosting | Linked World after the PC player built a conveyor |
+| --- | --- |
+| ![Host Game in the bottom Session menu](evidence/native-default-startup/default-host-session.png) | ![The PC player's conveyor in both linked world views](evidence/native-default-startup/default-host-world.png) |
+
 | Offline Build | Offline Session | Live World |
 | --- | --- | --- |
 | ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |
