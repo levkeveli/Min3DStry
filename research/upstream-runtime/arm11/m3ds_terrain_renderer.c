@@ -1840,6 +1840,52 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
+static u32 canvas_color(uint32_t rgba) {
+    return C2D_Color32((rgba >> 24) & 255, (rgba >> 16) & 255, (rgba >> 8) & 255, rgba & 255);
+}
+
+void m3ds_terrain_linked_canvas_editor(const uint32_t *pixels, int32_t size, const uint32_t *palette,
+    int32_t color_count, int32_t x, int32_t y, int32_t color, int32_t tool, int32_t grid, int32_t dirty, const char *title) {
+    if (!linked_pane() || size <= 0 || size > 24 || color_count > 16) return;
+    const float cell = 144.0f / size;
+    const u32 accent = C2D_Color32(208, 170, 101, 255);
+    const u32 outline = C2D_Color32(22, 26, 30, 255);
+    linked_cell(8, 27, 304, 24, title, false, true);
+    for (int row = 0; row < size; row++) {
+        for (int col = 0; col < size; col++) {
+            C2D_DrawRectSolid(8 + col * cell, 54 + row * cell, 0.5f, cell, cell,
+                canvas_color(pixels[row * size + col]));
+        }
+    }
+    if (grid) {
+        const u32 line = C2D_Color32(20, 22, 27, 120);
+        for (int i = 0; i <= size; i++) {
+            C2D_DrawRectSolid(8 + i * cell, 54, 0.5f, 1, 145, line);
+            C2D_DrawRectSolid(8, 54 + i * cell, 0.5f, 145, 1, line);
+        }
+    }
+    float cx = 8 + x * cell, cy = 54 + y * cell;
+    C2D_DrawRectSolid(cx, cy, 0.5f, cell, 1, accent);
+    C2D_DrawRectSolid(cx, cy + cell - 1, 0.5f, cell, 1, accent);
+    C2D_DrawRectSolid(cx, cy, 0.5f, 1, cell, accent);
+    C2D_DrawRectSolid(cx + cell - 1, cy, 0.5f, 1, cell, accent);
+
+    for (int i = 0; i < color_count; i++) {
+        float px = 168 + (i % 4) * 36, py = 54 + (i / 4) * 18;
+        C2D_DrawRectSolid(px, py, 0.5f, 36, 18, i == color ? accent : outline);
+        C2D_DrawRectSolid(px + 2, py + 2, 0.5f, 32, 14, canvas_color(palette[i]));
+    }
+    linked_cell(168, 134, 144, 24, grid ? "Grid On (X)" : "Grid Off (X)", false, true);
+    const char *tool_labels[] = {"Pencil", "Fill", "Pick"};
+    for (int i = 0; i < 3; i++) linked_cell(168 + 48 * i, 164, 48, 24, tool_labels[i], tool == i, true);
+    linked_cell(168, 189, 144, 21, "L/R Color    Y Tool", false, true);
+    linked_cell(0, 216, 80, 24, "Import (ZL)", false, true);
+    linked_cell(80, 216, 80, 24, "Export (ZR)", false, true);
+    linked_cell(160, 216, 80, 24, "Back (B)", false, true);
+    linked_cell(240, 216, 80, 24, "Apply (START)", dirty != 0, true);
+    draws++;
+}
+
 void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
     if (!linked_pane()) return;
     char factor[24];

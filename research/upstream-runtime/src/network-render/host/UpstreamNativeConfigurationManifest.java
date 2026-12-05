@@ -12,6 +12,7 @@ import mindustry.type.Liquid;
 import mindustry.type.UnitType;
 import mindustry.world.Block;
 import mindustry.world.blocks.campaign.LaunchPad;
+import mindustry.world.blocks.logic.CanvasBlock;
 import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.MessageBlock;
 import mindustry.world.blocks.payloads.Constructor;
@@ -74,6 +75,9 @@ final class UpstreamNativeConfigurationManifest {
             if (input.isArray()) return "Placement array, Link target edits one connection at a time";
         }
         if (!UpstreamNativeBuildingConfig.supportsForm(block)) return "Native Configure form unavailable";
+        if (block instanceof CanvasBlock && input == byte[].class) {
+            return "Canvas editor pencil, fill, color pick, grid and Apply";
+        }
         if (block instanceof LightBlock && input == Integer.class) return "Light color";
         if (block instanceof MessageBlock && input == String.class) return "Message text";
         if (block instanceof UnitFactory && input == Integer.class) return "Factory production plan";

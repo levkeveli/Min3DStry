@@ -18,7 +18,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | bridge-conduit | Point2 | Placement offset, Link target edits one connection |
 | bridge-conveyor | Integer | Link target |
 | bridge-conveyor | Point2 | Placement offset, Link target edits one connection |
-| canvas | byte[] | Native Configure form unavailable |
+| canvas | byte[] | Canvas editor pencil, fill, color pick, grid and Apply |
 | constructor | Block | Payload content selection |
 | constructor | void | Clear selection where listed |
 | door | Boolean | Stock building does not expose Configure |
@@ -45,7 +45,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | item-source | void | Clear selection where listed |
 | landing-pad | Item | Item selection |
 | landing-pad | void | Clear selection where listed |
-| large-canvas | byte[] | Native Configure form unavailable |
+| large-canvas | byte[] | Canvas editor pencil, fill, color pick, grid and Apply |
 | large-constructor | Block | Payload content selection |
 | large-constructor | void | Clear selection where listed |
 | large-payload-mass-driver | Integer | Link target |

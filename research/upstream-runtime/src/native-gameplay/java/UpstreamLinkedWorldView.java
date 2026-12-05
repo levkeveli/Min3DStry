@@ -189,6 +189,7 @@ final class UpstreamLinkedWorldView {
             heldCursorDirections = 0;
             suppressedCursorDirections = result.held() & dpad;
         }
+        if (panel || changed) inspectMenu.endPointer();
         if (panel) return result;
         if (keyboard.open()) {
             if (!changed) keyboard.input(result.pressed(), touch);
@@ -242,7 +243,8 @@ final class UpstreamLinkedWorldView {
             return result;
         }
         if (inspectMenu.open()) {
-            var picked = inspectMenu.input(result.pressed(), touch, draft.endpoints() != null, now);
+            int pointer = touching ? Arm11HidInput.touch() : -1;
+            var picked = inspectMenu.input(result.pressed(), touch, pointer, draft.endpoints() != null, now);
             if (picked != null) {
                 picked.select();
                 selectRecipe(picked.block());
