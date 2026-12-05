@@ -186,6 +186,16 @@ to the stock editor JVM task to preserve this processor fixture for readback.
 The fixture also checks placement on the first available tile and rejects
 a full map.
 
-Run the editor verifier with `--native-world-processors` to collect the
-native icon picker screenshot and reopen the exported new map in stock
-PC Java. New 3DS replay evidence is tracked in [issue #1038](https://github.com/levkeveli/Min3DStry/issues/1038).
+The [ARM11 replay](https://github.com/levkeveli/Min3DStry/actions/runs/47548606288)
+used revision `56f90fa697ca6b5c857a828cc8e103de76200079` and ROM SHA-256
+`2ca9be82b9a4bc5c56fa717a0b58e5d018383dbfafb05f6bc4125ce8872e7a09`.
+New 3DS Azahar opened a blank 200×200 map, added and renamed a World
+Processor, rendered the original icons and selected stock icon 59475.
+It applied a program through the shared logic editor, canceled deletion,
+and exported the map. Unmodified Java v160.8 reopened the export and
+verified the name, icon code, and exact program bytes.
+
+![The stock glyphs in the World Processor icon picker on the lower screen](evidence/native-editor-world-processors/processor-icons.png)
+
+Run the editor verifier with `--native-world-processors` to reproduce the
+native icon and export checks.

@@ -2,6 +2,7 @@
 """Replay the stock ARM11 map editor and inspect its export in unmodified Java."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import shutil
@@ -105,7 +106,7 @@ def verify_world_processors(args, proc, rpc, log, output, root):
           flush=True)
 
 
-def compare_world_processors(java, server, exported, icon, map_size=200):
+def compare_world_processors(java, server, exported, icon, map_size=200, program=PROCESSOR_PROGRAM):
     with tempfile.TemporaryDirectory(prefix="m3ds-editor-processors-readback-") as temp:
         directory = Path(temp)
         shutil.copyfile(exported, directory / "edited.msav")
@@ -120,7 +121,7 @@ def compare_world_processors(java, server, exported, icon, map_size=200):
             const savedIcon = String(build.iconTag);
             const iconCode = savedIcon.length === 1 ? savedIcon.charCodeAt(0) : Number(savedIcon);
             if (String(build.tag) !== '3' || iconCode !== {icon}
-                || String(build.code) !== 'set value 7\\nend')
+                || String(build.code) !== {json.dumps(program)})
                 throw 'Name, icon or program differs after PC readback: ' + build.tag + ' ' + build.iconTag;
             return 'STOCK_EDITOR_PROCESSORS_REOPENED';
         """
@@ -166,7 +167,7 @@ def replay(args, model, azahar, config, log):
     movie = output / "editor.ctm"
     if args.native_world_processors:
         (root / "native-view.txt").touch()
-        (root / "logic-clipboard.mlog").write_text(PROCESSOR_PROGRAM, encoding="utf-8")
+        (root / "logic-clipboard.mlog").write_bytes(PROCESSOR_PROGRAM.encode("utf-8"))
         write_movie(movie, model, seconds=272,
                     buttons={102: sp.KEY_START, 216: sp.KEY_B, 224: sp.KEY_B, 232: sp.KEY_B, 240: sp.KEY_B},
                     taps={34: (160, 118), 55: (160, 61), 110: (160, 86), 118: (160, 138),
