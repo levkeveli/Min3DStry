@@ -40,6 +40,101 @@ Previous Original 3DS results are historical evidence.
 
 Emulator output is **not** hardware evidence. `./dev.sh emu-test` stays the fast pre-flight.
 
+## Linked gameplay frame cadence
+
+Use the playable ARM11 ROM from the verified main revision. Enable the linked
+view with an empty `sd:/3ds/min3dstry/native-view.txt` file. In gameplay,
+press START, open **Advanced**, and set **Frame cadence** to **On**.
+An empty `sd:/3ds/min3dstry/linked-frame-perf.txt` file enables the same
+sampler at startup for automated runs. Complete windows append to
+`sd:/3ds/min3dstry/linked-frame-perf.log`. Start with a fresh log for
+each test run. Keep `frame-perf.txt` disabled unless the renderer
+breakdown is also needed.
+
+Play a stock match in the World tab with continuously moving items, active
+turrets and many enemies. Keep both world views visible. Capture a sustained
+workload at 1x and 0.25x. `UPSTREAM_LINKED_PERF` reports 120 wall-clock frame
+intervals from one zoom and game mode, including simulation and display
+waits. `fps_milli` is frames per second times 1,000. `p95_us` and `max_us`
+are frame intervals in microseconds. The record also reports minimum free
+linear bytes and stock workload counts at the end of the window. The counts
+cover the whole map. Record the high-load activity around the measured
+camera separately.
+
+Compare the worst sustained window with the 24 FPS target and report p95 and
+maximum intervals. Captures from Azahar measure emulator pacing. Only physical
+New 3DS and New 3DS XL captures count toward the hardware acceptance target.
+
+Run `python3 tools/linked_performance.py path/to/linked-frame-perf.log` for per-mode
+and per-zoom timing and memory summaries from the raw log. Sampled seconds
+are the sum of the completed World timing windows. Workload columns are the highest counts
+observed at window boundaries. The operator's hardware and workload
+record is still needed for acceptance.
+
+For emulator pre-flight, use `tools/verify_native_linked_camera.py --pacing-only`.
+The replay checks the timing records at 1× and 0.25× and checks that the
+sampler excludes the Map and Status views. Use `--pacing-menu-only` with a fresh output directory to check the menu
+toggle and compare the SD log with the emulator debug records. The optional
+stock server runs the same pre-flight in live client mode.
+
+### Repeatable high-load fixture
+
+Generate a separate Glacier save with the unmodified v160.8 server.
+
+```sh
+python3 tools/prepare_linked_load_fixture.py \
+  --server server-release.jar --output hardware-linked-load
+```
+
+The generator lays out stocked conveyor lanes, copper-fed Duos and recurring
+Dagger waves around the core. It uses stock rules to limit damage and the
+spawn drop-zone radius so the workload remains active across measurements.
+The stock server reopens the save and checks concurrent combat and moving
+items after two more waves. The observed readback had 113 enemies, 539
+loaded conveyors, 15 Duos and four active Duo projectiles on wave 3.
+
+Use the generated `linked-load.msav` as a separate test save. Start following
+the core area from the same fixture for each zoom and record the save hash
+printed by the generator. Log the physical console model, camera, and
+workload counts with the measured timing windows.
+
+### Emulator pre-flight
+
+The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47522039429)
+used runtime revision `9c63ae0cd623f6b9e29128c9955864fc79750fe2` and ROM SHA-256
+`BBB913FB5E6B8A3DDAD7732A5B8557EC8CE9867D5F037B0F77E89113F384A1E9`.
+New 3DS Azahar completed both zoom windows in offline Ground Zero and
+excluded the time spent in Map and Status. This fixture had zero enemies,
+turrets and loaded belts. The 0.25× emulator view needed over 100 seconds
+to finish a 120-frame window. The hardware target still requires a physical
+high-load session.
+
+| World zoom | Windows | Sampled seconds | Slowest window FPS | Worst p95 (ms) | Lowest free linear MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1× | 6 | 36.66 | 18.77 | 50.18 | 3.00 |
+| 0.25× | 2 | 205.43 | 1.16 | 852.40 | 3.00 |
+
+| 1× World | 0.25× World |
+| --- | --- |
+| ![Linked World on both screens at 1×](evidence/linked-frame-pacing/world-1x.png) | ![Linked World on both screens at 0.25×](evidence/linked-frame-pacing/world-quarter.png) |
+
+### SD cadence capture
+
+The [New 3DS Azahar menu replay](https://github.com/levkeveli/Min3DStry/actions/runs/47530694427)
+used runtime revision `85297cce977aef74632713cf1a3c9cf9c931d272` and ROM SHA-256
+`c3e7b49cbdabf26b8c7e7dc2cef825b43b1aadd0378d57befd637cf264de3a98`.
+The recorder started off. Enabling it in Advanced and returning to the
+1× World view produced four complete SD records, all matching the emulator
+debug log. Disabling it cleared the persistent flag and left the existing
+records intact after gameplay resumed. The offline fixture had no enemies,
+turrets, or loaded conveyors. This run verifies the recorder on ARM11.
+
+![Frame cadence enabled in the lower Advanced panel](evidence/linked-frame-pacing/advanced-on.png)
+
+The [raw SD capture](evidence/linked-frame-pacing/emulator-sd-records.txt)
+contains 24.65 seconds of completed windows. Its slowest emulator window
+was 19.25 FPS. Physical high-load measurements remain pending.
+
 ## 1. Build and record provenance
 
 Use a build from a merged `main` commit (CI `3DS full build` artifact, or a local `./dev.sh build`).
