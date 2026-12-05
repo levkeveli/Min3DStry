@@ -191,6 +191,20 @@ TEXT: provide a shared bottom-screen keyboard for chat, search, names/tags, serv
 
 FILES: provide a focusable SD-card file picker with directory navigation, names, extensions, paging, overwrite confirmation and useful errors. Preserve the existing port's file compatibility and save semantics.
 
+The Logic editor offers **Edit world processor name** on its second page for
+privileged processors that the current stock rules allow you to edit. Open the
+row by touch or D-pad and A. Done submits the name through the stock Configure
+callback and preserves any staged program edits. B cancels the name edit.
+
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47539275404)
+used runtime revision `f625b24c4276ed1e2b92b8b2a4c229d48f11840b` and ROM
+SHA-256 `d653bc458c879062c8d47edab673479ecb28997b71ebe014f9493f4ce47425bf`.
+The unmodified v160.8 Java server read back `Gateq` and an unchanged
+program after one configuration packet. Canceling the first edit left it
+local. The processor's existing name appeared in the shared bottom keyboard.
+
+![Stock world processor name on the bottom-screen keyboard](evidence/native-world-processor-name/name-keyboard.png)
+
 ## 12. Map, campaign, session and editor
 
 In the native title menus, tap a visible row or choose it with the D-pad
