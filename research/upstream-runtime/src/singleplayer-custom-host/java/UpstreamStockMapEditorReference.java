@@ -50,6 +50,15 @@ public final class UpstreamStockMapEditorReference {
             var map = MapIO.createMap(source, true);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
+            String originalFilters = editor.tags.get("genfilters");
+            var legacyFilters = new UpstreamNativeEditorGeneration(editor, () -> {
+                throw new AssertionError("Opening the original Glacier filter list changed the map");
+            });
+            if (!legacyFilters.show()) throw new AssertionError("Open the legacy Glacier filters");
+            legacyFilters.input(2, -1);
+            if (legacyFilters.open() || !originalFilters.equals(editor.tags.get("genfilters"))) {
+                throw new AssertionError("Close the filter form without rewriting the legacy tag");
+            }
             int x = map.width / 2, y = map.height / 2;
             var original = editor.tile(x, y).floor();
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
