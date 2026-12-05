@@ -6,7 +6,13 @@ In WORLD, open More tools and choose Copy area. Set the first corner with A, mov
 
 During placement, touch or D-pad repositions the stock preview. L/R and the footer rotate it. Tools opens both mirror directions. Rotation and reflection use the original placement pivot and configuration transforms. A or Place submits valid plans to the existing queue, preserving the rules for hidden or locked content and overlapping plans.
 
-The stock Glacier host fixture copies a linked bridge pair, reads the saved file through the original schematic reader, exports and reimports the original Base64 format, checks that selecting a preview cannot queue it, and verifies the relative bridge configuration after rotation and reflection. It also checks that disabled schematics cannot be submitted. The grouped New 3DS replay opens the library from BUILD. Native capture and physical performance verification remain pending.
+The stock Glacier host fixture copies a linked bridge pair, reads the saved file through the original schematic reader, exports and reimports the original Base64 format, checks that selecting a preview cannot queue it, and verifies the relative bridge configuration after rotation and reflection. It also checks that disabled schematics cannot be submitted.
+
+The [New 3DS live schematic replay](https://github.com/levkeveli/Min3DStry/actions/runs/47515279574) used revision `2c2abe5c87c8af08f6da164c772bc1336d403d97` and ROM SHA-256 `B76C977FCF643E057F1A103960BB0F9C20383389360BAF64AF05BCC3494F9238`. The client opened the SD library from BUILD, previewed the stock schematic, then rotated and placed it on an unmodified Mindustry v160.8 server. The server verified all three new buildings, the rotated bridge link, and the sorter's Lead configuration. Use `tools/verify_stock_schematics.py --native-live` to reproduce.
+
+![New 3DS showing the stock schematic library below the live match](evidence/native-schematics/live-library.png)
+
+![New 3DS schematic placement preview on the lower screen before submission](evidence/native-schematics/live-placement.png)
 
 Edit metadata stages the name, description and tags. Apply writes them to the original file, retaining the schematic's dimensions, stock block IDs and configuration. Back asks before discarding changed fields. Delete requires confirmation and removes the selected library file.
 
