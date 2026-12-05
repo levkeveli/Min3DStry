@@ -66,8 +66,9 @@ used revision `3f3d772ded7acc0ffb97fe8d925d76e92647695a` and ROM SHA-256
 The lower keyboard rejected an empty address, canceled back to the
 browser, and accepted a tapped IPv4 address with an explicit TCP port.
 The unmodified v160.8 server confirmed the connection and the linked World
-rendered. The original replay reached its disconnect deadline before the
-scripted confirmation. Its updated schedule gives that action time to run.
+rendered. The replay then opened the live Session menu, confirmed
+Disconnect, and verified that both the New 3DS client and stock server
+closed the connection.
 
 | Title address keyboard | Connected to stock PC |
 | --- | --- |
