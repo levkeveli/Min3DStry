@@ -11,6 +11,8 @@ SD card. When this file is absent, the editor creates a 200-by-200 map with
 the stock stone floor. Emulator or command-line launches can use
 `--editor <source.msav> <export.msav>`.
 
+The original handheld layout uses these controls.
+
 | Control | Action |
 | --- | --- |
 | D-pad or Circle Pad | Move the tile cursor |
@@ -19,6 +21,23 @@ the stock stone floor. Emulator or command-line launches can use
 | X / Y | Undo / redo |
 | SELECT | Export a new map to `/3ds/min3dstry/maps/` |
 | START | Exit |
+
+The native layout uses the native-view.txt flag in the port data folder. The
+top screen draws the stock map and cursor. The bottom shows the linked map,
+current block, zoom and labelled editor actions.
+
+| Native control | Action |
+| --- | --- |
+| D-pad / C-stick | Move the tile cursor / pan the camera |
+| L / R | Previous / next stock block |
+| SELECT + L / R | Step the editor zoom down / up |
+| A / B | Pencil / eraser |
+| X / Y | Undo / redo |
+| START / Editor menu | Open the bottom-screen session |
+| Tap a world tile | Paint at the projected tile |
+| Map metadata | Edit stock name, description and author with the shared keyboard |
+| Export map | Write a new stock map file |
+| Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
@@ -43,6 +62,10 @@ raw map tiles through the original import path.
 Run `tools/verify_stock_map_editor.py` with the matching ROM, original Glacier
 map, stock server JAR and Azahar to reproduce the result.
 
-Map selection and naming dialogs, map-info fields, tools beyond pencil and
-eraser, brush size and drag input, team and rotation controls, and playtesting
-from the editor are subsequent pieces of the stock editor port.
+The native session host fixture verifies metadata acceptance and cancellation,
+the default safe choice when exiting with unsaved edits, and stock export.
+The replay script's --native-ui option tests the bottom-screen author editor
+and stock Java readback. New 3DS emulator and physical input verification
+for the native session are pending. Map selection, remaining map-info forms,
+additional stock tools, brush controls, resizing, generation and playtesting
+remain open.
