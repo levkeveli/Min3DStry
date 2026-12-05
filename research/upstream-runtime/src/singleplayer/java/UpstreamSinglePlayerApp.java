@@ -2064,6 +2064,7 @@ public final class UpstreamSinglePlayerApp {
                 SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
                 if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
+                if (linkedView.takeResearchChange()) session.save(saveFile);
                 var sessionAction = linkedView.sessionAction();
                 if (sessionAction != null) {
                     switch (sessionAction) {
@@ -2080,14 +2081,6 @@ public final class UpstreamSinglePlayerApp {
                                 unit = null;
                                 loadPauseSave(choice);
                             }
-                            previousTime = System.nanoTime();
-                            accumulator = 0L;
-                            continue;
-                        }
-                        case RESEARCH -> {
-                            var researchSector = Vars.state.rules.sector;
-                            if (researchSector != null && researchSector.planet.techTree != null
-                                    && !openResearch(researchSector.planet.techTree, saveFile)) return false;
                             previousTime = System.nanoTime();
                             accumulator = 0L;
                             continue;

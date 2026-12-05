@@ -3,6 +3,7 @@ import arc.Events;
 import arc.Settings;
 import arc.files.Fi;
 import arc.util.I18NBundle;
+import java.lang.reflect.Proxy;
 import java.util.Locale;
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -12,6 +13,7 @@ import mindustry.content.TechTree.TechNode;
 import mindustry.content.SectorPresets;
 import mindustry.game.EventType.ResearchEvent;
 import mindustry.game.Saves;
+import mindustry.net.Net;
 import mindustry.type.Sector;
 
 /** Exercises stock research requirements against a real loaded campaign world. */
@@ -56,7 +58,8 @@ public final class UpstreamCampaignResearchReference {
             Events.on(ResearchEvent.class, event -> {
                 if (event.content == Blocks.conveyor) unlocks[0]++;
             });
-            if (!research.spend(conveyor) || conveyor.content.unlockedHost() || unlocks[0] != 0
+            verifyNativePartialResearch(conveyor);
+            if (conveyor.content.unlockedHost() || unlocks[0] != 0
                     || Core.settings.getInt("req-conveyor-copper") != 3
                     || remote.info.items.get(Items.copper) != 0 || session.core().items.get(Items.copper) != 0) {
                 throw new AssertionError("Partial stock research consumed or persisted the wrong resources");
@@ -91,6 +94,74 @@ public final class UpstreamCampaignResearchReference {
         } finally {
             session.shutdown();
         }
+    }
+
+    private static void verifyNativePartialResearch(TechNode conveyor) throws Exception {
+        var sessionMenu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+        sessionMenu.show(false, true, false, false);
+        sessionMenu.input(0, 160 | (191 << 16));
+        if (!sessionMenu.open() || sessionMenu.takeAction() != null) {
+            throw new AssertionError("Campaign research must stay in native Session");
+        }
+        sessionMenu.input(2, -1);
+        if (!sessionMenu.open()) throw new AssertionError("Back must restore Session");
+        sessionMenu.input(1 << 4, -1);
+        sessionMenu.input(0, 160 | (112 << 16));
+        sessionMenu.input(1, -1);
+        if (!sessionMenu.controls().leftHanded() || sessionMenu.takeAction() != null) {
+            throw new AssertionError("Controls must remain reachable after closing Research");
+        }
+        sessionMenu.controls().activate(0);
+
+        var panel = new UpstreamNativeResearch();
+        panel.show(Planets.serpulo.techTree);
+        String expected = conveyor.content.localizedName;
+        for (int count = 0; count < 30; count++) {
+            var page = panel.page();
+            if (expected.equals(page.rows().get(page.focus()))) break;
+            panel.input(1 << 7, -1);
+        }
+        var catalog = panel.page();
+        if (!expected.equals(catalog.rows().get(catalog.focus()))) {
+            throw new AssertionError("Could not find the stock Conveyor through the native tree");
+        }
+        int row = catalog.focus();
+        panel.input(0, 160 | ((62 + row * 26) << 16));
+        var detail = panel.page();
+        if (!expected.equals(detail.title()) || !detail.research()
+                || detail.rows().stream().noneMatch(line -> line.contains("(+3)"))) {
+            throw new AssertionError("Native research omitted the actual three available copper");
+        }
+        var offline = Vars.net;
+        var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+            new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+        try {
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            panel.input(1, -1);
+            if (panel.page().research() || panel.takeChange() || Core.settings.getInt("req-conveyor-copper") != 0) {
+                throw new AssertionError("A joined client cannot spend the host's campaign inventory");
+            }
+            Vars.net = new Net(provider);
+            Vars.net.host(6567);
+            if (!Vars.net.server() || Vars.net.client() || !panel.page().research()) {
+                throw new AssertionError("A campaign host must retain its stock research authority");
+            }
+            panel.input(1, -1);
+        } finally {
+            Vars.net = offline;
+        }
+        if (!panel.takeChange()) throw new AssertionError("Native research did not request a campaign save");
+        panel.input(0, 200 | (226 << 16));
+        if (panel.takeChange()) throw new AssertionError("Empty material stocks should not report another contribution");
+        panel.input(2, -1);
+        var restored = panel.page();
+        if (!catalog.equals(restored)) throw new AssertionError("Back did not restore the selected tech node");
+        panel.input(0, 200 | (226 << 16));
+        if (!panel.takeDatabaseRequest() || !panel.open() || !restored.equals(panel.page())) {
+            throw new AssertionError("Database must open without losing the research selection");
+        }
+        System.out.println("UPSTREAM_NATIVE_RESEARCH_FLOW touch=detail buttons=spend partial=stock save=requested back=retained");
     }
 
     private static void verifySurplusResearch(UpstreamSinglePlayerSession session, Sector remote,
