@@ -11,3 +11,15 @@ Ground Zero paused inside Session and resumed on exit. In a live Glacier match w
 | ![Bottom keyboard with Ground Zero visible above](evidence/native-core-database/offline-database-keyboard.png) | ![Three results for copper on Serpulo](evidence/native-core-database/offline-database-search.png) | ![Copper details below the live Glacier match](evidence/native-core-database/live-database-copper.png) |
 
 Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` to reproduce offline. Pass `--server <server-release.jar>` for the live replay. Physical New 3DS verification remains pending.
+
+
+## Current Session integration
+
+The [New 3DS ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47531551438)
+used runtime revision `d3e889ba7867d335885c5e578dc643320c150bb3` and ROM SHA-256
+`ea11225100b3e30cd20c40aac4e89bcad5de5f397b6d4e1f7c3469e8eb984648`.
+In a live Glacier session, the replay opened Core Database, captured
+its keyboard, filtered to three Copper results, opened the item detail
+with eleven rows, and returned to unpaused gameplay.
+
+![Current live Session shared keyboard](evidence/native-core-database/current-live-keyboard.png)
