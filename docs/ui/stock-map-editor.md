@@ -63,7 +63,9 @@ Map waves opens a bottom-screen list of spawn groups. Add, duplicate, or
 remove a group, and edit its unit, first and last waves, interval, unit
 counts, shield scaling, team, spawn tile, and status. Apply waves writes the
 stock spawn groups into the map rules. Back asks before discarding staged
-edits. Wave graph, sorting, reset, and clipboard controls are tracked in
+edits. Wave tools filters by wave and unit, sorts the displayed list, and
+can clear, reset, or regenerate the staged groups after confirmation.
+Wave graph and clipboard controls are tracked in
 [#1004](https://github.com/levkeveli/Min3DStry/issues/1004).
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch

@@ -356,6 +356,7 @@ public final class UpstreamStockMapEditorReference {
         form.input(0, touch(160, 188));
         form.input(1 << 7, -1);
         form.input(1 << 7, -1);
+        form.input(1 << 7, -1);
         form.input(1, -1);
         form.input(0, touch(160, 86));
         form.input(0, touch(138, 224));
@@ -385,6 +386,11 @@ public final class UpstreamStockMapEditorReference {
         }
         form.input(0, touch(160, 188));
         form.input(0, touch(160, 138));
+        form.input(0, touch(160, 111)); // Sort the display without changing the groups.
+        form.input(0, touch(160, 164)); // Clear all groups, then keep them.
+        form.input(0, touch(80, 125));
+        form.input(2, -1);
+        form.input(0, touch(160, 164));
         form.input(1 << 4, -1);
         form.input(1 << 4, -1);
         form.input(0, touch(160, 86)); // Remove the second group inside the draft.

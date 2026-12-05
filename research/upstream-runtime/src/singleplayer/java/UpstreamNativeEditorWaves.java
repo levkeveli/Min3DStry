@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -13,6 +14,7 @@ import mindustry.content.UnitTypes;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.game.SpawnGroup;
 import mindustry.game.Team;
+import mindustry.game.Waves;
 import mindustry.type.UnitType;
 
 /** Lower-screen editor for the stock WaveInfoDialog spawn-group fields. */
@@ -21,7 +23,8 @@ final class UpstreamNativeEditorWaves {
     private static final int rowsPerPage = 6;
 
     private record Row(String label, Runnable action) {}
-    private enum Page { GROUPS, GROUP, OPTIONS }
+    private enum Page { GROUPS, GROUP, OPTIONS, TOOLS, FILTER }
+    private enum Sort { FIRST_WAVE, HEALTH, UNIT }
 
     private final Arm11MapEditor editor;
     private final Runnable edited;
@@ -30,10 +33,14 @@ final class UpstreamNativeEditorWaves {
     private Jval rules;
     private Seq<SpawnGroup> groups;
     private SpawnGroup group;
+    private UnitType filter;
     private Page page;
+    private Sort sort;
     private int focus, groupFocus, fieldFocus;
-    private boolean dirty, confirming, confirmFocus;
-    private String heading, originalWaves, notice = "";
+    private int waveFilter;
+    private boolean dirty, reversed, confirmFocus;
+    private Runnable confirmed;
+    private String heading, originalWaves, prompt, notice = "";
 
     UpstreamNativeEditorWaves(Arm11MapEditor editor, Runnable edited) {
         this.editor = editor;
@@ -50,7 +57,11 @@ final class UpstreamNativeEditorWaves {
             groups = waves == null ? defaults() : Vars.maps.readWaves(waves.toString());
             if (groups.isEmpty()) groups = defaults();
             originalWaves = Vars.maps.writeWaves(groups);
-            dirty = confirming = confirmFocus = false;
+            dirty = reversed = confirmFocus = false;
+            confirmed = null;
+            filter = null;
+            sort = Sort.FIRST_WAVE;
+            waveFilter = -1;
             notice = "";
             groupFocus = 0;
             showGroups();
@@ -71,7 +82,7 @@ final class UpstreamNativeEditorWaves {
         groups = null;
         group = null;
         rows.clear();
-        confirming = false;
+        confirmed = null;
     }
 
     private void begin(Page next, String title, int position) {
@@ -97,12 +108,25 @@ final class UpstreamNativeEditorWaves {
         rows.add(new Row("Add group", () -> {
             group = new SpawnGroup(UnitTypes.dagger);
             groups.add(group);
-            groupFocus = groups.size + 1;
+            groupFocus = 0;
             fieldFocus = 0;
             dirty = true;
             chooseUnit();
         }));
+        rows.add(new Row("Wave tools", this::showTools));
+        var visible = new ArrayList<SpawnGroup>();
         for (var entry : groups) {
+            if ((filter == null || entry.type == filter) && (waveFilter < 0 || entry.getSpawned(waveFilter) > 0)) {
+                visible.add(entry);
+            }
+        }
+        Comparator<SpawnGroup> order = switch (sort) {
+            case FIRST_WAVE -> Comparator.<SpawnGroup>comparingInt(g -> g.begin).thenComparingInt(g -> g.type.id);
+            case HEALTH -> Comparator.<SpawnGroup>comparingDouble(g -> g.type.health).thenComparingInt(g -> g.begin);
+            case UNIT -> Comparator.<SpawnGroup>comparingInt(g -> g.type.id).thenComparingInt(g -> g.begin);
+        };
+        visible.sort(reversed ? order.reversed() : order);
+        for (var entry : visible) {
             rows.add(new Row(entry.type.localizedName + "  /  Wave " + (entry.begin + 1), () -> {
                 group = entry;
                 groupFocus = focus;
@@ -139,7 +163,6 @@ final class UpstreamNativeEditorWaves {
             int index = groups.indexOf(group, true) + 1;
             group = group.copy();
             groups.insert(index, group);
-            groupFocus = index + 2;
             fieldFocus = 0;
             dirty = true;
             showGroup();
@@ -150,6 +173,69 @@ final class UpstreamNativeEditorWaves {
             dirty = true;
             showGroups();
         }));
+    }
+
+    private void showTools() {
+        int position = page == Page.TOOLS ? focus : 0;
+        begin(Page.TOOLS, "Wave tools", position);
+        rows.add(new Row("Wave filter  " + (waveFilter < 0 ? "All" : waveFilter + 1), () ->
+            keyboard.request("Filter by wave", waveFilter < 0 ? "" : Integer.toString(waveFilter + 1), 10, false, value -> {
+                try {
+                    waveFilter = value.isBlank() ? -1 : integer(value.trim(), 1) - 1;
+                    notice = "";
+                    showTools();
+                } catch (NumberFormatException invalid) {
+                    notice = "Invalid wave";
+                }
+            })));
+        rows.add(new Row("Unit filter  " + (filter == null ? "All" : filter.localizedName), this::filterUnits));
+        rows.add(new Row("Sort  " + switch (sort) {
+            case FIRST_WAVE -> "First wave";
+            case HEALTH -> "Unit health";
+            case UNIT -> "Unit type";
+        }, () -> {
+            sort = switch (sort) {
+                case FIRST_WAVE -> Sort.HEALTH;
+                case HEALTH -> Sort.UNIT;
+                case UNIT -> Sort.FIRST_WAVE;
+            };
+            showTools();
+        }));
+        rows.add(new Row(reversed ? "Order  Descending" : "Order  Ascending", () -> {
+            reversed = !reversed;
+            showTools();
+        }));
+        rows.add(new Row("Clear groups", () -> ask("Clear all groups?", () -> changeGroups(new Seq<>()))));
+        rows.add(new Row("Restore stock defaults", () -> ask("Restore stock waves?", () -> changeGroups(defaults()))));
+        rows.add(new Row("Generate random waves", () -> ask("Replace current wave groups?",
+            () -> changeGroups(Waves.generate(1f / 10f)))));
+    }
+
+    private void filterUnits() {
+        begin(Page.FILTER, "Filter by unit", 0);
+        rows.add(new Row("All units", () -> setFilter(null)));
+        for (UnitType unit : Vars.content.units()) {
+            if (!unit.isHidden()) rows.add(new Row(unit.localizedName, () -> setFilter(unit)));
+        }
+    }
+
+    private void setFilter(UnitType unit) {
+        filter = unit;
+        showTools();
+    }
+
+    private void changeGroups(Seq<SpawnGroup> replacement) {
+        groups = replacement;
+        dirty = true;
+        groupFocus = 0;
+        notice = "";
+        showGroups();
+    }
+
+    private void ask(String message, Runnable action) {
+        prompt = message;
+        confirmed = action;
+        confirmFocus = false;
     }
 
     private void integer(String name, int value, int minimum, IntConsumer change) {
@@ -231,26 +317,26 @@ final class UpstreamNativeEditorWaves {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
         boolean back = (pressed & B) != 0 || footer && x >= 80 && x < 240;
-        if (confirming) {
+        if (confirmed != null) {
             if ((pressed & LEFT) != 0) confirmFocus = false;
             if ((pressed & RIGHT) != 0) confirmFocus = true;
             boolean hit = touch >= 0 && y >= 110 && y < 150;
             if (hit) confirmFocus = x >= 160;
             if (back || hit || (pressed & A) != 0) {
-                confirming = false;
-                if (!back && confirmFocus) close();
+                Runnable action = confirmed;
+                confirmed = null;
+                if (!back && confirmFocus) action.run();
             }
             return;
         }
         if (back) {
             switch (page) {
                 case OPTIONS -> showGroup();
-                case GROUP -> showGroups();
+                case FILTER -> showTools();
+                case TOOLS, GROUP -> showGroups();
                 case GROUPS -> {
-                    if (dirty) {
-                        confirming = true;
-                        confirmFocus = false;
-                    } else close();
+                    if (dirty) ask("Discard wave edits?", this::close);
+                    else close();
                 }
             }
             return;
@@ -284,6 +370,6 @@ final class UpstreamNativeEditorWaves {
         var labels = new ArrayList<String>(rowsPerPage);
         for (int i = start; i < rows.size() && i < start + rowsPerPage; i++) labels.add(rows.get(i).label());
         target.linkedSession(labels, heading, notice, focus - start, start > 0,
-            start + rowsPerPage < rows.size(), confirming ? "Discard wave edits?" : "", confirmFocus);
+            start + rowsPerPage < rows.size(), confirmed == null ? "" : prompt, confirmFocus);
     }
 }
