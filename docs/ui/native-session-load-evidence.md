@@ -50,3 +50,22 @@ Run the named-save replay with the original default map directory.
 ```sh
 python3 tools/verify_stock_custom_save_slots.py   --native-session --rom <rom> --maps <default-map-directory>   --server <server-release.jar> --output <directory>
 ```
+
+## Create a named offline save
+
+Use **New named save** in the offline Session menu. Enter up to 30
+characters with the shared keyboard and select **Done**. The game uses
+the next stock numbered slot, and subsequent saves target that slot.
+
+On the [integrated ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47572180122),
+New 3DS Azahar canceled the first draft, entered `ore`, and saved to
+`1.msav`. Save and quit wrote back to the same file. Stock Java read the
+name from settings and reopened the Glacier save. The original slot and
+quick save were byte-for-byte identical to their seeded files.
+
+![New save name keyboard on the New 3DS bottom screen](evidence/native-session-load/save-name-keyboard.png)
+
+```sh
+python3 tools/verify_native_session_menu.py --native-named-save \
+  --rom upstream-probe.3dsx --server server-release.jar --output named-save-evidence
+```
