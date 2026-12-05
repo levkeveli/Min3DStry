@@ -78,6 +78,7 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
         verifySessionMenu();
+        verifyLeftHandedStylus();
         verifyNativeDatabase();
         verifyPilot();
         verifyResourceCounts();
@@ -337,6 +338,87 @@ public final class UpstreamNativeDraftReference {
         menu.input(0, touch(120, 90));
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
         System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
+    }
+
+    private static void verifyLeftHandedStylus() throws java.io.IOException {
+        var stylus = new port.input.LeftHandedStylus();
+        int right = 1, down = 2, up = 1 << 10, left = 1 << 11;
+        stylus.route(0, 0, true);
+        var diagonal = stylus.route(right | up, right | up, true);
+        require(diagonal.pressed() == 0 && diagonal.digitalAxes() == (90 | 90 << 8), "World ABXY produces digital axes only");
+        var opposing = stylus.route(left | right, left, true);
+        require(opposing.movementAxes(53) == 0, "Opposing face keys stop movement");
+        var entering = stylus.route(right, 0, false);
+        require(entering.held() == 0 && entering.movementAxes(53) == 53, "A carried into a dialog cannot act");
+        stylus.route(0, 0, false);
+        require(stylus.route(right, right, false).pressed() == right, "Fresh A is a normal dialog action");
+        var leaving = stylus.route(right, 0, true);
+        require(leaving.motionKeys() == 0, "A held while exiting a dialog cannot start movement");
+        stylus.route(0, 0, true);
+        int south = stylus.route(down, down, true).movementAxes(53);
+        stylus.route(0, 0, true);
+        int north = stylus.route(up, up, true).movementAxes(53);
+        require((byte)(south >>> 8) == -127 && (byte)(north >>> 8) == 127,
+            "Face buttons match the packed Circle Pad direction for south and north");
+        // The native layouts in m3ds_input.c and m3ds_net_bridge.c differ.
+        int legacyOffline = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 23) | (1 << 25) | (1 << 28);
+        int legacyLive = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22);
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, north, true) == (north | (1 << 23))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, south, true) == (south | (1 << 21)),
+            "Neither packed input can forward ABXY as stock actions during left-handed World movement");
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, 53, false)
+                == (53 | (1 << 20) | (1 << 23) | (1 << 25) | (1 << 28))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, 53, false) == (53 | (1 << 20) | (1 << 21)),
+            "Standard preserves the previous linked World stock input");
+
+        var previous = arc.Core.settings;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-native-controls-");
+        try {
+            arc.Core.settings = new arc.Settings();
+            arc.Core.settings.setDataDirectory(new Fi(temp.toFile()));
+            arc.Core.settings.load();
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            menu.frameLog(new UpstreamLinkedFrameLog(new Fi(temp.toFile())));
+            menu.show(true, false, false, false);
+            menu.input(0, touch(160, 190));
+            require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            require(!menu.controls().leftHanded(), "Up wraps from the preset to Restore defaults");
+            menu.input(1 << 7, -1);
+            menu.input(1, -1);
+            require(menu.controls().leftHanded(), "A selects the left-handed preset");
+            menu.input(0, touch(160, 86));
+            menu.input(0, touch(160, 112));
+            require(menu.controls().stickDeadZone() == 0.12f && menu.controls().repeatInterval() == 80_000_000L,
+                "Touch changes camera dead zone and cursor repeat");
+            var saved = arc.Core.settings;
+            byte[] bytes = java.nio.file.Files.readAllBytes(saved.getSettingsFile().file().toPath());
+            var reloaded = new arc.Settings();
+            reloaded.loadValues(new Fi(saved.getSettingsFile().file()) {
+                @Override public java.io.InputStream read() {
+                    return new java.io.ByteArrayInputStream(bytes);
+                }
+            });
+            arc.Core.settings = reloaded;
+            var restored = new UpstreamNativeControlSettings();
+            require(restored.leftHanded() && restored.stickDeadZone() == 0.12f
+                && restored.repeatInterval() == 80_000_000L, "All three options survive loading settings from disk");
+            arc.Core.settings = saved;
+            menu.input(0, touch(160, 138));
+            require(!menu.controls().leftHanded() && menu.controls().repeatInterval() == 105_000_000L,
+                "Restore defaults clears the preset and repeat tuning");
+            menu.input(2, -1);
+            require(menu.open(), "Backing out of Controls retains the Session menu");
+        } finally {
+            arc.Core.settings = previous;
+            try (var files = java.nio.file.Files.walk(temp)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok");
     }
 
     private static void verifyNativeDatabase() {

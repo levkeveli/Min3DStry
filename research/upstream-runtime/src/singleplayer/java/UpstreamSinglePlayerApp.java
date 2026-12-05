@@ -2117,9 +2117,7 @@ public final class UpstreamSinglePlayerApp {
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
                 if (!panel && !linkedOverlayOwnsFrame) {
-                    // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
-                    input = (input & ~0xfffff) | linkedView.movementAxes();
-                    input &= ~UpstreamSinglePlayerInput.WAVE_PRESSED;
+                    input = UpstreamSinglePlayerInput.linkedWorldInput(input, linkedView.movementAxes(), linkedView.leftHandedControls());
                     touch = -1;
                 }
             }

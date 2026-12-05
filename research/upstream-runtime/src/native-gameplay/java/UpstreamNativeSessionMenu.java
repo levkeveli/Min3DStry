@@ -8,7 +8,7 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        RESPAWN("Respawn"), ADVANCED("Advanced"), QUIT("Save and quit"), DISCONNECT("Disconnect");
+        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect");
 
         final String label;
 
@@ -19,6 +19,7 @@ final class UpstreamNativeSessionMenu {
 
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
+    private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativeDatabase database;
     private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private final UpstreamNativeSaveSlots saveSlots = new UpstreamNativeSaveSlots();
@@ -28,7 +29,8 @@ final class UpstreamNativeSessionMenu {
     private Action pending, confirming;
     private UpstreamLinkedFrameLog frameLog;
     private int selected, playerPage;
-    private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingAdvanced;
+    private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingAdvanced, showingControls;
+    private int controlFocus;
     private String notice = "";
 
     UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor) {
@@ -46,6 +48,7 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             actions.add(Action.DATABASE);
+            actions.add(Action.CONTROLS);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
         } else {
@@ -59,6 +62,7 @@ final class UpstreamNativeSessionMenu {
             }
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
             actions.add(Action.RESPAWN);
+            actions.add(Action.CONTROLS);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
         }
@@ -66,7 +70,7 @@ final class UpstreamNativeSessionMenu {
         notice = "";
         confirming = pending = null;
         pendingLoad = null;
-        confirmFocus = showingPlayers = showingAdvanced = false;
+        confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = true;
     }
 
@@ -76,6 +80,10 @@ final class UpstreamNativeSessionMenu {
 
     void frameLog(UpstreamLinkedFrameLog log) {
         frameLog = log;
+    }
+
+    UpstreamNativeControlSettings controls() {
+        return controls;
     }
 
     void notice(String message) {
@@ -112,7 +120,7 @@ final class UpstreamNativeSessionMenu {
     void close() {
         closeSubmenus();
         confirming = pending = null;
-        confirmFocus = showingPlayers = showingAdvanced = false;
+        confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = false;
     }
 
@@ -142,6 +150,20 @@ final class UpstreamNativeSessionMenu {
             else if ((pressed & 1) != 0 || touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + 24) {
                 frameLog.toggle();
             }
+            return;
+        }
+        if (showingControls) {
+            if (back) {
+                showingControls = false;
+                return;
+            }
+            int delta = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
+            controlFocus = Math.floorMod(controlFocus + delta, 4);
+            int row = (y - rowTop) / rowHeight;
+            boolean hit = touch >= 0 && x >= 8 && x < 312 && y >= rowTop
+                && row < 4 && y < rowTop + row * rowHeight + 24;
+            if (hit) controlFocus = row;
+            if (hit || (pressed & 1) != 0) controls.activate(controlFocus);
             return;
         }
         if (showingPlayers) {
@@ -204,6 +226,10 @@ final class UpstreamNativeSessionMenu {
                 var sector = mindustry.Vars.state.rules.sector;
                 if (sector != null) research.show(sector.planet.techTree);
             }
+            case CONTROLS -> {
+                showingControls = true;
+                controlFocus = 0;
+            }
             case DATABASE -> database.show();
             case PLAYERS -> {
                 showingPlayers = true;
@@ -239,6 +265,10 @@ final class UpstreamNativeSessionMenu {
             target.linkedSession(List.of("Frame cadence / " + (frameLog.enabled() ? "On" : "Off"),
                     UpstreamLinkedFrameLog.fileName),
                 "Advanced", frameLog.notice(), 0, false, false, "", false, 1);
+            return;
+        }
+        if (showingControls) {
+            target.linkedSession(controls.rows(), "Controls", "", controlFocus, false, false, "", false, 15);
             return;
         }
         int start = selected / pageSize * pageSize;
