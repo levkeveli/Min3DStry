@@ -101,6 +101,14 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 }}
                 if (floorAt({end_x}, {end_y}) !== offAxisFloor) throw 'Line painted the off-axis endpoint';
             """
+        check_paint = f"""
+            for (let dy = -1; dy <= 1; dy++) {{
+                for (let dx = -1; dx <= 1; dx++) {{
+                    if (floorAt({x} + dx, {y} + dy) !== '{replacement}')
+                        throw 'Missing brush tile ' + dx + ',' + dy;
+                }}
+            }}
+        """ if args.native_paint else ""
         script = f"""
             const Fi = Packages.arc.files.Fi, MapIO = Packages.mindustry.io.MapIO,
                   SaveIO = Packages.mindustry.io.SaveIO;
@@ -131,6 +139,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             {check_rules}
             {check_objectives}
             {line_after}
+            {check_paint}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
@@ -252,15 +261,22 @@ def replay(args, model, azahar, config, log):
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
-    if not (args.native_ui or args.native_picker or args.native_world_processors or args.native_display):
+    if not (args.native_ui or args.native_picker or args.native_world_processors or args.native_display or args.native_paint):
         sp.az.stage_legacy_controls(sd)
-    source = root / "maps/imports/Glacier-SD.msav" if args.native_ui or args.native_picker or args.native_display else root / "editor-map.msav"
+    source = root / "maps/imports/Glacier-SD.msav" if args.native_ui or args.native_picker or args.native_display or args.native_paint else root / "editor-map.msav"
     source.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.map, source)
     if args.trace_undo:
         (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
-    if args.native_display:
+    if args.native_paint:
+        write_movie(movie, model, seconds=218,
+                    buttons={108: 1 << 7, 117: sp.KEY_A, 145: sp.KEY_B, 152: sp.KEY_B,
+                             172: sp.KEY_X, 181: sp.KEY_Y, 192: sp.KEY_START},
+                    taps={34: (160, 118), 58: (160, 86), 65: (160, 86), 72: (160, 86),
+                          94: (160, 225), 98: (280, 225), 102: (280, 225), 105: (160, 60),
+                          127: (160, 86), 137: (160, 112), 162: (160, 120), 202: (160, 112)})
+    elif args.native_display:
         write_movie(movie, model, seconds=164,
                     buttons={130: sp.KEY_B, 142: sp.KEY_SELECT | (1 << 8), 151: sp.KEY_START},
                     taps={34: (160, 118), 58: (160, 86), 65: (160, 86), 72: (160, 86),
@@ -398,7 +414,7 @@ def replay(args, model, azahar, config, log):
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         line_end = None
         try:
-            if args.native_ui or args.native_picker or args.native_world_processors or args.native_display:
+            if args.native_ui or args.native_picker or args.native_world_processors or args.native_display or args.native_paint:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
             if args.native_world_processors:
                 verify_world_processors(args, emulator, rpc, log, output, root)
@@ -414,6 +430,20 @@ def replay(args, model, azahar, config, log):
                              rf"UPSTREAM_EDITOR_OPEN source={re.escape(source.name)} width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
+            if args.native_paint:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PALETTE open=true", 120)
+                capture(rpc, output / "editor-palette.png", (49, 271), 5)
+                block = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BLOCK block=([\w-]+)", 30)
+                replacement = re.search(r"block=([\w-]+)", block).group(1)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_BRUSH radius=2\.0\b", 35)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor=ice\b", 60)
+                sp._wait_for_log(log, emulator, rf"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor={re.escape(replacement)}\b", 30)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 40)
+                if source.read_bytes() != args.map.read_bytes():
+                    raise AssertionError("Brush replay changed the source map")
+                compare_stock(args, root / "maps/Edited-1.msav", 75, 125, "ice", replacement)
+                print(f"[PASS] {model}: stock brush selection, undo, redo and nine-tile export", flush=True)
+                return
             if args.native_display:
                 verify_editor_display(emulator, rpc, log, output)
                 if source.read_bytes() != args.map.read_bytes():
@@ -559,6 +589,7 @@ def main():
     parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
     parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--native-display", action="store_true", help="Verify the editor grid and layers in a focused replay")
+    parser.add_argument("--native-paint", action="store_true", help="Select a floor and brush, paint, and reopen the exported map")
     parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
@@ -585,7 +616,7 @@ def main():
     if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
             or args.native_rules or args.native_objectives or args.native_generation or args.native_bindings):
         args.native_ui = True
-    if sum((args.native_ui, args.native_picker, args.native_world_processors)) > 1:
+    if sum((args.native_ui, args.native_picker, args.native_world_processors, args.native_display, args.native_paint)) > 1:
         parser.error("Choose one editor replay")
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:

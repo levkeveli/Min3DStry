@@ -278,7 +278,34 @@ public final class UpstreamStockMapEditorReference {
 
     private static void verifyNativeTools(Arm11MapEditor editor) {
         editor.beginEdit(32, 32);
-        var menu = new UpstreamNativeEditorTools(editor);
+        var palette = Seq.<mindustry.world.Block>with(Blocks.stone, Blocks.sand);
+        var menu = new UpstreamNativeEditorTools(editor, palette);
+        menu.show();
+        menu.input(0, touch(280, 226));
+        menu.input(0, touch(280, 226));
+        menu.input(0, touch(160, 60));
+        menu.input(0, touch(160, 86));
+        menu.input(1 << 7, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(160, 112));
+        menu.input(2, -1);
+        menu.input(2, -1);
+        if (menu.open() || palette.get(menu.blockIndex()) != Blocks.sand || editor.brushSize != 2f) {
+            throw new AssertionError("Touch selects a stock floor and the radius 2 brush through Paint");
+        }
+        editor.beginStroke(EditorTool.pencil, 20, 20, palette.get(menu.blockIndex()));
+        if (!editor.finishStroke(true)) throw new AssertionError("The selected floor is painted");
+        int painted = 0;
+        for (var tile : editor.tiles()) if (tile.floor() == Blocks.sand) painted++;
+        if (painted != 9 || editor.tile(22, 20).floor() != Blocks.stone) {
+            throw new AssertionError("The selected radius uses the stock nine-tile brush");
+        }
+        editor.undo();
+        for (var tile : editor.tiles()) {
+            if (tile.floor() != Blocks.stone) throw new AssertionError("Undo restores the whole brush stroke");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PAINT floor=sand radius=2 tiles=9 undo=ok");
+        editor.brushSize = mindustry.editor.MapEditor.brushSizes[0];
         menu.show();
         menu.input(1 << 7, -1);
         menu.input(1, -1);

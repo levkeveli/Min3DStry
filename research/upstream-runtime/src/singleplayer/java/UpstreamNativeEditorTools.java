@@ -1,28 +1,43 @@
 import arc.Core;
+import arc.struct.Seq;
+import arc.util.Strings;
 import java.util.ArrayList;
 import java.util.List;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
+import mindustry.editor.MapEditor;
 import mindustry.game.Team;
+import mindustry.world.Block;
 import port.input.SelectGesture;
 
 /** Bottom-screen chooser for stock map editor tools, modes and paint options. */
 final class UpstreamNativeEditorTools {
-    private enum Page { TOOLS, MODES, OPTIONS, TEAM, ROTATION }
+    private enum Page { TOOLS, MODES, OPTIONS, TEAM, ROTATION, PAINT, BLOCKS, BRUSH }
 
-    private static final int a = 1, b = 2, start = 8, up = 1 << 6, down = 1 << 7;
+    private static final int a = 1, b = 2, start = 8, left = 1 << 5, right = 1 << 4, up = 1 << 6, down = 1 << 7;
     private static final EditorTool[] tools = {
         EditorTool.pencil, EditorTool.line, EditorTool.eraser, EditorTool.fill, EditorTool.spray, EditorTool.pick
     };
     private static final List<String> labels = List.of("Pencil", "Line", "Eraser", "Fill", "Spray", "Picker");
     private static final List<String> rotations = List.of("0 degrees", "90 degrees", "180 degrees", "270 degrees");
+    private static final int pageSize = 6;
     private final Arm11MapEditor editor;
+    private final Seq<Block> palette;
+    private int blockIndex;
     private int selected, focus, choosingMode;
     private Page page;
     private boolean open, grid;
 
-    UpstreamNativeEditorTools(Arm11MapEditor editor) {
+    UpstreamNativeEditorTools(Arm11MapEditor editor, Seq<Block> palette) {
         this.editor = editor;
+        this.palette = palette;
+    }
+
+    void blockIndex(int index) { blockIndex = index; }
+    int blockIndex() { return blockIndex; }
+
+    String brushLabel() {
+        return Core.bundle.get("editor.brush") + " " + Strings.autoFixed(editor.brushSize, 1);
     }
 
     EditorTool selected() { return tools[selected]; }
@@ -52,6 +67,9 @@ final class UpstreamNativeEditorTools {
                 case TOOLS, OPTIONS -> open = false;
                 case MODES -> show();
                 case TEAM, ROTATION -> showOptions(page == Page.TEAM ? 0 : 1);
+                case PAINT -> showOptions(0);
+                case BLOCKS -> showPaint(0);
+                case BRUSH -> showPaint(1);
             }
             return;
         }
@@ -64,12 +82,27 @@ final class UpstreamNativeEditorTools {
             return;
         }
 
+        if (page == Page.OPTIONS && ((pressed & SelectGesture.R) != 0 || footer && x >= 240)) {
+            showPaint(0);
+            return;
+        }
+        if (page == Page.PAINT && ((pressed & SelectGesture.L) != 0 || footer && x < 80)) {
+            showOptions(0);
+            return;
+        }
+        if (page == Page.BLOCKS || page == Page.BRUSH) {
+            inputPaintList(pressed, touch);
+            return;
+        }
+
         int count = switch (page) {
             case TOOLS -> tools.length;
             case MODES -> tools[choosingMode].altModes.length + 1;
             case OPTIONS -> 6;
             case TEAM -> Team.baseTeams.length;
             case ROTATION -> rotations.size();
+            case PAINT -> 2;
+            default -> throw new IllegalStateException("Expected editor tools page");
         };
         focus = Math.floorMod(focus + ((pressed & down) != 0 ? 1 : 0) - ((pressed & up) != 0 ? 1 : 0), count);
         int row = (y - 54) / 26;
@@ -93,6 +126,55 @@ final class UpstreamNativeEditorTools {
                 editor.rotation = focus;
                 showOptions(1);
             }
+            case PAINT -> {
+                if (focus == 0) {
+                    page = Page.BLOCKS;
+                    focus = blockIndex;
+                    System.out.println("UPSTREAM_NATIVE_EDITOR_PALETTE open=true blocks=" + palette.size);
+                } else {
+                    page = Page.BRUSH;
+                    focus = 0;
+                    for (int i = 0; i < MapEditor.brushSizes.length; i++) {
+                        if (editor.brushSize == MapEditor.brushSizes[i]) focus = i;
+                    }
+                }
+            }
+            default -> throw new IllegalStateException("Expected editor tools page");
+        }
+    }
+
+    private void showPaint(int row) {
+        page = Page.PAINT;
+        focus = row;
+    }
+
+    private int paintCount() {
+        return page == Page.BLOCKS ? palette.size : MapEditor.brushSizes.length;
+    }
+
+    private void inputPaintList(int pressed, int touch) {
+        int count = paintCount();
+        if (count == 0) return;
+        int x = touch & 0xffff, y = touch >>> 16;
+        boolean footer = touch >= 0 && y >= 216;
+        int direction = ((pressed & (right | SelectGesture.R)) != 0 || footer && x >= 240 ? 1 : 0)
+            - ((pressed & (left | SelectGesture.L)) != 0 || footer && x < 80 ? 1 : 0);
+        focus = Math.max(0, Math.min(count - 1, focus + direction * pageSize));
+        focus = Math.floorMod(focus + ((pressed & down) != 0 ? 1 : 0) - ((pressed & up) != 0 ? 1 : 0), count);
+        int first = focus / pageSize * pageSize;
+        int row = (y - 54) / 26;
+        boolean hit = touch >= 0 && x >= 8 && x < 312 && y >= 54
+            && row < pageSize && first + row < count && (y - 54) % 26 < 24;
+        if (hit) focus = first + row;
+        if (!hit && (pressed & a) == 0) return;
+        if (page == Page.BLOCKS) {
+            blockIndex = focus;
+            System.out.println("UPSTREAM_NATIVE_EDITOR_BLOCK block=" + palette.get(blockIndex).name);
+            showPaint(0);
+        } else {
+            editor.brushSize = MapEditor.brushSizes[focus];
+            System.out.println("UPSTREAM_NATIVE_EDITOR_BRUSH radius=" + editor.brushSize);
+            showPaint(1);
         }
     }
 
@@ -137,7 +219,34 @@ final class UpstreamNativeEditorTools {
         return label + "  /  " + Core.bundle.get(enabled ? "on" : "off");
     }
 
+    private void drawPaintList(UpstreamTerrainRenderProbe target) {
+        int first = focus / pageSize * pageSize;
+        int count = paintCount();
+        int end = Math.min(first + pageSize, count);
+        var rows = new ArrayList<String>(end - first);
+        boolean previous = first != 0, next = end < count;
+        if (page == Page.BRUSH) {
+            for (int i = first; i < end; i++) rows.add(Strings.autoFixed(MapEditor.brushSizes[i], 1));
+            target.linkedSession(rows, Core.bundle.get("editor.brush"), "", focus - first, previous, next, "", false);
+            return;
+        }
+        int[] icons = new int[(end - first) * 2];
+        for (int i = first; i < end; i++) {
+            Block block = palette.get(i);
+            rows.add(block.localizedName);
+            int index = (i - first) * 2;
+            icons[index] = block.getContentType().ordinal();
+            icons[index + 1] = block.id;
+        }
+        String title = "Blocks, floors and overlays  " + (first / pageSize + 1) + "/" + ((count - 1) / pageSize + 1);
+        target.linkedSessionIcons(rows, title, focus - first, previous, next, icons);
+    }
+
     void draw(UpstreamTerrainRenderProbe target) {
+        if (page == Page.BLOCKS || page == Page.BRUSH) {
+            drawPaintList(target);
+            return;
+        }
         List<String> rows = switch (page) {
             case TOOLS -> labels;
             case MODES -> {
@@ -157,6 +266,8 @@ final class UpstreamNativeEditorTools {
                 yield teams;
             }
             case ROTATION -> rotations;
+            case PAINT -> List.of("Block  /  " + palette.get(blockIndex).localizedName, brushLabel());
+            default -> throw new IllegalStateException("Expected editor tools page");
         };
         String title = switch (page) {
             case TOOLS -> "Editor tools";
@@ -164,8 +275,11 @@ final class UpstreamNativeEditorTools {
             case OPTIONS -> "Editor options";
             case TEAM -> "Paint team";
             case ROTATION -> "Block rotation";
+            case PAINT -> "Editor paint";
+            default -> throw new IllegalStateException("Expected editor tools page");
         };
-        target.linkedSession(rows, title, "", focus, page == Page.OPTIONS, page == Page.TOOLS, "", false);
+        target.linkedSession(rows, title, "", focus, page == Page.OPTIONS || page == Page.PAINT,
+            page == Page.TOOLS || page == Page.OPTIONS, "", false);
     }
 
     private static String modeLabel(EditorTool tool, int mode) {

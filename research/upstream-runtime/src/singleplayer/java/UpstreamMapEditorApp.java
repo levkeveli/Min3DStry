@@ -36,7 +36,8 @@ final class UpstreamMapEditorApp {
     private final UpstreamNativeEditorSession session;
     private final UpstreamEditorPlaytest.Runner playtestRunner;
     private UpstreamEditorPlaytest playtest;
-    private final UpstreamNativeEditorTools tools = new UpstreamNativeEditorTools(editor);
+    private final Seq<Block> palette = new Seq<>();
+    private final UpstreamNativeEditorTools tools = new UpstreamNativeEditorTools(editor, palette);
     private final IntSeq linePreview = new IntSeq();
     private boolean stylusStroke, buttonLine;
     private final LinkedWorldCamera camera = new LinkedWorldCamera(Vars.tilesize);
@@ -46,7 +47,6 @@ final class UpstreamMapEditorApp {
     private final Runnable renderWorld = this::drawMap;
     private final Runnable renderLegacyWorld = this::drawLegacyMap;
     private final Runnable renderControls = this::drawNativeControls;
-    private final Seq<Block> palette = new Seq<>();
     private UpstreamTerrainDrawProbe.Viewport viewport;
     private int x, y, selected;
     private byte[] label;
@@ -172,7 +172,8 @@ final class UpstreamMapEditorApp {
             } else if (!panel && !stylusStroke && sample.toggleMap()) {
                 overview.open(x * Vars.tilesize, y * Vars.tilesize);
             } else if (tools.open()) {
-                tools.input(sample.pressed(), touch);
+                if (!changed) tools.input(sample.pressed(), touch);
+                selected = tools.blockIndex();
             } else if (session.open()) {
                 var action = session.input(sample.pressed(), touch);
                 switch (action) {
@@ -192,6 +193,7 @@ final class UpstreamMapEditorApp {
             } else if ((pressed & GameplayTabs.ZL) != 0
                 || touch >= 0 && touch >>> 16 >= 216 && (touch & 0xffff) >= 108) {
                 endNativeStroke(false);
+                tools.blockIndex(selected);
                 tools.show();
             } else {
                 applyNativeWorldInput(sample, touch, pointer, now, seconds);
@@ -419,7 +421,7 @@ final class UpstreamMapEditorApp {
                 linePreview.add(1);
             });
             if (linePreview.size > 0) target.linkedDraft(linePreview.items, linePreview.size / 4);
-            String detail = tools.caption() + " / " + palette.get(selected).localizedName;
+            String detail = tools.caption() + " / " + palette.get(selected).localizedName + " / " + tools.brushLabel();
             var bindings = session.bindings();
             var context = UpstreamNativeBindings.Context.EDITOR;
             if (buttonLine) detail = "Line: set end / " + bindings.buttonName(context, 1) + " cancels";
