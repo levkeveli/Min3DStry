@@ -67,7 +67,8 @@ final class UpstreamNativeResearch {
     }
 
     private boolean canResearch() {
-        return detail != null && !Vars.net.client() && !detail.content.unlockedHost() && research.selectable(detail);
+        return detail != null && (!Vars.net.active() || Vars.net.server())
+            && !detail.content.unlockedHost() && research.selectable(detail);
     }
 
     void input(int pressed, int touch) {
@@ -91,7 +92,8 @@ final class UpstreamNativeResearch {
                 if (research.spend(detail)) {
                     var previous = tree.visible.get(selected);
                     tree.refresh();
-                    selected = tree.visible.indexOf(previous, true);
+                    int updated = tree.visible.indexOf(previous, true);
+                    selected = updated >= 0 ? updated : Math.max(0, Math.min(selected, tree.visible.size - 1));
                     changed = true;
                     System.out.println("UPSTREAM_NATIVE_RESEARCH node=" + detail.content.name
                         + " unlocked=" + detail.content.unlockedHost());
@@ -115,6 +117,7 @@ final class UpstreamNativeResearch {
             return;
         }
 
+        if (tree.visible.isEmpty()) return;
         int first = selected / rowsPerPage * rowsPerPage;
         if (page != 0) {
             int nextPage = Mathf.clamp(first / rowsPerPage + page, 0, lastPage(tree.visible.size));
@@ -161,11 +164,13 @@ final class UpstreamNativeResearch {
     Page page() {
         if (detail != null) {
             var rows = detailRows();
+            detailPage = Mathf.clamp(detailPage, 0, lastPage(rows.size()));
             int first = detailPage * rowsPerPage;
             int end = Math.min(first + rowsPerPage, rows.size());
             String title = research.selectable(detail) ? detail.content.localizedName : "???";
             return new Page(rows.subList(first, end), title, -1, first > 0, end < rows.size(), canResearch());
         }
+        if (tree.visible.isEmpty()) return new Page(List.of(), root.localizedName(), -1, false, false, false);
         int first = selected / rowsPerPage * rowsPerPage;
         int end = Math.min(first + rowsPerPage, tree.visible.size);
         var rows = new ArrayList<String>(end - first);

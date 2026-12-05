@@ -14,3 +14,5 @@ The grouped JVM reference also passed after integrating the research menu
 with main at `d73a0171`. It checked the Session entry and return, partial
 contribution across two Serpulo cores, a save request, an empty-stock retry,
 and preserved research focus when opening the Core Database.
+The fixture also verified that a stock client connection cannot spend the
+campaign inventory and that a stock host can contribute from the same panel.
