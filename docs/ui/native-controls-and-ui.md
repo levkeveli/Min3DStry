@@ -243,8 +243,9 @@ After the New 3DS HOME menu or lid sleep, the shared input sampler discards
 the first frame and waits for held buttons, stylus contact and deflected
 sticks to return to neutral. World drops touch capture and cancels any
 pending SELECT gesture. Staged construction remains available for explicit
-confirmation. The editor retains its map and history and clears the pending
-SELECT gesture. On physical New 3DS, hold SELECT when suspending and release
+confirmation. The editor clears the pending SELECT gesture, retains edits
+already applied, and discards an interrupted stylus line preview. On
+physical New 3DS, hold SELECT when suspending and release
 it after resuming. The map should stay closed until the next fresh press
 and release. Repeat while aiming or dragging and check that resumed input
 cannot fire or extend the previous gesture.
