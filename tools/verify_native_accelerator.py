@@ -83,11 +83,13 @@ def execute(args):
             (args.output / "takeoff.png").write_bytes(rpc.screenshot(res_scale=1))
         arrival = sp._wait_for_log(log, emulator, r"UPSTREAM_ACCELERATOR_ARRIVAL planet=\w+ sector=\d+", 350)
         planet, sector_id = re.findall(r"UPSTREAM_ACCELERATOR_ARRIVAL planet=(\w+) sector=(\d+)", arrival)[-1]
-        if arrival.count("UPSTREAM_ACCELERATOR_DEPARTURE ") != 1 or (planet, sector_id) == ("serpulo", "170"):
+        departure = "UPSTREAM_ACCELERATOR_DEPARTURE "
+        if arrival.count(departure) != 1 or (planet, sector_id) == ("serpulo", "170"):
             raise AssertionError("Expected exactly one launch to a different sector")
-        if args.verify_clouds and "UPSTREAM_WEATHER_TEXTURE name=clouds" not in arrival:
+        flight_log = arrival.partition(departure)[2]
+        if args.verify_clouds and "UPSTREAM_WEATHER_TEXTURE name=clouds" not in flight_log:
             raise AssertionError("The stock launch cloud texture was not loaded during the flight")
-        if args.verify_command_budget and "UPSTREAM_LINKED_WORLD_COMMANDS buffer=retired" not in arrival:
+        if args.verify_command_budget and "UPSTREAM_LINKED_WORLD_COMMANDS buffer=retired" not in flight_log:
             raise AssertionError("The launch replay did not exercise retirement of the GPU command buffer")
         sp._wait_for_log(log, emulator, r"(?s)UPSTREAM_ACCELERATOR_ARRIVAL.*?UPSTREAM_SP_READY", 30)
         deadline = time.monotonic() + 12
