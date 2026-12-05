@@ -139,6 +139,13 @@ final class UpstreamLinkedWorldView {
         sessionMenu.notice(text);
     }
 
+    private void interruptWorldContact(boolean touching) {
+        draft.interrupt(touching);
+        schematics.interrupt(touching);
+        command.interrupt(touching);
+        pilotContact.interrupt(touching);
+    }
+
     SelectGesture.Sample input(boolean panel, int touch, long now) {
         if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
@@ -149,7 +156,10 @@ final class UpstreamLinkedWorldView {
         boolean focusChanged = currentFocusEpoch != focusEpoch;
         focusEpoch = currentFocusEpoch;
         boolean touching = (held & stylus) != 0;
-        if (!touching && !focusChanged) {
+        if (focusChanged) {
+            interruptWorldContact(false);
+            touch = -1;
+        } else if (!touching) {
             if (draft.captured()) System.out.println("UPSTREAM_NATIVE_DRAFT release=staged");
             draft.release();
             schematics.release();
@@ -176,12 +186,7 @@ final class UpstreamLinkedWorldView {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
         }
-        if (changed) {
-            draft.interrupt(touching);
-            schematics.interrupt(touching);
-            command.interrupt(touching);
-            pilotContact.interrupt(touching);
-        }
+        if (changed && !focusChanged) interruptWorldContact(touching);
         previousPanel = panel;
         previousMap = mapOpen;
         previousTools = localPanel;

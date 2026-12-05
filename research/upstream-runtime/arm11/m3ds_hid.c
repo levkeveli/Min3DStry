@@ -12,10 +12,10 @@ static void on_focus_event(APT_HookType event, void *param) {
     if (event == APTHOOK_ONSUSPEND || event == APTHOOK_ONSLEEP) focus_interrupted = true;
 }
 
-static circlePosition fresh_stick(circlePosition axes, bool *waiting) {
+static circlePosition fresh_stick(circlePosition axes, bool *waiting, int deadzone) {
     if (!*waiting) return axes;
-    // Wait for a centered stick before accepting another camera or movement input.
-    *waiting = axes.dx * axes.dx + axes.dy * axes.dy > 12 * 12;
+    // Allow changes within the native neutral zone without accepting a held direction.
+    *waiting = axes.dx * axes.dx + axes.dy * axes.dy > deadzone * deadzone;
     return (circlePosition){0, 0};
 }
 
@@ -51,8 +51,8 @@ const M3dsHidFrame *m3ds_hid_sample(void) {
         held_before_focus &= current.held;
         current.held &= ~held_before_focus;
     }
-    current.pad = fresh_stick(current.pad, &wait_for_pad);
-    current.stick = fresh_stick(current.stick, &wait_for_stick);
+    current.pad = fresh_stick(current.pad, &wait_for_pad, 20);
+    current.stick = fresh_stick(current.stick, &wait_for_stick, 15);
     if (current.held & KEY_TOUCH) {
         touchPosition touch;
         hidTouchRead(&touch);
