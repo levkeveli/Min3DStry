@@ -57,7 +57,8 @@ def write_inventory_movie(movie, model, live, native):
                195: sp.KEY_B, 202: sp.KEY_B, 209: sp.KEY_B, 217: sp.KEY_START}
     if live:
         buttons[0] = sp.KEY_X
-        taps.update({224: (280, 225), 231: (160, 112), 239: (240, 130)})
+        # Up wraps from Resume to the final row regardless of optional Session entries.
+        buttons.update({224: 1 << 6, 231: sp.KEY_A, 238: 1 << 4, 245: sp.KEY_A})
     else:
         taps[224] = (160, 86)
     write_movie(movie, model, live=live, taps=taps, buttons=buttons, seconds=251)
