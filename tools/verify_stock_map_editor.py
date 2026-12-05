@@ -230,6 +230,13 @@ def replay(args, model, azahar, config, log):
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
             if args.native_ui:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 35)
+        except (AssertionError, RuntimeError, TimeoutError):
+            if emulator.poll() is None:
+                try:
+                    (output / "editor-failure.png").write_bytes(rpc.screenshot(res_scale=1))
+                except (OSError, RuntimeError, TimeoutError):
+                    pass
+            raise
         finally:
             rpc.close()
             sp._stop_proc(emulator, azahar)
