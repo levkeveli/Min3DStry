@@ -22,6 +22,10 @@ public final class Arm11HidInput {
     @Import(name = "m3ds_hid_released")
     public static native int released();
 
+    /** Changes once when the first HID sample follows an APT suspension or sleep. */
+    @Import(name = "m3ds_hid_focus_epoch")
+    public static native int focusEpoch();
+
     /** Four signed bytes from low to high: Circle Pad X/Y, C-stick X/Y. */
     @Import(name = "m3ds_hid_axes")
     public static native int axes();
