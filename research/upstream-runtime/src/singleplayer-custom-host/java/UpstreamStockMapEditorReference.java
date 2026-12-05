@@ -2,6 +2,9 @@ import arc.files.Fi;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
+import mindustry.editor.EditorTool;
+import mindustry.game.Team;
+import port.input.SelectGesture;
 import mindustry.io.MapIO;
 
 /** Exercise the original editor and the output of its stock map writer. */
@@ -25,6 +28,8 @@ public final class UpstreamStockMapEditorReference {
             editor.stroke(10, 10, Blocks.air, true);
             if (editor.tile(10, 10).block() != Blocks.air) throw new AssertionError("Erase wall");
 
+            verifyNativeTools(editor);
+
             var map = MapIO.createMap(source, true);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
@@ -47,6 +52,109 @@ public final class UpstreamStockMapEditorReference {
             session.shutdown();
         }
     }
+    private static void verifyNativeTools(Arm11MapEditor editor) {
+        editor.beginEdit(32, 32);
+        var menu = new UpstreamNativeEditorTools(editor);
+        menu.show();
+        menu.input(1 << 7, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(150, 112));
+        if (menu.open() || menu.selected() != EditorTool.line || menu.selected().mode != 1) {
+            throw new AssertionError("Controller selects Line and touch selects Orthogonal mode");
+        }
+        editor.beginStroke(menu.selected(), 5, 5, Blocks.sand);
+        editor.moveStroke(9, 7);
+        int[] previewTiles = {0};
+        editor.previewLine((x, y) -> {
+            if (y != 5) throw new AssertionError("Orthogonal preview is horizontal");
+            previewTiles[0]++;
+        });
+        if (previewTiles[0] != 5 || editor.tile(9, 5).floor() != Blocks.stone) {
+            throw new AssertionError("Line is staged without editing tiles");
+        }
+        editor.finishStroke(false);
+        if (editor.canUndo()) throw new AssertionError("Cancel leaves no edit");
+        editor.beginStroke(menu.selected(), 5, 5, Blocks.sand);
+        editor.moveStroke(9, 7);
+        if (!editor.finishStroke(true) || editor.tile(9, 5).floor() != Blocks.sand
+            || editor.tile(9, 7).floor() != Blocks.stone) {
+            throw new AssertionError("Stock Orthogonal Line commits the previewed path");
+        }
+        editor.undo();
+        if (editor.tile(5, 5).floor() != Blocks.stone || editor.tile(9, 5).floor() != Blocks.stone) {
+            throw new AssertionError("A line is one undo step");
+        }
+        editor.redo();
+
+        editor.beginStroke(EditorTool.pencil, 4, 10, Blocks.sand);
+        editor.moveStroke(12, 10);
+        if (!editor.finishStroke(true) || editor.tile(8, 10).floor() != Blocks.sand) {
+            throw new AssertionError("Stock pencil interpolates a gap in touch samples");
+        }
+        editor.undo();
+        if (editor.tile(4, 10).floor() != Blocks.stone || editor.tile(12, 10).floor() != Blocks.stone) {
+            throw new AssertionError("A pencil drag is one undo step");
+        }
+        menu.show();
+        menu.input(0, touch(150, 184));
+        if (menu.selected() != EditorTool.pick) throw new AssertionError("Touch selects Picker");
+        editor.beginStroke(menu.selected(), 5, 5, Blocks.stone);
+        if (editor.finishStroke(true) || editor.pickedBlock() != Blocks.sand) {
+            throw new AssertionError("Stock Picker reads a floor without editing it");
+        }
+
+        editor.beginStroke(EditorTool.fill, 5, 5, Blocks.darksand);
+        if (!editor.finishStroke(true) || editor.tile(5, 5).floor() != Blocks.darksand
+            || editor.tile(9, 5).floor() != Blocks.darksand || editor.tile(5, 6).floor() != Blocks.stone) {
+            throw new AssertionError("Stock Fill changes the contiguous matching floor");
+        }
+        editor.stroke(3, 3, Blocks.oreCopper, false);
+        editor.stroke(3, 3, Blocks.stoneWall, false);
+        menu.show();
+        menu.input(0, touch(150, 106));
+        menu.input(0, touch(150, 80));
+        editor.beginStroke(menu.selected(), 3, 3, Blocks.stone);
+        if (!editor.finishStroke(true) || editor.tile(3, 3).overlay() != Blocks.air
+            || editor.tile(3, 3).block() != Blocks.stoneWall) {
+            throw new AssertionError("Stock Erase Ores removes the overlay and preserves the wall");
+        }
+        menu.show();
+        menu.input(0, touch(150, 158));
+        menu.input(0, touch(150, 80));
+        if (menu.selected() != EditorTool.spray || menu.selected().mode != 0) {
+            throw new AssertionError("Spray exposes its stock Replace mode");
+        }
+        menu.show();
+        menu.input(SelectGesture.R, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(150, 54 + Team.crux.id * 26 + 4));
+        menu.input(1 << 7, -1);
+        menu.input(1, -1);
+        menu.input(0, touch(150, 110));
+        menu.input(2, -1);
+        if (menu.open() || editor.drawTeam != Team.crux || editor.rotation != 2) {
+            throw new AssertionError("Controller and touch select a stock team and rotation");
+        }
+        editor.beginStroke(EditorTool.pencil, 16, 16, Blocks.conveyor);
+        if (!editor.finishStroke(true) || editor.tile(16, 16).team() != Team.crux
+            || editor.tile(16, 16).build.rotation != 2) {
+            throw new AssertionError("Stock Pencil uses the selected team and rotation");
+        }
+        editor.undo();
+        if (editor.tile(16, 16).block() != Blocks.air) {
+            throw new AssertionError("Rotated stock building participates in undo");
+        }
+        editor.redo();
+        var restored = editor.tile(16, 16);
+        if (restored.block() != Blocks.conveyor) {
+            throw new AssertionError("Stock redo restores the placed block: " + restored.block().name);
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_STOCK_REDO team=" + restored.team().name
+            + " rotation=" + restored.build.rotation);
+        EditorTool.line.mode = EditorTool.eraser.mode = EditorTool.spray.mode = -1;
+        System.out.println("UPSTREAM_NATIVE_EDITOR_TOOLS chooser=touch,button line=stock pencil_drag=undo fill=stock picker=stock erase_ores=stock spray_mode=stock team=stock rotation=stock");
+    }
+
     private static void verifyNativeSession(Arm11MapEditor editor) {
         editor.tags.put("author", "");
         var controls = new UpstreamNativeEditorSession(editor);
