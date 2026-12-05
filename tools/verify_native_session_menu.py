@@ -135,6 +135,61 @@ def replay_chat(args):
     print("[PASS] New 3DS native Team chat reached the stock server and canceled composition sent nothing", flush=True)
 
 
+def replay_native_controls(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "controls-fixture")
+    try:
+        stock_command(fixture_server, fixture_log, "save native-controls", r"Saved to .*native-controls\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "controls-fixture/config/saves/native-controls.msav"
+
+    def inspect(log, proc, rpc, output):
+        enabled = r"UPSTREAM_NATIVE_CONTROLS left_handed=true"
+        sp._wait_for_log(log, proc, enabled, 120)
+        time.sleep(1.2)
+        png = rpc.screenshot(res_scale=1)
+        sizes = sp.az.inspect_png(png)
+        if (sizes["width"], sizes["height"]) != (400, 480) or sizes["bottom_distinct_colors"] < 5:
+            raise AssertionError("The Controls page did not render on the lower screen")
+        (output / "native-left-handed-controls.png").write_bytes(png)
+        sp._wait_for_log(log, proc, rf"(?s){enabled}.*?UPSTREAM_NATIVE_SESSION open=true live=true", 90)
+
+    def prepare_stock(server, log):
+        script = (
+            "var faceMotion = {phase: 0, eastX: 0, northY: 0}; "
+            "Events.run(Packages.mindustry.game.EventType.Trigger.update, () => { "
+            "const p=Groups.player.find(boolf(v=>String(v.name)==='Min3DStry ARM11')); "
+            "if (!p || p.dead()) return; "
+            "if (faceMotion.phase===0 && p.x>660 && p.x<780 && Math.abs(p.y-208)<8) { "
+            "faceMotion.eastX=p.x; faceMotion.phase=1; "
+            "} else if (faceMotion.phase===1 && p.y>222 && p.x>=faceMotion.eastX-4) { "
+            "faceMotion.northY=p.y; faceMotion.phase=2; "
+            "} else if (faceMotion.phase===2) { "
+            "faceMotion.northY=Math.max(faceMotion.northY,p.y); "
+            "if (p.y<faceMotion.northY-14) faceMotion.phase=3; "
+            "} }); 'STOCK_LEFT_HANDED_RECORDING';"
+        )
+        stock_command(server, log, "js " + script, "STOCK_LEFT_HANDED_RECORDING")
+
+    def read_stock(server, log):
+        script = (
+            "if (faceMotion.phase!==3) throw 'Expected east, north and south: '+JSON.stringify(faceMotion); "
+            "return 'STOCK_LEFT_HANDED_MOVEMENT east=true north=true south=true';"
+        )
+        stock_command(server, log, "js (()=>{" + script + "})()",
+                      "STOCK_LEFT_HANDED_MOVEMENT east=true north=true south=true")
+
+    buttons = {0: sp.KEY_X, 55: sp.KEY_START, 71: sp.KEY_A, 79: sp.KEY_B, 86: sp.KEY_B,
+               94: sp.KEY_A, 102: sp.KEY_X, 110: sp.KEY_B, 122: sp.KEY_START, 129: sp.KEY_UP, 136: sp.KEY_A}
+    taps = {63: (160, 190), 143: (240, 125)}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=162,
+                        button_durations={94: 0.45, 102: 0.45, 110: 0.45},
+                        verify_input=inspect, prepare_server=prepare_stock, read_stock=read_stock,
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("UPSTREAM_NATIVE_CONTROLS_REPLAY model=new3ds preset=left-handed movement=stock menu=stock", flush=True)
+
+
 def replay_world_processor_name(args):
     fixture_server, fixture_log = stock_session(args, args.output / "processor-fixture")
     setup = (
@@ -281,17 +336,21 @@ def main():
     mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
     mode.add_argument("--native-title-navigation", action="store_true",
                       help="Use the lower-screen titles and keyboard to join a stock server")
+    mode.add_argument("--native-controls", action="store_true", help="Verify the left-handed preset with stock PC")
     mode.add_argument("--world-processor-name", action="store_true", help="Rename a privileged stock world processor")
     args = parser.parse_args()
     if args.server:
         args.server = args.server.resolve()
     if (args.native_chat or args.native_title_address or args.native_title_navigation
-            or args.world_processor_name) and not args.server:
-        parser.error("The chat, title, and processor-name replays require --server")
+            or args.native_controls or args.world_processor_name) and not args.server:
+        parser.error("The chat, title, control, and processor-name replays require --server")
     if args.native_chat:
         replay_chat(args)
     elif args.native_title_address or args.native_title_navigation:
         replay_title_address(args, native_navigation=args.native_title_navigation)
+    elif args.native_controls:
+        args.output.mkdir(parents=True, exist_ok=True)
+        replay_native_controls(args)
     elif args.world_processor_name:
         args.output.mkdir(parents=True, exist_ok=True)
         replay_world_processor_name(args)
