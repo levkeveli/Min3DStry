@@ -538,5 +538,7 @@ Schematics selector opens the existing stock library. Opening details,
 editing favourites and entering a preview never submit construction.
 
 The unified host fixture exercises the button and touch details routes,
-saved favourites, the library selector and the uncommitted queue. The new
-layout awaits a New 3DS replay and physical input verification.
+saved favourites, the library selector and the uncommitted queue. New 3DS
+Azahar reopened Conveyor Details from Favourites during a stock v160.8
+match and opened Schematics with no build submitted. Physical input
+verification is pending. [Exact Build replay](../ui/native-build-details-evidence.md).
