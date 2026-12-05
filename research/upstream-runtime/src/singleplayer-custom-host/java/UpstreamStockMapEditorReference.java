@@ -41,6 +41,7 @@ public final class UpstreamStockMapEditorReference {
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
             editor.stroke(x, y, replacement, false);
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
+            verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -277,6 +278,66 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Stock resize shifts tiles, fills new space and clears history");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_RESIZE_REFERENCE width=66 height=64 shiftY=-2 cancel=ok floor=sand");
+    }
+
+    private static void verifyPlaytest(UpstreamSinglePlayerSession session, Arm11MapEditor editor, Fi directory,
+                                       int x, int y, mindustry.world.Block replacement) throws Exception {
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 87));
+        if (form.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.PREPARE_PLAYTEST) {
+            throw new AssertionError("Touch opens editor playtest");
+        }
+        var scratch = UpstreamEditorPlaytest.snapshot(editor, directory);
+        try (scratch) {
+            var modes = scratch.modes();
+            if (!modes.contains(mindustry.game.Gamemode.sandbox) || modes.contains(mindustry.game.Gamemode.editor)) {
+                throw new AssertionError("Expose stock available playtest modes");
+            }
+            form.choosePlaytestMode(modes);
+            if (form.input(2, -1) != UpstreamNativeEditorSession.Action.CANCEL_PLAYTEST
+                || editor.tile(x, y).floor() != replacement) {
+                throw new AssertionError("Back preserves edits before playtesting");
+            }
+            form.choosePlaytestMode(modes);
+            int sandbox = modes.indexOf(mindustry.game.Gamemode.sandbox);
+            for (int i = 0; i < sandbox; i++) form.input(1 << 7, -1);
+            if (form.input(1, -1) != UpstreamNativeEditorSession.Action.PLAYTEST) {
+                throw new AssertionError("Button selection starts the focused stock mode");
+            }
+            boolean returned = scratch.play((map, mode) -> {
+                if (session.startCustomGame(map, mode) != mindustry.game.Gamemode.sandbox
+                    || !Vars.state.rules.infiniteResources || Vars.player == null || Vars.player.dead()) {
+                    throw new AssertionError("Stock playtest starts an actual world with a player and rules");
+                }
+                var pause = new UpstreamNativeSessionMenu();
+                pause.show(false, false, true, false, true);
+                pause.input(0, touch(160, 111));
+                pause.input(1, -1);
+                if (!pause.open() || pause.takeAction() != null) {
+                    throw new AssertionError("Return to editor defaults to staying in the playtest");
+                }
+                pause.input(0, touch(160, 111));
+                pause.input(0, touch(240, 125));
+                if (pause.open() || pause.takeAction() != UpstreamNativeSessionMenu.Action.RETURN_EDITOR) {
+                    throw new AssertionError("Explicit return exits the isolated gameplay session");
+                }
+                var tile = Vars.world.tile(x, y);
+                tile.setBlock(Blocks.copperWall);
+                Vars.player.clearUnit();
+                Vars.logic.reset();
+                return true;
+            }, form.playtestMode());
+            if (!returned) throw new AssertionError("Expected to return from the playtest");
+            scratch.restore(editor);
+            if (editor.tile(x, y).floor() != replacement || editor.tile(x, y).block() == Blocks.copperWall) {
+                throw new AssertionError("Gameplay changes must leave the editor draft intact");
+            }
+        }
+        if (java.util.Arrays.stream(directory.list()).anyMatch(file -> file.name().startsWith("editor-playtest-"))) {
+            throw new AssertionError("Playtest did not remove its isolated snapshot");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PLAYTEST_REFERENCE mode=sandbox player=stock draft=restored snapshot=cleaned");
     }
 
     private static int touch(int x, int y) {

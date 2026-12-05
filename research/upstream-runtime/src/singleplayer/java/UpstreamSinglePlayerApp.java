@@ -83,7 +83,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
+    private UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
@@ -102,6 +102,7 @@ public final class UpstreamSinglePlayerApp {
     private Fi campaignSlot;
     private boolean pickerExitRequested;
     private boolean returnToTitleRequested;
+    private boolean editorPlaytesting, returnToEditorRequested;
     private int draws;
     private long previousVisualFrame;
     private float frameSeconds = 1f / 60f;
@@ -248,7 +249,8 @@ public final class UpstreamSinglePlayerApp {
                 if (editorRequested) {
                     var source = !titleRequested && args.length >= 2 ? new Fi(args[1]) : mapDir.child("editor-map.msav");
                     var output = !titleRequested && args.length >= 3 ? new Fi(args[2]) : null;
-                    var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi());
+                    var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi(),
+                        linkedView == null ? null : this::runEditorPlaytest);
                     editor.open();
                     loadInterfaceGraphics(atlas);
                     editor.run(viewport);
@@ -372,7 +374,38 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void returnToTitle() {
-        Vars.player.clearUnit();
+        resetAfterWorld();
+        System.out.println("UPSTREAM_TITLE_RETURN");
+    }
+
+    private boolean runEditorPlaytest(Map map, Gamemode requested) throws IOException {
+        var editorView = linkedView;
+        linkedView = UpstreamLinkedWorldView.activate(false);
+        if (linkedView == null) {
+            linkedView = editorView;
+            throw new IOException("Native editor playtest is unavailable");
+        }
+        linkedView.editorPlaytest();
+        editorPlaytesting = true;
+        returnToEditorRequested = false;
+        try {
+            Gamemode mode = session.startCustomGame(map, requested);
+            resetWorldInput();
+            weatherLayers.load();
+            reportWeather();
+            uploadMinimap();
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_START mode=" + mode.name());
+            runMainLoop(map.file);
+            return returnToEditorRequested;
+        } finally {
+            linkedView = editorView;
+            nativePauseOwned = editorPlaytesting = false;
+            resetAfterWorld();
+        }
+    }
+
+    private void resetAfterWorld() {
+        if (Vars.player != null) Vars.player.clearUnit();
         resetWorldInput();
         pauseAxis = 0;
         previousVisualFrame = 0;
@@ -381,7 +414,6 @@ public final class UpstreamSinglePlayerApp {
         audio.leaveWorld();
         Vars.logic.reset();
         session.application().runPosted();
-        System.out.println("UPSTREAM_TITLE_RETURN");
     }
 
     private void prepareSession(Fi mapDir, String bundleTag, Settings settings) {
@@ -1734,6 +1766,10 @@ public final class UpstreamSinglePlayerApp {
                             returnToTitleRequested = true;
                             return false;
                         }
+                        case RETURN_EDITOR -> {
+                            returnToEditorRequested = true;
+                            return false;
+                        }
                         default -> {}
                     }
                 }
@@ -1962,7 +1998,7 @@ public final class UpstreamSinglePlayerApp {
             }
 
             unit = session.ensurePlayerSpawn();
-            sessionHooks.tick();
+            if (!editorPlaytesting) sessionHooks.tick();
             updateTelemetry(unit, input);
             render(unit);
             Thread.yield();

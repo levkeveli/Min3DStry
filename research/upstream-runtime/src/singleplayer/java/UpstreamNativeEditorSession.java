@@ -1,12 +1,13 @@
 import java.util.List;
 
 import mindustry.editor.Arm11MapEditor;
+import mindustry.game.Gamemode;
 
 /** Bottom-screen session actions for the stock map editor. */
 final class UpstreamNativeEditorSession {
-    enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, EXIT }
+    enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, PREPARE_PLAYTEST, CANCEL_PLAYTEST, PLAYTEST, EXIT }
 
-    private enum Page { MENU, METADATA, RESIZE }
+    private enum Page { MENU, METADATA, RESIZE, PLAYTEST }
 
     record Resize(int width, int height, int shiftX, int shiftY) {
         boolean canApply(Arm11MapEditor editor) {
@@ -21,14 +22,21 @@ final class UpstreamNativeEditorSession {
     private static final String[] resizeFields = {"Width", "Height", "Shift X", "Shift Y"};
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final Arm11MapEditor editor;
+    private final boolean playtestingAvailable;
     private final int[] resizeValues = new int[resizeFields.length];
     private Page page = Page.MENU;
     private boolean open, dirty, confirming, confirmFocus;
     private int focus;
     private String notice = "";
+    private List<Gamemode> playtestModes = List.of();
 
     UpstreamNativeEditorSession(Arm11MapEditor editor) {
+        this(editor, false);
+    }
+
+    UpstreamNativeEditorSession(Arm11MapEditor editor, boolean playtestingAvailable) {
         this.editor = editor;
+        this.playtestingAvailable = playtestingAvailable;
     }
 
     void show() {
@@ -46,6 +54,24 @@ final class UpstreamNativeEditorSession {
         notice = "Map exported";
     }
     void exportFailed() { notice = "Could not export map"; }
+
+    void choosePlaytestMode(List<Gamemode> modes) {
+        playtestModes = modes;
+        page = Page.PLAYTEST;
+        focus = 0;
+    }
+
+    Gamemode playtestMode() {
+        return playtestModes.get(focus);
+    }
+
+    void playtestFinished(String message) {
+        page = Page.MENU;
+        open = false;
+        playtestModes = List.of();
+        focus = 0;
+        notice = message;
+    }
     String caption(String tool) {
         if (!notice.isEmpty()) return notice;
         return (dirty ? "Unsaved map  /  " : "Map editor  /  ") + tool;
@@ -76,6 +102,12 @@ final class UpstreamNativeEditorSession {
         if (back) {
             notice = "";
             switch (page) {
+                case PLAYTEST -> {
+                    page = Page.METADATA;
+                    focus = 4;
+                    playtestModes = List.of();
+                    return Action.CANCEL_PLAYTEST;
+                }
                 case RESIZE -> {
                     page = Page.METADATA;
                     focus = 3;
@@ -90,8 +122,9 @@ final class UpstreamNativeEditorSession {
         }
         int count = switch (page) {
             case MENU -> 6;
-            case METADATA -> 4;
+            case METADATA -> playtestingAvailable ? 5 : 4;
             case RESIZE -> 5;
+            case PLAYTEST -> playtestModes.size();
         };
         focus = Math.floorMod(focus + ((pressed & down) != 0 ? 1 : 0) - ((pressed & up) != 0 ? 1 : 0), count);
         int row = (y - 54) / 26;
@@ -99,6 +132,7 @@ final class UpstreamNativeEditorSession {
         if (hit) focus = row;
         if (!hit && (pressed & a) == 0) return Action.NONE;
         notice = "";
+        if (page == Page.PLAYTEST) return Action.PLAYTEST;
         if (page == Page.RESIZE) {
             if (focus < resizeFields.length) editResize(focus);
             else if (resize().canApply(editor)) return Action.RESIZE;
@@ -114,6 +148,7 @@ final class UpstreamNativeEditorSession {
                     focus = 0;
                     resetResizeFields();
                 }
+                case 4 -> { return Action.PREPARE_PLAYTEST; }
             }
             return Action.NONE;
         }
@@ -194,19 +229,24 @@ final class UpstreamNativeEditorSession {
         }
         var rows = switch (page) {
             case MENU -> List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
-            case METADATA -> List.of(label("Name", "name"), label("Description", "description"),
-                label("Author", "author"), "Resize map");
+            case METADATA -> playtestingAvailable
+                ? List.of(label("Name", "name"), label("Description", "description"),
+                    label("Author", "author"), "Resize map", "Playtest")
+                : List.of(label("Name", "name"), label("Description", "description"), label("Author", "author"), "Resize map");
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
+            case PLAYTEST -> playtestModes.stream().map(mode -> "Play " + mode).toList();
         };
         String heading = switch (page) {
             case MENU -> "Map editor";
             case METADATA -> "Map metadata";
             case RESIZE -> "Resize map";
+            case PLAYTEST -> "Editor playtest / Choose mode";
         };
         int enabled = switch (page) {
             case MENU -> 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
-            case METADATA -> 15;
+            case METADATA -> playtestingAvailable ? 31 : 15;
             case RESIZE -> resize().canApply(editor) ? 31 : 15;
+            case PLAYTEST -> -1;
         };
         String message = page == Page.RESIZE && notice.isEmpty() ? "Applying clears undo / redo" : notice;
         target.linkedSession(rows, heading, message, focus, false, false,
