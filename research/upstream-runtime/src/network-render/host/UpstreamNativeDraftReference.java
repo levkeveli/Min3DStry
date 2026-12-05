@@ -105,6 +105,7 @@ public final class UpstreamNativeDraftReference {
         verifyCommandSelectionBackend();
         verifyNativeWaves();
         verifyNativeAlerts();
+        verifyNativeTitleMenu();
     }
 
     private static void verifyNativeAlerts() {
@@ -257,6 +258,39 @@ public final class UpstreamNativeDraftReference {
             state.set(originalGameState);
         }
         System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
+    }
+
+    private static void verifyNativeTitleMenu() {
+        var labels = new String[]{"Play", "Database", "Editor", "Settings", "Mods", "Quit", "Server 1", "Server 2"};
+        var menu = new UpstreamNativeTitleMenu(new String[0], labels, 6);
+        require(menu.previousPage() && !menu.nextPage() && menu.focusOnPage() == 0 && menu.action() == 6,
+            "Restoring the highlighted title option opens its page");
+        require(menu.touch(touch(160, 90)) == 7, "A title tap chooses the touched row, regardless of D-pad focus");
+        require(menu.touch(touch(48, 224)) == UpstreamNativeTitleMenu.noAction && menu.action() == 0,
+            "The paging footer cannot activate an option");
+        menu.move(-1);
+        require(menu.action() == 7 && menu.previousPage(), "D-pad wraps through all actions and pages");
+        require(menu.touch(touch(160, 223)) == UpstreamNativeTitleMenu.back,
+            "The bottom Back footer returns to the caller");
+        require(menu.touch(touch(160, 78)) == UpstreamNativeTitleMenu.noAction,
+            "A gap between title rows cannot activate either row");
+        var warning = new UpstreamNativeTitleMenu(new String[]{"Read this line\n".repeat(7)},
+            new String[]{"Delete", "Back"}, 1);
+        require(warning.focusOnPage() == -1 && warning.enabledRows() == 0
+                && warning.touch(touch(160, 66)) == UpstreamNativeTitleMenu.noAction
+                && warning.action() == UpstreamNativeTitleMenu.noAction,
+            "Read-only warnings cannot activate an off-page action");
+        warning.turnPage(1);
+        require(warning.action() == 1 && warning.enabledRows() == 12,
+            "Paging past the warning preserves the original Back focus");
+        var address = "1234567890".repeat(7);
+        var wrapped = new UpstreamNativeTitleMenu(new String[0], new String[]{address, "Back"}, 0);
+        require(String.join("", wrapped.labels().subList(0, 3)).equals(address)
+                && wrapped.touch(touch(160, 111)) == 0,
+            "Long addresses retain their labels and every wrapped fragment selects the same action");
+        wrapped.move(1);
+        require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
+        System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
     }
 
     private static void verifyQueue() {
