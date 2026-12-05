@@ -1,5 +1,7 @@
 #include "m3ds_hid.h"
 
+#include <stddef.h>
+
 static M3dsHidFrame current;
 static int32_t last_touch = -1;
 static aptHookCookie focus_hook;
