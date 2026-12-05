@@ -217,12 +217,27 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_NAMED_SAVE_KEYBOARD cancel=ok empty=protected dispatch=once live=protected");
     }
 
+    private static final class FixtureSettings extends arc.Settings implements AutoCloseable {
+        @Override
+        public void close() throws java.io.IOException {
+            // The stock settings writer saves timestamped backups on its executor.
+            executor.shutdown();
+            try {
+                if (!executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new java.io.IOException("Timed out while writing fixture settings backups");
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new java.io.IOException("Interrupted while writing fixture settings backups", interrupted);
+            }
+        }
+    }
+
     private static void verifyNativeSessionSettings() throws java.io.IOException {
         final int a = 1, b = 2, right = 1 << 4, l = 1 << 9;
         var previous = Core.settings;
         var folder = java.nio.file.Files.createTempDirectory("min3dstry-stock-session-settings-");
-        try {
-            var settings = new arc.Settings();
+        try (var settings = new FixtureSettings()) {
             settings.setDataDirectory(new Fi(folder.toFile()));
             settings.load();
             Core.settings = settings;
@@ -810,8 +825,8 @@ public final class UpstreamNativeDraftReference {
 
         var previous = arc.Core.settings;
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-native-controls-");
-        try {
-            arc.Core.settings = new arc.Settings();
+        try (var settings = new FixtureSettings()) {
+            arc.Core.settings = settings;
             arc.Core.settings.setDataDirectory(new Fi(temp.toFile()));
             arc.Core.settings.load();
             var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
@@ -969,8 +984,8 @@ public final class UpstreamNativeDraftReference {
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
         var unit = Vars.player.unit();
         int plans = unit.plans().size;
-        try {
-            Core.settings = new arc.Settings();
+        try (var settings = new FixtureSettings()) {
+            Core.settings = settings;
             Core.settings.setDataDirectory(new Fi(temp.toFile()));
             Core.settings.load();
             var build = new UpstreamNativeBuildTab();
