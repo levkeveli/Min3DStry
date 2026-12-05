@@ -30,7 +30,11 @@ active tool, current block, zoom and labelled editor actions.
 | --- | --- |
 | D-pad / C-stick | Move the tile cursor / pan the camera |
 | L / R | Previous / next stock block |
-| SELECT + L / R | Step the editor zoom down / up |
+| SELECT + L / R, or on-screen minus / plus | Step the current editor view zoom down / up |
+| SELECT | Toggle the editor overview |
+| Editor overview View / A | Centre the editor camera on the selected tile in Free mode |
+| Editor overview Back / B | Return to the existing editor camera |
+| Follow / Reset 1x | Follow the editor cursor / restore 1x canvas magnification |
 | A / B | Apply the active tool / normal eraser or cancel a staged line |
 | ZL / Tools | Select a stock tool and mode |
 | R / Next in the tool selector | Open Paint options for stock team and rotation |
@@ -91,6 +95,22 @@ verification and the remaining editor workflows are tracked separately.
 Use `--native-tools` to choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
+Use `--native-overview` to replay independent zoom, View and Reset 1x in the
+same run. The [New 3DS overview build](https://github.com/levkeveli/Min3DStry/actions/runs/47430352856)
+logged opening the overview at its independent 1× zoom while the canvas was
+at 0.5×. Zooming the overview changed it to 1.5×. View centred the canvas on
+(81, 128) at 0.5×, and Reset returned the canvas to 1×. The tested ROM's
+SHA-256 was `7749FFBFEA3E76B1A0A391F43EE3D340018A118809DB0C22CBA1099253B49339`.
+That ROM still had the Undo regression described below. The combined editor
+ROM records the corrected native Undo and Redo.
+
+A focused replay on the same ROM opened the overview with a controller
+line staged. View kept the canvas at 0.5×. The next overview visit restored
+the map's 1.5× zoom and Back left the staged line intact. It applied once
+when A was pressed on the canvas, and the Reset control returned to 1×.
+
+![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
+
 The [New 3DS editor-tools build](https://github.com/levkeveli/Min3DStry/actions/runs/47424046965)
 used revision `0d3cb85510adbb9aa55916e094d2541b77f50c1a` and ROM SHA-256
 `ee6ff91fa105a214502bbae9ad73e5e4fa963b8737a11add7f11561441ae349c`. The
@@ -120,8 +140,15 @@ used revision `7b894c8f` with ROM SHA-256
 `E2E307689BDD4474EFDA6ABDE5FB345840E634928A8575361FA3F0988D750D93`.
 In New 3DS Azahar, Undo read Ice ID 74 at (75, 125) and restored the tile.
 Redo read Crater Stone ID 34 at the same position and restored the edit.
+The same replay kept the staged line through two overview visits, returned
+to 1× with Reset, accepted a new author, and canceled an unsaved-changes
+discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
+and confirmed the author, the horizontal line from (75, 125) to (80, 125),
+and the original floor at the off-axis endpoint (80, 128). The input map
+remained unchanged. Physical verification remains pending.
 
 The grouped JVM editor reference also passed on main at `d73a0171`
 with these changes applied. It exercised the stock modes, pencil drag
-and undo, and reopened the exported Glacier map at its original 150×250
+and undo, independent overview zoom, and a staged line surviving overview
+navigation. It reopened the exported Glacier map at its original 150×250
 dimensions.

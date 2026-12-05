@@ -4,6 +4,7 @@ import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
 import mindustry.game.Team;
+import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
 
@@ -29,6 +30,7 @@ public final class UpstreamStockMapEditorReference {
             if (editor.tile(10, 10).block() != Blocks.air) throw new AssertionError("Erase wall");
 
             verifyNativeTools(editor);
+            verifyEditorOverview(editor);
 
             var map = MapIO.createMap(source, true);
             editor.beginEdit(map);
@@ -153,6 +155,45 @@ public final class UpstreamStockMapEditorReference {
             + " rotation=" + restored.build.rotation);
         EditorTool.line.mode = EditorTool.eraser.mode = EditorTool.spray.mode = -1;
         System.out.println("UPSTREAM_NATIVE_EDITOR_TOOLS chooser=touch,button line=stock pencil_drag=undo fill=stock picker=stock erase_ores=stock spray_mode=stock team=stock rotation=stock");
+    }
+
+    private static void verifyEditorOverview(Arm11MapEditor editor) {
+        var camera = new LinkedWorldCamera(Vars.tilesize);
+        camera.restoreZoom(0.5f);
+        camera.followPlayer(15 * Vars.tilesize, 16 * Vars.tilesize);
+        var before = camera.snapshot();
+        var overview = UpstreamLinkedMap.editorOverview();
+        overview.open(15 * Vars.tilesize, 16 * Vars.tilesize);
+
+        var zoom = new SelectGesture.Sample(SelectGesture.R, SelectGesture.R, 0, false, false);
+        overview.input(zoom, -1, 0, camera, () -> 0);
+        if (overview.zoomFactor() != 1.5f || !before.equals(camera.snapshot())) {
+            throw new AssertionError("Editor overview zoom preserves the canvas camera");
+        }
+
+        var editTool = EditorTool.line;
+        editor.beginStroke(editTool, 3, 3, Blocks.sand);
+        editor.moveStroke(5, 5);
+        var view = new SelectGesture.Sample(1, 1, 0, false, false);
+        overview.input(new SelectGesture.Sample(1 << 4, 1 << 4, 0, false, false), -1, 0, camera, () -> 0);
+        var shown = overview.input(view, -1, 0, camera, () -> 0);
+        if (overview.open() || shown == null || shown.x() != 16 || shown.y() != 16
+            || camera.following() || camera.zoom() != 0.5f || editor.tile(5, 5).floor() != Blocks.darksand) {
+            throw new AssertionError("Overview View moves the editor camera without committing the staged line");
+        }
+        int[] staged = {0};
+        editor.previewLine((x, y) -> staged[0]++);
+        if (staged[0] != 3) throw new AssertionError("The staged line stays in tile coordinates");
+        editor.finishStroke(false);
+        overview.open(shown.x() * Vars.tilesize, shown.y() * Vars.tilesize);
+        if (overview.zoomFactor() != 1.5f) throw new AssertionError("Editor overview retains its independent zoom");
+        final var back = new SelectGesture.Sample(2, 2, 0, false, false);
+        final var centered = camera.snapshot();
+        overview.input(back, -1, 0, camera, () -> 0);
+        if (overview.open() || !centered.equals(camera.snapshot())) {
+            throw new AssertionError("Back keeps the editor canvas at its previous center and magnification");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_OVERVIEW zoom=independent view=free back=preserved line=staged");
     }
 
     private static void verifyNativeSession(Arm11MapEditor editor) {
