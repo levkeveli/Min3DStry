@@ -9,10 +9,25 @@ import tempfile
 import time
 
 from campaign_settings_fixture import stock_console
-from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
+
+
+def capture_editor_keyboard(rpc, destination, timeout):
+    # Sample the inside of all ten top-row key cells, in native stacked mode.
+    keys = tuple((42 + 32 * column, 306) for column in range(10))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        screenshot = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(screenshot, keys)
+        if (colors["width"], colors["height"]) == (400, 480) and all(
+            pixel == (38, 45, 52) for pixel in colors["samples"].values()
+        ):
+            destination.write_bytes(screenshot)
+            return
+        time.sleep(0.3)
+    raise AssertionError("The editor keyboard did not appear on the bottom screen")
 
 
 def compare_stock(args, exported, x, y, original, replacement):
@@ -62,6 +77,7 @@ def verify_picker(proc, rpc, log, output):
         time.sleep(0.15)
     sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=(?!Glacier-SD\.msav )[^\r\n]+\.msav width=[1-9]\d*", 65)
     sp._wait_for_log(log, proc, r"UPSTREAM_TITLE_RETURN\b", 75)
+    sp._wait_for_log(log, proc, r"(?s)UPSTREAM_TITLE_RETURN\b.*?UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 85)
     sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=Glacier-SD\.msav width=150 height=250", 100)
     paint = r"UPSTREAM_EDITOR_STROKE action=pencil x=75 y=125 floor=(?!ice\b)([\w-]+)"
     report = sp._wait_for_log(log, proc, paint, 30)
@@ -75,26 +91,25 @@ def replay(args, model, azahar, config, log):
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
-    source = root / "maps/imports/Glacier-SD.msav" if args.native_picker else root / "editor-map.msav"
+    source = root / "maps/imports/Glacier-SD.msav" if args.native_ui or args.native_picker else root / "editor-map.msav"
     source.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.map, source)
     movie = output / "editor.ctm"
     if args.native_picker:
         (root / "native-view.txt").touch()
         write_movie(movie, model, seconds=230,
-                    buttons={35: sp.KEY_DOWN, 42: sp.KEY_DOWN, 50: sp.KEY_A, 110: sp.KEY_START,
-                             125: sp.KEY_DOWN, 132: sp.KEY_DOWN, 139: sp.KEY_A, 179: sp.KEY_A,
-                             194: sp.KEY_START},
-                    taps={80: (160, 112), 117: (160, 190), 148: (160, 86), 155: (160, 86),
-                          162: (160, 86), 201: (160, 112), 211: (160, 190)})
+                    buttons={110: sp.KEY_START, 179: sp.KEY_A, 194: sp.KEY_START},
+                    taps={50: (160, 118), 80: (160, 112), 117: (160, 190), 139: (160, 118),
+                          148: (160, 86), 155: (160, 86), 162: (160, 86), 201: (160, 112),
+                          211: (160, 190)})
     elif args.native_ui:
         (root / "native-view.txt").touch()
-        write_movie(movie, model, seconds=174,
-                    buttons={0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X,
-                             83: sp.KEY_Y, 95: sp.KEY_START, 128: sp.KEY_B, 143: sp.KEY_A},
-                    button_durations={0: 24},
-                    taps={101: (160, 86), 106: (160, 112), 114: (75, 80), 121: (260, 224),
-                          136: (160, 190), 152: (160, 112), 164: (160, 190)})
+        write_movie(movie, model, seconds=228,
+                    buttons={94: 1 << 8, 103: sp.KEY_A, 119: sp.KEY_X, 133: sp.KEY_Y,
+                             145: sp.KEY_START, 178: sp.KEY_B, 193: sp.KEY_A},
+                    taps={34: (160, 118), 58: (160, 86), 65: (160, 86), 72: (160, 86),
+                          151: (160, 86), 156: (160, 112), 164: (75, 80), 171: (260, 224),
+                          186: (160, 190), 202: (160, 112), 214: (160, 190)})
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -113,6 +128,8 @@ def replay(args, model, azahar, config, log):
                           encoding="utf-8")
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         try:
+            if args.native_ui or args.native_picker:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
             if args.native_picker:
                 replacement = verify_picker(emulator, rpc, log, output)
                 if source.read_bytes() != args.map.read_bytes():
@@ -120,7 +137,8 @@ def replay(args, model, azahar, config, log):
                 compare_stock(args, root / "maps/Edited-1.msav", 75, 125, "ice", replacement)
                 print(f"[PASS] {model}: bundled map, nested SD map, title return and stock export", flush=True)
                 return
-            sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
+            sp._wait_for_log(log, emulator,
+                             rf"UPSTREAM_EDITOR_OPEN source={re.escape(source.name)} width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
             undo = sp._wait_for_log(log, emulator,
@@ -129,9 +147,7 @@ def replay(args, model, azahar, config, log):
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
             (output / "edited.png").write_bytes(rpc.screenshot())
             if args.native_ui:
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
-                capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false", 30)
+                capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -165,12 +181,12 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     mode.add_argument("--native-picker", action="store_true", help="Open bundled and SD maps through the title")
-    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
