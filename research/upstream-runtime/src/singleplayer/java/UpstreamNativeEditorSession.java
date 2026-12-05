@@ -7,7 +7,7 @@ import mindustry.game.Gamemode;
 final class UpstreamNativeEditorSession {
     enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, PREPARE_PLAYTEST, CANCEL_PLAYTEST, PLAYTEST, EXIT }
 
-    private enum Page { MENU, METADATA, RESIZE, PLAYTEST }
+    private enum Page { MENU, METADATA, MAP_SETTINGS, RESIZE, PLAYTEST }
 
     record Resize(int width, int height, int shiftX, int shiftY) {
         boolean canApply(Arm11MapEditor editor) {
@@ -23,6 +23,7 @@ final class UpstreamNativeEditorSession {
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final Arm11MapEditor editor;
     private final UpstreamNativeEditorWaves waves;
+    private final UpstreamNativeEditorRules rules;
     private final boolean playtestingAvailable;
     private final int[] resizeValues = new int[resizeFields.length];
     private Page page = Page.MENU;
@@ -38,6 +39,7 @@ final class UpstreamNativeEditorSession {
     UpstreamNativeEditorSession(Arm11MapEditor editor, boolean playtestingAvailable) {
         this.editor = editor;
         waves = new UpstreamNativeEditorWaves(editor, this::changed);
+        rules = new UpstreamNativeEditorRules(editor, this::changed);
         this.playtestingAvailable = playtestingAvailable;
     }
 
@@ -80,6 +82,10 @@ final class UpstreamNativeEditorSession {
     }
 
     Action input(int pressed, int touch) {
+        if (rules.open()) {
+            rules.input(pressed, touch);
+            return Action.NONE;
+        }
         if (waves.open()) {
             waves.input(pressed, touch);
             return Action.NONE;
@@ -122,13 +128,30 @@ final class UpstreamNativeEditorSession {
                     page = Page.MENU;
                     focus = 1;
                 }
+                case MAP_SETTINGS -> {
+                    page = Page.METADATA;
+                    focus = 5;
+                }
                 case MENU -> open = false;
             }
+            return Action.NONE;
+        }
+        if (page == Page.METADATA && ((pressed & right) != 0 || touch >= 0 && y >= 216 && x >= 240)) {
+            page = Page.MAP_SETTINGS;
+            focus = 0;
+            notice = "";
+            return Action.NONE;
+        }
+        if (page == Page.MAP_SETTINGS && ((pressed & left) != 0 || touch >= 0 && y >= 216 && x < 80)) {
+            page = Page.METADATA;
+            focus = 5;
+            notice = "";
             return Action.NONE;
         }
         int count = switch (page) {
             case MENU -> 6;
             case METADATA -> 6;
+            case MAP_SETTINGS -> 1;
             case RESIZE -> 5;
             case PLAYTEST -> playtestModes.size();
         };
@@ -139,6 +162,10 @@ final class UpstreamNativeEditorSession {
         if (!hit && (pressed & a) == 0) return Action.NONE;
         notice = "";
         if (page == Page.PLAYTEST) return Action.PLAYTEST;
+        if (page == Page.MAP_SETTINGS) {
+            if (!rules.show()) notice = "Could not read map rules";
+            return Action.NONE;
+        }
         if (page == Page.RESIZE) {
             if (focus < resizeFields.length) editResize(focus);
             else if (resize().canApply(editor)) return Action.RESIZE;
@@ -234,6 +261,10 @@ final class UpstreamNativeEditorSession {
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (rules.open()) {
+            rules.draw(target);
+            return;
+        }
         if (waves.open()) {
             waves.draw(target);
             return;
@@ -246,23 +277,26 @@ final class UpstreamNativeEditorSession {
             case MENU -> List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
             case METADATA -> List.of(label("Name", "name"), label("Description", "description"), label("Author", "author"),
                 "Resize map", playtestingAvailable ? "Playtest" : "Playtest unavailable", "Map waves");
+            case MAP_SETTINGS -> List.of("Map rules");
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
             case PLAYTEST -> playtestModes.stream().map(mode -> "Play " + mode).toList();
         };
         String heading = switch (page) {
             case MENU -> "Map editor";
             case METADATA -> "Map metadata";
+            case MAP_SETTINGS -> "Map settings";
             case RESIZE -> "Resize map";
             case PLAYTEST -> "Editor playtest / Choose mode";
         };
         int enabled = switch (page) {
             case MENU -> 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
             case METADATA -> playtestingAvailable ? 63 : 47;
+            case MAP_SETTINGS -> 1;
             case RESIZE -> resize().canApply(editor) ? 31 : 15;
             case PLAYTEST -> -1;
         };
         String message = page == Page.RESIZE && notice.isEmpty() ? "Applying clears undo / redo" : notice;
-        target.linkedSession(rows, heading, message, focus, false, false,
+        target.linkedSession(rows, heading, message, focus, page == Page.MAP_SETTINGS, page == Page.METADATA,
             confirming ? "Exit and discard unsaved edits?" : "", confirmFocus, enabled);
     }
 
