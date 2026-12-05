@@ -1487,7 +1487,7 @@ public final class UpstreamSinglePlayerApp {
                 int row = chooseCampaignRow(planet.localizedName, visible.size() + firstSector,
                     visible.isEmpty() ? 0 : selected + firstSector,
                     index -> index == 0 ? Core.bundle.get("planets", "Planets")
-                        : index < firstSector ? Core.bundle.get("planet", "Planet Map")
+                        : index < firstSector ? Core.bundle.get("planetmap")
                         : campaignSlotLabel(visible.get(index - firstSector)));
                 if (row < 0) return null;
                 if (row == 0) {
@@ -1512,9 +1512,25 @@ public final class UpstreamSinglePlayerApp {
             if (slot.origin == null || slot.origin == slot.sector) {
                 String action = Core.bundle.get(slot.origin == null ? "sectors.resume" : "sectors.launch");
                 String name = Strings.stripColors(slot.sector.name() + "  /  " + slot.sector.displayThreat());
-                if (chooseCampaignRow(name, 2, 1,
-                        index -> index == 0 ? action : Core.bundle.get("back")) == 0) {
-                    return new CampaignGame(slot, null);
+                var actions = new ArrayList<>(List.of(action, Core.bundle.get("back")));
+                if (slot.sector.hasBase()) actions.add(Core.bundle.get("sector.abandon"));
+                int selection = chooseCampaignRow(name, actions.size(), 1, actions::get);
+                if (selection == 0) return new CampaignGame(slot, null);
+                if (selection == 2) {
+                    String warning = Core.bundle.get("sector.abandon.confirm").replace('\n', ' ');
+                    var choices = List.of(Core.bundle.get("sector.abandon"), Core.bundle.get("cancel"));
+                    System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON_CONFIRM sector=" + focused.id);
+                    if (chooseCampaignRow(warning, choices.size(), 1, choices::get) == 0) {
+                        boolean wasActive = slot.sector.isBeingPlayed();
+                        if (UpstreamSinglePlayerSession.abandonCampaignSector(slot.sector)) {
+                            System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON planet=" + planet.name
+                                + " sector=" + focused.id + " current=" + wasActive);
+                            if (wasActive) return null;
+                            var updated = session.campaignSlots(session.sectorSaves(), active);
+                            slots.clear();
+                            slots.addAll(updated);
+                        }
+                    }
                 }
             } else {
                 var loadout = chooseNativeLaunch(slot);

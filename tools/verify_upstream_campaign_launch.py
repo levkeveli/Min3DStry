@@ -81,7 +81,7 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
     sd = (output / "virtual-sd" / prefix).resolve()
     sp.stage_direct_startup(sd)
     root = sd / "3ds/min3dstry"
-    root.mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=True)
     saves = root / "saves"
     settings = root / "settings.bin"
     override = root / "campaign-select.txt"
@@ -94,13 +94,13 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
     row = int((departure / "campaign-select.txt").read_text()) if in_game else None
     if native_picker:
         buttons = {0: 1 << 8, 60: sp.KEY_START, 68: sp.KEY_RIGHT, 75: sp.KEY_A,
-                   89: sp.KEY_B, 96: sp.KEY_B, 105: sp.KEY_START, 113: sp.KEY_RIGHT, 121: sp.KEY_A,
-                   132: sp.KEY_DOWN, 140: sp.KEY_A, 550: sp.KEY_START, 559: sp.KEY_UP, 566: sp.KEY_A}
-        taps = {82: (160, 112), 208: (160, 64), 216: (160, 64), 574: (242, 125)}
+                   96: sp.KEY_B, 103: sp.KEY_B, 115: sp.KEY_START, 123: sp.KEY_RIGHT, 131: sp.KEY_A,
+                   142: sp.KEY_DOWN, 150: sp.KEY_A, 560: sp.KEY_START, 569: sp.KEY_UP, 576: sp.KEY_A}
+        taps = {82: (160, 112), 89: (160, 118), 218: (160, 64), 226: (160, 64), 584: (242, 125)}
         if manual_cargo:
-            taps.update({149: (160, 144), 160: (160, 169), 170: (160, 92), 180: (160, 64), 198: (160, 64)})
-            buttons[190] = sp.KEY_B
-        write_movie(replay, model, taps=taps, buttons=buttons, seconds=594, button_durations={0: 24})
+            taps.update({159: (160, 144), 170: (160, 169), 180: (160, 92), 190: (160, 64), 208: (160, 64)})
+            buttons[200] = sp.KEY_B
+        write_movie(replay, model, taps=taps, buttons=buttons, seconds=604, button_durations={0: 24})
     else:
         write_replay(replay, model, planet, manual_cargo, row)
     staged_saves = []
@@ -132,8 +132,11 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             if native_picker:
                 opened = r"UPSTREAM_CAMPAIGN_WORLD_MENU sector=170\b"
                 inspect = r"UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector=170\b"
+                confirm = r"UPSTREAM_NATIVE_CAMPAIGN_ABANDON_CONFIRM sector=170\b"
                 resumed = r"UPSTREAM_CAMPAIGN_WORLD_RESUME sector=170\b"
-                sp._wait_for_log(log, proc, rf"(?s){opened}.*?{inspect}.*?{resumed}.*?{opened}", 170)
+                canceled = sp._wait_for_log(log, proc, rf"(?s){opened}.*?{inspect}.*?{confirm}.*?{resumed}.*?{opened}", 175)
+                if "UPSTREAM_NATIVE_CAMPAIGN_ABANDON " in canceled:
+                    raise AssertionError("Canceling abandonment damaged the origin")
                 chosen = rf"UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector={sector_id}\b"
                 sp._wait_for_log(log, proc, chosen, 60)
                 time.sleep(1)

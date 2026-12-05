@@ -640,6 +640,12 @@ cargo. Returning from the launch confirmation keeps the selection and
 does not spend resources. The existing campaign save and world generation
 paths consume the confirmed stock loadout.
 
+An established base offers Abandon in its sector details. Cancel is
+selected on the confirmation. Confirming for an inactive base clears its
+stored resources and production using the stock sector information.
+Confirming for the active base returns to the world and schedules stock
+core destruction after the menu closes.
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,
