@@ -30,6 +30,7 @@ int32_t m3ds_terrain_draw_logic_display(int32_t id, int32_t revision, int32_t wi
 int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float width, float height,
                                        float u, float v, float u2, float v2,
                                        int32_t tint, int32_t mix, int32_t blend_mode);
+int32_t m3ds_terrain_linear_free_bytes(void);
 void m3ds_terrain_finish_terrain(void);
 int32_t m3ds_terrain_end(void);
 int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float height, int32_t tile_size);
@@ -38,6 +39,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
 void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available,
                                         int32_t command_menu);
 void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping);
+void m3ds_terrain_linked_editor_footer(const char *caption, float zoom);
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits);
 void m3ds_terrain_linked_canvas_editor(const uint32_t *pixels, int32_t size, const uint32_t *palette,
     int32_t color_count, int32_t x, int32_t y, int32_t color, int32_t tool, int32_t grid, int32_t dirty, const char *title);
@@ -46,7 +48,9 @@ void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count);
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
                                       int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page, int32_t copy_allowed);
 void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count);
-void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t resources, int32_t page, int32_t pages,
+void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, const char *heading, float zoom);
+void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t count);
+void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page, int32_t pages,
                                     float zoom);
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
                                    int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,
@@ -54,6 +58,8 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows);
+void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
+                                  int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser);
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
                                    const char *requirements, int32_t page, int32_t pages, float zoom);
 void m3ds_terrain_minimap_upload(const uint8_t *pixels, int32_t width, int32_t height, int32_t fullscreen);

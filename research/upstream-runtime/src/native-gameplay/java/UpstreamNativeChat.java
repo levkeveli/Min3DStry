@@ -120,9 +120,13 @@ final class UpstreamNativeChat {
             "", false);
     }
 
-    private static List<String> wrap(String message) {
+    static List<String> wrap(String message) {
         var lines = new ArrayList<String>();
-        for (String line : message.split("\\R", -1)) {
+        // TeaVM's regex engine does not support \\R.
+        String normalized = message.replace("\r\n", "\n").replace('\r', '\n')
+            .replace('\u000b', '\n').replace('\f', '\n').replace('\u0085', '\n')
+            .replace('\u2028', '\n').replace('\u2029', '\n');
+        for (String line : normalized.split("\n", -1)) {
             int start = 0;
             while (start < line.length()) {
                 int count = Character.codePointCount(line, start, line.length());

@@ -75,6 +75,7 @@ public final class UpstreamRenderedNetworkProbe {
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
     private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(true);
     private final Runnable drawLinkedControls = this::drawLinkedControls;
+    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
     private final IntSet reportedConveyors = new IntSet();
     private final IntSet reportedEnemies = new IntSet();
     private final IntSet goneEnemies = new IntSet();
@@ -231,11 +232,10 @@ public final class UpstreamRenderedNetworkProbe {
         }
         if (overlayOwned || linkedView.blocksGameplay()) return new UpstreamLiveNetworkProbe.FrameInput(0, -1);
         input &= ~(3 << 26);
-        if ((routed.held() & SelectGesture.L) == 0) input &= ~(1 << 21);
-        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~(1 << 18);
+        if ((routed.held() & SelectGesture.L) == 0) input &= ~UpstreamLiveNetworkProbe.L_HELD;
+        if ((routed.pressed() & SelectGesture.R) == 0) input &= ~UpstreamLiveNetworkProbe.R_PRESSED;
         if (!panel) {
-            input = (input & ~0xfffff) | linkedView.movementAxes();
-            input &= ~((1 << 20) | (1 << 22)); // Linked view owns X and Y.
+            input = UpstreamLiveNetworkProbe.linkedWorldInput(input, linkedView.movementAxes(), linkedView.leftHandedControls());
             touch = -1;
         }
         return new UpstreamLiveNetworkProbe.FrameInput(input, touch, panel ? PilotCommand.IDLE : linkedView.pilotCommand());
@@ -352,7 +352,8 @@ public final class UpstreamRenderedNetworkProbe {
             Arm11Audio.updateCamera(centerX, centerY, view.width(), view.height());
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
+                linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }
