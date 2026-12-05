@@ -3,7 +3,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BiFunction;
 
 import arc.files.Fi;
 
@@ -19,7 +18,7 @@ final class UpstreamNativeFilePicker {
     private static final int rowsPerPage = 6;
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private final Fi root;
-    private final BiFunction<String, Integer, String> editor;
+    private final UpstreamNativeTextEntry.Editor editor;
     private final List<Fi> parents = new ArrayList<>();
     private final List<Entry> children = new ArrayList<>();
     private Fi directory, overwrite;
@@ -28,7 +27,7 @@ final class UpstreamNativeFilePicker {
     private String extension, suggested, notice;
     private int focused;
 
-    UpstreamNativeFilePicker(Fi root, BiFunction<String, Integer, String> editor) {
+    UpstreamNativeFilePicker(Fi root, UpstreamNativeTextEntry.Editor editor) {
         this.root = root;
         this.editor = editor;
     }
@@ -147,15 +146,15 @@ final class UpstreamNativeFilePicker {
         }
         if (saving) {
             if (row == 0) {
-                String name = editor.apply(suggested, 120);
-                if (name == null) return;
-                name = name.trim();
-                if (!validName(name)) {
-                    notice = "Enter a file name without a directory";
-                    return;
-                }
-                suggested = name.toLowerCase(Locale.ROOT).endsWith("." + extension) ? name : name + "." + extension;
-                selectFile(directory.child(suggested));
+                editor.request("Save file as", suggested, 120, false, result -> {
+                    String name = result.trim();
+                    if (!validName(name)) {
+                        notice = "Enter a file name without a directory";
+                        return;
+                    }
+                    suggested = name.toLowerCase(Locale.ROOT).endsWith("." + extension) ? name : name + "." + extension;
+                    selectFile(directory.child(suggested));
+                });
                 return;
             }
             row--;

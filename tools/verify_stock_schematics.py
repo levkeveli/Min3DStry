@@ -52,12 +52,33 @@ PLACE = 1 << 0
 NATIVE_TAPS = {55: (278, 12), 69: (160, 112), 76: (160, 58), 90: (208, 152),
                113: (160, 164), 120: (240, 125)}
 NATIVE_BUTTONS = {0: sp.KEY_X, 62: sp.KEY_Y, 83: 1 << 9, 97: sp.KEY_A, 105: sp.KEY_START}
+COPY_SETUP = """
+    const team = Vars.state.rules.defaultTeam;
+    const source = Vars.world.tile(84, 24), sorter = Vars.world.tile(85, 24), receiver = Vars.world.tile(86, 24);
+    [source, sorter, receiver].forEach(tile => tile.setFloor(Blocks.stone));
+    source.setBlock(Blocks.itemBridge, team);
+    sorter.setBlock(Blocks.sorter, team);
+    receiver.setBlock(Blocks.itemBridge, team);
+    source.build.configureAny(new Packages.arc.math.geom.Point2(2, 0));
+    sorter.build.configureAny(Items.lead);
+    if (source.build.link !== receiver.pos()) throw new Error("Stock fixture bridge link is missing");
+    return "STOCK_SCHEMATIC_CAPTURE_READY";
+"""
+# The stock pads are two tiles apart at 16 bottom-screen pixels per tile.
+COPY_TAPS = {62: (280, 228), 69: (80, 110), 78: (208, 152), 80: (240, 152),
+             96: (160, 86), 110: (160, 112), 117: (16, 152), 124: (260, 224),
+             173: (240, 125)}
+COPY_BUTTONS = {0: sp.KEY_X, 55: sp.KEY_Y, 89: sp.KEY_A, 103: sp.KEY_B, 131: sp.KEY_B,
+                138: sp.KEY_B, 145: sp.KEY_B, 152: sp.KEY_START, 159: sp.KEY_UP, 166: sp.KEY_A}
 
 
-def create_fixture(args, output):
+def create_fixture(args, output, *, capture_fixture=False):
     server, log = stock_session(args, output)
     try:
         stock_command(server, log, "js (() => { " + SETUP + " })()", "STOCK_SCHEMATIC_FIXTURE_READY")
+        if capture_fixture:
+            stock_command(server, log, "js (() => { " + " ".join(COPY_SETUP.splitlines()) + " })()",
+                          "STOCK_SCHEMATIC_CAPTURE_READY")
         stock_command(server, log, "save schematic", r"Saved to .*schematic\.msav")
     finally:
         stop(server)
@@ -114,6 +135,35 @@ def read_stock_clipboard(server, log, clipboard):
         'return "STOCK_SCHEMATIC_CLIPBOARD_RESULT tiles=3 metadata=ok";'
     )
     stock_command(server, log, "js (() => { " + code + " })()", "STOCK_SCHEMATIC_CLIPBOARD_RESULT tiles=3 metadata=ok")
+
+
+def verify_native_copy(log, proc, rpc, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATIC_COPY", 110)
+    copied = sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATIC_CAPTURE width=3 height=1 blocks=3", 50)
+    if "UPSTREAM_NATIVE_SCHEMATIC_SAVE" in copied or "UPSTREAM_NATIVE_SCHEMATIC_SUBMIT" in copied:
+        raise AssertionError("Copy must remain staged before Save or Place")
+    time.sleep(0.4)
+    (output / "native-copy-review.png").write_bytes(rpc.screenshot(res_scale=1))
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATIC_SAVE file=Schematic-1\.msch", 55)
+
+
+def read_stock_capture(server, log, captured):
+    path = json.dumps(captured.resolve().as_posix())
+    code = """
+        const file = new Packages.arc.files.Fi(PATH);
+        const s = Packages.mindustry.game.Schematics.read(file);
+        const tiles = s.tiles;
+        const a = tiles.find(tile => tile.x === 0 && tile.y === 0);
+        const b = tiles.find(tile => tile.x === 1 && tile.y === 0);
+        const c = tiles.find(tile => tile.x === 2 && tile.y === 0);
+        if (s.width !== 3 || s.height !== 1 || tiles.size !== 3 || String(s.name()) !== "a"
+            || a.block !== Blocks.itemBridge || a.config.x !== 2 || a.config.y !== 0
+            || b.block !== Blocks.sorter || b.config !== Items.lead || c.block !== Blocks.itemBridge)
+            throw new Error("The saved stock capture changed the layout or configuration");
+        return "STOCK_SCHEMATIC_CAPTURE_REOPENED";
+    """
+    script = " ".join(code.replace("PATH", path).splitlines())
+    stock_command(server, log, "js (() => { " + script + " })()", "STOCK_SCHEMATIC_CAPTURE_REOPENED")
 
 
 def read_stock_export(server, log, original, exported):
@@ -183,7 +233,9 @@ def main():
     parser.add_argument("--model", choices=("new3ds",), action="append")
     parser.add_argument("--port", type=int, default=16656)
     parser.add_argument("--live", action="store_true")
-    parser.add_argument("--native-live", action="store_true", help="Place from the native Build library on stock Java")
+    native = parser.add_mutually_exclusive_group()
+    native.add_argument("--native-live", action="store_true", help="Place from the native Build library on stock Java")
+    native.add_argument("--native-copy", action="store_true", help="Capture stock buildings through the native stylus workflow")
     parser.add_argument("--clipboard", action="store_true",
                         help="Round-trip stock clipboard text from the build picker and title library")
     args = parser.parse_args()
@@ -192,9 +244,17 @@ def main():
         fixture = args.fixture_dir / "config/saves/schematic.msav"
         schematic = args.fixture_dir / "factory.msch"
     else:
-        fixture, schematic = create_fixture(args, args.output / "stock-fixture")
+        fixture, schematic = create_fixture(args, args.output / "stock-fixture", capture_fixture=args.native_copy)
     original_clipboard = schematic.with_name("clipboard.txt")
     for model in args.model or ("new3ds",):
+        if args.native_copy:
+            output = args.output / model / "live"
+            captured = output / "sdmc/3ds/min3dstry/schematics/Schematic-1.msch"
+            replay(args, model, fixture, True, taps=COPY_TAPS, buttons=COPY_BUTTONS, movie_seconds=190,
+                   verify_input=verify_native_copy, read_stock=lambda server, log: read_stock_capture(server, log, captured),
+                   prepare_sd=lambda app: (app / "native-view.txt").touch(), live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+            print(f"[PASS] {model}: stock Java reopened the schematic captured with the native stylus", flush=True)
+            continue
         if args.native_live:
             def prepare_native(app):
                 (app / "native-view.txt").touch()

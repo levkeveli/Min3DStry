@@ -89,8 +89,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false,
-        UpstreamTerrainRenderProbe::editProcessorText);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
@@ -843,6 +842,39 @@ public final class UpstreamSinglePlayerApp {
 
     boolean titleExitRequested() {
         return pickerExitRequested;
+    }
+
+    boolean usesNativeUi() {
+        return linkedView != null;
+    }
+
+    String editTitleText(String title, String original, int limit) {
+        var keyboard = new UpstreamNativeTextEntry();
+        var result = new String[1];
+        var view = new LinkedWorldCamera.View(0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
+        keyboard.request(title, original, limit, false, accepted -> result[0] = accepted);
+        port.input.Arm11HidInput.poll();
+        while (keyboard.open()) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            if (port.input.Arm11HidInput.poll() < 0) {
+                keyboard.dismiss();
+                requestTitleExit();
+                return null;
+            }
+            int pressed = port.input.Arm11HidInput.pressed();
+            int touchscreen = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+            keyboard.input(pressed, touchscreen);
+            if (!keyboard.open()) break;
+            target.beginLinked(view);
+            try {
+                target.beginLinkedBottom();
+                target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+            } finally {
+                target.end();
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+        return result[0];
     }
 
     void showTitleStatus(String message) {
