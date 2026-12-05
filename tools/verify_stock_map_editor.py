@@ -107,10 +107,12 @@ def verify_world_processors(args, proc, rpc, log, output, root):
             const map = Packages.mindustry.io.MapIO.createMap(file, true);
             Packages.mindustry.io.SaveIO.load(map.file);
             const tile = Vars.world.tile(0, 0);
-            if (map.width !== 200 || map.height !== 200 || tile.block() !== Blocks.worldProcessor)
+            if (map.width !== 200 || map.height !== 200 || String(tile.block().name) !== 'world-processor')
                 throw 'PC did not reopen the new map with the stock processor';
             const build = tile.build;
-            if (String(build.tag) !== '3' || build.iconTag != {icon}
+            const savedIcon = String(build.iconTag);
+            const iconCode = savedIcon.length === 1 ? savedIcon.charCodeAt(0) : Number(savedIcon);
+            if (String(build.tag) !== '3' || iconCode !== {icon}
                 || String(build.code) !== 'set value 7\\nend')
                 throw 'Name, icon or program differs after PC readback: ' + build.tag + ' ' + build.iconTag;
             return 'STOCK_EDITOR_PROCESSORS_REOPENED';
@@ -118,6 +120,7 @@ def verify_world_processors(args, proc, rpc, log, output, root):
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_PROCESSORS_REOPENED")
     print(f"[PASS] New 3DS World Processors name, icon {icon}, program and canceled delete reopened in stock Java",
           flush=True)
+
 
 def verify_picker(proc, rpc, log, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_PICKER bundled=[1-9]\d*", 95)
