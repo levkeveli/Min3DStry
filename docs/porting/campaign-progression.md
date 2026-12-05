@@ -705,8 +705,14 @@ cancel, a stale source sector, and select/confirm restrictions for joined
 clients. A confirmed request leaves cargo untouched until the runtime
 accepts it.
 
-Connecting the picker to Inspect and driving the timed launch and sector
-transition are tracked in [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
+The campaign landing path uses the stock core loadout and prepared cargo. It
+records the destination as its own origin, as desktop `Control.playSector`
+does for Accelerator launches. The campaign JVM reference verifies landing
+with seven coal and a Core Nucleus, both on a fresh numbered Serpulo sector
+and when retrying a lost base. It also verifies rejection of an occupied sector.
+
+Connecting Inspect and the timed takeoff to this landing path is tracked
+in [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 
 ## Remaining campaign verification
 

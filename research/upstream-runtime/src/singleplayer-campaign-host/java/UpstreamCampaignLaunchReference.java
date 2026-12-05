@@ -17,6 +17,7 @@ import mindustry.game.Schematics;
 import mindustry.io.SaveIO;
 import mindustry.type.ItemSeq;
 import mindustry.type.Sector;
+import mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild;
 
 /** Launch original preset and generated campaign sectors through the offline session. */
 public final class UpstreamCampaignLaunchReference {
@@ -215,8 +216,39 @@ public final class UpstreamCampaignLaunchReference {
                 throw new AssertionError("Confirmed active abandonment must destroy the stock core");
             }
             System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON stock_active=ok stock_inactive=ok");
+            session.start(null, origin, "campaign", zero);
+            var accelerator = (AcceleratorBuild)Blocks.interplanetaryAccelerator.newBuilding();
+            var acceleratorCargo = new ItemSeq();
+            acceleratorCargo.add(Items.coal, 7);
+            try {
+                session.landAccelerator(accelerator, target, acceleratorCargo);
+                throw new AssertionError("Accelerator must reject occupied destinations");
+            } catch (IOException expected) {
+                if (Vars.state.rules.sector != zero || !target.hasBase()) throw expected;
+            }
+            var unvisited = launchSlots.stream().map(slot -> slot.sector)
+                .filter(sector -> sector != target && sector.preset == null && !sector.hasEnemyBase()
+                    && sector.planet.generator.allowAcceleratorLanding(sector))
+                .findFirst().orElseThrow();
+            verifyAcceleratorLanding(session, accelerator, unvisited, acceleratorCargo);
+            if (!UpstreamSinglePlayerSession.abandonCampaignSector(target)) {
+                throw new AssertionError("The existing destination must have a recorded loss before retry");
+            }
+            verifyAcceleratorLanding(session, accelerator, target, acceleratorCargo);
+            System.out.println("UPSTREAM_ACCELERATOR_LANDING new=ok retry=ok occupied=blocked cargo=7");
         } finally {
             session.shutdown();
+        }
+    }
+
+    private static void verifyAcceleratorLanding(UpstreamSinglePlayerSession session, AcceleratorBuild accelerator,
+                                                 Sector sector, ItemSeq cargo) throws IOException {
+        var file = session.landAccelerator(accelerator, sector, cargo);
+        var core = Vars.state.rules.defaultTeam.core();
+        if (Vars.state.rules.sector != sector || sector.info.origin != sector || sector.info.destination != sector
+                || core == null || core.block != Blocks.coreNucleus || core.items.get(Items.coal) != 7
+                || !SaveIO.isSaveValid(file) || SaveIO.getMeta(file).rules.sector != sector) {
+            throw new AssertionError("Accelerator landing did not preserve stock loadout, cargo and sector metadata");
         }
     }
 }
