@@ -14,7 +14,12 @@ used revision `193eb9a741983349c01ba7b418bb8e95823b43fd` and ROM SHA-256
 The client selected two Daggers, queued a move to tile (75, 29), and set a
 ground factory's rally point. The unmodified Mindustry v160.8 server
 verified both Daggers moved north and the factory rally was set at world
-coordinates (688, 192) before disconnect. Use
-`tools/verify_stock_command_orders.py --native-live` to reproduce.
+coordinates (688, 192) before disconnect. Reproduce on New 3DS Azahar with the
+verified ROM and the unmodified v160.8 server JAR.
+
+```sh
+python3 tools/verify_stock_command_orders.py --native-live \
+  --rom upstream-probe.3dsx --server server-release.jar --output command-evidence
+```
 
 ![Two Daggers selected with the Command destination on the New 3DS bottom screen](evidence/native-command/live-command-destination.png)
