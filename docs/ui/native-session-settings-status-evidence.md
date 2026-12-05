@@ -1,8 +1,15 @@
 # Native Session settings, Waves and Alerts
 
-The offline Glacier replay used Azahar in New Nintendo 3DS mode and the [ARM11 build at runtime revision 82d62bc3](https://github.com/levkeveli/Min3DStry/actions/runs/47401148292). Its ROM SHA-256 was 802395e81c4c93f9bae05cdee9d64f39f84a81828bbeae4112fbe3f366c8c4af.
+The [first offline Glacier replay](https://github.com/levkeveli/Min3DStry/actions/runs/47401148292)
+used Azahar in New Nintendo 3DS mode and runtime revision `82d62bc3`
+with ROM SHA-256 `802395e81c4c93f9bae05cdee9d64f39f84a81828bbeae4112fbe3f366c8c4af`.
+The grouped build below repeated this workflow on the current Session stack.
 
-The replay changed Music Volume to 50 percent by stylus, returned to the Session menu, and resumed the game. Status opened Waves and sent the next wave using the stock offline action. The same input sequence opened the bottom-screen Alerts history and displayed the guardian warning. The unmodified v160.8 PC server created and reopened the fixture with manual waves enabled and the guardian at spawn index 5.
+The replay changed Music Volume to 50 percent by stylus and resumed the
+game. Status opened Waves and sent the next wave using the stock offline
+action. It opened Alerts and displayed the guardian warning in the lower
+screen's history. Stock v160.8 created the manual-waves Glacier fixture
+and reopened the exported client settings with `musicvol=50`.
 
 | Music Volume | Guardian alert history |
 | --- | --- |
