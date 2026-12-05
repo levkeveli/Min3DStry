@@ -36,6 +36,16 @@ TAPS = {
     62: (120, 200), 68: (248, 168),
 }
 QUEUE_ORDER = 1 << 8
+NATIVE_TAPS = {
+    62: (280, 228), 69: (80, 146), 104: (160, 58), 111: (160, 112), 118: (160, 58),
+    125: (64, 72), 140: (112, 184), 161: (160, 58), 168: (160, 86), 175: (240, 152),
+    202: (160, 164), 209: (240, 125),
+}
+NATIVE_BUTTONS = {
+    0: sp.KEY_X, 55: sp.KEY_Y, 76: sp.KEY_X, 83: sp.KEY_RIGHT, 90: sp.KEY_DOWN, 97: sp.KEY_A,
+    100: 1 << 5,
+    132: sp.KEY_A, 147: sp.KEY_A, 154: sp.KEY_X, 182: sp.KEY_A, 188: sp.KEY_B, 195: sp.KEY_START,
+}
 
 
 def create_fixture(args, output):
@@ -57,6 +67,13 @@ def verify_commands(log, proc, rpc, output):
     (output / "selected-daggers.png").write_bytes(rpc.screenshot())
     sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_ORDER kind=move units=2 queued=true x=608\.0 y=232\.0", 45)
     sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_RALLY buildings=1 x=688\.0 y=192\.0", 55)
+
+
+def verify_native_commands(log, proc, rpc, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_COMMAND open=true", 110)
+    sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_ORDER kind=move units=2 queued=true x=600\.0 y=232\.0", 90)
+    (output / "native-command-destination.png").write_bytes(rpc.screenshot())
+    sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_RALLY buildings=1 x=688\.0 y=192\.0", 80)
 
 
 def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
@@ -138,15 +155,23 @@ def main():
     parser.add_argument("--java", default="java")
     parser.add_argument("--rom", type=Path, required=True)
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", choices=("new3ds",), action="append")
     parser.add_argument("--port", type=int, default=16628)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--native-live", action="store_true", help="Use the native World Command workflow on stock Java")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     fixture = args.fixture or create_fixture(args, args.output / "stock-fixture")
     for model in args.model or ("new3ds",):
+        if args.native_live:
+            replay(args, model, fixture, True, taps=NATIVE_TAPS, buttons=NATIVE_BUTTONS,
+                   verify_input=verify_native_commands, prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                   live_ready=r"UPSTREAM_LINKED_WORLD_READY", movie_seconds=220)
+            print(f"UPSTREAM_NATIVE_COMMAND_REPLAY model={model} live=True daggers=2 rally=ok", flush=True)
+            continue
         replay(args, model, fixture, False, buttons={50: QUEUE_ORDER, 84: sp.KEY_SELECT, 94: sp.KEY_START})
         print(f"UPSTREAM_STOCK_COMMANDS model={model} live=False daggers=2 rally=ok", flush=True)
         if args.live:

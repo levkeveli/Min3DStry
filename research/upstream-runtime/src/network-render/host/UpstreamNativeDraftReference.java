@@ -85,6 +85,7 @@ public final class UpstreamNativeDraftReference {
         verifyInspectDetails();
         verifyNativeLogic();
         verifyNativeSchematics();
+        verifyCommandSelectionBackend();
     }
 
     private static void verifyQueue() {
@@ -1113,6 +1114,85 @@ public final class UpstreamNativeDraftReference {
         library.input(1, -1);
         require(library.takePlacementEntry() && Vars.player.unit().plans().isEmpty(),
             "A opens World with the focused schematic preview and does not submit it");
+    }
+
+    private static void verifyCommandSelectionBackend() {
+        var team = Vars.player.team();
+        var first = mindustry.content.UnitTypes.dagger.create(team);
+        var second = mindustry.content.UnitTypes.dagger.create(team);
+        var enemy = mindustry.content.UnitTypes.dagger.create(Vars.state.rules.waveTeam);
+        first.set(600f, 216f);
+        second.set(616f, 216f);
+        enemy.set(608f, 216f);
+        first.add();
+        second.add();
+        enemy.add();
+        try {
+            var command = new UpstreamCommandOrders();
+            require(command.selectEntity(75, 27, UpstreamCommandOrders.Selection.REPLACE)
+                && command.unitCount() == 1, "Select an individual real commandable unit");
+            command.selectArea(76, 26, 77, 28, UpstreamCommandOrders.Selection.ADD);
+            require(command.unitCount() == 2, "Add units in the original rectangle excluding opponents");
+            var group = command.saveGroup();
+            command.selectEntity(75, 27, UpstreamCommandOrders.Selection.REMOVE);
+            require(command.unitCount() == 1, "Remove an entity from the real selection");
+            command.recallGroup(group);
+            require(command.unitCount() == 2, "Recall the saved unit identities");
+            require(command.issueAt(86, 24, null, false) && first.command().targetPos != null && second.command().targetPos != null,
+                "Only confirming a location issues the stock move call");
+            command.toggleQueue();
+            require(command.issueAt(85, 25, null, false) && first.command().commandQueue.size == 1,
+                "Queued stock move retains the first destination");
+            require(command.cancelOrders() && first.command().targetPos == null && first.command().commandQueue.isEmpty(),
+                "Stock stop clears the current order and queue");
+            var tool = new UpstreamNativeCommand();
+            tool.enter();
+            tool.showMenu();
+            tool.input(0, touch(160, 164), null);
+            tool.primary(75, 27);
+            tool.extend(77, 27);
+            require(tool.staged() && first.command().targetPos == null, "First command rectangle corner is uncommitted");
+            tool.primary(77, 27);
+            require(!tool.staged() && first.command().targetPos == null, "Selecting allies never sends an order");
+            tool.showMenu();
+            tool.input(0, touch(160, 60), null);
+            tool.input(1, -1, null);
+            require(tool.staged() && first.command().targetPos == null, "Confirm destination is an explicit World step");
+            tool.back();
+            require(!tool.staged() && first.command().targetPos == null, "Back discards the staged destination");
+            tool.showMenu();
+            tool.input(1, -1, null);
+            tool.input(1, -1, null);
+            tool.primary(86, 24);
+            require(!tool.staged() && first.command().targetPos != null && second.command().targetPos != null,
+                "Confirming from World dispatches to both real selected units");
+            second.remove();
+            command.recallGroup(group);
+            require(command.unitCount() == 1, "Ignore removed units when recalling a saved control group");
+            var factory = Vars.world.tile(78, 22);
+            factory.setBlock(Blocks.groundFactory, team);
+            try {
+                require(command.selectEntity(78, 22, UpstreamCommandOrders.Selection.ADD)
+                    && command.buildingCount() == 1, "The same native selection can include a stock factory");
+                var factoryGroup = command.saveGroup();
+                command.clearSelection();
+                command.recallGroup(factoryGroup);
+                require(command.buildingCount() == 1 && command.unitCount() == 1,
+                    "Group recall resolves a factory identity within the current map");
+                var previous = first.command().targetPos.cpy();
+                require(command.issueAt(84, 25, null, true), "Confirm the rally location");
+                var rally = ((mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild)factory.build).commandPos;
+                require(rally != null && rally.x == 672f && rally.y == 200f && previous.equals(first.command().targetPos),
+                    "Factory rally leaves the unit order alone");
+            } finally {
+                factory.setBlock(Blocks.air);
+            }
+            System.out.println("UPSTREAM_NATIVE_COMMAND_BACKEND selection=stock group=live queue=stock stop=stock rally=stock");
+        } finally {
+            first.remove();
+            second.remove();
+            enemy.remove();
+        }
     }
 
     private static void verifyCameraMenu() {

@@ -12,7 +12,6 @@ import mindustry.input.InputHandler;
 /** Touch rows for the command and stance choices in upstream PlacementFragment. */
 final class UpstreamCommandMenu {
     private final Seq<MappableContent> rows = new Seq<>();
-    private final Seq<UnitStance> eligibleStances = new Seq<>();
     private final int[] iconIds = new int[UpstreamBuildMenu.ROWS];
     private boolean open, stances;
     private int page;
@@ -20,7 +19,17 @@ final class UpstreamCommandMenu {
 
     void open(Seq<Unit> units, boolean showStances) {
         rows.clear();
+        rows.addAll(choices(units, showStances));
         stances = showStances;
+        if (rows.isEmpty()) return;
+        page = 0;
+        refresh();
+        open = true;
+    }
+
+    static Seq<MappableContent> choices(Seq<Unit> units, boolean showStances) {
+        var rows = new Seq<MappableContent>();
+        var eligibleStances = new Seq<UnitStance>();
         if (showStances && !units.isEmpty()) rows.add(UnitStance.stop);
         if (showStances) {
             for (Unit unit : units) {
@@ -34,14 +43,12 @@ final class UpstreamCommandMenu {
             for (var type : Vars.content.units()) {
                 if (!units.contains(unit -> unit.type() == type)) continue;
                 for (var command : type.commands) {
-                    if (!rows.contains(command, true)) rows.add(command);
+                    if (!rows.contains(command, true) && units.contains(unit -> unit.type() == type
+                        && type.allowCommand(unit, command))) rows.add(command);
                 }
             }
         }
-        if (rows.isEmpty()) return;
-        page = 0;
-        refresh();
-        open = true;
+        return rows;
     }
 
     void tap(Seq<Unit> units, int x, int y) {
@@ -64,7 +71,7 @@ final class UpstreamCommandMenu {
         }
     }
 
-    private void choose(Seq<Unit> units, MappableContent entry) {
+    static void choose(Seq<Unit> units, MappableContent entry) {
         if (Vars.player.dead() || Vars.state.isPaused()) return;
         var ids = new IntSeq();
         if (entry instanceof UnitCommand command) {
@@ -105,7 +112,7 @@ final class UpstreamCommandMenu {
         labels = text.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static boolean active(Seq<Unit> units, MappableContent entry) {
+    static boolean active(Seq<Unit> units, MappableContent entry) {
         if (entry instanceof UnitStance stance) {
             if (stance == UnitStance.stop) return false;
             // PlacementFragment copies each controller's stance bits over the previous unit's bits.
