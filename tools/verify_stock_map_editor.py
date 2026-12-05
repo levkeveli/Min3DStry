@@ -391,15 +391,9 @@ def replay(args, model, azahar, config, log):
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         line_end = None
         try:
-            if args.native_ui or args.native_picker or args.native_world_processors:
+            if args.native_ui or args.native_picker or args.native_world_processors or args.native_display:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
-            if args.native_display:
-        write_movie(movie, model, seconds=164,
-                    buttons={130: sp.KEY_B, 142: sp.KEY_SELECT | (1 << 8), 151: sp.KEY_START},
-                    taps={34: (160, 118), 58: (160, 86), 65: (160, 86), 72: (160, 86),
-                          94: (160, 225), 100: (280, 225), 106: (150, 110), 112: (150, 136),
-                          118: (150, 162), 124: (150, 188), 158: (150, 190)})
-    elif args.native_world_processors:
+            if args.native_world_processors:
                 verify_world_processors(args, emulator, rpc, log, output, root)
                 return
             if args.native_picker:
