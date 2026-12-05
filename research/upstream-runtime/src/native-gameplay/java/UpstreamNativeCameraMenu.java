@@ -27,8 +27,9 @@ final class UpstreamNativeCameraMenu {
         }
         int step = ((pressed & (1 << 7)) != 0 ? 1 : 0) - ((pressed & (1 << 6)) != 0 ? 1 : 0);
         focused = Math.floorMod(focused + step, rows.length);
-        if (touch >= 0 && y >= 54 && y < 54 + rows.length * 26) {
-            focused = (y - 54) / 26;
+        int offset = y - 54;
+        if (touch >= 0 && x >= 8 && x < 312 && offset >= 0 && offset < rows.length * 26 && offset % 26 < 24) {
+            focused = offset / 26;
             return rows[focused];
         }
         return (pressed & 1) != 0 ? rows[focused] : null;

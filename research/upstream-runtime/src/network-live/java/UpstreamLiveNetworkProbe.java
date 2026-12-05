@@ -214,6 +214,7 @@ public final class UpstreamLiveNetworkProbe {
             Vars.mods = new Mods();
             Vars.universe = new Universe();
             Vars.pathfinder = new Pathfinder();
+            Vars.schematicDirectory = directory.child("schematics");
             Vars.assetCacheDirectory = directory.child("assetCache");
             var assets = new UpstreamServerAssets(Vars.assetCacheDirectory);
             Vars.assetCache = assets.cache;
@@ -1016,7 +1017,7 @@ public final class UpstreamLiveNetworkProbe {
         send(playerSnapshot(unit, sequence, building), false);
     }
 
-    static boolean builderTransmitsPlans(Unit unit) {
+    static boolean builderActive(Unit unit) {
         return unit.updateBuilding() && !unit.plans().isEmpty();
     }
 
@@ -1037,7 +1038,8 @@ public final class UpstreamLiveNetworkProbe {
         snapshot.yVelocity = unit.vel.y;
         snapshot.mining = unit.mineTile;
         snapshot.building = building;
-        if (building) snapshot.plans = unit.plans();
+        // NetServer.clientSnapshot clears and replaces a builder's queue even when building is false.
+        if (unit.canBuild()) snapshot.plans = unit.plans();
         snapshot.selectedBlock = player.selectedBlock;
         snapshot.selectedRotation = player.selectedRotation;
         snapshot.viewX = unit.x();
@@ -1124,7 +1126,7 @@ public final class UpstreamLiveNetworkProbe {
             if (unit.mineTile != null && !unit.validMine(unit.mineTile)) unit.mineTile = null;
             if (now - lastSnapshot >= SNAPSHOT_NS) {
                 if (buildingControls != null) unit.validatePlans();
-                sendPosition(unit, sequence++, buildingControls != null && builderTransmitsPlans(unit));
+                sendPosition(unit, sequence++, buildingControls != null && builderActive(unit));
                 lastSnapshot = now;
             }
         }

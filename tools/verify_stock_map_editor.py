@@ -6,12 +6,28 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+import time
 
 from campaign_settings_fixture import stock_console
-from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
+
+
+def capture_editor_keyboard(rpc, destination, timeout):
+    # Sample the inside of all ten top-row key cells, in native stacked mode.
+    keys = tuple((42 + 32 * column, 306) for column in range(10))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        screenshot = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(screenshot, keys)
+        if (colors["width"], colors["height"]) == (400, 480) and all(
+            pixel == (38, 45, 52) for pixel in colors["samples"].values()
+        ):
+            destination.write_bytes(screenshot)
+            return
+        time.sleep(0.3)
+    raise AssertionError("The editor keyboard did not appear on the bottom screen")
 
 
 def compare_stock(args, exported, x, y, original, replacement, line_end=None):
@@ -83,23 +99,23 @@ def replay(args, model, azahar, config, log):
         delay = 52 if args.native_tools else 0
         if args.native_overview:
             delay += 65
-        buttons = {0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X, 83: sp.KEY_Y,
-                   95 + delay: sp.KEY_START, 128 + delay: sp.KEY_B, 143 + delay: sp.KEY_A}
-        durations = {0: 24}
-        taps = {101 + delay: (160, 86), 106 + delay: (160, 112), 114 + delay: (75, 80),
-                121 + delay: (260, 224), 136 + delay: (160, 190), 152 + delay: (160, 112),
-                164 + delay: (160, 190)}
+        buttons = {62: 1 << 8, 71: sp.KEY_A, 87: sp.KEY_X, 101: sp.KEY_Y,
+                   113 + delay: sp.KEY_START, 146 + delay: sp.KEY_B, 161 + delay: sp.KEY_A}
+        durations = {}
+        taps = {34: (160, 118), 119 + delay: (160, 86), 124 + delay: (160, 112),
+                132 + delay: (75, 80), 139 + delay: (260, 224), 154 + delay: (160, 190),
+                170 + delay: (160, 112), 182 + delay: (160, 190)}
         if args.native_tools:
-            taps.update({96: (160, 226), 106: (160, 86), 116: (160, 112)})
-            buttons.update({123: sp.KEY_A, 128: 1 << 4, 133: 1 << 6, 139: sp.KEY_A})
-            durations.update({128: 0.8, 133: 0.34})
+            taps.update({114: (160, 226), 124: (160, 86), 134: (160, 112)})
+            buttons.update({141: sp.KEY_A, 146: 1 << 4, 151: 1 << 6, 157: sp.KEY_A})
+            durations.update({146: 0.8, 151: 0.34})
         if args.native_overview:
-            del buttons[139]  # Leave the controller line staged across both overview visits.
-            buttons.update({143: sp.KEY_SELECT | (1 << 9), 151: sp.KEY_SELECT, 158: 1 << 8,
-                            165: 1 << 4, 172: sp.KEY_A, 179: sp.KEY_SELECT,
-                            186: sp.KEY_B, 193: sp.KEY_A})
-            taps[199] = (280, 12)
-        write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps)
+            del buttons[157]  # Keep the controller line staged across both overview visits.
+            buttons.update({161: sp.KEY_SELECT | (1 << 9), 169: sp.KEY_SELECT, 176: 1 << 8,
+                            183: 1 << 4, 190: sp.KEY_A, 197: sp.KEY_SELECT,
+                            204: sp.KEY_B, 211: sp.KEY_A})
+            taps[217] = (280, 12)
+        write_movie(movie, model, seconds=196 + delay, buttons=buttons, button_durations=durations, taps=taps)
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -119,6 +135,8 @@ def replay(args, model, azahar, config, log):
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         line_end = None
         try:
+            if args.native_ui:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
@@ -153,9 +171,7 @@ def replay(args, model, azahar, config, log):
             if args.native_overview:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 85)
-                capture(rpc, output / "metadata-keyboard.png", (49, 307), 6)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=false", 30)
+                capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -192,13 +208,13 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
-    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     if args.native_overview:
         args.native_tools = True

@@ -1,17 +1,24 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.Settings;
+import arc.assets.AssetManager;
 import arc.files.Fi;
 import arc.math.geom.Point2;
 import arc.mock.MockAudio;
+import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
+import mindustry.content.Planets;
 import mindustry.content.StatusEffects;
 import mindustry.content.UnitTypes;
 import mindustry.entities.units.BuildPlan;
+import mindustry.game.Saves;
+import mindustry.game.SectorInfo;
+import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
@@ -23,8 +30,10 @@ import mindustry.gen.PickedBuildPayloadCallPacket;
 import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
+import mindustry.io.JsonIO;
 import mindustry.net.Net;
 import mindustry.logic.LStatements.JumpStatement;
+import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
@@ -70,12 +79,15 @@ public final class UpstreamNativeDraftReference {
         verifyQueue();
         verifySessionMenu();
         verifyPilot();
+        verifyResourceCounts();
+        verifyFrameLog();
         verifyCameraMenu();
         verifyInspect();
         verifyPickRecipe();
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        verifyLaunchPadDestination();
         verifyLinkTarget();
         verifyInventory();
         verifyPayloads();
@@ -85,7 +97,42 @@ public final class UpstreamNativeDraftReference {
         verifyNativeLogic();
         verifyNativeSchematics();
         verifyNativeKeyboard();
+        verifyNativeChat();
         verifyCommandSelectionBackend();
+        verifyNativeTitleMenu();
+    }
+
+    private static void verifyNativeTitleMenu() {
+        var labels = new String[]{"Play", "Database", "Editor", "Settings", "Mods", "Quit", "Server 1", "Server 2"};
+        var menu = new UpstreamNativeTitleMenu(new String[0], labels, 6);
+        require(menu.previousPage() && !menu.nextPage() && menu.focusOnPage() == 0 && menu.action() == 6,
+            "Restoring the highlighted title option opens its page");
+        require(menu.touch(touch(160, 90)) == 7, "A title tap chooses the touched row, regardless of D-pad focus");
+        require(menu.touch(touch(48, 224)) == UpstreamNativeTitleMenu.noAction && menu.action() == 0,
+            "The paging footer cannot activate an option");
+        menu.move(-1);
+        require(menu.action() == 7 && menu.previousPage(), "D-pad wraps through all actions and pages");
+        require(menu.touch(touch(160, 223)) == UpstreamNativeTitleMenu.back,
+            "The bottom Back footer returns to the caller");
+        require(menu.touch(touch(160, 78)) == UpstreamNativeTitleMenu.noAction,
+            "A gap between title rows cannot activate either row");
+        var warning = new UpstreamNativeTitleMenu(new String[]{"Read this line\n".repeat(7)},
+            new String[]{"Delete", "Back"}, 1);
+        require(warning.focusOnPage() == -1 && warning.enabledRows() == 0
+                && warning.touch(touch(160, 66)) == UpstreamNativeTitleMenu.noAction
+                && warning.action() == UpstreamNativeTitleMenu.noAction,
+            "Read-only warnings cannot activate an off-page action");
+        warning.turnPage(1);
+        require(warning.action() == 1 && warning.enabledRows() == 12,
+            "Paging past the warning preserves the original Back focus");
+        var address = "1234567890".repeat(7);
+        var wrapped = new UpstreamNativeTitleMenu(new String[0], new String[]{address, "Back"}, 0);
+        require(String.join("", wrapped.labels().subList(0, 3)).equals(address)
+                && wrapped.touch(touch(160, 111)) == 0,
+            "Long addresses retain their labels and every wrapped fragment selects the same action");
+        wrapped.move(1);
+        require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
+        System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
     }
 
     private static void verifyQueue() {
@@ -106,43 +153,80 @@ public final class UpstreamNativeDraftReference {
         plans.add(completed, pending);
         queue.remember(unit, plans);
         require(unit.plans().size == 3 && !unit.updateBuilding()
-            && !UpstreamLiveNetworkProbe.builderTransmitsPlans(unit), "Pending plans do not resume a paused builder");
+            && !UpstreamLiveNetworkProbe.builderActive(unit), "Pending plans do not resume a paused builder");
         var pausedSnapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 6,
-            UpstreamLiveNetworkProbe.builderTransmitsPlans(unit));
-        require(!pausedSnapshot.building && pausedSnapshot.plans == null, "Paused stock snapshot does not resume remote builder");
+            UpstreamLiveNetworkProbe.builderActive(unit));
+        require(!pausedSnapshot.building && pausedSnapshot.plans == unit.plans() && pausedSnapshot.plans.size == 3,
+            "Paused stock snapshot transmits pending plans without activating the server builder");
+        var payload = new java.io.ByteArrayOutputStream();
+        pausedSnapshot.write(new arc.util.io.Writes(new java.io.DataOutputStream(payload)));
+        byte[] bytes = payload.toByteArray();
+        var received = new mindustry.gen.ClientSnapshotCallPacket();
+        received.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))),
+            bytes.length);
+        received.handled();
+        require(!received.building && received.plans != null && received.plans.size == 3
+                && received.plans.first().x == earlier.x && received.plans.first().y == earlier.y,
+            "The stock wire serializer retains the paused queue and false building flag");
         unit.plans().remove(completed, true);
         Vars.world.tile(completed.x, completed.y).setBlock(Blocks.conveyor, Team.sharded);
         require(queue.cancelLast(unit) == 1 && unit.plans().first() == earlier && unit.plans().size == 1
                 && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
             "Cancel only pending identities in the last stroke and preserve completed work");
-        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderTransmitsPlans(unit),
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderActive(unit),
             "Resuming a builder sends the remaining plans");
-        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderTransmitsPlans(unit));
+        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderActive(unit));
         require(snapshot.building && snapshot.plans == unit.plans(), "Resume uses the stock snapshot queue");
         queue.show();
         queue.input(1, -1);
-        queue.input(0, touch(100, 222));
+        queue.input(1 << 20, touch(100, 222));
         require(unit.plans().isEmpty(), "Cancel the selected pending plan by identity");
         unit.addBuild(earlier);
         unit.addBuild(pending);
-        queue.input(0, touch(221, 222));
+        queue.input(1 << 20, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        require(!unit.updateBuilding(), "Holding Pause does not toggle the builder again");
+        queue.input(1 << 20, touch(31, 222));
+        require(unit.updateBuilding(), "A new stylus press can resume the builder");
+        queue.input(1 << 20, touch(221, 222));
         queue.input(1, -1);
         require(unit.plans().size == 2, "Default confirmation keeps pending plans");
-        queue.input(0, touch(221, 222));
-        queue.input(0, touch(220, 121));
+        queue.input(1 << 20, touch(221, 222));
+        queue.input(1 << 20, touch(220, 121));
         require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
             "Cancel all only clears pending builder work");
 
-        var broken = new BlockPlan(84, 32, (short)2, Blocks.sorter, Items.lead);
-        Team.sharded.data().plans.add(broken);
-        Team.sharded.data().plans.add(new BlockPlan(84, 33, (short)2, Blocks.conveyor, null));
+        unit.set(84 * Vars.tilesize, 30 * Vars.tilesize);
+        unit.add();
+        var sorter = Vars.world.tile(84, 32);
+        sorter.setFloor(Blocks.stone.asFloor());
+        sorter.setBlock(Blocks.sorter, Team.sharded, 2);
+        sorter.build.configureAny(Items.lead);
+        sorter.build.killed();
+        var ghosts = Team.sharded.data().plans;
+        require(sorter.block() == Blocks.air && !ghosts.isEmpty() && ghosts.first().block == Blocks.sorter && !ghosts.first().removed,
+            "The stock building-destruction event creates an active ghost");
+        var deleted = new BlockPlan(84, 33, (short)2, Blocks.conveyor, null);
+        deleted.removed = true;
+        ghosts.add(deleted);
+
+        var derelict = Vars.world.tile(86, 33);
+        derelict.setFloor(Blocks.stone.asFloor());
+        derelict.setBlock(Blocks.conveyor, Team.derelict, 2);
         var rebuild = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
-            null, 0, new Endpoints(83, 30, 85, 34));
+            null, 3, new Endpoints(83, 30, 86, 33));
         require(rebuild.size == 2 && rebuild.first().block == Blocks.sorter
             && rebuild.first().rotation == Blocks.sorter.planRotation(2) && rebuild.first().config == Items.lead
+            && rebuild.peek().x == derelict.x && rebuild.peek().y == derelict.y
             && rebuild.peek().block == Blocks.conveyor && rebuild.peek().rotation == 2,
-            "Rebuild the stock saved placements with config and stock rotation");
-        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved snapshot=ok rebuild=stock");
+            "Axis-aligned rebuild includes actual ghosts and stock derelict repair, excluding deleted ghosts: " + rebuild);
+
+        Vars.state.rules.derelictRepair = false;
+        require(UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 1, new Endpoints(86, 33, 83, 30)).size == 1, "The stock rules can disable derelict repairs");
+        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved "
+            + "snapshot=ok rebuild=stock-destruction,derelict removed-ghost=excluded");
     }
 
     private static void require(boolean condition, String message) {
@@ -174,7 +258,6 @@ public final class UpstreamNativeDraftReference {
         require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
         System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
     }
-
     private static void verifyPilot() {
         var unit = UnitTypes.nova.create(Team.sharded);
         unit.set(648f, 208f);
@@ -190,6 +273,10 @@ public final class UpstreamNativeDraftReference {
         require(!Vars.player.shooting && !Vars.player.boosting, "Releasing stops fire and boost");
         weapons.updatePilot(unit, new PilotCommand(0, 1, null, false, false));
         require(unit.aimX() == unit.x() && unit.aimY() > unit.y(), "C-stick direction sets an independent aim");
+        weapons.updatePilot(unit, new PilotCommand(0, 1, null, false, true));
+        require(Vars.player.boosting, "Directional aim preserves stock Pilot boost");
+        weapons.update(unit, new arc.math.geom.Vec2(), false, false);
+        require(!Vars.player.boosting, "Returning to the legacy weapon route releases Pilot boost");
         var dagger = UnitTypes.dagger.create(Team.sharded);
         weapons.updatePilot(dagger, new PilotCommand(0, 0, null, false, true));
         require(!Vars.player.boosting, "A unit without stock boost cannot boost");
@@ -410,6 +497,94 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyLaunchPadDestination() {
+        var tile = Vars.world.tile(100, 30);
+        tile.setBlock(Blocks.launchPad, Team.sharded);
+        var pad = tile.build;
+        var campaign = Vars.state.rules.sector;
+        var planet = Planets.serpulo;
+        var source = planet.sectors.get(0);
+        var previous = planet.sectors.get(1);
+        var destination = planet.sectors.get(2);
+        var otherPlanet = Planets.erekir.sectors.first();
+        var files = Core.files;
+        var assets = Core.assets;
+        var settings = Core.settings;
+        Core.files = new MockFiles();
+        Core.assets = new AssetManager();
+        Core.settings = new Settings();
+        Core.settings.setJson(JsonIO.json);
+        var saves = new Saves();
+        var eligible = new Sector[]{source, previous, destination, otherPlanet};
+        var oldSaves = new Saves.SaveSlot[eligible.length];
+        var oldInfo = new SectorInfo[eligible.length];
+        String settingsKey = planet.name + "-s-" + source.id + "-info";
+        for (int i = 0; i < eligible.length; i++) {
+            var sector = eligible[i];
+            oldSaves[i] = sector.save;
+            oldInfo[i] = sector.info;
+            sector.save = saves.new SaveSlot(new Fi("sector-" + sector.planet.name + "-" + sector.id + ".msav"));
+            sector.info = new SectorInfo();
+            sector.info.hasCore = true;
+        }
+        try {
+            Vars.state.rules.sector = null;
+            require(UpstreamNativeBuildingConfig.unavailable(pad) != null, "Launch destination needs a campaign");
+            Vars.state.rules.sector = source;
+            var offline = Vars.net;
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+            try {
+                Vars.net = new Net(provider);
+                Vars.net.setClientConnected();
+                require(UpstreamNativeBuildingConfig.unavailable(pad) != null, "Joined clients cannot change campaign exports");
+            } finally {
+                Vars.net = offline;
+            }
+            source.info.destination = previous;
+            source.info.export.get(Items.copper, ExportStat::new).mean = 4f;
+            require(previous.info.getImportRate(planet, Items.copper) == 4f, "Stock destination receives the old export rate");
+
+            var inspect = new UpstreamNativeInspectMenu((text, limit) -> null);
+            inspect.show(tile.x, tile.y);
+            inspect.input(1 << 4, -1, true, 0L);
+            inspect.input(0, touch(160, 140), true, 0L);
+            inspect.input(1 << 4, -1, true, 0L); // Cross-planet bases cannot add a second page.
+            inspect.input(0, touch(160, 138), true, 0L); // Stage the third same-planet base.
+            require(source.info.destination == previous, "Selecting an export destination does not apply it");
+            inspect.input(2, -1, true, 0L);
+            inspect.input(0, touch(245, 123), true, 0L);
+            require(source.info.destination == previous, "Discard preserves the campaign destination");
+
+            inspect.input(0, touch(160, 140), true, 0L);
+            inspect.input(0, touch(160, 138), true, 0L);
+            destination.info.hasCore = false;
+            inspect.input(0, touch(160, 164), true, 0L);
+            require(source.info.destination == previous, "Apply rejects a destination that lost its base");
+            destination.info.hasCore = true;
+            inspect.input(0, touch(160, 164), true, 0L);
+            require(Vars.state.rules.sector == source && source.info.destination == destination
+                && previous.info.getImportRate(planet, Items.copper) == 0f,
+                "Apply changes the stock destination and refreshes the previous base's import rate");
+            require(Core.settings.getJson(settingsKey, SectorInfo.class, SectorInfo::new).destination == destination,
+                "The destination round-trips through stock sector settings");
+            tile.setBlock(Blocks.advancedLaunchPad, Team.sharded);
+            require(UpstreamNativeBuildingConfig.unavailable(tile.build) == null,
+                "The advanced Launch Pad exposes the same campaign action");
+        } finally {
+            Vars.state.rules.sector = campaign;
+            Core.files = files;
+            Core.assets = assets;
+            Core.settings = settings;
+            for (int i = 0; i < eligible.length; i++) {
+                eligible[i].save = oldSaves[i];
+                eligible[i].info = oldInfo[i];
+            }
+            tile.setBlock(Blocks.air);
+        }
+        System.out.println("UPSTREAM_NATIVE_LAUNCH_DESTINATION_REFERENCE stock=ok stale=blocked cancel=ok persisted=ok");
     }
 
     private static void verifyLinkTarget() {
@@ -859,6 +1034,116 @@ public final class UpstreamNativeDraftReference {
         }
     }
 
+    private static void verifyFrameLog() throws java.io.IOException {
+        var path = java.nio.file.Files.createTempDirectory("linked-frame-log");
+        var directory = new arc.files.Fi(path.toFile());
+        var file = directory.child(UpstreamLinkedFrameLog.fileName);
+        var flag = directory.child("linked-frame-perf.txt");
+        try {
+            var log = new UpstreamLinkedFrameLog(directory);
+            var menu = new UpstreamNativeSessionMenu();
+            log.append("hidden");
+            if (file.exists()) throw new AssertionError("Disabled cadence created a log");
+            menu.frameLog(log);
+            menu.show(false, false, false, false);
+            menu.input(1 << 6, -1);
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            menu.input(0, (65 << 16) | 4);
+            if (log.enabled()) throw new AssertionError("Touch outside cadence row changed its setting");
+            menu.input(0, (65 << 16) | 160);
+            if (!log.enabled() || !new UpstreamLinkedFrameLog(directory).enabled()) {
+                throw new AssertionError("Cadence enable did not persist");
+            }
+            log.append("sample 1");
+            log.append("sample 2");
+            menu.input(1, -1);
+            log.append("hidden");
+            if (log.enabled() || flag.exists() || !file.readString().equals("sample 1\nsample 2\n")) {
+                throw new AssertionError("Cadence did not append records or stop after disable");
+            }
+            menu.input(2, -1);
+            if (!menu.open()) throw new AssertionError("Back from Advanced must return to Session");
+        } finally {
+            java.nio.file.Files.deleteIfExists(file.file().toPath());
+            java.nio.file.Files.deleteIfExists(flag.file().toPath());
+            java.nio.file.Files.delete(path);
+        }
+    }
+
+    private static void verifyResourceCounts() {
+        var items = new mindustry.world.modules.ItemModule();
+        items.set(Items.copper, 1207);
+        items.set(Items.lead, 802);
+        items.set(Items.graphite, 95);
+        var counts = new arc.struct.IntSeq();
+        UpstreamNativeResourceCounts.stocked(items, counts);
+        require(counts.size == 6 && resourceCount(counts, Items.copper.id) == 1207
+            && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.graphite.id) == 95,
+            "Status shows only stocked items with exact counts");
+        items.set(Items.graphite, 0);
+        UpstreamNativeResourceCounts.stocked(items, counts);
+        require(counts.size == 4 && resourceCount(counts, Items.graphite.id) == Integer.MIN_VALUE,
+            "A depleted item disappears without leaving an empty slot");
+        UpstreamNativeResourceCounts.stocked(null, counts);
+        require(counts.isEmpty(), "A missing core yields no item entries");
+        UpstreamNativeResourceCounts.stocked(new mindustry.world.modules.ItemModule(), counts);
+        require(counts.isEmpty(), "An empty core yields no item entries");
+        items.set(Items.graphite, 95);
+
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        var tile = Vars.world.tile(90, 29);
+        var oldBlock = tile.block();
+        unit.set(tile.worldx(), tile.worldy());
+        var block = Vars.content.blocks().find(candidate -> candidate.requirements.length == 3
+            && java.util.Arrays.stream(candidate.requirements).allMatch(req ->
+                req.item == Items.copper || req.item == Items.lead || req.item == Items.graphite));
+        require(block != null, "The stock catalogue has a copper, lead and graphite recipe");
+        var plan = new BuildPlan(tile.x, tile.y, 0, block);
+        unit.updateBuilding(true);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.isEmpty(), "A preview off the queue never shows the top HUD");
+        unit.plans().add(plan);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.size == 6 && resourceCount(counts, Items.graphite.id) == 95
+            && resourceCount(counts, Items.lead.id) == 802 && resourceCount(counts, Items.copper.id) == 1207,
+            "Only the three required materials and live totals appear during construction");
+        items.remove(Items.copper, 11);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(resourceCount(counts, Items.copper.id) == 1196, "Changing stock inventory updates the amount");
+        items.set(Items.graphite, 0);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.size == 4 && resourceCount(counts, Items.graphite.id) == Integer.MIN_VALUE,
+            "A depleted construction material disappears without leaving an empty slot");
+        UpstreamNativeResourceCounts.construction(unit, new mindustry.world.modules.ItemModule(), counts);
+        require(counts.isEmpty(), "With no stocked recipe materials the active HUD is hidden");
+        UpstreamNativeResourceCounts.construction(unit, null, counts);
+        require(counts.isEmpty(), "With no allied core the active HUD is hidden");
+        unit.updateBuilding(false);
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.isEmpty(), "Paused builder hides the active HUD");
+        unit.updateBuilding(true);
+        tile.setBlock(block, Team.sharded);
+        try {
+            UpstreamNativeResourceCounts.construction(unit, items, counts);
+            require(counts.isEmpty(), "Completing a tile hides the HUD before the stock queue is cleaned up");
+        } finally {
+            tile.setBlock(oldBlock);
+        }
+        unit.plans().clear();
+        UpstreamNativeResourceCounts.construction(unit, items, counts);
+        require(counts.isEmpty(), "Cancellation also clears the HUD");
+        System.out.println("UPSTREAM_NATIVE_RESOURCE_COUNTS items=" + Vars.content.items().size
+            + " grid=positive-only construction=positive-only required=3 finished=hidden canceled=hidden");
+    }
+
+    private static int resourceCount(arc.struct.IntSeq data, int item) {
+        for (int i = 0; i < data.size; i += 2) {
+            if (data.get(i) == item) return data.get(i + 1);
+        }
+        return Integer.MIN_VALUE;
+    }
+
     private static void verifyNativeSchematics() throws Exception {
         var originalDirectory = Vars.schematicDirectory;
         boolean allowed = Vars.state.rules.schematicsAllowed;
@@ -1031,6 +1316,43 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_KEYBOARD touch=ok focus=ok cancel=ok masked=ok long=ok");
     }
 
+    private static void verifyNativeChat() {
+        require(UpstreamNativeChat.wrap("first\r\nsecond\u2028third\n").equals(
+            java.util.List.of("first", "second", "third", "")), "History preserves mixed line breaks");
+        String symbol = "\uD83D\uDCAC";
+        require(UpstreamNativeChat.wrap("a".repeat(39) + symbol + "b").equals(
+            java.util.List.of("a".repeat(39) + symbol, "b")), "History wraps without splitting a supplementary character");
+        var keyboard = new UpstreamNativeTextEntry();
+        var nativeChat = new UpstreamNativeChat(keyboard::request);
+        var messages = new java.util.ArrayList<String>();
+        nativeChat.receive("[accent]Objective updated");
+        nativeChat.show(messages::add);
+        nativeChat.input(0, touch(160, 60), false);
+        nativeChat.input(0, touch(160, 86), false);
+        keyboard.input(0, touch(75, 80));
+        keyboard.input(0, touch(260, 224));
+        require(messages.equals(java.util.List.of("/t 3")), "Team chat uses the stock message prefix");
+        nativeChat.input(0, touch(160, 60), true);
+        nativeChat.input(0, touch(160, 86), true);
+        keyboard.input(0, touch(10, 80));
+        keyboard.input(1 << 1, -1);
+        require(messages.size() == 1, "Cancel never sends a draft");
+        nativeChat.input(0, touch(160, 86), true);
+        keyboard.input(0, touch(10, 80));
+        keyboard.input(0, touch(260, 224));
+        require(messages.equals(java.util.List.of("/t 3", "/a 1")), "Admin chat uses the stock prefix");
+        nativeChat.input(0, touch(160, 86), false);
+        keyboard.input(0, touch(10, 80));
+        keyboard.input(0, touch(260, 224));
+        require(messages.get(2).equals("1"), "A lost admin permission restores All");
+        nativeChat.input(0, touch(160, 112), false);
+        nativeChat.input(2, -1, false);
+        require(nativeChat.open(), "Closing a history entry returns to the chat panel");
+        nativeChat.input(2, -1, false);
+        require(!nativeChat.open(), "Back closes the chat panel");
+        System.out.println("UPSTREAM_NATIVE_CHAT channels=stock cancel=ok history=reachable");
+    }
+
     private static void verifyCommandSelectionBackend() {
         var team = Vars.player.team();
         var first = mindustry.content.UnitTypes.dagger.create(team);
@@ -1116,6 +1438,8 @@ public final class UpstreamNativeDraftReference {
         require(menu.input(1, -1) == UpstreamNativeCameraMenu.Action.FACTOR, "Zoom readout has button focus");
         require(menu.input((1 << 7) | 1, -1) == UpstreamNativeCameraMenu.Action.ZOOM_OUT,
             "D-pad and A select zoom out");
+        require(menu.input(0, touch(1, 143)) == null && menu.input(0, touch(150, 156)) == null,
+            "Touch outside the camera buttons does not activate a control");
         require(menu.input(0, touch(150, 143)) == UpstreamNativeCameraMenu.Action.RESET,
             "Touch selects Reset 1x");
         var camera = new LinkedWorldCamera(Vars.tilesize);

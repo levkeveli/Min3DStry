@@ -72,8 +72,8 @@ map, stock server JAR and Azahar to reproduce the result.
 
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
-The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. The editor overview retains its own zoom between
+The replay script's `--native-ui` option opens Editor by touch from the title
+and tests bottom-screen author editing and stock Java readback. The editor overview retains its own zoom between
 visits. View changes the canvas centre and preserves its magnification and
 any staged controller line. Use `--native-tools` to also choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
