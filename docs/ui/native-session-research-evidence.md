@@ -1,0 +1,11 @@
+# Native Session research evidence
+
+Both offline replays used Azahar in New 3DS mode with [ARM11 build 47402877357](https://github.com/levkeveli/Min3DStry/actions/runs/47402877357), runtime revision 3b2d33dd and ROM SHA-256 07df235427fab2065400219070974b4ee662d022f9001c28cdff4f4b4b10addd.
+
+The Serpulo replay contributed three of five copper to Conveyor research. The Erekir replay completed Duct research for four beryllium. Both replays returned from Research to gameplay. The unmodified Mindustry v160.8 PC server reopened the sector saves and settings and verified the inventory and research progress.
+
+| Serpulo partial research | Erekir completed research |
+| --- | --- |
+| ![Conveyor research at three of five copper](evidence/native-session-research/serpulo-research.png) | ![Duct research completed at four of four beryllium](evidence/native-session-research/erekir-research.png) |
+
+Run tools/verify_upstream_campaign_research.py with --native-session, the ARM11 ROM, fixtures and the stock server JAR. This evidence is from the emulator.

@@ -132,6 +132,10 @@ bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon -
 # The AOT guest must not pull in the script engine or the DataManager repack orchestration;
 # docs/development/teavm-mod-support.md records why those are platform exclusions.
 teavm_c=research/upstream-runtime/build/generated/teavm/c
+if [[ ! -d "$teavm_c" ]]; then
+  echo "TeaVM generateC output is missing: $teavm_c" >&2
+  exit 1
+fi
 for symbol in mindustry_mod_DataManager mindustry_mod_Scripts org_mozilla_javascript; do
   if grep -rq "$symbol" "$teavm_c"; then
     echo "unexpected $symbol in the TeaVM build" >&2

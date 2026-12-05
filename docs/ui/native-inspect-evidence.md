@@ -29,3 +29,23 @@ Edit source text opens the native keyboard for short programs. Import and Export
 The stock Glacier JVM fixture in the upstream runtime tests checks tile and building data, touch Mine, A to stop, range and carrying restrictions, missing fog discovery, the stock multiplayer snapshot, both Back inputs, picking a sorter filter, pending-plan priority, and preservation of an existing draft. It also checks both rotation directions, the ownership check, the live request packet and dispatch of a stock rotation reply. It checks staged switch, item filter, liquid filter, factory plan and message editing, cancellation, and refusal to apply to an unavailable building. It checks power, bridge, mass-driver, payload-driver and processor links, including cancellation and invalid targets. Inventory checks a partial withdrawal, stock deposit and cooldown, discard confirmation and stale targets. Payload checks stock block and unit pickup, drop validation, entry and incoming packet dispatch. Possession checks unit and turret control, rule restrictions, release and a separately confirmed stock respawn. Ping checks cover World and map selection, text, lifetime, separate zoom and the live request packet. Detail checks cover real unit statuses, health and shields, allied storage, hidden enemy inventory, fog, and the stock descriptions of units, buildings and floor. Processor checks cover operand and jump editing, invalid import, export, cancellation and Apply with an existing link. The grouped New 3DS replay exercises opening the drawer from both inputs and captures the details and Actions pages.
 
 Light colors remain part of the [native UI specification](native-controls-and-ui.md).
+
+The focused New 3DS Azahar replay used [ARM11 build 47431819853](https://github.com/levkeveli/Min3DStry/actions/runs/47431819853),
+revision `92a69bff`. ROM SHA-256 was `5615DAE0EB563EFEBCC9B519A6B6ED7ECA4C9DC8B72C3F903517E2DCE3C50A80`.
+X opened Inspect at (129, 55), the stock reader displayed Snow, and D-pad
+Right opened Actions for the Core Shard. After returning to the canvas, the
+Inspect footer reopened the same tile. Reproduce with
+`tools/verify_native_linked_camera.py --inspect-only` and the matching ROM.
+
+![Stock terrain details on the lower screen](evidence/native-inspect/stock-terrain-detail.png)
+
+![Core Shard actions and their availability on the lower screen](evidence/native-inspect/core-actions.png)
+
+The [integrated ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47446862785)
+used revision `1471d52a` and ROM SHA-256
+`18D2FD3FC1EAE921C4E0D169F10ABE87AD7FB107C40091765D90F858926601E9`.
+In a stock v160.8 Java server session, X and the touch footer both inspected
+(81, 26). The lower screen showed the stock Ice reader and the Actions page.
+Physical New 3DS verification is pending.
+
+![Stock Glacier terrain details while connected to a Java server](evidence/native-inspect/live-glacier-detail.png)
