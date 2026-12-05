@@ -100,8 +100,12 @@ def replay_control_groups(args, fixture):
     open_command = {55: sp.KEY_Y, 76: sp.KEY_X}
     tool_taps = {62: (280, 228), 69: (80, 146)}
 
-    def verify_group_menu(log, proc, rpc, evidence):
+    def verify_group_menu(log, proc):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_COMMAND open=true", 110)
+
+    def verify_group_save(log, proc, rpc, evidence):
+        verify_group_menu(log, proc)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=false", 115)
 
     saved_run = argparse.Namespace(**{**vars(args), "output": args.output / "save"})
     # Select the allied Daggers, switch Groups to Save, page to Group 10, then save and quit.
@@ -111,10 +115,10 @@ def replay_control_groups(args, fixture):
                     100: sp.KEY_LEFT, 118: sp.KEY_RIGHT, 132: sp.KEY_B, 139: sp.KEY_B, 146: sp.KEY_B,
                     153: sp.KEY_START, 160: sp.KEY_UP, 167: sp.KEY_A, 174: sp.KEY_RIGHT, 181: sp.KEY_A},
            movie_seconds=195, offline_ready=r"UPSTREAM_LINKED_WORLD_READY",
-           verify_input=verify_group_menu, read_stock=read_stock_group)
+           verify_input=verify_group_save, read_stock=read_stock_group)
 
     def verify_recall(log, proc, rpc, evidence):
-        verify_group_menu(log, proc, rpc, evidence)
+        verify_group_menu(log, proc)
         sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_ORDER kind=move units=2 queued=false\b", 105)
 
     # After reboot, issue a move order using only the recalled group.
