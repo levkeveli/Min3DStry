@@ -121,6 +121,11 @@ static struct {
     int32_t id, catalog;
     bool requested;
 } menu_icons[12];
+
+// Shared by the two linked screens. Keep sheets alive until renderer shutdown.
+enum { resource_icon_slots = 128, resource_icon_reserve = 256 * 1024 };
+static C2D_SpriteSheet resource_icons[resource_icon_slots];
+static bool resource_icon_requested[resource_icon_slots];
 static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int clip_left, clip_top, clip_right, clip_bottom;
 static int32_t draws;
@@ -455,7 +460,7 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
     const size_t texture_bytes = WORLD_ATLAS_TILE * WORLD_ATLAS_TILE * 4;
     const size_t menu_rows = sizeof(menu_icons) / sizeof(menu_icons[0]);
     const size_t reserve = texture_bytes * menu_rows
-        + (display_texture_limit * display_texture_limit + 512 * 512) * 4;
+        + (display_texture_limit * display_texture_limit + 512 * 512) * 4 + resource_icon_reserve;
     if (vacant >= 0 && linearSpaceFree() >= texture_bytes + reserve) {
         victim = vacant;
     } else if (victim < 0) {
@@ -1716,7 +1721,7 @@ static bool catalog_label(const char *text, float x, float y, float scale, float
     return false;
 }
 
-void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size) {
+void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor_x, float cursor_y, int32_t tile_size, int32_t show_camera) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1732,6 +1737,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     C2D_DrawRectSolid(cursor_left, cursor_top + cursor_span - 1, 0.5f, cursor_span, 1, accent);
     C2D_DrawRectSolid(cursor_left, cursor_top, 0.5f, 1, cursor_span, accent);
     C2D_DrawRectSolid(cursor_left + cursor_span - 1, cursor_top, 0.5f, 1, cursor_span, accent);
+    if (!show_camera) return;
     C2D_DrawRectSolid(0, 192, 0.5f, 80, 24, edge);
     C2D_DrawRectSolid(1, 193, 0.5f, 78, 22, follow ? accent : control);
     catalog_label("Follow", 40, 198, 0.43f, 75, follow ? C2D_Color32(22, 26, 30, 255) : text);
@@ -1746,7 +1752,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("+", 308, 198, 0.43f, 20, text);
 }
 
-void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
+void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1754,16 +1760,32 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y) {
     const float x = map_x * 0.8f, y = 24 + map_y * 0.8f;
     C2D_DrawLine(x - 4, y, accent, x + 4, y, accent, 1, 0.5f);
     C2D_DrawLine(x, y - 4, accent, x, y + 4, accent, 1, 0.5f);
+    const u32 marker = C2D_Color32(146, 210, 180, 255);
+    for (int32_t i = 0; i < count; i++) {
+        const float px = pings[i * 2] * 0.8f, py = 24 + pings[i * 2 + 1] * 0.8f;
+        if (px < 0 || px >= 320 || py < 24 || py >= 216) continue;
+        C2D_DrawTriangle(px - 4, py - 5, marker, px + 4, py - 5, marker, px, py + 2, marker, 0.5f);
+    }
     C2D_Flush();
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C2D_TextBufClear(catalog_buffer);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
-    C2D_DrawRectSolid(0, 216, 0.5f, 80, 24, control);
-    C2D_DrawRectSolid(240, 216, 0.5f, 80, 24, control);
+    for (int i = 0; i < 4; i++) C2D_DrawRectSolid(i * 80, 216, 0.5f, 79, 24, control);
     catalog_label("View", 40, 222, 0.43f, 75, text);
+    catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
+    catalog_label("Options", 200, 222, 0.43f, 75, text);
     catalog_label("Back", 280, 222, 0.43f, 75, text);
     catalog_label("Map", 160, 6, 0.43f, 100, text);
+}
+
+static bool draw_catalog_icon(C2D_SpriteSheet sheet, float x, float y, float size) {
+    if (!sheet) return false;
+    C2D_Image image = C2D_SpriteSheetGetImage(sheet, 0);
+    C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
+    float icon_scale = fminf(size / image.subtex->width, size / image.subtex->height);
+    return C2D_DrawImageAt(image, x - image.subtex->width * icon_scale / 2,
+        y - image.subtex->height * icon_scale / 2, 0.5f, NULL, icon_scale, icon_scale);
 }
 
 static bool draw_menu_icon_at(int row, int32_t id, int32_t catalog, float x, float y, float size) {
@@ -1778,12 +1800,18 @@ static bool draw_menu_icon_at(int row, int32_t id, int32_t catalog, float x, flo
         snprintf(path, sizeof(path), "romfs:/catalog/%s-%ld.t3x", catalog_names[catalog], (long)id);
         menu_icons[row].sheet = C2D_SpriteSheetLoad(path);
     }
-    if (!menu_icons[row].sheet) return false;
-    C2D_Image image = C2D_SpriteSheetGetImage(menu_icons[row].sheet, 0);
-    C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
-    float icon_scale = fminf(size / image.subtex->width, size / image.subtex->height);
-    return C2D_DrawImageAt(image, x - image.subtex->width * icon_scale / 2,
-        y - image.subtex->height * icon_scale / 2, 0.5f, NULL, icon_scale, icon_scale);
+    return draw_catalog_icon(menu_icons[row].sheet, x, y, size);
+}
+
+static void draw_resource_icon(int32_t id, float x, float y, float size) {
+    if (id < 0 || id >= resource_icon_slots) return;
+    if (!resource_icon_requested[id]) {
+        char path[48];
+        snprintf(path, sizeof(path), "romfs:/catalog/item-%ld.t3x", (long)id);
+        resource_icons[id] = C2D_SpriteSheetLoad(path);
+        resource_icon_requested[id] = true;
+    }
+    draw_catalog_icon(resource_icons[id], x, y, size);
 }
 
 static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
@@ -1813,27 +1841,96 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
 void m3ds_terrain_linked_tabs(int32_t selected) {
     if (!linked_pane()) return;
     static const char *const labels[] = {"STATUS", "WORLD", "BUILD"};
-    for (int i = 0; i < 3; i++) linked_cell(i * 107, 0, i == 2 ? 106 : 107, 24, labels[i], i == selected, true);
+    for (int i = 0; i < 3; i++) {
+        linked_cell(i * 107, 0, i == 2 ? 106 : 107, 24, labels[i], i == selected, selected >= 0);
+    }
 }
 
-void m3ds_terrain_linked_world_footer(int32_t place, int32_t staged, int32_t valid, int32_t tools,
-                                      int32_t has_recipe, int32_t focus) {
+void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
+    if (!linked_bottom || !frame_open) return;
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    const u32 invalid = C2D_Color32(243, 171, 155, 115);
+    const u32 valid = C2D_Color32(146, 210, 180, 110);
+    const u32 remove = C2D_Color32(243, 171, 155, 230);
+    for (int32_t i = 0; i < count; i++, quads += 4) {
+        const float size = quads[2] * scale;
+        const float x = screen_left + (quads[0] - world_left) * scale;
+        const float y = screen_bottom - (quads[1] - world_bottom) * scale;
+        if (quads[3] == 2) {
+            C2D_DrawRectSolid(x - size / 3, y - 1, 0.5f, size * 2 / 3, 2, remove);
+        } else {
+            C2D_DrawRectSolid(x - size / 2, y - size / 2, 0.5f, size, size, quads[3] == 1 ? valid : invalid);
+        }
+    }
+}
+
+void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available) {
     if (!linked_pane()) return;
+    linked_cell(0, 192, 320, 24, notice, false, true);
+    linked_cell(0, 216, 160, 24, action, false, available);
+    linked_cell(160, 216, 160, 24, "Cancel", false, true);
+}
+
+void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count) {
+    if (!linked_pane()) return;
+    linked_cell(0, 192, 320, 24, title, false, true);
+    linked_cell(0, 216, 64, 24, "Rotate left", false, true);
+    linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    linked_cell(128, 216, 64, 24, "Tools", false, true);
+    char place[24];
+    snprintf(place, sizeof(place), "Place %ld", (long)count);
+    linked_cell(192, 216, 64, 24, count > 0 ? place : "Blocked", false, count > 0);
+    linked_cell(256, 216, 64, 24, "Back", false, true);
+}
+
+void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
+                                      int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page, int32_t copy_allowed) {
+    if (!linked_pane()) return;
+    static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
+        "Place area", "Remove area", "Rebuild area", "Plan queue"};
     if (tools) {
-        linked_cell(0, 76, 160, 40, "Inspect", focus == 0, true);
-        linked_cell(160, 76, 160, 40, has_recipe ? "Place last" : "Choose a recipe in Build",
-            focus == 1 && has_recipe, has_recipe);
+        catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
+        if (second_page) {
+            linked_cell(0, 52, 160, 40, "Pilot", focus == 0, true);
+            linked_cell(160, 52, 160, 40, "Camera", focus == 1, true);
+            linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
+            linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
+        } else {
+            for (int i = 0; i < 8; i++) {
+                bool available = i == 0 || i >= 5 || has_recipe;
+                linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
+            }
+        }
+        linked_cell(0, 216, 320, 24, second_page ? "Previous tools" : "More tools", false, true);
         return;
     }
-    if (!place) {
+    if (tool == 7) {
+        if (zoom_hint) linked_cell(80, 168, 160, 24, "Lift stylus to zoom", false, true);
+        linked_cell(0, 216, 128, 24, "Pilot  L Boost  R Fire", false, true);
+        linked_cell(128, 216, 64, 24, "Tools", false, true);
+        linked_cell(256, 216, 64, 24, "Inspect", false, true);
+        return;
+    }
+    if (tool == 0) {
         linked_cell(0, 216, 128, 24, "Inspect", false, true);
         linked_cell(128, 216, 64, 24, "Tools", false, true);
         return;
     }
-    linked_cell(0, 216, 64, 24, "Rotate left", false, true);
-    linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    if (zoom_hint) linked_cell(80, 168, 160, 24, "Lift stylus to zoom", false, true);
+    bool removing = tool == 5;
+    bool rebuilding = tool == 6;
+    if (removing || rebuilding) linked_cell(0, 216, 128, 24, removing ? "Remove area" : "Rebuild area", false, true);
+    else {
+        linked_cell(0, 216, 64, 24, "Rotate left", false, true);
+        linked_cell(64, 216, 64, 24, "Rotate right", false, true);
+    }
     linked_cell(128, 216, 64, 24, "Tools", false, true);
-    linked_cell(192, 216, 64, 24, valid || !staged ? "Place" : "Blocked", staged && valid, staged && valid);
+    char action[26];
+    if (!staged) snprintf(action, sizeof(action), "%s", tool == 1 ? "Stage" : "Set start");
+    else if (count == 0) snprintf(action, sizeof(action), "Blocked");
+    else snprintf(action, sizeof(action), "%s %ld", removing ? "Remove" : rebuilding ? "Rebuild" : "Place", (long)count);
+    linked_cell(192, 216, 64, 24, action, staged && count > 0, !staged || count > 0);
     linked_cell(256, 216, 64, 24, "Back", false, true);
 }
 
@@ -1846,18 +1943,110 @@ static void linked_page_footer(int32_t page, int32_t pages, const char *mode, fl
     linked_cell(240, 216, 80, 24, "Next", false, page < pages);
 }
 
-void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t resources, int32_t page,
+static void resource_count_label(char *buffer, size_t capacity, int32_t count) {
+    if (count == -2) snprintf(buffer, capacity, "Free");
+    else if (count < 0) snprintf(buffer, capacity, "-");
+    else snprintf(buffer, capacity, "%ld", (long)count);
+}
+
+void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, const char *heading, float zoom) {
+    if (!linked_pane()) return;
+    linked_cell(8, 26, 304, 24, heading, false, true);
+    if (count > 0) {
+        const int columns = count <= 24 ? 6 : (count + 3) / 4;
+        const float width = 304.0f / columns, height = 40.0f;
+        const u32 text = C2D_Color32(233, 236, 238, 255);
+        for (int i = 0; i < count; i++) {
+            float x = 8 + (i % columns) * width, y = 53 + (i / columns) * height;
+            linked_cell(x, y, width - 2, height - 2, NULL, false, true);
+            draw_resource_icon(values[i * 2], x + width / 2 - 1, y + height * 0.32f,
+                fminf(22.0f, height * 0.55f));
+            char amount[16];
+            resource_count_label(amount, sizeof(amount), values[i * 2 + 1]);
+            catalog_label(amount, x + width / 2 - 1, y + height * 0.60f, 0.42f, width - 6, text);
+        }
+    }
+    linked_cell(80, 216, 108, 24, "Overview", false, true);
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(188, 216, 52, 24, factor, false, true);
+}
+
+void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t count) {
+    if (!linked_world || linked_bottom || !frame_open || !catalog_buffer || count <= 0) return;
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_TextBufClear(catalog_buffer);
+    const int columns = count < 5 ? count : 5;
+    const int rows = (count + columns - 1) / columns;
+    const float top = 235.0f - rows * 25.0f;
+    for (int i = 0; i < count; i++) {
+        float x = 4 + (i % columns) * 72, y = top + (i / columns) * 25;
+        linked_cell(x, y, 70, 23, NULL, false, true);
+        draw_resource_icon(values[i * 2], x + 11, y + 11.5f, 17);
+        char amount[16];
+        resource_count_label(amount, sizeof(amount), values[i * 2 + 1]);
+        catalog_label(amount, x + 44, y + 6, 0.42f, 47, C2D_Color32(233, 236, 238, 255));
+    }
+}
+
+void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page,
                                     int32_t pages, float zoom) {
     if (!linked_pane()) return;
     char heading[36];
-    snprintf(heading, sizeof(heading), "%s  %ld/%ld", resources ? "Resources" : "Overview",
-        (long)page, (long)pages);
+    snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
     linked_cell(8, 28, 304, 24, heading, false, true);
     for (int32_t i = 0; i < count; i++) {
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
-    linked_page_footer(page, pages, resources ? "Overview" : "Resources", zoom);
+    linked_page_footer(page, pages, "Resources", zoom);
+}
+
+void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
+                                   int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,
+                                   int32_t confirming, int32_t confirm_focused) {
+    if (!linked_pane()) return;
+    if (confirming) {
+        linked_cell(8, 62, 304, 30, "Cancel all pending plans?", false, true);
+        linked_cell(0, 110, 160, 40, "Keep plans", !confirm_focused, true);
+        linked_cell(160, 110, 160, 40, "Cancel all", confirm_focused, true);
+        return;
+    }
+    linked_cell(8, 27, 304, 24, title, false, true);
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 24 * i, 304, 24, rows, i == row_focus, true);
+        rows += strlen(rows) + 1;
+    }
+    catalog_label(notice[0] ? notice : "L/R  Page    Up/Down  Plans    Left/Right  Actions",
+        160, 200, 0.43f, 306, C2D_Color32(170, 180, 188, 255));
+    const char *actions[] = {paused ? "Resume" : "Pause", "Cancel plan", "Cancel last", "Cancel all", "Back"};
+    for (int32_t i = 0; i < 5; i++) {
+        bool available = i == 4 || (builder && (i == 0 || count > 0));
+        linked_cell(i * 64, 216, 64, 24, actions[i], i == action_focus, available);
+    }
+}
+
+void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+                                 int32_t selected, int32_t previous, int32_t next,
+                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
+    if (confirmation[0]) {
+        linked_cell(8, 62, 304, 30, confirmation, false, true);
+        linked_cell(0, 110, 160, 40, "Back", !confirm_focused, true);
+        linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
+        return;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 80, 24, "Previous", false, previous);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, next);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
@@ -1873,9 +2062,7 @@ void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char
     }
     catalog_label(name, 160, 169, 0.47f, 302, C2D_Color32(233, 236, 238, 255));
     catalog_label(requirements, 160, 188, 0.43f, 302, C2D_Color32(170, 180, 188, 255));
-    char pagination[32];
-    snprintf(pagination, sizeof(pagination), "%ld/%ld", (long)page, (long)pages);
-    linked_page_footer(page, pages, pagination, zoom);
+    linked_page_footer(page, pages, "Schematics", zoom);
 }
 
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {
@@ -2048,6 +2235,9 @@ void m3ds_terrain_fini(void) {
 #endif
     for (size_t row = 0; row < sizeof(menu_icons) / sizeof(menu_icons[0]); row++) {
         if (menu_icons[row].sheet) C2D_SpriteSheetFree(menu_icons[row].sheet);
+    }
+    for (size_t i = 0; i < resource_icon_slots; i++) {
+        if (resource_icons[i]) C2D_SpriteSheetFree(resource_icons[i]);
     }
     if (palette_buffer) C2D_TextBufDelete(palette_buffer);
     if (catalog_buffer) C2D_TextBufDelete(catalog_buffer);

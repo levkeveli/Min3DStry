@@ -152,13 +152,37 @@ final class UpstreamSchematicPlacement {
     }
 
     Fi importClipboard() throws IOException {
-        Schematic schematic = Schematics.readBase64(directory.child(clipboardName).readString("UTF-8"));
+        Fi imported = importSchematic(Schematics.readBase64(directory.child(clipboardName).readString("UTF-8")));
+        System.out.println("UPSTREAM_SCHEMATIC_CLIPBOARD_IMPORTED file=" + imported.name());
+        return imported;
+    }
+
+    boolean hasClipboard() {
+        return directory.child(clipboardName).exists();
+    }
+
+    Fi importFile(Fi source) throws IOException {
+        if (!source.file().isFile() || !source.extEquals(Vars.schematicExtension)) {
+            throw new IOException("Choose a schematic file");
+        }
+        return importSchematic(readSchematic(source));
+    }
+
+    void exportFile(Fi source, Fi destination, boolean replace) throws IOException {
+        if (!libraryFile(source) || !destination.extEquals(Vars.schematicExtension)
+            || source.file().getAbsolutePath().equalsIgnoreCase(destination.file().getAbsolutePath())
+            || (destination.exists() && (!replace || !destination.file().isFile()))) {
+            throw new IOException("Choose a different schematic file");
+        }
+        publish(readSchematic(source), destination, replace);
+    }
+
+    private Fi importSchematic(Schematic schematic) throws IOException {
         // Stock import removes the Workshop ID. Publish it with the new file in one write.
         schematic.tags.remove("steamid");
         Fi destination = availableCaptureFile();
         if (!schematic.tags.containsKey("name")) schematic.tags.put("name", destination.nameWithoutExtension());
         publish(schematic, destination, false);
-        System.out.println("UPSTREAM_SCHEMATIC_CLIPBOARD_IMPORTED file=" + destination.name());
         return destination;
     }
 
@@ -233,17 +257,35 @@ final class UpstreamSchematicPlacement {
 
     boolean editMetadata(Fi file, Function<String, String> nameInput,
                          Function<String, String> descriptionInput) throws IOException {
-        if (!file.parent().equals(directory) || !file.extEquals(Vars.schematicExtension)
-                || !file.file().isFile()) return false;
+        if (!libraryFile(file)) return false;
         Schematic schematic = readSchematic(file);
         String name = nameInput.apply(schematic.name());
         if (name == null || name.isEmpty()) return false;
         String description = descriptionInput.apply(schematic.description());
         if (description == null) return false;
+        writeMetadata(file, schematic, name, description, schematic.labels);
+        return true;
+    }
+
+    void updateMetadata(Fi file, String name, String description, Seq<String> labels) throws IOException {
+        if (!libraryFile(file) || name.isBlank()) throw new IOException("Choose a saved schematic and enter a name");
+        writeMetadata(file, readSchematic(file), name, description, labels);
+    }
+
+    private void writeMetadata(Fi file, Schematic schematic, String name, String description,
+                               Seq<String> labels) throws IOException {
         schematic.tags.put("name", name);
         schematic.tags.put("description", description);
+        schematic.labels = labels;
         publish(schematic, file, true);
-        return true;
+    }
+
+    void deleteLibraryFile(Fi file) throws IOException {
+        if (!libraryFile(file) || !file.file().delete()) throw new IOException("Could not remove schematic");
+    }
+
+    private boolean libraryFile(Fi file) {
+        return file.parent().equals(directory) && file.extEquals(Vars.schematicExtension) && file.file().isFile();
     }
 
     static String readDisplayName(Fi file) {
@@ -275,16 +317,20 @@ final class UpstreamSchematicPlacement {
         anchorX = x;
         anchorY = y;
         preview = stock().toPlans(Schematics.rotate(selected, turns), x, y);
+        checkPreview(unit, preview);
+        System.out.println("UPSTREAM_SCHEMATIC_PREVIEW x=" + x + " y=" + y + " turns=" + turns + " plans=" + preview.size);
+    }
+
+    void checkPreview(Unit unit, Seq<BuildPlan> plans) {
         var existing = new QuadTree<BuildPlan>(new Rect(-Vars.tilesize, -Vars.tilesize,
             (Vars.world.width() + 2) * Vars.tilesize, (Vars.world.height() + 2) * Vars.tilesize));
         for (BuildPlan placed : unit.plans()) {
             if (!placed.breaking) existing.insert(placed);
         }
-        for (BuildPlan plan : preview) {
+        for (BuildPlan plan : plans) {
             plan.cachedValid = canQueue(unit, plan, existing);
             if (plan.cachedValid) existing.insert(plan);
         }
-        System.out.println("UPSTREAM_SCHEMATIC_PREVIEW x=" + x + " y=" + y + " turns=" + turns + " plans=" + preview.size);
     }
 
     private boolean canQueue(Unit unit, BuildPlan plan, QuadTree<BuildPlan> existing) {
@@ -313,7 +359,7 @@ final class UpstreamSchematicPlacement {
         if (count > 0) cancel();
     }
 
-    private Schematics stock() {
+    Schematics stock() {
         if (stock == null) stock = new Schematics();
         return stock;
     }
@@ -377,7 +423,7 @@ final class UpstreamSchematicPlacement {
         return destination;
     }
 
-    private Fi writeCapture(Schematic schematic, String name, Predicate<String> confirmReplacement) throws IOException {
+    Fi writeCapture(Schematic schematic, String name, Predicate<String> confirmReplacement) throws IOException {
         directory.mkdirs();
         Fi destination = availableCaptureFile();
         Schematic previous = null;
@@ -405,7 +451,7 @@ final class UpstreamSchematicPlacement {
     }
 
     private void publish(Schematic schematic, Fi destination, boolean replacing) throws IOException {
-        File temporary = File.createTempFile("schematic-", ".tmp", directory.file());
+        File temporary = File.createTempFile("schematic-", ".tmp", destination.parent().file());
         try {
             Schematics.write(schematic, new Fi(temporary));
             publishStagedFile(temporary, destination, replacing);

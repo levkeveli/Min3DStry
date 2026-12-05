@@ -1,4 +1,5 @@
 import arc.Core;
+import port.input.PilotCommand;
 import arc.Settings;
 import arc.files.Fi;
 import arc.func.Cons;
@@ -57,6 +58,11 @@ import mindustry.gen.GameOverCallPacket;
 import mindustry.gen.Groups;
 import mindustry.gen.HiddenSnapshotCallPacket;
 import mindustry.gen.PlayerDisconnectCallPacket;
+import mindustry.gen.PlayerSpawnCallPacket;
+import mindustry.gen.PayloadDroppedCallPacket;
+import mindustry.gen.PickedBuildPayloadCallPacket;
+import mindustry.gen.PickedUnitPayloadCallPacket;
+import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.KickCallPacket;
 import mindustry.gen.KickCallPacket2;
 import mindustry.gen.Mechc;
@@ -65,6 +71,7 @@ import mindustry.gen.Player;
 import mindustry.gen.RemoveMarkerCallPacket;
 import mindustry.gen.RemoveQueueBlockCallPacket;
 import mindustry.gen.RemoveTileCallPacket;
+import mindustry.gen.RotateBlockCallPacket;
 import mindustry.gen.RequestAssetsCallPacket;
 import mindustry.gen.RequestWorldCallPacket;
 import mindustry.gen.SendChatMessageCallPacket;
@@ -144,7 +151,11 @@ public final class UpstreamLiveNetworkProbe {
     private boolean loggedHiddenEntity;
     private long worldRequestTime;
 
-    record FrameInput(int buttons, int touch) {}
+    record FrameInput(int buttons, int touch, PilotCommand pilot) {
+        FrameInput(int buttons, int touch) {
+            this(buttons, touch, PilotCommand.IDLE);
+        }
+    }
 
     interface InputRoute {
         FrameInput route(int input, int touch, long now);
@@ -199,6 +210,7 @@ public final class UpstreamLiveNetworkProbe {
             Vars.mods = new Mods();
             Vars.universe = new Universe();
             Vars.pathfinder = new Pathfinder();
+            Vars.schematicDirectory = directory.child("schematics");
             Vars.assetCacheDirectory = directory.child("assetCache");
             var assets = new UpstreamServerAssets(Vars.assetCacheDirectory);
             Vars.assetCache = assets.cache;
@@ -295,6 +307,11 @@ public final class UpstreamLiveNetworkProbe {
     static Packet entityLifecyclePacket(int id) {
         if (id == unsignedId(HiddenSnapshotCallPacket.class)) return new HiddenSnapshotCallPacket();
         if (id == unsignedId(PlayerDisconnectCallPacket.class)) return new PlayerDisconnectCallPacket();
+        if (id == unsignedId(PlayerSpawnCallPacket.class)) return new PlayerSpawnCallPacket();
+        if (id == unsignedId(PayloadDroppedCallPacket.class)) return new PayloadDroppedCallPacket();
+        if (id == unsignedId(PickedBuildPayloadCallPacket.class)) return new PickedBuildPayloadCallPacket();
+        if (id == unsignedId(PickedUnitPayloadCallPacket.class)) return new PickedUnitPayloadCallPacket();
+        if (id == unsignedId(UnitEnteredPayloadCallPacket.class)) return new UnitEnteredPayloadCallPacket();
         return null;
     }
 
@@ -633,14 +650,17 @@ public final class UpstreamLiveNetworkProbe {
         System.out.println(frame == null ? "Circle Pad or D-pad moves. START leaves."
             : "Tap the build grid to place. R rotates. B toggles removal. Y opens chat. START leaves.");
         while (true) {
-            int input = Native.input();
+            int input = inputRoute == null ? Native.input() : Native.sessionInput();
             if (input < 0) return;
             int touch = Native.touch();
+            PilotCommand pilot = null;
             long now = System.nanoTime();
             if (inputRoute != null && !awaitingWorld) {
                 var routed = inputRoute.route(input, touch, now);
                 input = routed.buttons();
+                if (input < 0) return;
                 touch = routed.touch();
+                pilot = routed.pilot();
             }
             if (chatInput != null && (chatInput.open() || UpstreamChatInput.requested(input))) {
                 var message = chatInput.update(input, touch);
@@ -670,7 +690,7 @@ public final class UpstreamLiveNetworkProbe {
                 if (now - worldRequestTime > 30_000_000_000L) throw new IOException("Timed out waiting for a stock map rotation");
                 continue;
             }
-            controls.update(input, touch, now);
+            controls.update(input, touch, now, pilot);
             if (frame != null && now - lastFrame >= 33_333_333L) {
                 var unit = controlledUnit();
                 if (unit != null || lastFrame != 0) {
@@ -896,6 +916,7 @@ public final class UpstreamLiveNetworkProbe {
         if (id == unsignedId(SetTeamCallPacket.class)) return new SetTeamCallPacket();
         if (id == unsignedId(SetTeamsCallPacket.class)) return new SetTeamsCallPacket();
         if (id == unsignedId(BuildHealthUpdateCallPacket.class)) return new BuildHealthUpdateCallPacket();
+        if (id == unsignedId(RotateBlockCallPacket.class)) return new RotateBlockCallPacket();
         if (id == unsignedId(BuildDestroyedCallPacket.class)) return new BuildDestroyedCallPacket();
         if (id == unsignedId(RemoveTileCallPacket.class)) return new RemoveTileCallPacket();
         return null;
@@ -991,6 +1012,10 @@ public final class UpstreamLiveNetworkProbe {
         send(playerSnapshot(unit, sequence, building), false);
     }
 
+    static boolean builderActive(Unit unit) {
+        return unit.updateBuilding() && !unit.plans().isEmpty();
+    }
+
     static ClientSnapshotCallPacket playerSnapshot(Unit unit, int sequence, boolean building) {
         var player = Vars.player;
         var snapshot = new ClientSnapshotCallPacket();
@@ -1001,13 +1026,15 @@ public final class UpstreamLiveNetworkProbe {
         snapshot.pointerX = unit.aimX();
         snapshot.pointerY = unit.aimY();
         snapshot.shooting = player.shooting;
+        snapshot.boosting = player.boosting;
         snapshot.rotation = unit.rotation();
         snapshot.baseRotation = unit instanceof Mechc mech ? mech.baseRotation() : 0f;
         snapshot.xVelocity = unit.vel.x;
         snapshot.yVelocity = unit.vel.y;
         snapshot.mining = unit.mineTile;
         snapshot.building = building;
-        if (building) snapshot.plans = unit.plans();
+        // NetServer.clientSnapshot clears and replaces a builder's queue even when building is false.
+        if (unit.canBuild()) snapshot.plans = unit.plans();
         snapshot.selectedBlock = player.selectedBlock;
         snapshot.selectedRotation = player.selectedRotation;
         snapshot.viewX = unit.x();
@@ -1037,11 +1064,12 @@ public final class UpstreamLiveNetworkProbe {
             this.buildingControls = buildingControls;
         }
 
-        void update(int input, int touch, long now) throws IOException {
+        void update(int input, int touch, long now, PilotCommand pilot) throws IOException {
             var unit = controlledUnit();
             if (unit == null) {
                 previousUnit = null;
                 Vars.player.shooting = false;
+                Vars.player.boosting = false;
                 return;
             }
             if (previousUnit != unit) {
@@ -1061,9 +1089,17 @@ public final class UpstreamLiveNetworkProbe {
             if (direction.len2() < DEAD_ZONE * DEAD_ZONE) direction.setZero();
             boolean anchored = unit instanceof BlockUnitc;
             boolean overlay = buildingControls != null && buildingControls.blocksWeaponInput();
-            boolean aiming = (input & AIM_HELD) != 0;
-            weapons.update(unit, direction, !overlay && (anchored || aiming) && !direction.isZero(),
-                !overlay && (input & FIRE_HELD) != 0);
+            boolean aiming = pilot == null && (input & AIM_HELD) != 0;
+            if (pilot != null) {
+                boolean shot = Vars.player.shooting;
+                weapons.updatePilot(unit, overlay ? PilotCommand.IDLE : pilot);
+                if (Vars.player.shooting != shot) {
+                    System.out.println("UPSTREAM_NATIVE_PILOT_FIRE live=true shooting=" + Vars.player.shooting);
+                }
+            } else {
+                weapons.update(unit, direction, !overlay && (anchored || aiming) && !direction.isZero(),
+                    !overlay && (input & FIRE_HELD) != 0);
+            }
             if (anchored || aiming) direction.setZero();
 
             if (now - lastStep >= FRAME_NS) {
@@ -1085,7 +1121,7 @@ public final class UpstreamLiveNetworkProbe {
             if (unit.mineTile != null && !unit.validMine(unit.mineTile)) unit.mineTile = null;
             if (now - lastSnapshot >= SNAPSHOT_NS) {
                 if (buildingControls != null) unit.validatePlans();
-                sendPosition(unit, sequence++, buildingControls != null && !unit.plans().isEmpty());
+                sendPosition(unit, sequence++, buildingControls != null && builderActive(unit));
                 lastSnapshot = now;
             }
         }
@@ -1275,6 +1311,9 @@ public final class UpstreamLiveNetworkProbe {
         static native void endKeepAlive();
         @Import(name = "m3ds_live_net_input")
         static native int input();
+
+        @Import(name = "m3ds_live_net_session_input")
+        static native int sessionInput();
 
         @Import(name = "m3ds_live_net_ping")
         static native int ping(Address host, int length, int port);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-bash .github/scripts/fetch_upstream_v160.sh --mindustry --server-jar --arc
+bash .github/scripts/fetch_upstream_v160.sh --mindustry --server-jar --arc --glacier
 base=https://github.com/Anuken/Mindustry/releases/download/v160.8
 curl --fail --silent --show-error --location --retry 3 "$base/assets.jar" -o "$RUNNER_TEMP/assets.jar"
 curl --fail --silent --show-error --location --retry 3 "$base/Mindustry.jar" -o "$RUNNER_TEMP/desktop.jar"
@@ -93,7 +93,7 @@ javac -cp "$stock_jar" -d "$database_check" \
   "$runtime/build/upstream-src/unified/mindustry/world/meta/StatValues.java" \
   "$runtime/build/upstream-src/unified/mindustry/entities/abilities/"*.java \
   "$runtime/src/content/java/UpstreamCoreDatabase.java" \
-  "$runtime/src/singleplayer/java/UpstreamCoreDatabaseStats.java" \
+  "$runtime/src/native-gameplay/java/UpstreamCoreDatabaseStats.java" \
   "$runtime/src/singleplayer/verification/UpstreamCoreDatabaseReference.java"
 java -cp "$database_check:$stock_jar" UpstreamCoreDatabaseReference "$PWD/build/smoke-assets/bundles/bundle"
 
@@ -110,21 +110,32 @@ javac -d "$select_gesture_check" \
   "$runtime/src/native-input/java/port/input/SelectGesture.java" \
   "$runtime/src/native-input/java/port/input/LinkedWorldCamera.java" \
   "$runtime/src/native-input/java/port/input/GameplayTabs.java" \
+  "$runtime/src/native-input/java/port/input/WorldDraftGesture.java" \
+  "$runtime/src/native-input/java/port/input/PilotContact.java" \
   "$runtime/src/native-input/host/SelectGestureReference.java" \
   "$runtime/src/native-input/host/LinkedWorldCameraReference.java" \
-  "$runtime/src/native-input/host/GameplayTabsReference.java"
+  "$runtime/src/native-input/host/GameplayTabsReference.java" \
+  "$runtime/src/native-input/host/WorldDraftGestureReference.java" \
+  "$runtime/src/native-input/host/PilotContactReference.java"
 java -cp "$select_gesture_check" SelectGestureReference
 java -cp "$select_gesture_check" LinkedWorldCameraReference
 java -cp "$select_gesture_check" GameplayTabsReference
+java -cp "$select_gesture_check" WorldDraftGestureReference
+java -cp "$select_gesture_check" PilotContactReference
 
 bash "$RUNNER_TEMP/Mindustry/gradlew" -p research/upstream-runtime --no-daemon --console=plain \
   "-PupstreamCheckout=$RUNNER_TEMP/Mindustry" "-PreferenceJar=$RUNNER_TEMP/server-release.jar" \
   "-ParcCheckout=$RUNNER_TEMP/Arc" -Pprobe=unified runBuildingLayersJvm \
-  --args="--packaged-graphics $PWD/build/smoke-assets/logic-font.dat $PWD/build/smoke-assets/sprites.aatls"
+  --args="--packaged-graphics $PWD/build/smoke-assets/logic-font.dat $PWD/build/smoke-assets/sprites.aatls" \
+  runNativeDraftJvm --args="$RUNNER_TEMP/glacier.msav"
 
 # The AOT guest must not pull in the script engine or the DataManager repack orchestration;
 # docs/development/teavm-mod-support.md records why those are platform exclusions.
 teavm_c=research/upstream-runtime/build/generated/teavm/c
+if [[ ! -d "$teavm_c" ]]; then
+  echo "TeaVM generateC output is missing: $teavm_c" >&2
+  exit 1
+fi
 for symbol in mindustry_mod_DataManager mindustry_mod_Scripts org_mozilla_javascript; do
   if grep -rq "$symbol" "$teavm_c"; then
     echo "unexpected $symbol in the TeaVM build" >&2

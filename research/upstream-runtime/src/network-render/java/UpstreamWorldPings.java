@@ -1,4 +1,5 @@
 import arc.Core;
+import arc.func.Cons;
 import arc.graphics.Color;
 import arc.graphics.g2d.Draw;
 import arc.math.Interp;
@@ -17,20 +18,37 @@ final class UpstreamWorldPings {
     private final Color foreground = new Color(), border = new Color(), text = new Color();
 
     void draw(float delta, float displayScale, UpstreamWorldLabel.Target labels) {
-        if (!Core.settings.getBool("showpings", true) || Vars.player == null) return;
+        if (!enabled()) return;
         float depth = Draw.z();
         UpstreamWorldLabel.begin(labels, displayScale);
         try {
-            for (Player player : Groups.player) {
-                if (player.pingTime <= 0f || player.name == null
-                        || (!Vars.state.rules.showOtherTeamPings && player.team() != Vars.player.team())) continue;
-                drawPing(player, delta, displayScale);
-            }
+            forEachVisible(player -> drawPing(player, delta, displayScale));
         } finally {
             UpstreamWorldLabel.end();
             Draw.reset();
             Draw.z(depth);
         }
+    }
+
+    static boolean enabled() {
+        return Core.settings != null && Core.settings.getBool("showpings", true) && Vars.player != null;
+    }
+
+    static void forEachVisible(Cons<Player> draw) {
+        if (!enabled()) return;
+        for (Player player : Groups.player) {
+            if (visible(player)) draw.get(player);
+        }
+        if (!Vars.player.isAdded() && visible(Vars.player)) draw.get(Vars.player);
+    }
+
+    static void advance(float delta) {
+        forEachVisible(player -> player.pingTime = Math.max(0f, player.pingTime - delta / DURATION));
+    }
+
+    private static boolean visible(Player player) {
+        return player.pingTime > 0f && player.name != null && Float.isFinite(player.pingX) && Float.isFinite(player.pingY)
+            && (Vars.state.rules.showOtherTeamPings || player.team() == Vars.player.team());
     }
 
     // Stock PlayerComp.drawPing() animation and shape sizes on the handheld world scale.

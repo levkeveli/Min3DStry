@@ -326,25 +326,75 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     void linkedWorldControls(float zoom, boolean following, float cursorX, float cursorY, int size) {
-        NativeTerrain.linkedWorldControls(zoom, following ? 1 : 0, cursorX, cursorY, size);
+        linkedWorldControls(zoom, following, cursorX, cursorY, size, true);
     }
 
-    void linkedMapControls(float x, float y) {
-        NativeTerrain.linkedMapControls(x, y);
+    void linkedWorldControls(float zoom, boolean following, float cursorX, float cursorY, int size, boolean showCamera) {
+        NativeTerrain.linkedWorldControls(zoom, following ? 1 : 0, cursorX, cursorY, size, showCamera ? 1 : 0);
+    }
+
+    void linkedTargetFooter(String notice, String action, boolean available) {
+        byte[] label = text(notice), button = text(action);
+        NativeTerrain.linkedTargetFooter(Address.ofData(label), Address.ofData(button), available ? 1 : 0);
+    }
+
+    void linkedMapControls(float x, float y, float[] pings, int count, boolean canPing) {
+        NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
     }
 
     void linkedTabs(int selected) {
         NativeTerrain.linkedTabs(selected);
     }
 
-    void linkedWorldFooter(boolean place, boolean staged, boolean valid, boolean tools, boolean hasRecipe, int focus) {
-        NativeTerrain.linkedWorldFooter(place ? 1 : 0, staged ? 1 : 0, valid ? 1 : 0,
-            tools ? 1 : 0, hasRecipe ? 1 : 0, focus);
+    void linkedWorldFooter(int tool, boolean staged, int count, boolean tools, boolean hasRecipe, int focus,
+                           boolean zoomHint, boolean secondToolPage, boolean copyAllowed) {
+        NativeTerrain.linkedWorldFooter(tool, staged ? 1 : 0, count, tools ? 1 : 0, hasRecipe ? 1 : 0, focus,
+            zoomHint ? 1 : 0, secondToolPage ? 1 : 0, copyAllowed ? 1 : 0);
     }
 
-    void linkedStatusTab(java.util.List<String> rows, boolean resources, int page, int pages, float zoom) {
+    void linkedSchematicFooter(String title, int count) {
+        byte[] name = text(title);
+        NativeTerrain.linkedSchematicFooter(Address.ofData(name), count);
+    }
+
+    void linkedDraft(int[] quads, int count) {
+        NativeTerrain.linkedDraft(Address.ofData(quads), count);
+    }
+
+    void linkedResourceGrid(int[] resources, int count, String heading, float zoom) {
+        byte[] label = text(heading);
+        NativeTerrain.linkedResourceGrid(Address.ofData(resources), count, Address.ofData(label), zoom);
+    }
+
+    void linkedConstructionResources(int[] resources, int count) {
+        NativeTerrain.linkedConstructionResources(Address.ofData(resources), count);
+    }
+
+    void linkedStatusTab(java.util.List<String> rows, int page, int pages, float zoom) {
         byte[] labels = text(String.join("\0", rows));
-        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), resources ? 1 : 0, page, pages, zoom);
+        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, zoom);
+    }
+
+    void linkedPlanQueue(java.util.List<String> rows, String title, String notice, int rowFocus, int actionFocus,
+                         boolean paused, boolean builder, boolean confirming, boolean confirmFocused) {
+        byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
+        NativeTerrain.linkedPlanQueue(Address.ofData(labels), rows.size(), Address.ofData(heading),
+            Address.ofData(message), rowFocus, actionFocus, paused ? 1 : 0, builder ? 1 : 0,
+            confirming ? 1 : 0, confirmFocused ? 1 : 0);
+    }
+
+    void linkedSession(java.util.List<String> rows, String title, String notice, int selected, boolean previous,
+                       boolean next, String confirmation, boolean confirmFocused) {
+        linkedSession(rows, title, notice, selected, previous, next, confirmation, confirmFocused, -1);
+    }
+
+    void linkedSession(java.util.List<String> rows, String title, String notice, int selected, boolean previous,
+                       boolean next, String confirmation, boolean confirmFocused, int enabledRows) {
+        byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
+        byte[] confirm = text(confirmation);
+        NativeTerrain.linkedSession(Address.ofData(labels), rows.size(), Address.ofData(heading),
+            Address.ofData(message), selected, previous ? 1 : 0, next ? 1 : 0, Address.ofData(confirm),
+            confirmFocused ? 1 : 0, enabledRows);
     }
 
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
@@ -509,19 +559,44 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native int linearFreeBytes();
 
         @Import(name = "m3ds_terrain_linked_world_controls")
-        static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize);
+        static native void linkedWorldControls(float zoom, int follow, float cursorX, float cursorY, int tileSize,
+                                               int showCamera);
+
+        @Import(name = "m3ds_terrain_linked_target_footer")
+        static native void linkedTargetFooter(Address notice, Address action, int available);
 
         @Import(name = "m3ds_terrain_linked_map_controls")
-        static native void linkedMapControls(float x, float y);
+        static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
 
         @Import(name = "m3ds_terrain_linked_tabs")
         static native void linkedTabs(int selected);
 
         @Import(name = "m3ds_terrain_linked_world_footer")
-        static native void linkedWorldFooter(int place, int staged, int valid, int tools, int hasRecipe, int focus);
+        static native void linkedWorldFooter(int tool, int staged, int count, int tools, int hasRecipe, int focus,
+                                             int zoomHint, int secondToolPage, int copyAllowed);
+
+        @Import(name = "m3ds_terrain_linked_schematic_footer")
+        static native void linkedSchematicFooter(Address title, int count);
+
+        @Import(name = "m3ds_terrain_linked_draft")
+        static native void linkedDraft(Address quads, int count);
+
+        @Import(name = "m3ds_terrain_linked_resource_grid")
+        static native void linkedResourceGrid(Address values, int count, Address heading, float zoom);
+
+        @Import(name = "m3ds_terrain_linked_construction_resources")
+        static native void linkedConstructionResources(Address values, int count);
 
         @Import(name = "m3ds_terrain_linked_status_tab")
-        static native void linkedStatusTab(Address rows, int count, int resources, int page, int pages, float zoom);
+        static native void linkedStatusTab(Address rows, int count, int page, int pages, float zoom);
+
+        @Import(name = "m3ds_terrain_linked_plan_queue")
+        static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
+                                            int actionFocus, int paused, int builder, int confirming, int confirmFocused);
+
+        @Import(name = "m3ds_terrain_linked_session")
+        static native void linkedSession(Address rows, int count, Address title, Address notice, int selected,
+                                         int previous, int next, Address confirmation, int confirmFocused, int enabledRows);
 
         @Import(name = "m3ds_terrain_linked_build_tab")
         static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,

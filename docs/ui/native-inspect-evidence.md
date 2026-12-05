@@ -1,0 +1,51 @@
+# Native World Inspect
+
+In the experimental linked World view, place the cursor over a tile and press X. The Inspect footer opens the same drawer from the Inspect tool. Both open a bottom-screen drawer with tile coordinates, discovered terrain and ore, and the visible building's name, team and health. B and the Back bar return to the current World tool. Tab switching is disabled while the drawer is open.
+
+A or the Mine row targets the selected ore through the stock unit mining field. The same row stops mining that tile. The live client transmits the selected tile through its existing v160.8 snapshot field. The drawer shows why mining is unavailable when the unit is out of range, cannot carry the ore, or has no vision of the tile.
+
+D-pad Up/Down and A choose Mine or Pick recipe. The Pick recipe row also accepts a tap. Picking follows the v160.8 placement eyedropper, preferring the player's queued plan at the cursor over the visible building and respecting the recipe's research and environment restrictions. Place opens with the compatible configuration and waits for an explicit placement. Finish or cancel a staged draft before picking a different recipe.
+
+D-pad Right or Next opens the Actions page. Choose Rotate left or Rotate right with D-pad/A or the corresponding row. These commands target a visible, interactable building only when its block supports stock in-place rotation. The live client requests rotation with the generated v160.8 call and updates the building on the server's reply. The active placement draft is preserved. B or Back returns to Inspect details first.
+
+Choose Configure from the Actions page to edit available stock values. D-pad or the touch rows select a value, while Apply writes it through the building's stock configuration callback. Previous/Next or D-pad Left/Right page through the choices. Use Cancel or B to leave the form, with a confirmation if it contains changes. Switches, item and liquid selectors, supported payload choices, factory plans and commands, and message text use this form. The message keyboard stages its result for Apply and uses the live connection's existing keepalive path.
+
+Choose Link in Actions to start with the inspected source. Move the World cursor with the D-pad or tap a destination. The bottom footer shows the selected endpoints or the stock eligibility restriction. Press A or tap Link, Unlink or Reverse link to use the stock callback. B or Cancel returns to Inspect without a change. The link cursor leaves the placement draft intact. Power nodes, item and liquid bridges, mass drivers, payload drivers and processors use their stock validation and configuration.
+
+Choose Inventory in Actions to see the accessible building's stored items and your carried stack. Select an item, adjust the amount, then choose Take. Deposit uses the stock accepting-target rules and cooldown. Discard asks before clearing the carried stack through Mindustry's stock action and cancels if the stack changed while the prompt was open.
+
+Open the next page from Actions to reach Control. Possess selects the allied AI unit or controllable turret at the World cursor. Leave possession clears the control assignment through the stock unit-control call and leaves respawn timing to the game. A separate Respawn action in the START menu asks for confirmation before requesting the stock core spawn or dock workflow.
+
+Choose Payloads from Control. A payload-capable controlled unit can pick an eligible building, its contained cargo, or a grounded allied AI unit at the cursor. Inspect cargo lists the actual carried stack. Choose drop location opens the shared World cursor with a separate Drop confirmation. The server applies stock range, capacity, terrain and permission rules. Eligible payload structures use the stock Enter action.
+
+Ping tile and Ping with text in Control target the selected World tile. The independent map also has an X/Ping action. Both use the v160.8 ping call. The linked view shows pings on the bottom World view and map, respecting the stock visibility setting. Map Options offers independent zoom, recentering, a ping visibility toggle and text pings.
+
+Stats and contents lets you choose the visible unit, building or terrain at the cursor. Live rows include health, shields, status effects and accessible allied inventories. Stock descriptions and stat sections use the same formatter as the Core Database. Left/Right or the Previous/Next footer pages the list. B returns to object selection, then Inspect. An object that vanishes or enters fog loses its live detail view.
+
+Configure on an eligible processor opens the bottom logic editor. Page through instructions to add, edit operands, select jump destinations, duplicate, move or delete. Long values are split into editable rows. Variables shows the live executor and the stock globals help. Links lists the processor's actual connections and opens the World target picker. Apply changes the original processor through its stock configuration call. The editor asks before discarding a draft or replacing an exported file.
+
+Edit source text opens the native keyboard for short programs. Import and Export use \`/3ds/min3dstry/logic-clipboard.mlog\`. Import validates against the pinned parser before replacing the draft. An invalid source, a changed processor or a rejected Apply leaves the prior program intact. Offline editing uses the stock pause behavior, with live updates in the variables view. Live multiplayer stays running.
+
+The stock Glacier JVM fixture in the upstream runtime tests checks tile and building data, touch Mine, A to stop, range and carrying restrictions, missing fog discovery, the stock multiplayer snapshot, both Back inputs, picking a sorter filter, pending-plan priority, and preservation of an existing draft. It also checks both rotation directions, the ownership check, the live request packet and dispatch of a stock rotation reply. It checks staged switch, item filter, liquid filter, factory plan and message editing, cancellation, and refusal to apply to an unavailable building. It checks power, bridge, mass-driver, payload-driver and processor links, including cancellation and invalid targets. Inventory checks a partial withdrawal, stock deposit and cooldown, discard confirmation and stale targets. Payload checks stock block and unit pickup, drop validation, entry and incoming packet dispatch. Possession checks unit and turret control, rule restrictions, release and a separately confirmed stock respawn. Ping checks cover World and map selection, text, lifetime, separate zoom and the live request packet. Detail checks cover real unit statuses, health and shields, allied storage, hidden enemy inventory, fog, and the stock descriptions of units, buildings and floor. Processor checks cover operand and jump editing, invalid import, export, cancellation and Apply with an existing link. The grouped New 3DS replay exercises opening the drawer from both inputs and captures the details and Actions pages.
+
+Light colors remain part of the [native UI specification](native-controls-and-ui.md).
+
+The focused New 3DS Azahar replay used [ARM11 build 47431819853](https://github.com/levkeveli/Min3DStry/actions/runs/47431819853),
+revision `92a69bff`. ROM SHA-256 was `5615DAE0EB563EFEBCC9B519A6B6ED7ECA4C9DC8B72C3F903517E2DCE3C50A80`.
+X opened Inspect at (129, 55), the stock reader displayed Snow, and D-pad
+Right opened Actions for the Core Shard. After returning to the canvas, the
+Inspect footer reopened the same tile. Reproduce with
+`tools/verify_native_linked_camera.py --inspect-only` and the matching ROM.
+
+![Stock terrain details on the lower screen](evidence/native-inspect/stock-terrain-detail.png)
+
+![Core Shard actions and their availability on the lower screen](evidence/native-inspect/core-actions.png)
+
+The [integrated ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47446862785)
+used revision `1471d52a` and ROM SHA-256
+`18D2FD3FC1EAE921C4E0D169F10ABE87AD7FB107C40091765D90F858926601E9`.
+In a stock v160.8 Java server session, X and the touch footer both inspected
+(81, 26). The lower screen showed the stock Ice reader and the Actions page.
+Physical New 3DS verification is pending.
+
+![Stock Glacier terrain details while connected to a Java server](evidence/native-inspect/live-glacier-detail.png)

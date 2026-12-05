@@ -1,5 +1,5 @@
-import port.input.Arm11HidInput;
 import port.input.SelectGesture;
+import port.input.PilotCommand;
 import port.render.UpstreamCrackAtlas;
 import port.render.UpstreamFluidAtlas;
 import port.render.UpstreamLabelText;
@@ -31,6 +31,7 @@ import mindustry.content.Planets;
 import mindustry.content.TechTree;
 import mindustry.content.TechTree.TechNode;
 import mindustry.core.UI;
+import mindustry.core.GameState.State;
 import mindustry.core.World;
 import mindustry.entities.bullet.BulletType;
 import mindustry.game.EventType.BlockBuildEndEvent;
@@ -82,8 +83,11 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate();
-    private final Runnable drawLinkedControls = () -> linkedView.drawControls(target);
+    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false,
+        UpstreamTerrainRenderProbe::editProcessorText);
+    private boolean nativePauseOwned;
+    private final Runnable drawLinkedControls = this::drawLinkedControls;
+    private final Runnable drawConstructionResources = () -> linkedView.drawConstructionResources(target);
     private final UpstreamWorldLabel.Target worldLabel = this::drawWorldLabel;
     private final Vec2 moveInput = new Vec2();
     private final UpstreamOfflineWeaponInput weaponInput = new UpstreamOfflineWeaponInput();
@@ -1630,7 +1634,7 @@ public final class UpstreamSinglePlayerApp {
         long accumulator = 0L;
         while (true) {
             UpstreamNotification.update(1f / 60f);
-            int input = UpstreamSinglePlayerInput.poll();
+            int input = linkedView == null ? UpstreamSinglePlayerInput.poll() : UpstreamSinglePlayerInput.pollSession();
             long now = System.nanoTime();
             session.updatePlaytime(now);
             if (input == -1) return false;
@@ -1640,18 +1644,78 @@ public final class UpstreamSinglePlayerApp {
             boolean linkedOverlayOwnsFrame = false;
             if (linkedView != null) {
                 boolean panel = pauseOpen || buildingControls.blocksWeaponInput();
+                linkedView.hostingOptions(sessionHooks.canHost(), sessionHooks.hosting());
+                boolean sessionWasOpen = linkedView.sessionOpen();
                 linkedOverlayOwnsFrame = linkedView.blocksGameplay();
                 SelectGesture.Sample cameraInput = linkedView.input(panel, touch, now);
+                if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
+                var sessionAction = linkedView.sessionAction();
+                if (sessionAction != null) {
+                    switch (sessionAction) {
+                        case RESPAWN -> UpstreamPlayerControl.respawn();
+                        case SAVE -> {
+                            session.save(saveFile);
+                            linkedView.sessionNotice("Saved " + saveFile.name());
+                            System.out.println("UPSTREAM_NATIVE_SESSION saved=true");
+                        }
+                        case LOAD -> {
+                            var choice = choosePauseSave(saveFile);
+                            if (choice.exit()) return false;
+                            if (choice.file() != null) {
+                                unit = null;
+                                loadPauseSave(choice);
+                            }
+                            previousTime = System.nanoTime();
+                            accumulator = 0L;
+                            continue;
+                        }
+                        case RESEARCH -> {
+                            var researchSector = Vars.state.rules.sector;
+                            if (researchSector != null && researchSector.planet.techTree != null
+                                    && !openResearch(researchSector.planet.techTree, saveFile)) return false;
+                            previousTime = System.nanoTime();
+                            accumulator = 0L;
+                            continue;
+                        }
+                        case CAMPAIGN -> {
+                            if (campaignSlot != null) {
+                                pausePlanetMapRequested = true;
+                                return true;
+                            }
+                        }
+                        case SETTINGS, DATABASE -> {
+                            boolean keep = sessionAction == UpstreamNativeSessionMenu.Action.SETTINGS
+                                ? chooseTitleSettings(Core.settings) : new UpstreamCoreDatabaseMenu(target).run();
+                            if (!keep) return false;
+                            previousTime = System.nanoTime();
+                            accumulator = 0L;
+                            continue;
+                        }
+                        case HOST, STOP_HOST -> {
+                            try {
+                                sessionHooks.toggleHosting();
+                            } catch (IOException failure) {
+                                System.out.println("UPSTREAM_HOST_ERROR " + failure.getMessage());
+                                UpstreamNotification.show(Core.bundle.get("server.error"), 4f);
+                            }
+                        }
+                        case QUIT -> {
+                            session.save(saveFile);
+                            returnToTitleRequested = true;
+                            return false;
+                        }
+                        default -> {}
+                    }
+                }
                 input &= ~(UpstreamSinglePlayerInput.SAVE_PRESSED | (3 << 26));
                 if ((cameraInput.held() & SelectGesture.L) == 0) input &= ~UpstreamSinglePlayerInput.L_HELD;
                 if ((cameraInput.pressed() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.R_PRESSED;
                 if ((cameraInput.held() & SelectGesture.R) == 0) input &= ~UpstreamSinglePlayerInput.CAMPAIGN_HELD;
                 if (!panel && !linkedOverlayOwnsFrame) {
                     // World owns the physical D-pad. Preserve the separate Circle Pad movement axes.
-                    input = (input & ~0xfffff) | (Arm11HidInput.axes() & 0xffff);
+                    input = (input & ~0xfffff) | linkedView.movementAxes();
                     input &= ~UpstreamSinglePlayerInput.WAVE_PRESSED;
-                    if (!linkedView.statusActive()) input &= ~UpstreamSinglePlayerInput.L_HELD;
                     touch = -1;
                 }
             }
@@ -1671,7 +1735,7 @@ public final class UpstreamSinglePlayerApp {
             pauseAxis = axis;
             if (linkedOverlayOwnsFrame) {
                 moveInput.setZero();
-                if (unit != null) weaponInput.update(unit, moveInput, false, false);
+                if (unit != null) weaponInput.updatePilot(unit, PilotCommand.IDLE);
             } else if (pauseOpen) {
                 if (settingsOpen) {
                     if (direction != 0) settingsMenu.move(direction);
@@ -1725,50 +1789,15 @@ public final class UpstreamSinglePlayerApp {
                         if (action == UpstreamPauseMenu.Action.RESUME) {
                             closePauseMenu();
                         } else if (action == UpstreamPauseMenu.Action.LOAD) {
-                            Fi target = saveFile;
-                            boolean picked = false;
-                            int saveCount = 0;
-                            if (campaignSlot == null) {
-                                // Stock LoadDialog: newest save first, paged, load the chosen slot.
-                                var saves = UpstreamCustomGameSaves.discoverForTitle(Vars.saveDirectory);
-                                saveCount = saves.size();
-                                if (saves.isEmpty()) {
-                                    if (chooseTitleRow(Core.bundle.get("save.none"), "back") == -2) return false;
-                                    previousTime = System.nanoTime();
-                                    accumulator = 0L;
-                                    continue;
-                                }
-                                int chosen = chooseTitlePagedRow(Core.bundle.get("loadgame"), saves.size(), 0,
-                                    index -> saves.get(index).title());
-                                if (chosen == -2) return false;
-                                if (chosen < 0) {
-                                    previousTime = System.nanoTime();
-                                    accumulator = 0L;
-                                    continue;
-                                }
-                                target = saves.get(chosen).file();
-                                picked = true;
+                            var choice = choosePauseSave(saveFile);
+                            if (choice.exit()) return false;
+                            if (choice.file() != null) {
+                                closePauseMenu();
+                                unit = null;
+                                loadPauseSave(choice);
                             }
-                            closePauseMenu();
-                            var loadSector = Vars.state.rules.sector;
-                            // Drop UI and player references before decoding the replacement world.
-                            unit = null;
-                            resetWorldInput();
-                            Vars.player.clearUnit();
-                            var slotToReload = campaignSlot;
-                            // A failed decode must not let the exit handler overwrite this save.
-                            campaignSlot = null;
-                            session.start(sourceMap, target,
-                                slotToReload == null ? (picked ? "load" : null) : "campaign", loadSector);
-                            campaignSlot = slotToReload;
-                            weatherLayers.reset();
-                            reportWeather();
-                            uploadMinimap();
                             previousTime = System.nanoTime();
                             accumulator = 0L;
-                            System.out.println("UPSTREAM_PAUSE_MENU load=true picker="
-                                + (picked ? "saves" : "current") + " saves=" + saveCount
-                                + " file=" + target.name());
                             continue;
                         } else if (action == UpstreamPauseMenu.Action.RESEARCH) {
                             closePauseMenu();
@@ -1846,7 +1875,7 @@ public final class UpstreamSinglePlayerApp {
                 } else {
                     boolean aimHeld = (input & UpstreamSinglePlayerInput.X_HELD) != 0;
                     boolean fireHeld = (input & UpstreamSinglePlayerInput.L_HELD) != 0;
-                    if (weaponInput.releasePauses((input & UpstreamSinglePlayerInput.X_PRESSED) != 0,
+                    if (linkedView == null && weaponInput.releasePauses((input & UpstreamSinglePlayerInput.X_PRESSED) != 0,
                             aimHeld, !moveInput.isZero(), fireHeld, now)
                             && !buildingControls.buildingConfig().editingInstructions()) {
                         openPauseMenu();
@@ -1872,8 +1901,13 @@ public final class UpstreamSinglePlayerApp {
                     if (unit != null) {
                         boolean anchored = unit instanceof BlockUnitc;
                         boolean overlay = buildingControls.blocksWeaponInput();
-                        weaponInput.update(unit, moveInput, (anchored || weaponInput.aimMode()) && !moveInput.isZero(),
-                            fireHeld && !overlay && !Vars.state.isPaused());
+                        if (linkedView != null) {
+                            weaponInput.updatePilot(unit, overlay || Vars.state.isPaused() ? PilotCommand.IDLE
+                                : linkedView.pilotCommand());
+                        } else {
+                            weaponInput.update(unit, moveInput, (anchored || weaponInput.aimMode()) && !moveInput.isZero(),
+                                fireHeld && !overlay && !Vars.state.isPaused());
+                        }
                         if (anchored) moveInput.setZero();
                     }
                     if (weaponInput.aimMode()) moveInput.setZero();
@@ -1986,7 +2020,8 @@ public final class UpstreamSinglePlayerApp {
             Core.camera.position.set(view.left() + view.width() / 2f, view.bottom() + view.height() / 2f);
             advanceVisualState();
             draws = 0;
-            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, linkedView.worldVisibleBelow(), drawLinkedControls);
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, drawConstructionResources,
+                linkedView.worldVisibleBelow(), drawLinkedControls);
             linkedView.frameDrawn();
             return;
         }
@@ -2033,6 +2068,10 @@ public final class UpstreamSinglePlayerApp {
         } finally {
             Time.delta = oldDelta;
         }
+    }
+
+    private void drawLinkedControls() {
+        linkedView.drawControls(target, worldLabel);
     }
 
     private void drawEntities() {
@@ -2284,6 +2323,37 @@ public final class UpstreamSinglePlayerApp {
         }
     }
 
+    private record PauseLoad(Fi file, boolean picked, int saveCount, boolean exit) {}
+
+    private PauseLoad choosePauseSave(Fi currentSave) {
+        if (campaignSlot != null) return new PauseLoad(currentSave, false, 0, false);
+        // Stock LoadDialog orders valid regular saves newest first.
+        var saves = UpstreamCustomGameSaves.discoverForTitle(Vars.saveDirectory);
+        if (saves.isEmpty()) {
+            return new PauseLoad(null, false, 0, chooseTitleRow(Core.bundle.get("save.none"), "back") == -2);
+        }
+        int chosen = chooseTitlePagedRow(Core.bundle.get("loadgame"), saves.size(), 0,
+            index -> saves.get(index).title());
+        return new PauseLoad(chosen < 0 ? null : saves.get(chosen).file(), chosen >= 0, saves.size(), chosen == -2);
+    }
+
+    private void loadPauseSave(PauseLoad choice) throws IOException {
+        var loadSector = Vars.state.rules.sector;
+        resetWorldInput();
+        Vars.player.clearUnit();
+        var slotToReload = campaignSlot;
+        // A failed decode must not let the exit handler overwrite this save.
+        campaignSlot = null;
+        session.start(sourceMap, choice.file(), slotToReload == null ? (choice.picked() ? "load" : null) : "campaign",
+            loadSector);
+        campaignSlot = slotToReload;
+        weatherLayers.reset();
+        reportWeather();
+        uploadMinimap();
+        System.out.println("UPSTREAM_PAUSE_MENU load=true picker="
+            + (choice.picked() ? "saves" : "current") + " saves=" + choice.saveCount() + " file=" + choice.file().name());
+    }
+
     private void openPauseMenu() {
         var sector = Vars.state.rules.sector;
         boolean research = sector != null && sector.planet != null && sector.planet.techTree != null;
@@ -2293,6 +2363,17 @@ public final class UpstreamSinglePlayerApp {
         pauseOpen = true;
         if (!Vars.state.isPaused() && !sessionHooks.hosting()) session.togglePause();
         System.out.println("UPSTREAM_PAUSE_MENU open=true selected=0 options=" + pauseMenu.options());
+    }
+
+    private void syncNativePause(boolean open) {
+        if (open) {
+            nativePauseOwned = !Vars.state.isPaused() && !sessionHooks.hosting() && session.togglePause();
+        } else {
+            if (nativePauseOwned && Vars.state.isPaused()) Vars.state.set(State.playing);
+            nativePauseOwned = false;
+        }
+        System.out.println("UPSTREAM_NATIVE_SESSION open=" + open + " live=" + sessionHooks.hosting()
+            + " paused=" + Vars.state.isPaused());
     }
 
     private void closePauseMenu() {
