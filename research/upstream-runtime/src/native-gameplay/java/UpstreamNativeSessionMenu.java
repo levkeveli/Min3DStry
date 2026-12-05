@@ -7,7 +7,7 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        RESPAWN("Respawn"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect");
+        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect");
 
         final String label;
 
@@ -20,8 +20,9 @@ final class UpstreamNativeSessionMenu {
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private Action pending, confirming;
+    private UpstreamLinkedFrameLog frameLog;
     private int selected, playerPage;
-    private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingControls;
+    private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers, showingAdvanced, showingControls;
     private int controlFocus;
     private String notice = "";
 
@@ -35,6 +36,7 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             actions.add(Action.CONTROLS);
+            if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
         } else {
             actions.add(Action.SAVE);
@@ -48,17 +50,22 @@ final class UpstreamNativeSessionMenu {
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
             actions.add(Action.RESPAWN);
             actions.add(Action.CONTROLS);
+            if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.QUIT);
         }
         selected = 0;
         notice = "";
         confirming = pending = null;
-        confirmFocus = showingPlayers = showingControls = false;
+        confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = true;
     }
 
     boolean open() {
         return opened;
+    }
+
+    void frameLog(UpstreamLinkedFrameLog log) {
+        frameLog = log;
     }
 
     UpstreamNativeControlSettings controls() {
@@ -77,13 +84,20 @@ final class UpstreamNativeSessionMenu {
 
     void close() {
         confirming = pending = null;
-        confirmFocus = showingPlayers = showingControls = false;
+        confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = false;
     }
 
     void input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
+        if (showingAdvanced) {
+            if (back) showingAdvanced = false;
+            else if ((pressed & 1) != 0 || touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + 24) {
+                frameLog.toggle();
+            }
+            return;
+        }
         if (showingControls) {
             if (back) {
                 showingControls = false;
@@ -161,6 +175,10 @@ final class UpstreamNativeSessionMenu {
                 showingPlayers = true;
                 playerPage = 0;
             }
+            case ADVANCED -> {
+                showingAdvanced = true;
+                System.out.println("UPSTREAM_NATIVE_ADVANCED frame_cadence=" + frameLog.enabled());
+            }
             default -> finish(action);
         }
     }
@@ -171,6 +189,12 @@ final class UpstreamNativeSessionMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
+        if (showingAdvanced) {
+            target.linkedSession(List.of("Frame cadence / " + (frameLog.enabled() ? "On" : "Off"),
+                    UpstreamLinkedFrameLog.fileName),
+                "Advanced", frameLog.notice(), 0, false, false, "", false, 1);
+            return;
+        }
         if (showingControls) {
             target.linkedSession(controls.rows(), "Controls", "", controlFocus, false, false, "", false, 15);
             return;
