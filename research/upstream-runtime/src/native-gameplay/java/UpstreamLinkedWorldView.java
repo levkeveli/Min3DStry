@@ -91,6 +91,7 @@ final class UpstreamLinkedWorldView {
     private long nextCursorRepeat;
     private int heldCursorDirections;
     private int suppressedCursorDirections;
+    private int focusEpoch;
     private LinkedWorldCamera.View drawn;
     private Tiles worldTiles;
     private int cursorX = -1, cursorY = -1, targetReturnX, targetReturnY;
@@ -170,6 +171,13 @@ final class UpstreamLinkedWorldView {
         sessionMenu.notice(text);
     }
 
+    private void interruptWorldContact(boolean touching) {
+        draft.interrupt(touching);
+        schematics.interrupt(touching);
+        command.interrupt(touching);
+        pilotContact.interrupt(touching);
+    }
+
     SelectGesture.Sample input(boolean panel, int touch, long now) {
         if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
@@ -177,8 +185,14 @@ final class UpstreamLinkedWorldView {
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
         int held = Arm11HidInput.held();
+        int currentFocusEpoch = Arm11HidInput.focusEpoch();
+        boolean focusChanged = currentFocusEpoch != focusEpoch;
+        focusEpoch = currentFocusEpoch;
         boolean touching = (held & stylus) != 0;
-        if (!touching) {
+        if (focusChanged) {
+            interruptWorldContact(false);
+            touch = -1;
+        } else if (!touching) {
             if (draft.captured()) System.out.println("UPSTREAM_NATIVE_DRAFT release=staged");
             draft.release();
             schematics.release();
@@ -193,8 +207,8 @@ final class UpstreamLinkedWorldView {
         boolean localPanel = localPanelOpen();
         GameplayTabs next = panel || mapOpen || localPanel ? tab : tab.navigate(pressed, touch);
         boolean modalChanged = previousPanel != panel || previousMap != mapOpen || previousTools != localPanel;
-        boolean changed = modalChanged || next != tab || recipeOpenedWorld;
-        if (modalChanged) requireNeutralPad = true;
+        boolean changed = focusChanged || modalChanged || next != tab || recipeOpenedWorld;
+        if (modalChanged || focusChanged) requireNeutralPad = true;
         recipeOpenedWorld = false;
         setTab(next);
         movement = handedness.route(held, pressed, leftHandedControls()
@@ -205,12 +219,7 @@ final class UpstreamLinkedWorldView {
             zoomHintUntil = now + 1_300_000_000L;
             System.out.println("UPSTREAM_NATIVE_DRAFT zoom=blocked");
         }
-        if (changed) {
-            draft.interrupt(touching);
-            schematics.interrupt(touching);
-            command.interrupt(touching);
-            pilotContact.interrupt(touching);
-        }
+        if (changed && !focusChanged) interruptWorldContact(touching);
         previousPanel = panel;
         previousMap = mapOpen;
         previousTools = localPanel;
