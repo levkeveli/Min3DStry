@@ -36,13 +36,18 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             checkGroups(edited.rules().spawns);
             checkGroups(Vars.maps.readWaves(Fi.get('waves-clipboard.json').readString('UTF-8')));
         """ if args.native_waves else ""
+        check_music = """
+            if (rules.ambientMusic.size !== 1 || String(rules.ambientMusic.first().name) !== 'game2'
+                || rules.darkMusic.size !== 1 || String(rules.darkMusic.first().name) !== 'game3')
+                throw 'Stock readback missed the two authored music lists';
+        """ if args.native_rule_music else ""
         check_rules = """
             const rules = edited.rules();
             if (rules.fog === initialFog || String(rules.waveTeam.name) !== 'malis')
                 throw 'Unexpected authored fog or enemy team';
             if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups)
                 throw 'Editing fog and teams changed stock wave groups';
-        """ if args.native_rules else ""
+        """ + check_music if args.native_rules else ""
         initial_rules = """
             const initialFog = original.rules().fog;
             const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
@@ -190,6 +195,19 @@ def replay(args, model, azahar, config, log):
             taps.update({142: (160, 190), 149: (160, 58), 177: (160, 86), 184: (160, 138),
                          205: (160, 58), 226: (160, 190), 242: (160, 112), 254: (160, 190)})
             delay += 90
+            if args.native_rule_music:
+                for moment in (212, 219, 233):
+                    del buttons[moment]
+                for moment in (205, 226, 242, 254):
+                    del taps[moment]
+                buttons.update({212: sp.KEY_RIGHT, 219: sp.KEY_RIGHT, 289: sp.KEY_B, 303: sp.KEY_B,
+                                310: sp.KEY_B, 324: sp.KEY_A})
+                taps.update({205: (160, 190), 226: (160, 112), 230: (144, 152), 234: (16, 152),
+                             238: (208, 190), 242: (80, 116), 246: (48, 80), 251: (260, 224),
+                             257: (160, 138), 261: (144, 152), 265: (16, 152), 269: (208, 190),
+                             273: (80, 116), 277: (80, 80), 282: (260, 224), 296: (160, 58),
+                             317: (160, 190), 333: (160, 112), 345: (160, 190)})
+                delay += 92
         if args.native_objectives:
             del buttons[128], buttons[143], taps[136], taps[152], taps[164]
             buttons.update({128: 1 << 4, 149: 1 << 4, 167: 1 << 4, 197: sp.KEY_B, 203: sp.KEY_B,
@@ -302,6 +320,10 @@ def replay(args, model, azahar, config, log):
                 if args.native_rules:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
                     capture(rpc, output / "map-rules.png", (49, 271), 6)
+                    if args.native_rule_music:
+                        sp._wait_for_log(log, emulator, r"(?s)UPSTREAM_NATIVE_EDITOR_RULES_OPEN"
+                                         r".*?UPSTREAM_NATIVE_KEYBOARD_VISIBILITY open=true", 110)
+                        capture(rpc, output / "map-music-keyboard.png", (49, 307), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis", 100)
                 if args.native_objectives:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_OPEN count=0", 45)
@@ -373,12 +395,15 @@ def main():
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
     parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
+    parser.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
     parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
     parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
+    if args.native_rule_music:
+        args.native_rules = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
