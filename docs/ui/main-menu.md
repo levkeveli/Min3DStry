@@ -114,6 +114,13 @@ canceled and re-entered it, joined the stock server and disconnected cleanly.
 The offline Session and live World captures below are from this ROM. The
 Build capture is from the earlier integrated ROM listed above.
 
+The same startup-only ROM also opened the local Host Game and Stop hosting
+actions. The replay canceled the first Respawn, confirmed the second, and
+recorded exactly one stock respawn request. After hosting again, stock
+v160.8 joined the restarted Ground Zero match, loaded the world and live
+core snapshot, and received its chat echo.
+[Hosted restart telemetry](evidence/native-default-startup/hosted-restart.txt).
+
 | Offline Build | Offline Session | Live World |
 | --- | --- | --- |
 | ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |
