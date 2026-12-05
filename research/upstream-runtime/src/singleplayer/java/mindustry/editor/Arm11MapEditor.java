@@ -1,31 +1,179 @@
 package mindustry.editor;
 
 import arc.files.Fi;
+import arc.math.geom.Bresenham2;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import mindustry.Vars;
+import mindustry.content.Blocks;
 import mindustry.core.GameState.State;
+import mindustry.game.Team;
+import mindustry.gen.TileOp;
 import mindustry.io.MapIO;
 import mindustry.world.Block;
+import mindustry.world.blocks.environment.StaticWall;
+import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Platform boundary for the pinned editor. The 3DS viewport draws the world directly. */
 public final class Arm11MapEditor extends MapEditor {
+    private EditorTool tool;
+    private int startX, startY, endX, endY;
+    private boolean traceHistory;
+    private int historyX, historyY;
     public Arm11MapEditor() {
         renderer = new DirectViewport();
         Vars.editor = this;
         Vars.state.set(State.menu);
     }
 
-    public void stroke(int x, int y, Block block, boolean erase) {
-        if (tile(x, y) == null) return;
-        drawBlock = block;
-        (erase ? EditorTool.eraser : EditorTool.pencil).touched(x, y);
-        flushOp();
+    public void traceHistoryAt(int x, int y) {
+        traceHistory = true;
+        historyX = x;
+        historyY = y;
+        System.out.println("UPSTREAM_EDITOR_HISTORY initial x=" + x + " y=" + y
+            + " floor=" + tile(x, y).floor().name + " id=" + tile(x, y).floorID());
     }
 
+    @Override
+    public void addTileOp(long op) {
+        super.addTileOp(op);
+        traceHistory("record", op);
+    }
+
+    void traceHistory(String phase, long op) {
+        if (!traceHistory || TileOp.x(op) != historyX || TileOp.y(op) != historyY) return;
+        var tile = tile(historyX, historyY);
+        System.out.println("UPSTREAM_EDITOR_HISTORY " + phase + " type=" + TileOp.type(op)
+            + " value=" + TileOp.value(op) + " floor=" + tile.floor().name + " id=" + tile.floorID());
+    }
+
+    void traceHistoryEntries(String phase, int size) {
+        if (traceHistory) System.out.println("UPSTREAM_EDITOR_HISTORY " + phase + " entries=" + size);
+    }
+
+    void traceHistoryEntry(int index, long op) {
+        if (traceHistory) System.out.println("UPSTREAM_EDITOR_HISTORY apply index=" + index
+            + " x=" + TileOp.x(op) + " y=" + TileOp.y(op) + " type=" + TileOp.type(op)
+            + " value=" + TileOp.value(op));
+    }
+
+    public boolean stroke(int x, int y, Block block, boolean erase) {
+        var brush = erase ? EditorTool.eraser : EditorTool.pencil;
+        int mode = brush.mode;
+        brush.mode = -1;
+        try {
+            beginStroke(brush, x, y, block);
+            return finishStroke(true);
+        } finally {
+            brush.mode = mode;
+        }
+    }
+
+    public void beginStroke(EditorTool brush, int x, int y, Block block) {
+        if (tool != null || tile(x, y) == null) return;
+        tool = brush;
+        drawBlock = block;
+        startX = endX = x;
+        startY = endY = y;
+        tool.touched(x, y);
+    }
+
+    public void moveStroke(int x, int y) {
+        if (tool == null || tile(x, y) == null || x == endX && y == endY) return;
+        if (tool.draggable) {
+            Bresenham2.line(endX, endY, x, y, (tx, ty) -> tool.touched(tx, ty));
+        }
+        endX = x;
+        endY = y;
+    }
+
+    public boolean finishStroke(boolean commitLine) {
+        if (tool == null) return false;
+        if (tool == EditorTool.line && commitLine) tool.touchedLine(startX, startY, endX, endY);
+        tool = null;
+        int entries = ops();
+        traceHistoryEntries("flush", entries);
+        flushOp();
+        return entries > 0;
+    }
+
+    public Block pickedBlock() {
+        return drawBlock;
+    }
+
+    /** Reports the same tile path as the stock Line tool, without painting. */
+    public void previewLine(arc.func.Intc2 tile) {
+        if (tool != EditorTool.line) return;
+        int x = endX, y = endY;
+        if (tool.mode == 1) {
+            if (Math.abs(x - startX) > Math.abs(y - startY)) y = startY;
+            else x = startX;
+        }
+        Bresenham2.line(startX, startY, x, y, tile);
+    }
+
+    /** Match the stock map editor list, which scans tiles even when Groups.build is empty. */
+    public List<LogicBuild> worldProcessors(String search) {
+        String query = search.toLowerCase(Locale.ROOT);
+        var result = new ArrayList<LogicBuild>();
+        tiles().eachTile(tile -> {
+            if (tile.isCenter() && tile.block() == Blocks.worldProcessor && tile.build instanceof LogicBuild build
+                && (query.isEmpty() || build.tag != null && build.tag.toLowerCase(Locale.ROOT).contains(query))) {
+                result.add(build);
+            }
+        });
+        return result;
+    }
+
+    public LogicBuild addWorldProcessor() {
+        for (int y = 0; y < height(); y++) {
+            for (int x = 0; x < width(); x++) {
+                var tile = tile(x, y);
+                if (tile.synthetic()) continue;
+                tile.setBlock(Blocks.worldProcessor, Team.sharded, 0);
+                flushOp();
+                return (LogicBuild)tile.build;
+            }
+        }
+        return null;
+    }
+
+    public boolean hasWorldProcessor(LogicBuild processor) {
+        return processor != null && processor.block == Blocks.worldProcessor
+            && tiles().in(processor.tileX(), processor.tileY())
+            && tile(processor.tileX(), processor.tileY()).build == processor;
+    }
+
+    public boolean removeWorldProcessor(LogicBuild processor) {
+        if (!hasWorldProcessor(processor)) return false;
+        var tile = processor.tile;
+        boolean surrounded = true;
+        for (int direction = 0; direction < 4; direction++) {
+            var other = tile.nearby(direction);
+            if (other != null && !(other.block().privileged || other.block().isStatic())) {
+                surrounded = false;
+                break;
+            }
+        }
+        var wall = tile.floor().wall;
+        tile.setBlock(surrounded ? (wall instanceof StaticWall ? wall : Blocks.stoneWall) : Blocks.air);
+        flushOp();
+        return true;
+    }
     public void export(Fi file, String name) throws IOException {
         if (file.exists()) throw new IOException("Map already exists: " + file.name());
         tags.put("name", name);
-        MapIO.writeMap(file, createMap(file));
+        var map = createMap(file);
+        // The stock writer reads metadata from state.map, which is unset for a new standalone editor.
+        var previousMap = Vars.state.map;
+        Vars.state.map = map;
+        try {
+            MapIO.writeMap(file, map);
+        } finally {
+            Vars.state.map = previousMap;
+        }
     }
 
     private static final class DirectViewport extends EditorRenderer {

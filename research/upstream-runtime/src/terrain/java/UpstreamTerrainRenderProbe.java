@@ -343,8 +343,13 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             commandMenu ? 1 : 0);
     }
 
-    void linkedMapControls(float x, float y, float[] pings, int count, boolean canPing) {
-        NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
+    void linkedMapControls(float x, float y, float[] pings, int count, boolean canPing, boolean editorOverview) {
+        NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0, editorOverview ? 1 : 0);
+    }
+
+    void linkedEditorFooter(String caption) {
+        byte[] text = text(caption);
+        NativeTerrain.linkedEditorFooter(Address.ofData(text));
     }
 
     void linkedKeyboard(java.util.List<String> rows, int selected, boolean fits) {
@@ -429,6 +434,13 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         byte[] labels = text(String.join("\0", rows)), heading = text(title);
         NativeTerrain.linkedResearch(Address.ofData(labels), rows.size(), Address.ofData(heading), selected,
             previous ? 1 : 0, next ? 1 : 0, tree ? 1 : 0, switchable ? 1 : 0, research ? 1 : 0);
+    }
+
+    void linkedSessionIcons(java.util.List<String> rows, String title, int selected, boolean previous,
+                            boolean next, int[] icons) {
+        byte[] labels = text(String.join("\0", rows)), heading = text(title), notice = text("");
+        NativeTerrain.linkedSessionIcons(Address.ofData(labels), rows.size(), Address.ofData(heading),
+            Address.ofData(notice), selected, previous ? 1 : 0, next ? 1 : 0, Address.ofData(icons));
     }
 
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
@@ -600,7 +612,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void linkedTargetFooter(Address notice, Address action, int available, int commandMenu);
 
         @Import(name = "m3ds_terrain_linked_map_controls")
-        static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
+        static native void linkedMapControls(float x, float y, Address pings, int count, int canPing, int editorOverview);
+
+        @Import(name = "m3ds_terrain_linked_editor_footer")
+        static native void linkedEditorFooter(Address caption);
 
         @Import(name = "m3ds_terrain_linked_keyboard")
         static native void linkedKeyboard(Address labels, int selected, int fits);
@@ -633,6 +648,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_plan_queue")
         static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
                                             int actionFocus, int paused, int builder, int confirming, int confirmFocused);
+
+        @Import(name = "m3ds_terrain_linked_session_icons")
+        static native void linkedSessionIcons(Address rows, int count, Address title, Address notice,
+                                              int selected, int previous, int next, Address icons);
 
         @Import(name = "m3ds_terrain_linked_session")
         static native void linkedSession(Address rows, int count, Address title, Address notice, int selected,

@@ -50,6 +50,9 @@ typedef struct {
 #ifdef M3DS_CAMPAIGN_PLANETS
 #include "m3ds_planet_mesh.h"
 #endif
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+#include "m3ds_planet_markers.h"
+#endif
 #ifdef M3DS_STOCK_FONT
 #include "m3ds_stock_text.h"
 
@@ -1752,7 +1755,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("+", 308, 198, 0.43f, 20, text);
 }
 
-void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping) {
+void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping, int32_t editor_overview) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1771,12 +1774,19 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pin
     C2D_TextBufClear(catalog_buffer);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
-    for (int i = 0; i < 4; i++) C2D_DrawRectSolid(i * 80, 216, 0.5f, 79, 24, control);
+    C2D_DrawRectSolid(0, 216, 0.5f, 79, 24, control);
+    C2D_DrawRectSolid(240, 216, 0.5f, 79, 24, control);
     catalog_label("View", 40, 222, 0.43f, 75, text);
-    catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
-    catalog_label("Options", 200, 222, 0.43f, 75, text);
     catalog_label("Back", 280, 222, 0.43f, 75, text);
-    catalog_label("Map", 160, 6, 0.43f, 100, text);
+    if (editor_overview) {
+        catalog_label("Editor overview", 160, 6, 0.43f, 190, text);
+    } else {
+        C2D_DrawRectSolid(80, 216, 0.5f, 79, 24, control);
+        C2D_DrawRectSolid(160, 216, 0.5f, 79, 24, control);
+        catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
+        catalog_label("Options", 200, 222, 0.43f, 75, text);
+        catalog_label("Map", 160, 6, 0.43f, 100, text);
+    }
 }
 
 static bool draw_catalog_icon(C2D_SpriteSheet sheet, float x, float y, float size) {
@@ -1833,11 +1843,21 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     const u32 fill = selected ? C2D_Color32(208, 170, 101, 255) : C2D_Color32(38, 45, 52, 255);
     const u32 text = selected ? C2D_Color32(22, 26, 30, 255)
         : enabled ? C2D_Color32(233, 236, 238, 255) : C2D_Color32(170, 180, 188, 255);
-    C2D_DrawRectSolid(x, y, 0.5f, w, h, edge);
-    C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill);
-    // A bottom-only menu can finish the frame without submitting terrain.
-    draws += 2;
+    // Bottom-only menus can finish a frame with no terrain submissions.
+    if (!C2D_DrawRectSolid(x, y, 0.5f, w, h, edge)) return;
+    draws++;
+    if (!C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill)) return;
+    draws++;
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
+}
+
+void m3ds_terrain_linked_editor_footer(const char *caption) {
+    if (!linked_pane()) return;
+    linked_cell(0, 0, 248, 24, caption, false, true);
+    linked_cell(248, 0, 72, 24, "Reset 1x", false, true);
+    linked_cell(0, 216, 108, 24, "Apply tool", false, true);
+    linked_cell(108, 216, 108, 24, "Tools (ZL)", false, true);
+    linked_cell(216, 216, 104, 24, "Editor menu", false, true);
 }
 
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits) {
@@ -2080,9 +2100,24 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
 }
 
 static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
-                                int32_t next, uint32_t enabled_rows) {
+                                int32_t next, uint32_t enabled_rows, const int32_t *icons) {
+#ifndef M3DS_CAMPAIGN_PLANET_MARKERS
+    (void)icons;
+#endif
     for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        const float y = 54 + 26 * i;
+        const bool active = i == selected, enabled = ((enabled_rows >> i) & 1u) != 0;
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+        if (icons && icons[i * 2 + 1] >= 0) {
+            linked_cell(8, y, 304, 24, NULL, active, enabled);
+            if (m3ds_planet_draw_icon_2d(icons[i * 2], icons[i * 2 + 1], 24, y + 12, 18)) draws++;
+            catalog_label(rows, 175, y + 5.5f, 0.43f, 268,
+                          active ? C2D_Color32(22, 26, 30, 255) : C2D_Color32(233, 236, 238, 255));
+        } else
+#endif
+        {
+            linked_cell(8, y, 304, 24, rows, active, enabled);
+        }
         rows += strlen(rows) + 1;
     }
     linked_cell(0, 216, 80, 24, "Previous", false, previous);
@@ -2090,9 +2125,10 @@ static void linked_session_rows(const char *rows, int32_t count, int32_t selecte
     linked_cell(240, 216, 80, 24, "Next", false, next);
 }
 
-void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+static void linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
-                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
+                           const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows,
+                           const int32_t *icons) {
     if (!linked_pane()) return;
     linked_cell(8, 27, 304, 24, notice[0] ? notice : title, false, true);
     if (confirmation[0]) {
@@ -2101,7 +2137,7 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
         return;
     }
-    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows, icons);
 }
 
 void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
@@ -2115,7 +2151,7 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
     } else {
         linked_cell(8, 27, 304, 24, heading, false, true);
     }
-    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows, NULL);
 }
 
 void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range) {
@@ -2145,6 +2181,22 @@ void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *t
     linked_cell(56, 216, 96, 24, "Back", false, true);
     linked_cell(152, 216, 112, 24, tree ? "Y Database" : "A Research", false, tree || research);
     linked_cell(264, 216, 56, 24, "Next", false, next);
+}
+
+void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
+                                 int32_t selected, int32_t previous, int32_t next,
+                                 const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
+    linked_session(rows, count, title, notice, selected, previous, next, confirmation, confirm_focused,
+                   enabled_rows, NULL);
+}
+
+void m3ds_terrain_linked_session_icons(const char *rows, int32_t count, const char *title, const char *notice,
+                                       int32_t selected, int32_t previous, int32_t next, const int32_t *icons) {
+#ifdef M3DS_CAMPAIGN_PLANET_MARKERS
+    // Only the current page stays resident. FrameBegin has completed the previous draw.
+    if (frame_open && linked_bottom) m3ds_planet_retain_icons(icons, count);
+#endif
+    linked_session(rows, count, title, notice, selected, previous, next, "", 0, UINT32_MAX, icons);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,

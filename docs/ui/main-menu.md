@@ -48,6 +48,13 @@ startup with a virtual SD containing no layout flags, run the offline
 title and native tabs workflow and the stock server join workflow.
 Give each run a fresh output directory.
 
+The grouped JVM check runs the native title, the Session Database, Players,
+and Load Game, and the stock map editor fixture in one unified build.
+The editor replay accepts `--native-picker`, `--native-overview` or
+`--native-world-processors` on the default build without creating a
+layout marker. It uses `--map <stock-glacier.msav>` for the Glacier-based
+workflows and reopens the resulting exports with the stock Java reader.
+
 ```sh
 python3 tools/verify_native_session_menu.py --native-default-offline \
   --rom upstream-probe.3dsx --server server-release.jar --output native-default-offline
