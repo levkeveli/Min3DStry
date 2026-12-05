@@ -98,6 +98,7 @@ public final class UpstreamNativeDraftReference {
         verifyNativeLogic();
         verifyWorldProcessorName();
         verifyNativeSchematics();
+        verifyCampaignRows();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
@@ -135,6 +136,18 @@ public final class UpstreamNativeDraftReference {
         wrapped.move(1);
         require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
         System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
+    }
+
+    private static void verifyCampaignRows() {
+        require(UpstreamSinglePlayerApp.campaignRowAt(8 | 54 << 16, 6) == 0, "First campaign row is selectable");
+        require(UpstreamSinglePlayerApp.campaignRowAt(311 | 207 << 16, 6) == 5, "Last campaign row is selectable");
+        for (int touch : new int[]{-1, 7 | 54 << 16, 312 | 54 << 16, 160 | 53 << 16,
+                160 | 78 << 16, 160 | 210 << 16, 160 | 216 << 16}) {
+            require(UpstreamSinglePlayerApp.campaignRowAt(touch, 6) == -1,
+                "Only drawn campaign row interiors receive a touch");
+        }
+        require(UpstreamSinglePlayerApp.campaignRowAt(160 | 80 << 16, 1) == -1,
+            "A shorter campaign page cannot select a hidden second row");
     }
 
     private static void verifyQueue() {
