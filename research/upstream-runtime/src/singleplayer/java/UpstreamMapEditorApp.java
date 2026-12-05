@@ -139,8 +139,8 @@ final class UpstreamMapEditorApp {
             focusEpoch = currentFocusEpoch;
             if (focusChanged && stylusStroke) endNativeStroke(false);
             boolean overviewOpen = overview.open();
-            var sample = select.update(held, pressed, Arm11HidInput.released(), !panel,
-                focusChanged || previousPanel != panel || previousOverview != overviewOpen, stylusStroke);
+            boolean changed = focusChanged || previousPanel != panel || previousOverview != overviewOpen;
+            var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, changed, stylusStroke);
             previousPanel = panel;
             previousOverview = overviewOpen;
             float seconds = Math.min(0.05f, (now - lastFrame) / 1_000_000_000f);
