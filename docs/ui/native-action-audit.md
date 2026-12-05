@@ -39,6 +39,7 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Item, liquid, toggle, text and factory fields | UpstreamNativeBuildingConfig | Inspect, Actions, Configure, edit row and Apply | Configure and labelled fields | Visible interactable building and live values rechecked. Host selected fixtures. |
 | Illuminator color | UpstreamNativeBuildingConfig to stock LightBuild Configure | Inspect, Actions, Configure, Edit color, Apply | Same bottom rows and shared keyboard | Stock RGB/RGBA field, malformed color rejected. Host. |
 | Block-specific callback inventory | UpstreamNativeConfigurationManifest | See each route family above | See each route family above | [Generated v160.8 field inventory](native-stock-configuration-inventory.md). The inventory identifies gaps and does not attest that every row has run. |
+| Target Dummy enemy team, flying, armor, reset time and hit size | UpstreamNativeBuildingConfig and stock TargetDummyBuild | Inspect Actions → Configure, D-pad and A through both pages | Configure, page arrows, field rows and Apply | Host verified staging, validation, cancellation and rejection of changed settings. New 3DS Azahar edited all five fields and stock Java verified the saved values. [Replay evidence](#target-dummy-replay). |
 | Link or unlink | UpstreamNativeLinkTarget | Inspect Actions, Link, cursor, A | Inspect Actions, Link, tap target, footer | Stock range, alignment, link limits and team. Host representative targets. |
 | Logic source, instructions and parameters | UpstreamNativeLogicEditor | Inspect Actions, Configure and D-pad/A | Configure and labelled rows | Processor must remain visible. Stock parser and source Apply. Host. |
 | Logic variables, jumps and links | UpstreamNativeLogicEditor and UpstreamNativeLinkTarget | Focus the operand, jump, variables or links row | Corresponding bottom rows | Original stock types and processor links. Host. |
@@ -70,5 +71,16 @@ Host means the JVM fixture exercises the behavior against pinned v160.8 objects.
 | Remaining editor operations | Stock editor APIs | Native routes pending | Native routes pending | Brush and palette work is tracked by [#442](https://github.com/levkeveli/Min3DStry/issues/442). Rules, waves, objectives, generation and playtest need integration or evidence. |
 
 ## Acceptance still open
+
+### Target Dummy replay
+
+The [New 3DS ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47447293481)
+used revision `c84a70ea` and ROM SHA-256
+`582427B45DBEC2E8E10179775342C3C62A5A6CBE23E4E996A5DBEC9918357F77`.
+Stock Java v160.8 reopened the handheld save and found enemy team and flying
+enabled, armor 75, reset time 2.5 seconds, and hit size 2.25 blocks.
+Reproduce with `tools/verify_native_target_dummy.py` and the matching ROM.
+
+![Target Dummy's stock settings on the New 3DS bottom screen](evidence/native-inspect/target-dummy.png)
 
 The action families above need exact-revision New 3DS replay or physical evidence as specified. Remaining route gaps include Build favourites and detailed focus, custom bindings, the remaining stock Configure fields, complete campaign/editor interfaces, and SD picker reuse. Physical acceptance still needs sustained playable high-load frame times and control, display and audio checks. The [authoritative controls specification](native-controls-and-ui.md) remains the full scope.
