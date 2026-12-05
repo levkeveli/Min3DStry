@@ -29,6 +29,7 @@ import mindustry.world.blocks.ControlBlock;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.distribution.MassDriver.MassDriverBuild;
 import mindustry.world.blocks.distribution.Sorter.SorterBuild;
+import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 import mindustry.world.blocks.payloads.PayloadMassDriver.PayloadDriverBuild;
 import mindustry.world.blocks.payloads.UnitPayload;
@@ -77,6 +78,7 @@ public final class UpstreamNativeDraftReference {
         verifyRotateBuilding();
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
+        verifyCanvasEditing();
         if (args.length > 1) UpstreamNativeConfigurationManifest.write(java.nio.file.Path.of(args[1]));
         verifyLinkTarget();
         verifyInventory();
@@ -505,6 +507,92 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyCanvasEditing() throws Exception {
+        var tile = Vars.world.tile(86, 23);
+        tile.setBlock(Blocks.canvas, Team.sharded);
+        var normal = (CanvasBuild)tile.build;
+        var directory = java.nio.file.Files.createTempDirectory("min3dstry-canvas-");
+        var root = new Fi(directory.toFile());
+        var canvas = new UpstreamNativeCanvasEditor(root,
+            UpstreamNativeTextEntry.immediate((text, limit) -> "exported.png"));
+        canvas.show(normal);
+        require(canvas.open(), "Canvas opens through the original configuration eligibility");
+        canvas.input(1 << 8, -1, -1, normal);
+        canvas.input(0, touch(9, 55), touch(9, 55), normal);
+        canvas.input(0, -1, touch(33, 55), normal);
+        canvas.input(0, -1, touch(280, 176), normal);
+        canvas.input(0, -1, -1, normal);
+        canvas.input(0, touch(250, 60), -1, normal);
+        canvas.input(0, touch(240, 174), -1, normal);
+        canvas.input(0, touch(9, 68), -1, normal);
+        canvas.input(0, touch(285, 174), -1, normal);
+        canvas.input(0, touch(9, 55), -1, normal);
+        canvas.input(0, touch(188, 174), -1, normal);
+        canvas.input((1 << 4) | (1 << 7) | 1, -1, -1, normal);
+        require(normal.getPixel(0) == 0 && normal.getPixel(13) == 0, "Draft pixels do not alter live stock Canvas");
+        canvas.input(8, -1, -1, normal);
+        require(!canvas.open() && normal.getPixel(0) == 1 && normal.getPixel(1) == 1
+            && normal.getPixel(2) == 1 && normal.getPixel(3) == 2
+            && normal.getPixel(12) == 2 && normal.getPixel(13) == 1 && normal.getPixel(143) == 2,
+            "Stock decoding reads the drag, connected fill, palette pickup and button paint");
+
+        tile.setBlock(Blocks.largeCanvas, Team.sharded);
+        var large = (CanvasBuild)tile.build;
+        canvas.show(large);
+        canvas.input(1 << 9, -1, -1, large);
+        canvas.input(0, touch(151, 197), -1, large);
+        canvas.input(2, -1, -1, large);
+        canvas.input(1, -1, -1, large);
+        require(canvas.open() && large.getPixel(575) == 0, "Default confirmation keeps the Canvas draft");
+        canvas.input(0, touch(280, 225), -1, large);
+        require(!canvas.open() && large.getPixel(575) == 15 && large.getPixel(574) == 0,
+            "Stock 24-by-24 Canvas retains its sixteenth palette entry");
+
+        canvas.show(large);
+        canvas.input((1 << 8) | 1, -1, -1, large);
+        large.setPixel(1, 2);
+        canvas.input(8, -1, -1, large);
+        require(canvas.open() && large.getPixel(0) == 0 && large.getPixel(1) == 2,
+            "Apply refuses a Canvas changed by a different actor");
+        canvas.input(2, -1, -1, large);
+        canvas.input(0, touch(240, 125), -1, large);
+        require(!canvas.open() && large.getPixel(1) == 2, "Confirmed discard preserves live pixels");
+
+        var image = new arc.graphics.Pixmap(2, 2);
+        int swatch = ((mindustry.world.blocks.logic.CanvasBlock)large.block).palette[15];
+        var imported = root.child("incoming.png");
+        var exported = root.child("exported.png");
+        try {
+            image.fill(swatch);
+            imported.writePng(image);
+            canvas.show(large);
+            canvas.input(1 << 14, -1, -1, large);
+            canvas.input(1, -1, -1, large);
+            require(large.getPixel(575) == 15 && large.getPixel(275) == 0,
+                "Import uses an isolated draft");
+            canvas.input(0, touch(120, 225), -1, large);
+            canvas.input(1, -1, -1, large);
+            var readback = new arc.graphics.Pixmap(exported);
+            try {
+                require(readback.width == 24 && readback.height == 24 && readback.getRaw(11, 11) == swatch,
+                    "Stock PNG decoder reopens the centered draft export");
+            } finally {
+                readback.dispose();
+            }
+            canvas.input(8, -1, -1, large);
+            require(large.getPixel(275) == 15 && large.getPixel(575) == 0,
+                "The original packed Canvas configuration retains the imported palette entries");
+        } finally {
+            image.dispose();
+            canvas.close();
+            imported.delete();
+            exported.delete();
+            java.nio.file.Files.deleteIfExists(directory);
+        }
+        tile.setBlock(Blocks.air);
+        System.out.println("UPSTREAM_NATIVE_CANVAS sizes=12,24 stock_encoding=ok drag=ok fill=ok pick=ok cancel=ok stale=blocked png=stock");
     }
 
     private static void verifyLinkTarget() {

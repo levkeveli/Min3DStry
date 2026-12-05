@@ -10,6 +10,7 @@ import mindustry.gen.Unit;
 import mindustry.world.Block;
 import mindustry.world.Tile;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
+import mindustry.world.blocks.logic.CanvasBlock.CanvasBuild;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
 
 /** Bottom-screen details and stock actions for the selected World tile. */
@@ -18,6 +19,7 @@ final class UpstreamNativeInspectMenu {
     private static final int mineRow = 4, recipeRow = 5, rotateLeftRow = 1, rotateRightRow = 2, configureRow = 3, linkRow = 4, inventoryRow = 5;
     private final UpstreamNativeDetailsMenu details = new UpstreamNativeDetailsMenu();
     private final UpstreamNativeBuildingConfig configuration = new UpstreamNativeBuildingConfig();
+    private final UpstreamNativeCanvasEditor canvas;
     private final UpstreamNativePossessionMenu possession = new UpstreamNativePossessionMenu();
     private final UpstreamNativePayloadMenu payload = new UpstreamNativePayloadMenu();
     private final UpstreamNativeInventory inventory = new UpstreamNativeInventory();
@@ -41,6 +43,7 @@ final class UpstreamNativeInspectMenu {
 
     UpstreamNativeInspectMenu(UpstreamNativeTextEntry.Editor editor) {
         this.editor = editor;
+        canvas = new UpstreamNativeCanvasEditor(new Fi("/"), editor);
         logic = new UpstreamNativeLogicEditor(new Fi("/3ds/min3dstry/logic-clipboard.mlog"), editor);
     }
 
@@ -62,6 +65,7 @@ final class UpstreamNativeInspectMenu {
         logic.close();
         details.close();
         configuration.close();
+        canvas.close();
         inventory.close();
         payload.close();
         possession.close();
@@ -79,6 +83,18 @@ final class UpstreamNativeInspectMenu {
     }
 
     Recipe input(int pressed, int touch, boolean staged, long now) {
+        return input(pressed, touch, -1, staged, now);
+    }
+
+    void endPointer() {
+        canvas.endPointer();
+    }
+
+    Recipe input(int pressed, int touch, int pointer, boolean staged, long now) {
+        if (canvas.open()) {
+            canvas.input(pressed, touch, pointer, visibleBuilding(Vars.world.tile(tileX, tileY)));
+            return null;
+        }
         if (logic.open()) {
             var visible = visibleBuilding(Vars.world.tile(tileX, tileY));
             logic.input(pressed, touch, visible instanceof LogicBuild processor ? processor : null);
@@ -146,6 +162,7 @@ final class UpstreamNativeInspectMenu {
             var building = visibleBuilding(tile);
             if (focus == configureRow) {
                 if (building instanceof LogicBuild processor) logic.show(processor);
+                else if (building instanceof CanvasBuild editable) canvas.show(editable);
                 else configuration.show(building);
             } else if (focus == linkRow) {
                 if (UpstreamNativeLinkTarget.sourceUnavailable(building) == null) linkSource = building;
@@ -237,6 +254,10 @@ final class UpstreamNativeInspectMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean staged, long now) {
+        if (canvas.open()) {
+            canvas.draw(target);
+            return;
+        }
         if (logic.open()) {
             var visible = visibleBuilding(Vars.world.tile(tileX, tileY));
             logic.draw(target, visible instanceof LogicBuild processor ? processor : null);

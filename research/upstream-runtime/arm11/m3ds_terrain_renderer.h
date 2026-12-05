@@ -39,6 +39,8 @@ void m3ds_terrain_linked_target_footer(const char *notice, const char *action, i
                                         int32_t command_menu);
 void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping);
 void m3ds_terrain_linked_keyboard(const char *labels, int32_t selected, int32_t fits);
+void m3ds_terrain_linked_canvas_editor(const uint32_t *pixels, int32_t size, const uint32_t *palette,
+    int32_t color_count, int32_t x, int32_t y, int32_t color, int32_t tool, int32_t grid, int32_t dirty, const char *title);
 void m3ds_terrain_linked_tabs(int32_t selected);
 void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count);
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,

@@ -460,7 +460,7 @@ final class UpstreamSchematicPlacement {
         }
     }
 
-    private static void publishStagedFile(File temporary, Fi destination, boolean replacing) throws IOException {
+    static void publishStagedFile(File temporary, Fi destination, boolean replacing) throws IOException {
         if (!replacing) {
             if (destination.exists() || !temporary.renameTo(destination.file())) {
                 throw new IOException("Unable to publish " + destination.name());
