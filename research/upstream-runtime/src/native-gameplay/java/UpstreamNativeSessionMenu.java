@@ -1,5 +1,9 @@
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+
+import mindustry.gen.Player;
+import mindustry.net.Administration.TraceInfo;
 
 /** Bottom session navigation. The owning offline or live runtime executes its actions. */
 final class UpstreamNativeSessionMenu {
@@ -18,10 +22,19 @@ final class UpstreamNativeSessionMenu {
 
     private static final int pageSize = 6, rowTop = 54, rowHeight = 26;
     private final List<Action> actions = new ArrayList<>();
+    private final UpstreamNativePlayerMenu players;
     private Action pending, confirming;
-    private int selected, playerPage;
-    private boolean opened, multiplayer, hosting, confirmFocus, showingPlayers;
+    private int selected;
+    private boolean opened, multiplayer, hosting, confirmFocus;
     private String notice = "";
+
+    UpstreamNativeSessionMenu() {
+        this((title, value, limit, multiline, done) -> {}, player -> {});
+    }
+
+    UpstreamNativeSessionMenu(UpstreamNativeTextEntry.Editor editor, Consumer<Player> view) {
+        players = new UpstreamNativePlayerMenu(editor, view);
+    }
 
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
         this.multiplayer = multiplayer;
@@ -43,13 +56,15 @@ final class UpstreamNativeSessionMenu {
                 actions.add(Action.CAMPAIGN);
             }
             if (canHost) actions.add(hosting ? Action.STOP_HOST : Action.HOST);
+            if (hosting) actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             actions.add(Action.QUIT);
         }
         selected = 0;
         notice = "";
         confirming = pending = null;
-        confirmFocus = showingPlayers = false;
+        confirmFocus = false;
+        players.close();
         opened = true;
     }
 
@@ -69,18 +84,24 @@ final class UpstreamNativeSessionMenu {
 
     void close() {
         confirming = pending = null;
-        confirmFocus = showingPlayers = false;
+        confirmFocus = false;
+        players.close();
         opened = false;
+    }
+
+    void receiveTrace(Player player, TraceInfo info) {
+        players.receiveTrace(player, info);
+    }
+
+    void resume() {
+        finish(Action.RESUME);
     }
 
     void input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean back = (pressed & (2 | (1 << 3))) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240);
-        if (showingPlayers) {
-            if (back) showingPlayers = false;
-            if ((pressed & (1 << 5)) != 0 || (touch >= 0 && y >= 216 && x < 80)) playerPage--;
-            if ((pressed & (1 << 4)) != 0 || (touch >= 0 && y >= 216 && x >= 240)) playerPage++;
-            playerPage = Math.max(0, Math.min(playerPage, Math.max(0, mindustry.gen.Groups.player.size() - 1) / pageSize));
+        if (players.open()) {
+            players.input(pressed, touch);
             return;
         }
         if (confirming != null) {
@@ -101,7 +122,8 @@ final class UpstreamNativeSessionMenu {
             return;
         }
         int page = selected / pageSize;
-        if (touch >= 0 && y >= rowTop && y < rowTop + pageSize * rowHeight) {
+        if (touch >= 0 && x >= 8 && x < 312 && y >= rowTop && y < rowTop + pageSize * rowHeight
+                && (y - rowTop) % rowHeight < 24) {
             int row = page * pageSize + (y - rowTop) / rowHeight;
             if (row < actions.size()) {
                 selected = row;
@@ -131,10 +153,7 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
-            case PLAYERS -> {
-                showingPlayers = true;
-                playerPage = 0;
-            }
+            case PLAYERS -> players.show();
             default -> finish(action);
         }
     }
@@ -145,33 +164,25 @@ final class UpstreamNativeSessionMenu {
     }
 
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
+        if (players.open()) {
+            players.draw(target);
+            return;
+        }
         int start = selected / pageSize * pageSize;
         var labels = new ArrayList<String>(pageSize);
         int enabled = -1;
-        if (showingPlayers) {
-            int index = 0;
-            for (var player : mindustry.gen.Groups.player) {
-                if (index++ < playerPage * pageSize) continue;
-                if (labels.size() == pageSize) break;
-                labels.add(arc.util.Strings.stripColors(player.name));
-            }
-        } else {
-            for (int i = start; i < actions.size() && i < start + pageSize; i++) {
-                var action = actions.get(i);
-                if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
-                    enabled &= ~(1 << (i - start));
-                    labels.add("Respawn unavailable");
-                } else {
-                    labels.add(action.label);
-                }
+        for (int i = start; i < actions.size() && i < start + pageSize; i++) {
+            var action = actions.get(i);
+            if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
+                enabled &= ~(1 << (i - start));
+                labels.add("Respawn unavailable");
+            } else {
+                labels.add(action.label);
             }
         }
-        String heading = showingPlayers ? "Players" : paused ? "Session paused"
-            : multiplayer || hosting ? "Multiplayer is live" : "Session";
-        boolean previous = showingPlayers ? playerPage > 0 : start > 0;
-        boolean next = showingPlayers ? (playerPage + 1) * pageSize < mindustry.gen.Groups.player.size()
-            : start + pageSize < actions.size();
-        target.linkedSession(labels, heading, notice, showingPlayers ? -1 : selected - start,
-            previous, next, confirming == null ? "" : confirming.label + "?", confirmFocus, enabled);
+        String heading = paused ? "Session paused" : multiplayer || hosting ? "Multiplayer is live" : "Session";
+        target.linkedSession(labels, heading, notice, selected - start,
+            start > 0, start + pageSize < actions.size(), confirming == null ? "" : confirming.label + "?",
+            confirmFocus, enabled);
     }
 }

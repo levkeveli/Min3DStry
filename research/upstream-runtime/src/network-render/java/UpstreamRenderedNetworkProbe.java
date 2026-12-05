@@ -161,7 +161,8 @@ public final class UpstreamRenderedNetworkProbe {
                 view::render, view::newSessionControls, view::receiveChat, view.chatInput,
                 winner -> view.winner = winner,
                 () -> view.drawConnectionNotice(Core.bundle.get("reconnecting"), Core.bundle.get("cancel")),
-                preparedApp, settings, view.linkedView == null ? null : view::routeLinkedInput);
+                preparedApp, settings, view.linkedView == null ? null : view::routeLinkedInput,
+                view.linkedView == null ? null : view.linkedView::receiveTrace);
             if (kick != null) view.showServerKick(kick);
         } finally {
             if (preparedApp == null) Arm11Audio.close();
