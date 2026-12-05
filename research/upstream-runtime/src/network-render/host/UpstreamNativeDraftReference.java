@@ -80,6 +80,7 @@ public final class UpstreamNativeDraftReference {
         verifySessionMenu();
         verifyLeftHandedStylus();
         verifyBuildDetails();
+        verifyNativeDatabase();
         verifyPilot();
         verifyResourceCounts();
         verifyFrameLog();
@@ -100,6 +101,7 @@ public final class UpstreamNativeDraftReference {
         verifyNativeLogic();
         verifyWorldProcessorName();
         verifyNativeSchematics();
+        verifyCampaignRows();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
@@ -137,6 +139,18 @@ public final class UpstreamNativeDraftReference {
         wrapped.move(1);
         require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
         System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
+    }
+
+    private static void verifyCampaignRows() {
+        require(UpstreamSinglePlayerApp.campaignRowAt(8 | 54 << 16, 6) == 0, "First campaign row is selectable");
+        require(UpstreamSinglePlayerApp.campaignRowAt(311 | 207 << 16, 6) == 5, "Last campaign row is selectable");
+        for (int touch : new int[]{-1, 7 | 54 << 16, 312 | 54 << 16, 160 | 53 << 16,
+                160 | 78 << 16, 160 | 210 << 16, 160 | 216 << 16}) {
+            require(UpstreamSinglePlayerApp.campaignRowAt(touch, 6) == -1,
+                "Only drawn campaign row interiors receive a touch");
+        }
+        require(UpstreamSinglePlayerApp.campaignRowAt(160 | 80 << 16, 1) == -1,
+            "A shorter campaign page cannot select a hidden second row");
     }
 
     private static void verifyQueue() {
@@ -242,7 +256,7 @@ public final class UpstreamNativeDraftReference {
     }
 
     private static void verifySessionMenu() {
-        var menu = new UpstreamNativeSessionMenu();
+        var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
         menu.show(false, false, false, false);
         menu.input(0, touch(120, 90));
         require(menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.SAVE, "Save stays in the session");
@@ -278,7 +292,21 @@ public final class UpstreamNativeDraftReference {
         var leaving = stylus.route(right, 0, true);
         require(leaving.motionKeys() == 0, "A held while exiting a dialog cannot start movement");
         stylus.route(0, 0, true);
-        require((byte)(stylus.route(down, down, true).digitalAxes() >>> 8) == -127, "Fresh B moves down");
+        int south = stylus.route(down, down, true).movementAxes(53);
+        stylus.route(0, 0, true);
+        int north = stylus.route(up, up, true).movementAxes(53);
+        require((byte)(south >>> 8) == -127 && (byte)(north >>> 8) == 127,
+            "Face buttons match the packed Circle Pad direction for south and north");
+        // The native layouts in m3ds_input.c and m3ds_net_bridge.c differ.
+        int legacyOffline = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 23) | (1 << 25) | (1 << 28);
+        int legacyLive = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22);
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, north, true) == (north | (1 << 23))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, south, true) == (south | (1 << 21)),
+            "Neither packed input can forward ABXY as stock actions during left-handed World movement");
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, 53, false)
+                == (53 | (1 << 20) | (1 << 23) | (1 << 25) | (1 << 28))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, 53, false) == (53 | (1 << 20) | (1 << 21)),
+            "Standard preserves the previous linked World stock input");
 
         var previous = arc.Core.settings;
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-native-controls-");
@@ -286,11 +314,15 @@ public final class UpstreamNativeDraftReference {
             arc.Core.settings = new arc.Settings();
             arc.Core.settings.setDataDirectory(new Fi(temp.toFile()));
             arc.Core.settings.load();
-            var menu = new UpstreamNativeSessionMenu();
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
             menu.frameLog(new UpstreamLinkedFrameLog(new Fi(temp.toFile())));
             menu.show(true, false, false, false);
-            menu.input(0, touch(160, 165));
+            menu.input(0, touch(160, 190));
             require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            require(!menu.controls().leftHanded(), "Up wraps from the preset to Restore defaults");
+            menu.input(1 << 7, -1);
             menu.input(1, -1);
             require(menu.controls().leftHanded(), "A selects the left-handed preset");
             menu.input(0, touch(160, 86));
@@ -370,6 +402,64 @@ public final class UpstreamNativeDraftReference {
 
     private static SelectGesture.Sample buildButtons(int pressed) {
         return new SelectGesture.Sample(pressed, pressed, 0, false, false);
+    }
+
+    private static void verifyNativeDatabase() {
+        final int a = 1, b = 2, r = 1 << 8, right = 1 << 4, x = 1 << 10;
+        var search = new String[]{"copper"};
+        var database = new UpstreamNativeDatabase(UpstreamNativeTextEntry.immediate((value, limit) -> search[0]));
+        database.show();
+        var catalogue = new UpstreamCoreDatabase();
+        var planet = catalogue.initialTab(catalogue.tabs());
+        String all = Core.bundle.get("all");
+        String initialTab = planet == mindustry.content.Planets.sun ? all : planet.localizedName;
+        require(database.page().heading().equals(initialTab) && database.page().next(), "Stock planet and catalog pages");
+        database.input(right, -1);
+        require(database.page().previous(), "D-pad pages the catalog");
+        database.input(0, touch(15, 225));
+        require(!database.page().previous(), "Stylus returns to the first catalog page");
+        database.input(r, -1);
+        require(!database.page().heading().equals(initialTab), "Shoulder changes the stock planet tab");
+        for (int i = 0; i < catalogue.tabs().size() && !database.page().heading().equals(all); i++) {
+            database.input(0, touch(220, 37));
+        }
+        require(database.page().heading().equals(all), "Stylus reaches All planets");
+        database.input(x, -1);
+        require(database.page().heading().endsWith("copper")
+            && database.page().labels().contains(Items.copper.localizedName), "Keyboard search finds the stock item");
+        int row = database.page().labels().indexOf(Items.copper.localizedName);
+        database.input(0, touch(100, 61 + row * 26));
+        require(database.page().heading().equals(Items.copper.localizedName)
+            && database.page().labels().equals(UpstreamCoreDatabaseStats.describe(Items.copper).stream().limit(6).toList()),
+            "Touch opens the original content details");
+        database.input(b, -1);
+        require(database.open() && database.page().focus() == row, "Back restores the catalog selection");
+        database.input(a, -1);
+        require(database.page().heading().equals(Items.copper.localizedName), "A opens the selected content details");
+        database.input(0, touch(120, 225));
+        search[0] = "xxyyzz-no-entry";
+        database.input(0, touch(272, 38));
+        require(database.page().labels().equals(java.util.List.of(Core.bundle.get("none.found"))), "Stylus search empty state");
+        database.input(b, -1);
+        require(!database.open(), "Back closes the catalog");
+
+        var keyboard = new UpstreamNativeTextEntry();
+        var session = new UpstreamNativeSessionMenu(keyboard::request);
+        for (boolean live : new boolean[]{false, true}) {
+            session.show(live, false, false, false);
+            session.input(0, touch(120, 165));
+            require(session.open() && session.takeAction() == null, "Database stays inside the Session view");
+            session.input(x, -1);
+            require(keyboard.open(), "Session database uses the shared bottom keyboard");
+            keyboard.input(b, -1);
+            session.input(b, -1);
+            require(session.open() && session.takeAction() == null, "Closing the database returns to Session");
+            session.input(a, -1);
+            session.input(x, -1);
+            require(keyboard.open(), "Session restores the Core database selection");
+            keyboard.dismiss();
+        }
+        System.out.println("UPSTREAM_NATIVE_DATABASE_FLOW stock=ok search=ok detail=ok offline=ok live=ok");
     }
 
     private static void verifyPilot() {
@@ -618,6 +708,9 @@ public final class UpstreamNativeDraftReference {
         require(reconstructor.config() == null, "Apply invokes the stock command clear callback");
         System.out.println("UPSTREAM_NATIVE_OUTPUT_COMMAND_RESET config=stock");
 
+        tile.setBlock(Blocks.airFactory, Team.sharded);
+        verifyFactoryCommandReset((mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild)tile.build, config);
+
         tile.setBlock(Blocks.liquidSource, Team.sharded);
         var liquidSource = tile.build;
         liquidSource.configure(Liquids.water);
@@ -641,6 +734,43 @@ public final class UpstreamNativeDraftReference {
         config.show(tile.build);
         require(!config.open(), "Configuration rejects an enemy sorter");
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
+    }
+
+    private static void verifyFactoryCommandReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,
+                                                   UpstreamNativeBuildingConfig config) {
+        var block = (mindustry.world.blocks.units.UnitFactory)factory.block;
+        int plan = block.plans.indexOf(entry -> entry.unit.allowChangeCommands && entry.unit.commands.size > 1);
+        require(plan >= 0, "The stock fixture has a configurable factory output");
+        factory.configure(plan);
+        var commands = factory.unit().commands;
+        factory.configure(commands.first());
+        stageFactoryReset(factory, config);
+        factory.configure(commands.get(1));
+        config.input(1, -1, factory, null);
+        require(config.open() && factory.command == commands.get(1), "Apply refuses a changed factory command");
+        config.close();
+
+        stageFactoryReset(factory, config);
+        config.input(1, -1, factory, null);
+        require(!config.open() && factory.command == null && factory.currentPlan == plan,
+            "Stock command reset preserves the factory production plan");
+
+        stageFactoryReset(factory, config);
+        config.input(1, -1, factory, null);
+        require(config.open() && factory.command == null, "Reset with no command does not dirty the form");
+        config.close();
+        System.out.println("UPSTREAM_NATIVE_FACTORY_COMMAND_RESET plan=preserved stale=blocked empty=unchanged");
+    }
+
+    private static void stageFactoryReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,
+                                          UpstreamNativeBuildingConfig config) {
+        config.show(factory);
+        int choices = ((mindustry.world.blocks.units.UnitFactory)factory.block).plans.size
+            + factory.unit().commands.size + 2;
+        for (int page = 0; page < choices / 3; page++) config.input(1 << 4, -1, factory, null);
+        for (int action = 0; action < 3; action++) config.input(1 << 6, -1, factory, null);
+        config.input(1, -1, factory, null);
+        config.input(1 << 7, -1, factory, null);
     }
 
     private static void verifyLaunchPadDestination() {
@@ -935,7 +1065,7 @@ public final class UpstreamNativeDraftReference {
             "Leave releases the controlled unit without requesting an immediate respawn");
 
         var core = player.bestCore();
-        var session = new UpstreamNativeSessionMenu();
+        var session = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
         session.show(true, false, false, false);
         session.input(0, touch(140, 140));
         session.input(1, -1);
@@ -1247,7 +1377,7 @@ public final class UpstreamNativeDraftReference {
         var flag = directory.child("linked-frame-perf.txt");
         try {
             var log = new UpstreamLinkedFrameLog(directory);
-            var menu = new UpstreamNativeSessionMenu();
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
             log.append("hidden");
             if (file.exists()) throw new AssertionError("Disabled cadence created a log");
             menu.frameLog(log);

@@ -60,8 +60,13 @@ final class UpstreamNativeConfigurationManifest {
         if (block instanceof LogicBlock) {
             if (input == byte[].class) return "Logic editor Apply";
             if (input == Integer.class) return "Logic link target";
-            if (input == String.class) return "Privileged processor tag has no native field";
-            if (input == Character.class) return "Privileged processor icon tag has no native field";
+            if (input == String.class) {
+                return block.privileged ? "World processor name" : "Ignored by stock callback for non-privileged blocks";
+            }
+            if (input == Character.class) {
+                return block.privileged ? "Privileged processor icon has no live field"
+                    : "Ignored by stock callback for non-privileged blocks";
+            }
         }
         if (UpstreamNativeLinkTarget.supportsLink(block)) {
             if (input == Integer.class) return "Link target";
