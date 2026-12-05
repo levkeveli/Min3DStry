@@ -247,6 +247,27 @@ def verify_frame_pacing_menu(proc, rpc, log, output, app_data, live):
     print(f"[PASS] New 3DS emulator {mode}: Advanced cadence toggle and matching SD records", flush=True)
 
 
+def verify_stock_workload(proc, rpc, output, app_data):
+    sd_log = app_data / "linked-frame-perf.log"
+    deadline = time.monotonic() + 150
+    while proc.poll() is None and time.monotonic() < deadline:
+        if sd_log.is_file():
+            records = sd_log.read_text(encoding="ascii").rpartition("\n")[0]
+            if records:
+                windows = read_windows(records)
+                loaded = next((window for window in windows if window.mode == "offline" and window.zoom == 1.0
+                               and window.enemies >= 20 and window.turrets >= 15 and window.loaded_belts >= 400), None)
+                if loaded is not None:
+                    capture(rpc, output / "stock-workload-world.png")
+                    (output / sd_log.name).write_bytes((records + "\n").encode("ascii"))
+                    print(f"[PASS] New 3DS emulator loaded the hardware fixture and captured a complete SD window "
+                          f"with {loaded.enemies} enemies, {loaded.turrets} turrets, and {loaded.loaded_belts} loaded belts",
+                          flush=True)
+                    return
+        time.sleep(0.5)
+    raise AssertionError("No complete high-load frame window from the stock Glacier hardware fixture")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -262,6 +283,7 @@ def main():
     mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
     mode.add_argument("--pacing-only", action="store_true", help="Verify linked gameplay cadence and overlay isolation")
     mode.add_argument("--pacing-menu-only", action="store_true", help="Verify the cadence toggle and persisted SD log")
+    mode.add_argument("--workload-only", action="store_true", help="Open the stock Glacier hardware fixture and verify its SD records")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Stock v160.8 server JAR for the live match or small-map fixture")
     parser.add_argument("--java", default="java")
@@ -269,6 +291,8 @@ def main():
     args = parser.parse_args()
     if args.small_map_only and args.server is None:
         parser.error("--small-map-only requires --server to prepare its stock fixture")
+    if args.workload_only and args.server is not None:
+        parser.error("--workload-only runs the archived offline hardware fixture")
     args.output.mkdir(parents=True, exist_ok=True)
     sd = (args.output / "sdmc").resolve()
     (sd / "3ds/min3dstry").mkdir(parents=True, exist_ok=True)
@@ -358,6 +382,14 @@ def main():
                    160: sp.KEY_B, 167: sp.KEY_B}
         taps = {83: (160, 65), 153: (160, 65)}
         durations = {}
+    if args.workload_only:
+        fixture = (Path(__file__).resolve().parents[1] /
+                   "docs/hardware/evidence/linked-world-load/linked-load.msav")
+        if (app_data / "linked-frame-perf.log").exists():
+            parser.error("--workload-only requires a fresh output directory")
+        shutil.copyfile(fixture, app_data / "singleplayer-save.msav")
+        (app_data / "linked-frame-perf.txt").touch()
+        seconds, buttons, taps, durations = 210, {}, {}, {}
     if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},
@@ -428,6 +460,9 @@ def main():
                 return
             if args.pacing_menu_only:
                 verify_frame_pacing_menu(proc, rpc, log, args.output, app_data, server is not None)
+                return
+            if args.workload_only:
+                verify_stock_workload(proc, rpc, args.output, app_data)
                 return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)

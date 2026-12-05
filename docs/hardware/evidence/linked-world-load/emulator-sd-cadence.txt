@@ -1,0 +1,1 @@
+UPSTREAM_LINKED_PERF mode=offline zoom=1.0 frames=120 fps_milli=1583 elapsed_us=75799212 p95_us=801689 max_us=1336905 min_linear_free=3195904 camera=568,160 wave=1 enemies=45 units=47 buildings=593 turrets=15 loaded_belts=539
