@@ -329,7 +329,7 @@ final class UpstreamMapEditorApp {
     private boolean cameraTouch(int touch) {
         if (touch < 0) return false;
         int tx = touch & 0xffff, ty = touch >>> 16;
-        if (ty < 24 && tx >= 248) {
+        if (ty < LinkedWorldCamera.BOTTOM_TOP && tx >= 248) {
             camera.restoreZoom(1f);
             reportEditorZoom();
             return true;
@@ -360,7 +360,7 @@ final class UpstreamMapEditorApp {
     private LinkedWorldCamera.TileTarget canvasTile(int touch) {
         if (drawn == null || touch < 0) return null;
         int tx = touch & 0xffff, ty = touch >>> 16;
-        if (ty >= 192 && (tx < 80 || tx >= 232)) return null;
+        if (ty < LinkedWorldCamera.BOTTOM_TOP || (ty >= 192 && (tx < 80 || tx >= 232))) return null;
         return drawn.touchTile(tx, ty, editor.width(), editor.height());
     }
 
@@ -426,7 +426,7 @@ final class UpstreamMapEditorApp {
             var context = UpstreamNativeBindings.Context.EDITOR;
             if (buttonLine) detail = "Line: set end / " + bindings.buttonName(context, 1) + " cancels";
             target.linkedWorldControls(camera.zoom(), camera.following(), x * Vars.tilesize, y * Vars.tilesize,
-                Vars.tilesize);
+                Vars.tilesize, true);
             target.linkedEditorFooter(session.caption(detail));
             String hint = bindings.hint(context, false, false, false);
             if (!hint.isEmpty()) target.linkedBindingHint(hint, 26);
