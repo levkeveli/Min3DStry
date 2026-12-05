@@ -1,0 +1,59 @@
+--- a/mindustry/world/blocks/campaign/Accelerator.java
++++ b/mindustry/world/blocks/campaign/Accelerator.java
+@@ -261,32 +261,38 @@
+             if(!canLaunch()) return;
+
+             ui.planet.showPlanetLaunch(state.rules.sector, launchCandidates == null ? state.rules.sector.planet.launchCandidates : launchCandidates, sector -> {
+-                if(canLaunch()){
+-                    consume();
+-                    ItemSeq resources = new ItemSeq();
+-                    resources.add(items);
+-                    items.clear();
+-
+-                    power.graph.useBatteries(powerBufferRequirement);
+-                    progress = 0f;
+-
++                ItemSeq resources = consumeLaunchResources();
++                if(resources != null){
+                     renderer.showLaunch(this);
+-
+                     Time.runTask(launchDuration() - 6f, () -> {
+-                        //unlock right before launch
+-                        launching = false;
+-                        sector.planet.unlockedOnLand.each(UnlockableContent::unlock);
+-
+-                        universe.clearLoadoutInfo();
+-                        universe.updateLaunchResources(resources);
+-                        universe.updateLoadout((CoreBlock)launchBlock);
+-
++                        prepareLaunchDestination(sector, resources);
+                         control.playSector(sector);
+                     });
+                 }
+             });
+
+             Events.fire(Trigger.acceleratorUse);
++        }
++
++        /** Consumes the prepared core and buffer and returns the remaining cargo for the launch. */
++        public @Nullable ItemSeq consumeLaunchResources(){
++            if(!canLaunch()) return null;
++            consume();
++            ItemSeq resources = new ItemSeq();
++            resources.add(items);
++            items.clear();
++            power.graph.useBatteries(powerBufferRequirement);
++            progress = 0f;
++            return resources;
++        }
++
++        /** Stores stock unlock and loadout state immediately before entering the destination. */
++        public void prepareLaunchDestination(Sector sector, ItemSeq resources){
++            launching = false;
++            sector.planet.unlockedOnLand.each(UnlockableContent::unlock);
++            universe.clearLoadoutInfo();
++            universe.updateLaunchResources(resources);
++            universe.updateLoadout((CoreBlock)launchBlock);
+         }
+
+         @Override

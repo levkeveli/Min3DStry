@@ -691,6 +691,16 @@ Launch Pad availability and rejects joined clients and stale selections.
 
 ![Launch Pad destination picker on the lower screen, showing the current Frozen Forest route and eligible bases](../ui/evidence/native-launch-destination/launch-destination.png)
 
+## Interplanetary Accelerator
+
+The staged v160.8 Accelerator source exposes the same resource consumption
+and destination preparation used by the original launch dialog. The grouped
+JVM fixture tests an uncharged accelerator, the stock 1,000,000-unit
+battery requirement, surplus cargo transfer and reset after consumption.
+
+The native destination picker, confirmation, launch animation and sector
+transition are tracked in [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
+
 ## Remaining campaign verification
 
 The [ARM11 probes](campaign-verification.md) cover upstream settings,

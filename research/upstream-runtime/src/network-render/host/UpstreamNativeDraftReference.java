@@ -88,6 +88,7 @@ public final class UpstreamNativeDraftReference {
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
         verifyLaunchPadDestination();
+        verifyStockAcceleratorResources();
         verifyLinkTarget();
         verifyInventory();
         verifyPayloads();
@@ -513,6 +514,39 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
     }
 
+    private static void verifyStockAcceleratorResources() {
+        var tile = Vars.world.tile(111, 111);
+        var originalSector = Vars.state.rules.sector;
+        tile.setBlock(Blocks.interplanetaryAccelerator, Team.sharded);
+        try {
+            var block = (mindustry.world.blocks.campaign.Accelerator)Blocks.interplanetaryAccelerator;
+            var accelerator = (mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild)tile.build;
+            Vars.state.rules.sector = mindustry.content.Planets.serpulo.getStartSector();
+            accelerator.efficiency = 1f;
+            accelerator.progress = 1f;
+            for (var stack : block.launchBlock.requirements) accelerator.items.add(stack.item, stack.amount);
+            accelerator.items.add(Items.coal, 7);
+            require(accelerator.consumeLaunchResources() == null && accelerator.items.get(Items.coal) == 7
+                && accelerator.progress == 1f, "An uncharged stock accelerator does not consume cargo");
+            for (int i = 0; i < 20; i++) {
+                var battery = Blocks.batteryLarge.newBuilding().create(Blocks.batteryLarge, Team.sharded);
+                battery.power.status = 1f;
+                accelerator.power.graph.add(battery);
+            }
+            require(accelerator.power.graph.getBatteryStored() == block.powerBufferRequirement,
+                "The fixture uses the full stock battery requirement");
+            var cargo = accelerator.consumeLaunchResources();
+            require(cargo != null && cargo.get(Items.coal) == 7 && cargo.total == 7
+                && accelerator.items.total() == 0 && accelerator.progress == 0f
+                && accelerator.power.graph.getBatteryStored() == 0f,
+                "Stock launch transfers the surplus cargo, consumes the whole buffer and resets progress");
+            require(accelerator.consumeLaunchResources() == null, "The same accelerator cannot launch again");
+            System.out.println("UPSTREAM_ACCELERATOR_RESOURCES stock=true gate=charged cargo=7 buffer=1000000");
+        } finally {
+            Vars.state.rules.sector = originalSector;
+            tile.setBlock(Blocks.air);
+        }
+    }
     private static void verifyLaunchPadDestination() {
         var tile = Vars.world.tile(100, 30);
         tile.setBlock(Blocks.launchPad, Team.sharded);
