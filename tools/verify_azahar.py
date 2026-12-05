@@ -292,6 +292,13 @@ class AzaharRpcClient:
         return png_bytes
 
 
+def stage_legacy_controls(sd: Path) -> None:
+    """Select the legacy controls for an emulator fixture."""
+    flag = sd / "3ds/min3dstry/legacy-view.txt"
+    flag.parent.mkdir(parents=True, exist_ok=True)
+    flag.touch()
+
+
 def patch_qt_config_text(text: str, section_overrides: dict[str, dict[str, str]]) -> str:
     """Update Qt INI values and their \\default=false flags while preserving @ByteArray/@Variant lines."""
     newline = "\r\n" if "\r\n" in text else "\n"
