@@ -84,6 +84,7 @@ public final class UpstreamNativeDraftReference {
         verifyPings();
         verifyInspectDetails();
         verifyNativeLogic();
+        verifyNativeSchematics();
     }
 
     private static void verifyQueue() {
@@ -968,6 +969,150 @@ public final class UpstreamNativeDraftReference {
             if (data.get(i) == item) return data.get(i + 1);
         }
         return Integer.MIN_VALUE;
+    }
+
+    private static void verifyNativeSchematics() throws Exception {
+        var originalDirectory = Vars.schematicDirectory;
+        boolean allowed = Vars.state.rules.schematicsAllowed;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-schematic-");
+        Vars.schematicDirectory = new Fi(temp.toFile());
+        Vars.state.rules.schematicsAllowed = true;
+        try {
+            var source = Vars.world.tile(119, 52);
+            var receiver = Vars.world.tile(122, 52);
+            source.setBlock(Blocks.itemBridge, Team.sharded);
+            receiver.setBlock(Blocks.itemBridge, Team.sharded);
+            source.build.wasVisible = receiver.build.wasVisible = true;
+            source.build.configure(receiver.pos());
+            var unit = Vars.player.unit();
+            unit.plans().clear();
+            var schematics = new UpstreamNativeSchematics((text, limit) -> "Glacier bridges");
+            schematics.beginCopy();
+            schematics.worldAction(unit, source.x, source.y);
+            schematics.extend(receiver.x, receiver.y);
+            require(unit.plans().isEmpty() && !schematics.panelOpen(), "First corner and cursor movement stage the copy");
+            schematics.worldAction(unit, receiver.x, receiver.y);
+            require(schematics.panelOpen() && unit.plans().isEmpty(), "Review opens a stock copy without planning construction");
+            schematics.input(0, touch(160, 86));
+            require(schematics.panelOpen(), "Requirements can be read before saving the copy");
+            schematics.input(2, -1);
+            schematics.input(0, touch(160, 112));
+            var files = new UpstreamSchematicPlacement(Vars.schematicDirectory).libraryFiles();
+            require(files.length == 1, "The copy is saved as one stock schematic file");
+            var stored = UpstreamSchematicPlacement.readSchematic(files[0]);
+            require(stored.name().equals("Glacier bridges") && stored.tiles.size == 2 && stored.width == 4
+                && stored.tiles.first().config instanceof Point2 link && link.x == 3 && link.y == 0,
+                "Stock schematics read the name, geometry and relative bridge configuration");
+
+            schematics.input(0, touch(160, 112));
+            require(Vars.schematicDirectory.child("clipboard.txt").exists(), "Export writes stock schematic text");
+            schematics.showLibrary();
+            schematics.input(0, touch(160, 86));
+            require(new UpstreamSchematicPlacement(Vars.schematicDirectory).libraryFiles().length == 2,
+                "The original Base64 reader imports the exported stock format");
+            schematics.input(0, touch(160, 112));
+            schematics.input(1, -1);
+            require(schematics.takePlacementEntry() && unit.plans().isEmpty(), "Selecting Place opens an uncommitted preview");
+            schematics.rotate(1);
+            schematics.transformMenu();
+            schematics.input(0, touch(160, 138));
+            schematics.input(2, -1);
+            for (int y = 69; y <= 72; y++) {
+                var tile = Vars.world.tile(100, y);
+                tile.setBlock(Blocks.air);
+                tile.setFloor((mindustry.world.blocks.environment.Floor)Blocks.stone);
+                tile.setOverlay(Blocks.air);
+            }
+            Vars.state.rules.schematicsAllowed = false;
+            require(schematics.worldAction(unit, 100, 70).isEmpty() && unit.plans().isEmpty(),
+                "Disabled schematics cannot queue the preview");
+            Vars.state.rules.schematicsAllowed = true;
+            var queued = schematics.worldAction(unit, 100, 70);
+            var sender = queued.find(plan -> plan.config instanceof Point2 link && link.y == -3);
+            require(queued.size == 2 && sender != null && sender.x == 100 && sender.y == 72
+                && unit.plans().contains(sender, true), "Rotate and mirror preserve stock linked placement in the real queue");
+            unit.plans().clear();
+            verifySchematicLibraryEdits(files[0], new Fi(temp.toFile()));
+            System.out.println("UPSTREAM_NATIVE_SCHEMATICS copy=stock format=stock clipboard=stock mirror=stock queue=explicit"
+                + " metadata=stock sd=stock overwrite=confirmed delete=confirmed");
+        } finally {
+            Vars.state.rules.schematicsAllowed = allowed;
+            Vars.schematicDirectory = originalDirectory;
+            try (var files = java.nio.file.Files.walk(temp)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }
+    }
+
+    private static void verifySchematicLibraryEdits(Fi original, Fi root) throws Exception {
+        var storage = new UpstreamSchematicPlacement(Vars.schematicDirectory);
+        var replies = new java.util.ArrayDeque<>(java.util.List.of("Discard me", "Glacier links",
+            "Pinned map transfer", "glacier, transport, glacier", "Transfer"));
+        var library = new UpstreamNativeSchematics((text, limit) -> replies.removeFirst(), root);
+        library.showLibrary();
+        library.input(0, touch(160, 112));
+        library.input(0, touch(160, 138));
+        library.input(0, touch(160, 60));
+        library.input(2, -1);
+        library.input(1, -1);
+        require(UpstreamSchematicPlacement.readSchematic(original).name().equals("Glacier bridges"),
+            "Cancel-focused confirmation leaves dirty metadata staged");
+        library.input(2, -1);
+        library.input(0, touch(240, 126));
+        library.input(0, touch(160, 138));
+        library.input(0, touch(160, 60));
+        library.input(0, touch(160, 86));
+        library.input(0, touch(160, 112));
+        require(UpstreamSchematicPlacement.readSchematic(original).labels.isEmpty(),
+            "Metadata fields do not write before Apply");
+        library.input(0, touch(160, 138));
+        var edited = UpstreamSchematicPlacement.readSchematic(original);
+        require(edited.name().equals("Glacier links") && edited.description().equals("Pinned map transfer")
+            && edited.labels.size == 2 && edited.labels.contains("transport")
+            && edited.tiles.first().config instanceof Point2 link && link.x == 3,
+            "The stock reader preserves updated metadata and original block configuration");
+
+        var folder = root.child("shared");
+        folder.mkdirs();
+        var stockFile = folder.child("Transfer.msch");
+        folder.child("Mixed.txt").writeString("ignore");
+        stockFile.writeString("existing file");
+        library.input(0, touch(160, 164));
+        library.input(0, touch(160, 86));
+        library.input(0, touch(160, 86));
+        library.input(1, -1);
+        require(stockFile.readString().equals("existing file"), "Default overwrite choice preserves the existing file");
+        library.input(0, touch(160, 112));
+        library.input(1 << 4, -1);
+        library.input(1, -1);
+        require(UpstreamSchematicPlacement.readSchematic(stockFile).labels.contains("glacier"),
+            "Confirmed SD export is readable by the stock schematic parser");
+
+        library.input(2, -1);
+        library.input(1 << 11, -1);
+        library.input(1, -1);
+        library.input(0, touch(160, 60));
+        library.input(1, -1);
+        library.input(0, touch(160, 112));
+        require(storage.libraryFiles().length == 2, "Other file extensions cannot be selected");
+        library.input(0, touch(160, 86));
+        require(storage.libraryFiles().length == 3, "The file picker imports the selected original .msch");
+        library.input(0, touch(160, 112));
+        library.input(0, touch(160, 190));
+        library.input(1, -1);
+        require(original.exists(), "Default confirmation choice keeps the selected schematic");
+        library.input(0, touch(160, 190));
+        library.input(0, touch(240, 126));
+        require(!original.exists() && stockFile.exists() && storage.libraryFiles().length == 2,
+            "Confirmed deletion affects only the selected library entry");
+        library.input(1 << 10, -1);
+        require(library.panelOpen() && !library.worldActive(), "X opens focused schematic details without entering World");
+        library.input(2, -1);
+        library.input(1, -1);
+        require(library.takePlacementEntry() && Vars.player.unit().plans().isEmpty(),
+            "A opens World with the focused schematic preview and does not submit it");
     }
 
     private static void verifyCameraMenu() {
