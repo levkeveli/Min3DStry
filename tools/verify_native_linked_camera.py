@@ -198,9 +198,9 @@ def verify_frame_pacing(proc, rpc, log, output, live):
     world = "UPSTREAM_NATIVE_TAB tab=WORLD"
     sp._wait_for_log(log, proc, normal, 60)
     capture(rpc, output / "pacing-world-1x.png")
-    sp._wait_for_log(log, proc, wide, 80)
+    sp._wait_for_log(log, proc, wide, 150)
     capture(rpc, output / "pacing-world-quarter.png")
-    sp._wait_for_log(log, proc, rf"(?s){map_open}.*?{map_closed}.*?{wide}", 100)
+    sp._wait_for_log(log, proc, rf"(?s){map_open}.*?{map_closed}.*?{wide}", 185)
     trace = sp._wait_for_log(log, proc, rf"(?s){status}.*?{world}.*?{normal}", 115)
     for opened, closed in ((map_open, map_closed), (status, world)):
         hidden = re.search(rf"(?s){opened}.*?{closed}", trace)
@@ -286,11 +286,13 @@ def main():
         durations = {}
     if args.pacing_only:
         (app_data / "linked-frame-perf.txt").touch()
-        seconds = 244
+        # The wide Ground Zero view is expensive under Azahar. Leave time to
+        # render a complete 120-frame window before and after the Map overlay.
+        seconds = 465
         buttons = {54: sp.KEY_SELECT | (1 << 9), 64: sp.KEY_SELECT | (1 << 9),
-                   106: sp.KEY_SELECT, 132: sp.KEY_SELECT,
-                   162: sp.KEY_SELECT | (1 << 8), 172: sp.KEY_SELECT | (1 << 8)}
-        taps = {190: (50, 12), 215: (160, 12)}
+                   192: sp.KEY_SELECT, 224: sp.KEY_SELECT,
+                   360: sp.KEY_SELECT | (1 << 8), 370: sp.KEY_SELECT | (1 << 8)}
+        taps = {388: (50, 12), 415: (160, 12)}
         durations = {}
     if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,

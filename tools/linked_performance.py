@@ -10,6 +10,8 @@ import re
 
 RECORD = "UPSTREAM_LINKED_PERF"
 FIELD = re.compile(r"(\w+)=([^\s]+)")
+AZAHAR_DEBUG = re.compile(r"^\[\s*[\d.]+\] Debug\.Emulated .*?OutputDebugString:\d+: ?(.*)$")
+AZAHAR_CHUNK_SIZE = 192
 
 
 @dataclass(frozen=True)
@@ -53,9 +55,17 @@ class Window:
 
 def read_windows(trace):
     windows = []
-    for line_number, line in enumerate(trace.splitlines(), start=1):
+    lines = [(number, line) for number, line in enumerate(trace.splitlines(), start=1) if line.strip()]
+    for index, (line_number, line) in enumerate(lines):
         if RECORD + " " not in line:
             continue
+        # TeaVM writes this ASCII record in 192-byte debug chunks. Azahar logs
+        # the next chunk separately, sometimes in the middle of a field.
+        first = AZAHAR_DEBUG.fullmatch(line)
+        if first and len(first[1]) == AZAHAR_CHUNK_SIZE and index + 1 < len(lines):
+            second = AZAHAR_DEBUG.fullmatch(lines[index + 1][1])
+            if second and re.fullmatch(r"[a-z_]*=?\d*(?: (?:turrets|loaded_belts)=\d+)*\s*", second[1]):
+                line = first[1] + second[1]
         try:
             windows.append(Window.parse(line))
         except (KeyError, ValueError) as error:

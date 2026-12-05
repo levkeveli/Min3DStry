@@ -33,6 +33,17 @@ class LinkedPerformanceTest(unittest.TestCase):
             with self.subTest(trace=trace), self.assertRaisesRegex(ValueError, "Line 2: invalid"):
                 read_windows("another log line\n" + trace)
 
+    def test_azahar_joins_the_next_debug_chunk(self):
+        prefix = "[  40.765761] Debug.Emulated <Debug> svc.cpp:OutputDebugString:1190: "
+        trace = record("offline", 1, 24000)
+        for field in ("turrets", "loaded_belts", "135"):
+            start = trace.index(field) + 1
+            padded = trace.replace(" enemies=", " camera=" + "0" * (184 - start) + " enemies=")
+            chunked = prefix + padded[:192] + "\n\n" + prefix + padded[192:]
+            with self.subTest(field=field):
+                window, = read_windows(chunked)
+                self.assertEqual((window.turrets, window.loaded_belts), (12, 135))
+
     def test_legacy_harness_is_not_playable_gameplay_evidence(self):
         with self.assertRaisesRegex(ValueError, "No linked World timing records"):
             read_windows("[MIN3DSTRY] BENCH fps=60.0 p95_ms=17")

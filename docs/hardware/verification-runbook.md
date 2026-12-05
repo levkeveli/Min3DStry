@@ -73,6 +73,26 @@ The replay checks the timing records at 1× and 0.25× and checks that the
 sampler excludes the Map and Status views. The optional stock server runs
 the same pre-flight in live client mode.
 
+### Emulator pre-flight
+
+The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47522039429)
+used runtime revision `9c63ae0cd623f6b9e29128c9955864fc79750fe2` and ROM SHA-256
+`BBB913FB5E6B8A3DDAD7732A5B8557EC8CE9867D5F037B0F77E89113F384A1E9`.
+New 3DS Azahar completed both zoom windows in offline Ground Zero and
+excluded the time spent in Map and Status. This fixture had zero enemies,
+turrets and loaded belts. The 0.25× emulator view needed over 100 seconds
+to finish a 120-frame window. The hardware target still requires a physical
+high-load session.
+
+| World zoom | Windows | Sampled seconds | Slowest window FPS | Worst p95 (ms) | Lowest free linear MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1× | 6 | 36.66 | 18.77 | 50.18 | 3.00 |
+| 0.25× | 2 | 205.43 | 1.16 | 852.40 | 3.00 |
+
+| 1× World | 0.25× World |
+| --- | --- |
+| ![Linked World on both screens at 1×](evidence/linked-frame-pacing/world-1x.png) | ![Linked World on both screens at 0.25×](evidence/linked-frame-pacing/world-quarter.png) |
+
 ## 1. Build and record provenance
 
 Use a build from a merged `main` commit (CI `3DS full build` artifact, or a local `./dev.sh build`).
