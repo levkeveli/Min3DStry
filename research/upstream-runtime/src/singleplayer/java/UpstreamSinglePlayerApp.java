@@ -92,7 +92,7 @@ public final class UpstreamSinglePlayerApp {
     private final Runnable drawWeatherUnder = weatherLayers::drawUnder;
     private final Runnable drawEntities = this::drawEntities;
     private final Runnable drawLinkedWorld = () -> drawEntities(false);
-    private final UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
+    private UpstreamLinkedWorldView linkedView = UpstreamLinkedWorldView.activate(false);
     private boolean nativePauseOwned;
     private final Runnable drawLinkedControls = this::drawLinkedControls;
     private final Runnable drawLinkedTopOverlay = this::drawLinkedTopOverlay;
@@ -113,6 +113,7 @@ public final class UpstreamSinglePlayerApp {
     private UpstreamAcceleratorFlight acceleratorFlight;
     private boolean pickerExitRequested;
     private boolean returnToTitleRequested;
+    private boolean editorPlaytesting, returnToEditorRequested;
     private int draws;
     private long previousVisualFrame;
     private float frameSeconds = 1f / 60f;
@@ -265,7 +266,8 @@ public final class UpstreamSinglePlayerApp {
                     }
                     var source = !titleRequested && args.length >= 2 ? new Fi(args[1]) : mapDir.child("editor-map.msav");
                     var output = !titleRequested && args.length >= 3 ? new Fi(args[2]) : null;
-                    var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi());
+                    var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi(),
+                        linkedView == null ? null : this::runEditorPlaytest);
                     editor.open();
                     loadInterfaceGraphics(atlas);
                     editor.run(viewport);
@@ -417,7 +419,38 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void returnToTitle() {
-        // A map editor started directly from the title never creates a local player.
+        resetAfterWorld();
+        System.out.println("UPSTREAM_TITLE_RETURN");
+    }
+
+    private boolean runEditorPlaytest(Map map, Gamemode requested) throws IOException {
+        var editorView = linkedView;
+        linkedView = UpstreamLinkedWorldView.activate(false);
+        if (linkedView == null) {
+            linkedView = editorView;
+            throw new IOException("Native editor playtest is unavailable");
+        }
+        linkedView.editorPlaytest();
+        editorPlaytesting = true;
+        returnToEditorRequested = false;
+        try {
+            Gamemode mode = session.startCustomGame(map, requested);
+            resetWorldInput();
+            weatherLayers.load();
+            reportWeather();
+            uploadMinimap();
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_START mode=" + mode.name());
+            runMainLoop(map.file);
+            return returnToEditorRequested;
+        } finally {
+            linkedView = editorView;
+            nativePauseOwned = editorPlaytesting = false;
+            resetAfterWorld();
+        }
+    }
+
+    private void resetAfterWorld() {
+        // A map editor started from the title may have no local player.
         if (Vars.player != null) Vars.player.clearUnit();
         resetWorldInput();
         pauseAxis = 0;
@@ -427,10 +460,9 @@ public final class UpstreamSinglePlayerApp {
         audio.leaveWorld();
         Vars.logic.reset();
         session.application().runPosted();
-        System.out.println("UPSTREAM_TITLE_RETURN");
     }
 
-    private boolean runTitleEditor(Fi atlas, Fi mapsDirectory) {
+    private boolean runTitleEditor(Fi atlas, Fi mapsDirectory) throws IOException {
         var packagedMaps = UpstreamCustomGameMaps.discover(new Fi("/romfs/maps/default"), null);
         var picker = new UpstreamNativeEditorPicker(new Fi("/"), mapsDirectory, packagedMaps);
         System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER bundled=" + packagedMaps.size());
@@ -457,7 +489,7 @@ public final class UpstreamSinglePlayerApp {
             if (selected == null) return true;
             var previousEditor = Vars.editor;
             try {
-                var editor = new UpstreamMapEditorApp(target, selected.source(), null, mapsDirectory, true);
+                var editor = new UpstreamMapEditorApp(target, selected.source(), null, mapsDirectory, true, this::runEditorPlaytest);
                 try {
                     if (selected.source() != null && !selected.source().exists()) throw new IOException("Map no longer exists");
                     editor.open();
@@ -2197,6 +2229,10 @@ public final class UpstreamSinglePlayerApp {
                             returnToTitleRequested = true;
                             return false;
                         }
+                        case RETURN_EDITOR -> {
+                            returnToEditorRequested = true;
+                            return false;
+                        }
                         default -> {}
                     }
                 }
@@ -2426,7 +2462,7 @@ public final class UpstreamSinglePlayerApp {
             }
 
             unit = session.ensurePlayerSpawn();
-            sessionHooks.tick();
+            if (!editorPlaytesting) sessionHooks.tick();
             updateTelemetry(unit, input);
             render(unit);
             Thread.yield();
