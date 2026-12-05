@@ -5,9 +5,11 @@ import argparse
 from functools import partial
 from pathlib import Path
 import shutil
+import tempfile
 import time
 
 import verify_upstream_singleplayer as sp
+from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import start_server, stock_command, write_movie
@@ -102,6 +104,20 @@ def verify_status_panels(rpc, proc, log, output):
     raise AssertionError("The bottom alert history did not show the guardian warning")
 
 
+def verify_settings_readback(java, server, settings):
+    with tempfile.TemporaryDirectory(prefix="m3ds-native-settings-readback-") as temporary:
+        root = Path(temporary)
+        target = root / "config/settings.bin"
+        target.parent.mkdir()
+        shutil.copyfile(settings, target)
+        command = (
+            'const volume = Packages.arc.Core.settings.getInt("musicvol", -1); '
+            'if (volume !== 50) throw new Error("Expected musicvol=50, found " + volume); '
+            'return "STOCK_SESSION_SETTINGS_READBACK musicvol=" + volume;'
+        )
+        stock_console(java, server, root, command, "STOCK_SESSION_SETTINGS_READBACK musicvol=50")
+    print("STOCK_SESSION_SETTINGS_READBACK musicvol=50", flush=True)
+
 def replay(args):
     sd = (args.output / "sdmc").resolve()
     if not args.title:
@@ -185,6 +201,9 @@ def replay(args):
             else:
                 path.write_bytes(data)
 
+
+    if args.verify_settings and (args.server or args.status_server):
+        verify_settings_readback(args.java, args.server or args.status_server, app / "settings.bin")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

@@ -8,6 +8,17 @@ The replay changed Music Volume to 50 percent by stylus, returned to the Session
 | --- | --- |
 | ![Music Volume at 50 percent on the bottom screen](evidence/native-session-settings-status/session-settings-volume.png) | ![Guardian warning in the bottom-screen alert history](evidence/native-session-settings-status/status-alerts.png) |
 
-The grouped live Glacier replay connected to the unmodified v160.8 PC server. It reopened the stock Core Database, changed Music Volume to 50 percent and returned to gameplay. The Session reported paused=false throughout. [Live slider capture](evidence/native-session-settings-status/live-session-settings-volume.png).
+The [grouped ARM11 replay](https://github.com/levkeveli/Min3DStry/actions/runs/47543920857)
+used runtime revision `aa6a24785fae806d29dd19a5c0f6c9da39a78831` and ROM SHA-256
+`2985b9aefe99a81ab8d813574f74b1c353105f59180baf3d3e573a8a3e63bbc7`.
+In the live Glacier match, New 3DS Azahar reopened the stock Core Database,
+changed Music Volume to 50 percent and returned to gameplay. The stock
+v160.8 PC server stayed live. A separate invocation of the original Java
+reader reopened the client settings file and confirmed `musicvol=50`.
+[Live slider capture](evidence/native-session-settings-status/live-session-settings-volume.png).
 
-Use the Session replay with the settings and offline Status options to reproduce. The physical audio cue and physical frame pacing remain pending.
+From the same ROM, the title replay opened the Core Database, searched for
+Copper, displayed the stock detail panel on the lower screen and returned to
+the title. The upper screen stayed clear throughout the database flow.
+
+Use `--verify-settings --server <server-release.jar>` for live play or `--verify-settings --status-server <server-release.jar>` for the offline Status fixture. These options have stock Java read back the saved volume. The physical audio cue and physical frame pacing remain pending.
