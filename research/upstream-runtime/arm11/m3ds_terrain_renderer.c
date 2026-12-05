@@ -1865,11 +1865,18 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
     }
 }
 
-void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available) {
+void m3ds_terrain_linked_target_footer(const char *notice, const char *action, int32_t available,
+                                        int32_t command_menu) {
     if (!linked_pane()) return;
     linked_cell(0, 192, 320, 24, notice, false, true);
-    linked_cell(0, 216, 160, 24, action, false, available);
-    linked_cell(160, 216, 160, 24, "Cancel", false, true);
+    if (command_menu) {
+        linked_cell(0, 216, 128, 24, action, false, available);
+        linked_cell(128, 216, 112, 24, "Command menu", false, true);
+        linked_cell(240, 216, 80, 24, "Back", false, true);
+    } else {
+        linked_cell(0, 216, 160, 24, action, false, available);
+        linked_cell(160, 216, 160, 24, "Cancel", false, true);
+    }
 }
 
 void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count) {
@@ -1896,6 +1903,7 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
             linked_cell(160, 52, 160, 40, "Camera", focus == 1, true);
             linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
             linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
+            linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
