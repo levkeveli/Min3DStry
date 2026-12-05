@@ -130,6 +130,7 @@ final class UpstreamMapEditorApp {
 
     private void runNative() throws IOException {
         camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
+        var bindings = new UpstreamNativeBindings.Router();
         Arm11HidInput.poll();
         int held;
         long lastFrame = System.nanoTime();
@@ -143,6 +144,9 @@ final class UpstreamMapEditorApp {
             boolean overviewOpen = overview.open();
             boolean changed = previousPanel != panel || previousOverview != overviewOpen;
             var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, changed, stylusStroke);
+            var context = panel ? null : overviewOpen ? UpstreamNativeBindings.Context.MAP
+                : UpstreamNativeBindings.Context.EDITOR;
+            sample = bindings.route(session.bindings(), context, sample, changed);
             previousPanel = panel;
             previousOverview = overviewOpen;
             float seconds = Math.min(0.05f, (now - lastFrame) / 1_000_000_000f);
@@ -164,7 +168,7 @@ final class UpstreamMapEditorApp {
             } else if (tools.open()) {
                 tools.input(sample.pressed(), touch);
             } else if (session.open()) {
-                var action = session.input(pressed, touch);
+                var action = session.input(sample.pressed(), touch);
                 switch (action) {
                     case EXIT -> { return; }
                     case EXPORT -> { if (save()) session.exported(); else session.exportFailed(); }
@@ -385,7 +389,14 @@ final class UpstreamMapEditorApp {
     private void drawNativeControls() {
         if (session.open()) session.draw(target);
         else if (tools.open()) tools.draw(target);
-        else if (overview.open()) overview.draw(target);
+        else if (overview.open()) {
+            overview.draw(target);
+            var bindings = session.bindings();
+            var context = UpstreamNativeBindings.Context.MAP;
+            String view = bindings.actionLabel(context, 0, "View");
+            String back = bindings.actionLabel(context, 1, "Back");
+            if (!view.equals("View")) target.linkedBindingHint(view + "   " + back, 26);
+        }
         else {
             linePreview.clear();
             editor.previewLine((tx, ty) -> {
@@ -401,10 +412,14 @@ final class UpstreamMapEditorApp {
             });
             if (linePreview.size > 0) target.linkedDraft(linePreview.items, linePreview.size / 4);
             String detail = tools.caption() + " / " + palette.get(selected).localizedName;
-            if (buttonLine) detail = "Line: set end / B cancels";
+            var bindings = session.bindings();
+            var context = UpstreamNativeBindings.Context.EDITOR;
+            if (buttonLine) detail = "Line: set end / " + bindings.buttonName(context, 1) + " cancels";
             target.linkedWorldControls(camera.zoom(), camera.following(), x * Vars.tilesize, y * Vars.tilesize,
                 Vars.tilesize);
             target.linkedEditorFooter(session.caption(detail));
+            String hint = bindings.hint(context, false, false, false);
+            if (!hint.isEmpty()) target.linkedBindingHint(hint, 26);
         }
     }
 
