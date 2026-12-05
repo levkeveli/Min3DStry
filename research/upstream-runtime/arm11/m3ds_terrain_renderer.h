@@ -30,6 +30,7 @@ int32_t m3ds_terrain_draw_logic_display(int32_t id, int32_t revision, int32_t wi
 int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float width, float height,
                                        float u, float v, float u2, float v2,
                                        int32_t tint, int32_t mix, int32_t blend_mode);
+int32_t m3ds_terrain_linear_free_bytes(void);
 void m3ds_terrain_finish_terrain(void);
 int32_t m3ds_terrain_end(void);
 int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float height, int32_t tile_size);
