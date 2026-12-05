@@ -27,6 +27,16 @@ def create_fixture(args):
                       'Vars.world.tile(76, 26).setBlock(Blocks.largeCanvas, team); '
                       'return "STOCK_CANVASES_READY"; })()', "STOCK_CANVASES_READY")
         stock_command(server, log, "save native-canvases", r"Saved to .*native-canvases\.msav")
+        if args.jpeg:
+            script = """
+                const Image = Packages.java.awt.image.BufferedImage;
+                const photo = new Image(3, 3, Image.TYPE_INT_RGB);
+                for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) photo.setRGB(x, y, 0x2c5e3b);
+                if (!Packages.javax.imageio.ImageIO.write(photo, "jpeg", Packages.arc.files.Fi.get("incoming.jpeg").file()))
+                    throw "Could not generate JPEG fixture";
+                return "CANVAS_JPEG_READY";
+            """
+            stock_command(server, log, "js (() => { " + " ".join(script.splitlines()) + " })()", "CANVAS_JPEG_READY")
     finally:
         stop(server)
     return root / "config/saves/native-canvases.msav"
@@ -36,6 +46,7 @@ def check_stock(args, save):
     root = args.output / "stock-readback"
     root.mkdir()
     shutil.copyfile(save, root / "native-canvases.msav")
+    imported = "if (large.getPixel(275) !== 5) throw 'The large Canvas lost its imported JPEG center';" if args.jpeg else ""
     script = """
         SaveIO.load(Packages.arc.files.Fi.get("native-canvases.msav"));
         const small = Vars.world.tile(86, 26).build, large = Vars.world.tile(76, 26).build;
@@ -44,6 +55,7 @@ def check_stock(args, save):
             throw "The small Canvas lost its two painted pixels";
         if (large.getPixel(575) !== 15 || large.getPixel(574) !== 0)
             throw "The large Canvas lost its sixteenth palette color";
+    """ + imported + """
         return "STOCK_CANVASES_REOPENED";
     """
     stock_console(args.java, args.server, root, " ".join(script.splitlines()), "STOCK_CANVASES_REOPENED")
@@ -57,16 +69,26 @@ def replay(args, fixture):
     (app / "native-view.txt").touch()
     save = app / "singleplayer-save.msav"
     shutil.copyfile(fixture, save)
+    if args.jpeg:
+        shutil.copyfile(args.output / "stock-fixture/incoming.jpeg", app / "incoming.jpeg")
     movie = args.output / "canvas.ctm"
-    write_movie(movie, "new3ds", seconds=245, buttons={
+    buttons = {
         63: sp.KEY_X, 70: sp.KEY_RIGHT, 103: sp.KEY_RIGHT | sp.KEY_A, 111: sp.KEY_START,
         120: sp.KEY_B, 128: sp.KEY_B, 144: sp.KEY_X, 151: sp.KEY_RIGHT,
-        190: sp.KEY_B, 198: sp.KEY_B, 206: sp.KEY_START,
-    }, taps={
+    }
+    taps = {
         55: (240, 120), 77: (160, 140), 90: (222, 63), 97: (10, 57),
-        136: (80, 120), 158: (160, 140), 170: (290, 117), 177: (151, 197),
-        184: (280, 227), 214: (160, 86),
-    })
+        136: (80, 120), 158: (160, 140),
+    }
+    if args.jpeg:
+        buttons.update({167: 1 << 14, 217: sp.KEY_A, 239: sp.KEY_B, 247: sp.KEY_B, 255: sp.KEY_START})
+        # The isolated SD folder contains the Parent row and settings_backups before incoming.jpeg.
+        taps.update({175: (160, 112), 184: (290, 117), 191: (151, 197), 199: (120, 227),
+                     207: (160, 86), 231: (280, 227), 266: (160, 86)})
+    else:
+        buttons.update({190: sp.KEY_B, 198: sp.KEY_B, 206: sp.KEY_START})
+        taps.update({170: (290, 117), 177: (151, 197), 184: (280, 227), 214: (160, 86)})
+    write_movie(movie, "new3ds", seconds=285 if args.jpeg else 245, buttons=buttons, taps=taps)
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile is None:
         config, log = sp.az.resolve_azahar_paths(azahar)
@@ -89,7 +111,7 @@ def replay(args, fixture):
             palette = sp.az.inspect_png(image.read_bytes(), bands)["samples"]
             if len(set(palette.values())) != len(bands):
                 raise AssertionError(f"Expected every stock {size}×{size} palette color on the lower display")
-            sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_CANVAS_APPLY x={x} y=26 bytes={length}\b", 70)
+            sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_CANVAS_APPLY x={x} y=26 bytes={length}\b", 110)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_SESSION saved=true", 50)
     finally:
         if rpc is not None:
@@ -104,6 +126,15 @@ def replay(args, fixture):
             else:
                 path.write_bytes(data)
     check_stock(args, save)
+    if args.jpeg:
+        exported = app / "canvas.png"
+        points = ((11, 11), (23, 23))
+        info = sp.az.inspect_png(exported.read_bytes(), points)
+        if (info["width"], info["height"]) != (24, 24) or info["samples"] != {
+            (11, 11): (44, 94, 59), (23, 23): (235, 108, 152),
+        }:
+            raise AssertionError(f"PNG did not contain the imported JPEG center and the new corner: {info['samples']}")
+        print("[PASS] ARM11 imported JPEG and exported the edited draft as stock PNG", flush=True)
     print("[PASS] New 3DS painted both stock Canvas sizes and Java reopened the saved pixels", flush=True)
 
 
@@ -115,6 +146,7 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--port", type=int, default=16737)
+    parser.add_argument("--jpeg", action="store_true", help="Also verify JPEG import and native PNG export")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True)

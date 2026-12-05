@@ -1,4 +1,4 @@
-#include <stdint.h>
+#include "m3ds_canvas_jpeg.h"
 #include <string.h>
 
 #define STB_IMAGE_STATIC
