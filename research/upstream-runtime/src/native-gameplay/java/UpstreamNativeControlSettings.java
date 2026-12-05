@@ -62,5 +62,8 @@ final class UpstreamNativeControlSettings {
             loaded.put(repeatKey, repeat);
             loaded.forceSave();
         }
+        if (row == 0 || row == 3) {
+            System.out.println("UPSTREAM_NATIVE_CONTROLS left_handed=" + leftHanded);
+        }
     }
 }

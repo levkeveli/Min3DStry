@@ -7,7 +7,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | --- | --- | --- |
 | additive-reconstructor | UnitCommand | Output unit command |
 | additive-reconstructor | void | Reset output command |
-| advanced-launch-pad | Stock configuration action | No native Configure form |
+| advanced-launch-pad | Stock configuration action | Campaign export destination |
 | air-factory | Integer | Factory production plan |
 | air-factory | UnitCommand | Output unit command |
 | air-factory | UnitType | Equivalent factory plan via stock index |
@@ -50,7 +50,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | large-constructor | void | Clear selection where listed |
 | large-payload-mass-driver | Integer | Link target |
 | large-payload-mass-driver | Point2 | Placement offset, Link target edits one connection |
-| launch-pad | Stock configuration action | No native Configure form |
+| launch-pad | Stock configuration action | Campaign export destination |
 | liquid-source | Liquid | Liquid selection |
 | liquid-source | void | Clear selection where listed |
 | logic-processor | Character | Privileged processor icon tag has no native field |

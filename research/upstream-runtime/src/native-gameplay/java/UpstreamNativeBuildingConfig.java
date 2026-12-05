@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import arc.graphics.Color;
 import arc.struct.Seq;
+import arc.util.Strings;
 import mindustry.Vars;
 import mindustry.ai.UnitCommand;
 import mindustry.ctype.UnlockableContent;
@@ -11,7 +12,10 @@ import mindustry.entities.Units;
 import mindustry.gen.Building;
 import mindustry.type.Item;
 import mindustry.type.Liquid;
+import mindustry.type.Sector;
 import mindustry.world.Block;
+import mindustry.world.blocks.campaign.LaunchPad;
+import mindustry.world.blocks.campaign.LaunchPad.LaunchPadBuild;
 import mindustry.world.blocks.power.LightBlock;
 import mindustry.world.blocks.power.LightBlock.LightBuild;
 import mindustry.world.blocks.units.Reconstructor;
@@ -33,6 +37,7 @@ final class UpstreamNativeBuildingConfig {
     private record Choice(String label, Object value) {}
 
     private Building target;
+    private Sector launchSource;
     private List<Choice> choices = List.of();
     private Object original, pending;
     private int page, focus;
@@ -51,6 +56,9 @@ final class UpstreamNativeBuildingConfig {
         if (building == null || !building.isValid()) return "No visible building";
         if (Vars.player == null || Vars.player.dead()) return "No active unit";
         if (!Units.canInteract(Vars.player, building)) return "Cannot configure this team's building";
+        if (building instanceof LaunchPadBuild && (Vars.net.client() || !Vars.state.isCampaign())) {
+            return "Available to the campaign host";
+        }
         if (!building.block.configurable || !building.shouldShowConfigure(Vars.player)
             || building.shouldHideConfigure(Vars.player)) return "Building is not configurable here";
         return supportsForm(building.block) ? null : "Configuration form unavailable";
@@ -59,18 +67,19 @@ final class UpstreamNativeBuildingConfig {
     static boolean supportsForm(Block block) {
         return block instanceof MessageBlock || block instanceof UnitFactory || block instanceof Reconstructor
             || block instanceof Constructor || block instanceof PayloadRouter || block instanceof PayloadSource
-            || block instanceof LightBlock || block.configurations.containsKey(Item.class)
+            || block instanceof LaunchPad || block instanceof LightBlock || block.configurations.containsKey(Item.class)
             || block.configurations.containsKey(Liquid.class) || block.configurations.containsKey(Boolean.class);
     }
 
     void show(Building building) {
         if (unavailable(building) != null) return;
         target = building;
-        choices = choices(building);
-        original = building.config();
+        launchSource = building instanceof LaunchPadBuild ? Vars.state.rules.sector : null;
+        choices = choices(building, launchSource);
+        original = current(building);
         pending = original;
         dirty = confirmDiscard = discardFocused = false;
-        notice = "";
+        notice = launchSource != null && choices.isEmpty() ? "No bases on this planet" : "";
         page = 0;
         for (int i = 0; i < choices.size(); i++) {
             if (Objects.equals(choices.get(i).value(), original)) {
@@ -82,10 +91,18 @@ final class UpstreamNativeBuildingConfig {
         System.out.println("UPSTREAM_NATIVE_CONFIG_OPEN x=" + building.tileX() + " y=" + building.tileY());
     }
 
-    private static List<Choice> choices(Building building) {
+    private Object current(Building building) {
+        return launchSource == null ? building.config() : launchSource.info.destination;
+    }
+
+    private static List<Choice> choices(Building building, Sector launchSource) {
         List<Choice> rows = new ArrayList<>();
         var block = building.block;
-        if (building instanceof MessageBuild) {
+        if (launchSource != null) {
+            for (Sector sector : launchSource.planet.sectors) {
+                if (sector.hasBase()) rows.add(new Choice(Strings.stripColors(sector.name()), sector));
+            }
+        } else if (building instanceof MessageBuild) {
             rows.add(new Choice("Edit text", null));
         } else if (building instanceof LightBuild) {
             rows.add(new Choice("Edit color", null));
@@ -204,16 +221,28 @@ final class UpstreamNativeBuildingConfig {
             notice = "Building is no longer available";
             return;
         }
-        if (!Objects.equals(original, target.config())) {
+        if (launchSource != null && launchSource != Vars.state.rules.sector) {
+            notice = "Campaign sector changed. Cancel and reopen.";
+            return;
+        }
+        if (!Objects.equals(original, current(target))) {
             notice = "Configuration changed. Cancel and reopen.";
             return;
         }
         if (!(target instanceof MessageBuild) && !(target instanceof LightBuild)
-            && choices(target).stream().noneMatch(choice -> Objects.equals(pending, choice.value()))) {
+            && choices(target, launchSource).stream().noneMatch(choice -> Objects.equals(pending, choice.value()))) {
             notice = "Selection is no longer available";
             return;
         }
-        if (target instanceof SwitchBuild) target.configTapped();
+        if (launchSource != null) {
+            var previous = launchSource.info.destination;
+            var destination = (Sector)pending;
+            launchSource.info.destination = destination;
+            if (previous != null) previous.info.refreshImportRates(launchSource.planet);
+            launchSource.saveInfo();
+            System.out.println("UPSTREAM_NATIVE_LAUNCH_DESTINATION planet=" + launchSource.planet.name
+                + " from=" + launchSource.id + " to=" + destination.id);
+        } else if (target instanceof SwitchBuild) target.configTapped();
         else target.configure(pending);
         System.out.println("UPSTREAM_NATIVE_CONFIG_APPLY x=" + target.tileX() + " y=" + target.tileY());
         target = null;
@@ -251,6 +280,7 @@ final class UpstreamNativeBuildingConfig {
 
     private String pendingLabel() {
         if (target instanceof LightBuild) return (dirty ? "Pending  /  #" : "Current  /  #") + colorHex();
+        if (launchSource != null && pending == null) return "Current  /  No destination";
         if (target instanceof MessageBuild) {
             String message = (String)pending;
             return (dirty ? "Pending  /  " : "Current  /  ")

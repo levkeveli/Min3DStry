@@ -11,6 +11,7 @@ import mindustry.type.Item;
 import mindustry.type.Liquid;
 import mindustry.type.UnitType;
 import mindustry.world.Block;
+import mindustry.world.blocks.campaign.LaunchPad;
 import mindustry.world.blocks.logic.LogicBlock;
 import mindustry.world.blocks.logic.MessageBlock;
 import mindustry.world.blocks.payloads.Constructor;
@@ -41,7 +42,10 @@ final class UpstreamNativeConfigurationManifest {
                 fields.add(new Field(input.getSimpleName(), route(block, input)));
             }
             fields.sort(Comparator.comparing(Field::type));
-            if (fields.isEmpty()) fields.add(new Field("Stock configuration action", "No native Configure form"));
+            if (fields.isEmpty()) {
+                String route = block instanceof LaunchPad ? "Campaign export destination" : "No native Configure form";
+                fields.add(new Field("Stock configuration action", route));
+            }
             for (var field : fields) {
                 lines.add("| " + block.name + " | " + field.type() + " | " + field.route() + " |");
                 count++;
