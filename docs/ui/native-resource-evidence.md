@@ -1,0 +1,11 @@
+# Native Resources and construction HUD
+
+The New 3DS Azahar replay of [ARM11 build 47437371018](https://github.com/levkeveli/Min3DStry/actions/runs/47437371018) used revision `ae2e487ddb4a9f9ecd1c7593c9f5685d9586a644` and ROM SHA-256 `EC185F5692C760CAC7F8C690874D4504AC913E8425AF43F355082F1E943A047A`. The unmodified Mindustry v160.8 server prepared the Glacier fixture with 500 copper, 310 lead and 125 graphite.
+
+All three stocks appear in the bottom grid. The fourth position is blank. A staged conveyor preview left the construction strip hidden. Submitting the plan showed its single required material in the upper screen's lower-left corner. Stock build telemetry recorded completion at tile (86, 26) and the strip cleared. This ROM includes zero-count filtering in both displays. The grouped JVM test separately exercised a stock three-material recipe, depletion in both displays, an active plan with all material counts at zero, a missing core and cancellation.
+
+| Stocked Resources | Active conveyor construction | Construction completed |
+| --- | --- | --- |
+| ![Three stocked resource sprites](evidence/native-resources/stocked-resources.png) | ![Copper count in the upper-screen construction HUD](evidence/native-resources/construction-active.png) | ![Construction HUD cleared after completion](evidence/native-resources/construction-finished.png) |
+
+Run `python3 tools/verify_native_construction_resources.py --rom <rom> --server <server-release.jar> --output <directory>` to reproduce. Physical New 3DS acceptance remains pending.
