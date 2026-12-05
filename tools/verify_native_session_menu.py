@@ -119,6 +119,62 @@ def replay_chat(args):
     print("[PASS] New 3DS native Team chat reached the stock server and canceled composition sent nothing", flush=True)
 
 
+def replay_world_processor_name(args):
+    fixture_server, fixture_log = stock_session(args, args.output / "processor-fixture")
+    setup = (
+        "const rules=Vars.state.rules, team=rules.defaultTeam; "
+        "rules.waves=false; rules.fog=false; rules.allowEditWorldProcessors=true; "
+        "const t=Vars.world.tile(84,25); t.setBlock(Blocks.worldProcessor,team); "
+        "t.build.configured(null, new Packages.java.lang.String('Gate')); "
+        "if(String(t.build.tag)!=='Gate' || !team.core()) throw 'Invalid processor fixture'; "
+        "return 'STOCK_WORLD_PROCESSOR_NAME_FIXTURE';"
+    )
+    try:
+        stock_command(fixture_server, fixture_log, "js (()=>{" + setup + "})()", "STOCK_WORLD_PROCESSOR_NAME_FIXTURE")
+        stock_command(fixture_server, fixture_log, "save processor-name", r"Saved to .*processor-name\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = args.output / "processor-fixture/config/saves/processor-name.msav"
+
+    def prepare(server, log):
+        script = (
+            "var namedProcessor=Vars.world.build(84,25), originalSource=String(namedProcessor.code), nameChanges=0; "
+            "Events.on(Packages.mindustry.game.EventType.ConfigEvent, cons(e=>{"
+            " if(e.tile===namedProcessor && e.player!==null) nameChanges++; })); "
+            "'STOCK_WORLD_PROCESSOR_RECORDING';"
+        )
+        stock_command(server, log, "js " + script, "STOCK_WORLD_PROCESSOR_RECORDING")
+
+    def read_stock(server, log):
+        marker = "STOCK_WORLD_PROCESSOR_RENAMED gateq=confirmed program=preserved count=1"
+        script = (
+            "if(String(namedProcessor.tag)!=='Gateq' || String(namedProcessor.code)!==originalSource || nameChanges!==1) "
+            "throw 'Unexpected processor name, source or packet count: '+String(namedProcessor.tag)+' '+nameChanges; "
+            f"return '{marker}';"
+        )
+        stock_command(server, log, "js (()=>{" + script + "})()", marker)
+
+    def inspect(log, proc, rpc, output):
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME_EDIT x=84 y=25", 120)
+        time.sleep(1.2)
+        png = rpc.screenshot(res_scale=1)
+        if sp.az.inspect_png(png)["bottom_distinct_colors"] < 5:
+            raise AssertionError("The processor name keyboard did not draw on the bottom screen")
+        (output / "world-processor-name-keyboard.png").write_bytes(png)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME x=84 y=25", 100)
+
+    buttons = {0: sp.KEY_X, 64: sp.KEY_X, 72: sp.KEY_RIGHT, 88: sp.KEY_RIGHT,
+               112: sp.KEY_B, 120: sp.KEY_A, 144: sp.KEY_B, 152: sp.KEY_B, 160: sp.KEY_B,
+               170: sp.KEY_START, 177: sp.KEY_UP, 184: sp.KEY_A}
+    taps = {55: (208, 136), 80: (160, 139), 96: (160, 86), 104: (10, 108),
+            128: (10, 108), 136: (260, 222), 191: (240, 125)}
+    replay_stock_client(args, "new3ds", fixture, True, taps=taps, buttons=buttons, movie_seconds=211,
+                        verify_input=inspect, prepare_server=prepare, read_stock=read_stock,
+                        prepare_sd=lambda app: (app / "native-view.txt").touch(),
+                        live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME_REPLAY model=new3ds packets=1 canceled=local source=preserved", flush=True)
+
+
 def replay(args):
     output = args.output.resolve()
     sd = output / "sdmc"
@@ -207,15 +263,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
     mode.add_argument("--native-title-address", action="store_true", help="Enter a stock server from the title keyboard")
+    mode.add_argument("--world-processor-name", action="store_true", help="Rename a privileged stock world processor")
     args = parser.parse_args()
     if args.server:
         args.server = args.server.resolve()
-    if (args.native_chat or args.native_title_address) and not args.server:
-        parser.error("The chat and title-address replays require --server")
+    if (args.native_chat or args.native_title_address or args.world_processor_name) and not args.server:
+        parser.error("The chat, title-address, and processor-name replays require --server")
     if args.native_chat:
         replay_chat(args)
     elif args.native_title_address:
         replay_title_address(args)
+    elif args.world_processor_name:
+        args.output.mkdir(parents=True, exist_ok=True)
+        replay_world_processor_name(args)
     else:
         replay(args)
 

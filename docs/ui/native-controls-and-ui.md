@@ -191,6 +191,11 @@ TEXT: provide a shared bottom-screen keyboard for chat, search, names/tags, serv
 
 FILES: provide a focusable SD-card file picker with directory navigation, names, extensions, paging, overwrite confirmation and useful errors. Preserve the existing port's file compatibility and save semantics.
 
+The Logic editor offers **Edit world processor name** on its second page for
+privileged processors that the current stock rules allow you to edit. Open the
+row by touch or D-pad and A. Done submits the name through the stock Configure
+callback and preserves any staged program edits. B cancels the name edit.
+
 ## 12. Map, campaign, session and editor
 
 MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-pad moves map cursor; C-stick pans; L/R zoom this map; A/View moves the world camera to the selected location; X/Ping pings; Y opens map options. Touch selects a location then uses labelled actions. View enters Free camera; it never teleports or orders the player unit. Order targeting must have a distinct label from merely viewing.
