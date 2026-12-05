@@ -69,7 +69,7 @@ final class UpstreamNativeConfigurationManifest {
                 return block.privileged ? "World processor name" : "Ignored by stock callback for non-privileged blocks";
             }
             if (input == Character.class) {
-                return block.privileged ? "Privileged processor icon has no live field"
+                return block.privileged ? "Map editor / World processors / Icon"
                     : "Ignored by stock callback for non-privileged blocks";
             }
         }

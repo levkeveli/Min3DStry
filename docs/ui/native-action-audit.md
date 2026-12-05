@@ -169,4 +169,38 @@ save and verified both Canvas sizes and the imported pixels. Use
 ![Stock Canvas with its eight colors](evidence/native-inspect/canvas-small.png)
 ![Stock Large Canvas with its sixteen colors](evidence/native-inspect/canvas-large.png)
 
-The ordinary native title launch shipped in [#1029](https://github.com/levkeveli/Min3DStry/pull/1029). The [combined ARM11 smoke](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280) passed the Ground Zero offline and save cases and the stock multiplayer and audio checks. Individual rows retain their exact replay evidence. The remaining stock Configure fields, campaign and editor workflows, and SD picker reuse still need final integrated acceptance. Physical acceptance requires the controls, display, audio, HOME and lid sleep checks, and sustained high-load measurements. The [authoritative controls specification](native-controls-and-ui.md) defines the full acceptance criteria.
+## Integrated build evidence
+
+The ordinary native title launch shipped in [#1029](https://github.com/levkeveli/Min3DStry/pull/1029).
+The [combined ARM11 smoke](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+passed the Ground Zero offline and save cases and the stock multiplayer
+and audio checks on revision `b5f2669c1a57624abf235ba3da8879553036d2fc`.
+The verified `upstream-probe.3dsx` SHA-256 is
+`4e7dc911db63f4c4e1da12f30a7df992c902ad4940e398ac443ad70f18e41fad`.
+The same ROM passed Serpulo and Erekir research and reload through the
+native Session menu. [Campaign reload evidence](native-session-load-evidence.md).
+The editor-picker replay opened bundled Caldera and a nested SD Glacier
+map. Stock Java reopened the edited Glacier export. [Editor evidence](stock-map-editor.md).
+The stock-server logic replay browsed a nested folder, imported
+`set x 42`, and exported those exact bytes after overwrite confirmation.
+Stock Java observed one Apply, the retained processor name, and a clean
+disconnect. [Logic file evidence](#integrated-logic-file-replay).
+
+Individual rows give the exact replay evidence for their workflows.
+Final acceptance still includes the remaining Configure and editor
+workflows.
+Physical acceptance requires the controls, display, audio, HOME and lid
+sleep checks, and sustained high-load measurements.
+[Acceptance criteria](native-controls-and-ui.md#15-required-acceptance-checks-and-completion-evidence).
+
+### Integrated logic file replay
+
+```text
+UPSTREAM_NATIVE_LOGIC_FILE open=import
+UPSTREAM_NATIVE_LOGIC_FILE open=export
+UPSTREAM_NATIVE_LOGIC_APPLY x=84 y=25
+STOCK_LOGIC_FILE_RESULT source=exact name=preserved applies=1
+```
+
+Reproduce with `tools/verify_native_logic_files.py` and the combined
+ARM11 artifact from run `47575657280`.

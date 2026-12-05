@@ -127,7 +127,7 @@ Routes identify native source dispatch. See the action audit for verification st
 | unloader | Item | Item selection |
 | unloader | void | Clear selection where listed |
 | world-message | String | Message text |
-| world-processor | Character | Privileged processor icon has no live field |
+| world-processor | Character | Map editor / World processors / Icon |
 | world-processor | Integer | Logic link target |
 | world-processor | String | World processor name |
 | world-processor | byte[] | Logic editor Apply |

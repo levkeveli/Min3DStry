@@ -236,6 +236,13 @@ The SD browser opened `maps/imports/Glacier-SD.msav`. Export wrote
 reopened the export with the changed floor and original metadata. The
 nested SD input remained byte-identical. Physical verification is pending.
 
+The [combined ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+repeated the editor-picker replay. New 3DS Azahar opened bundled Caldera
+and returned to the title, then browsed to `maps/imports/Glacier-SD.msav`.
+It exported the edited Glacier as `Edited-1.msav` and returned to the title
+again. Stock Java reopened the exported tile, and the imported file stayed
+byte-for-byte identical to the source fixture.
+
 ![Bundled maps and the Import File option on the New 3DS touch screen](evidence/native-editor-picker/map-list.png)
 
 ## Native tools and history
