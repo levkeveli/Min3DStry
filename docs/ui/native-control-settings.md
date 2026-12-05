@@ -51,4 +51,12 @@ A second replay on the same ROM edited the stock world processor name.
 The server received one rename, the canceled draft stayed local, and
 the original program source was preserved.
 
+[ARM11 build 47557540254](https://github.com/levkeveli/Min3DStry/actions/runs/47557540254)
+used runtime revision `2ea3c1eb941d69123d974be5582ed36138a1a0c9`
+and ROM SHA-256
+`f9bbefdb6f11da46cf21a0e76f4350142bef90b7ab5d76bec0558a4169df0ab4`.
+The stock v160.8 server recorded east, north and south movement in order
+from A, X and B. A then confirmed the Session action and the client
+disconnected cleanly. The capture below is from that run.
+
 ![Left-handed stylus preset in the lower-screen Controls menu](evidence/native-control-settings/left-handed-controls.png)
