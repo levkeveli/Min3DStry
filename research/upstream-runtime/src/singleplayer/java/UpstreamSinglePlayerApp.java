@@ -659,7 +659,7 @@ public final class UpstreamSinglePlayerApp {
                     if (route == 0) {
                         prepare.run();
                         loadInterfaceGraphics(atlas);
-                        if (!new UpstreamCoreDatabaseMenu(target).run()) return null;
+                        if (!chooseTitleDatabase()) return null;
                     } else if (route == 1 && !chooseTitleAbout()) {
                         return null;
                     } else if (route == 2) {
@@ -839,6 +839,43 @@ public final class UpstreamSinglePlayerApp {
         return linkedView != null;
     }
 
+    private boolean chooseTitleDatabase() {
+        if (!usesNativeUi()) return new UpstreamCoreDatabaseMenu(target).run();
+        var keyboard = new UpstreamNativeTextEntry();
+        var database = new UpstreamNativeDatabase(keyboard::request);
+        var view = new LinkedWorldCamera.View(0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
+        database.show();
+        port.input.Arm11HidInput.poll();
+        while (database.open()) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            if (port.input.Arm11HidInput.poll() < 0) {
+                keyboard.dismiss();
+                database.close();
+                requestTitleExit();
+                return false;
+            }
+            int pressed = port.input.Arm11HidInput.pressed();
+            int touch = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+            if (keyboard.open()) keyboard.input(pressed, touch);
+            else database.input(pressed, touch);
+            if (!database.open()) break;
+            target.beginLinked(view);
+            try {
+                target.beginLinkedBottom();
+                if (keyboard.open()) drawTitleKeyboard(keyboard);
+                else database.draw(target);
+            } finally {
+                target.end();
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+        return true;
+    }
+
+    private void drawTitleKeyboard(UpstreamNativeTextEntry keyboard) {
+        target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+    }
+
     String editTitleText(String title, String original, int limit) {
         var keyboard = new UpstreamNativeTextEntry();
         var result = new String[1];
@@ -859,7 +896,7 @@ public final class UpstreamSinglePlayerApp {
             target.beginLinked(view);
             try {
                 target.beginLinkedBottom();
-                target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
+                drawTitleKeyboard(keyboard);
             } finally {
                 target.end();
             }

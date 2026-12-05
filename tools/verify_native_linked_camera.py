@@ -12,7 +12,7 @@ from verify_stock_inventory_transfer import stock_session
 from verify_upstream_live_net import stop, wait_for
 
 
-def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16):
+def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16, *, title_only=False):
     world_samples = tuple((x, y) for y in range(16, 240, 24) for x in range(16, 400, 24))
     deadline = time.monotonic() + 5
     while True:
@@ -24,8 +24,9 @@ def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16):
         time.sleep(0.15)
     if (colors["width"], colors["height"]) != (400, 480):
         raise AssertionError(f"Expected native stacked screens: {colors}")
-    if colors["top_distinct_colors"] < 16 or colors["bottom_distinct_colors"] < bottom_color_count:
-        raise AssertionError(f"Expected rendered content on both displays: {colors}")
+    top_correct = colors["top_distinct_colors"] <= 2 if title_only else colors["top_distinct_colors"] >= 16
+    if not top_correct or colors["bottom_distinct_colors"] < bottom_color_count:
+        raise AssertionError(f"Unexpected top or bottom display content: {colors}")
     if colors["samples"][panel_pixel] != (38, 45, 52):
         raise AssertionError(f"Missing bottom panel at {panel_pixel}: {colors['samples'][panel_pixel]}")
     return tuple(colors["samples"][point] for point in world_samples)
