@@ -2553,6 +2553,7 @@ public final class UpstreamSinglePlayerApp {
         if (showHud) UpstreamObjectiveMarkers.draw(Vars.state.rules, 240f / (viewport.height() * Vars.tilesize),
             worldLabel);
         if (Core.settings.getBool("showweather", true)) weatherLayers.drawOver();
+        if (acceleratorFlight != null) acceleratorFlight.drawClouds();
         if (!showHud) {
             port.render.UpstreamBuildingLights.end();
             return;

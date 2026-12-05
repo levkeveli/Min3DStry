@@ -5,6 +5,7 @@ import port.render.UpstreamLogicAtlas;
 import port.render.UpstreamLogicFont;
 import port.render.UpstreamLogicFramebuffer;
 import port.render.UpstreamLogicFramebuffer.RasterTexture;
+import port.render.WeatherNoiseTexture;
 import port.logic.UpstreamClientLogic;
 import port.audio.Arm11AudioReference;
 import arc.Core;
@@ -129,6 +130,7 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
     private record Sprite(float x, float y, int page, int left, int top, int width, int height, float rotation, int color, int mixColor, Blending blending) {}
     private final List<Sprite> sprites = new ArrayList<>();
     private final List<float[]> solidQuads = new ArrayList<>();
+    private float cloudSpan;
     private record UnitBuild(int page, int left, int top, int width, int height, float x, float y,
                              float rotation, float progress, float alpha, float phase) {}
     private final List<UnitBuild> unitBuilds = new ArrayList<>();
@@ -2171,6 +2173,8 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
         if (!block.selectArrowRegion.found() || !block.launchBlock.region.found() || !shadow.found()) {
             throw new AssertionError("Packaged atlas is missing stock Accelerator flight assets");
         }
+        var previousCamera = Core.camera;
+        var previousCloudColor = Vars.state.rules.cloudColor;
         try {
             sprites.clear();
             float charge = block.chargeDuration * 0.8f;
@@ -2188,11 +2192,31 @@ public final class UpstreamBuildingLayersReference implements UpstreamTerrainDra
                     || building.handheldLaunchZoom(flight) >= 1f) {
                 throw new AssertionError("The stock camera must move inward during charge and outward in flight");
             }
-            System.out.println("UPSTREAM_ACCELERATOR_VISUALS charge=stock core=stock camera=stock");
+            var clouds = WeatherNoiseTexture.load("clouds");
+            Core.camera = new Camera();
+            Core.camera.width = 400f;
+            Core.camera.height = 240f;
+            Core.camera.position.set(building.x, building.y);
+            Vars.state.rules.cloudColor = Color.white;
+            float nearArrival = block.chargeDuration + block.launchDuration * 0.85f;
+            viewport.draw(() -> building.drawHandheldLaunchClouds(clouds, nearArrival, 0.25f));
+            float expectedUvSpan = 40f / CoreBlock.cloudScaling;
+            if (Math.abs(cloudSpan - expectedUvSpan) > 0.0001f) {
+                throw new AssertionError("Stock launch clouds did not preserve the camera UV span: " + cloudSpan);
+            }
+            System.out.println("UPSTREAM_ACCELERATOR_VISUALS charge=stock core=stock camera=stock clouds=stock");
         } finally {
+            Core.camera = previousCamera;
+            Vars.state.rules.cloudColor = previousCloudColor;
             sprites.clear();
             solidQuads.clear();
         }
+    }
+
+    @Override
+    public void drawWeatherNoise(WeatherNoiseTexture texture, float x, float y, float width, float height,
+                                 float u, float v, float u2, float v2, int tint, int mix, Blending blending) {
+        if (texture.index == 2 && (tint >>> 24) > 0) cloudSpan = u2 - u;
     }
 
     private static boolean matchesRegion(Sprite sprite, TextureRegion region) {

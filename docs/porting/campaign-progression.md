@@ -719,14 +719,19 @@ sector before loading the destination. A local host uses the stock world
 reload to send the destination to connected clients.
 
 The top screen follows the Accelerator with the stock charge and takeoff
-camera curves, charge rings, flying core and final fade. The 3DS camera
-stops at 0.25× during the zoom-out and preserves the chosen World zoom for
-play. The drawing reference records the original arrow, shadow and core atlas
-regions. The campaign JVM reference also checks that the confirmed flight
-stays in its origin through the stock transition tick.
+camera curves, charge rings, flying core, wrapped clouds and final fade. The
+3DS camera stops at 0.25× during the zoom-out and preserves the chosen World
+zoom for play. The drawing reference checks the original arrow, shadow and
+core atlas regions and the cloud sampling against the stock camera. The
+campaign JVM reference also checks that the confirmed flight stays in its
+origin through the stock transition tick.
 
-Stock launch clouds, New 3DS visual verification, and hosted transition
-verification remain tracked in
+The `verify_native_accelerator.py` replay uses the saved stock battery fixture
+from `runGraphicalCampaignPresetMapsJvm`. Use `--verify-visuals --verify-clouds`
+to capture the charge and liftoff screens and check the packaged cloud texture.
+Use `--desktop-jar` with the official v160.8 client to check that the PC player
+arrives with the same connection and sees the stock core and cargo.
+Native and PC replay results remain tracked in
 [issue #1041](https://github.com/levkeveli/Min3DStry/issues/1041).
 
 ## Remaining campaign verification

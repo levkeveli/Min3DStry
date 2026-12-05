@@ -18,20 +18,31 @@ public final class VerifyHostedDesktop {
     private static int tileX, tileY;
     private static long deadline;
     private static boolean passed, screenshotPending, placed;
+    private static boolean acceleratorOriginSeen;
     private static mindustry.world.Tile ore;
 
     public static void main(String[] args) {
+        boolean accelerator = args.length == 2 && args[1].equals("--accelerator");
         Events.on(ClientCreateEvent.class, event -> Core.settings.defaults("communityservers", false));
         Events.on(ClientLoadEvent.class, event -> {
             Vars.player.name = "New 3DS desktop test";
             Vars.ui.join.connect("127.0.0.1", 6567);
-            deadline = System.nanoTime() + 35_000_000_000L;
+            deadline = System.nanoTime() + (accelerator ? 420_000_000_000L : 35_000_000_000L);
             Timer.schedule(new Timer.Task() {
                 @Override public void run() {
                     try {
                         if (System.nanoTime() > deadline) throw new IllegalStateException("Stock desktop session timed out");
-                        if (ore != null && !Vars.net.client()) throw new IllegalStateException("Stock desktop lost its active session");
+                        if ((ore != null || acceleratorOriginSeen) && !Vars.net.client()) {
+                            throw new IllegalStateException("Stock desktop lost its active session");
+                        }
                         if (!Vars.net.client() || !Vars.state.isGame() || Vars.player.dead()) return;
+                        if (accelerator) {
+                            if (observeAccelerator()) {
+                                screenshotPending = true;
+                                cancel();
+                            }
+                            return;
+                        }
                         if (ore == null) {
                             if (Vars.world.width() != 256 || Vars.world.height() != 256
                                     || Vars.player.team().core() == null
@@ -90,12 +101,32 @@ public final class VerifyHostedDesktop {
             if (!screenshotPending) return;
             screenshotPending = false;
             ScreenUtils.saveScreenshot(new Fi(args[0]));
-            System.out.println("STOCK_DESKTOP_HOST_BUILD block=conveyor x=" + tileX + " y=" + tileY);
+            if (accelerator) {
+                System.out.println("STOCK_DESKTOP_ACCELERATOR_ARRIVAL core=core-nucleus cargo=7");
+            } else {
+                System.out.println("STOCK_DESKTOP_HOST_BUILD block=conveyor x=" + tileX + " y=" + tileY);
+            }
             passed = true;
             Vars.netClient.disconnectQuietly();
             Core.app.exit();
         });
         DesktopLauncher.main(new String[0]);
         if (!passed) System.exit(1);
+    }
+
+    private static boolean observeAccelerator() {
+        var core = Vars.player.team().core();
+        if (core == null) return false;
+        if (!acceleratorOriginSeen) {
+            if (Vars.world.width() != 256 || Vars.world.height() != 256
+                    || !Vars.state.map.name().replace('_', ' ').equalsIgnoreCase("Ground Zero")
+                    || core.block != Blocks.coreFoundation) {
+                throw new IllegalStateException("Expected the charged Ground Zero fixture before takeoff");
+            }
+            acceleratorOriginSeen = true;
+            System.out.println("STOCK_DESKTOP_ACCELERATOR_ORIGIN core=core-foundation");
+            return false;
+        }
+        return core.block == Blocks.coreNucleus && core.items.get(Items.coal) == 7;
     }
 }

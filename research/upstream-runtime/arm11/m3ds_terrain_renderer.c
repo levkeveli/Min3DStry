@@ -98,7 +98,7 @@ static bool gpu_ready;
 static bool renderer_ready;
 static bool frame_open;
 static C2D_SpriteSheet sheet;
-static C2D_SpriteSheet weather_noise[2];
+static C2D_SpriteSheet weather_noise[3];
 static C3D_RenderTarget *target;
 static C3D_RenderTarget *palette;
 static C3D_RenderTarget *world_target;
@@ -890,8 +890,9 @@ int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int3
 int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float width, float height,
                                        float u, float v, float u2, float v2,
                                        int32_t tint, int32_t mix, int32_t blend_mode) {
-    static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x"};
-    static const unsigned sizes[] = {128, 256};
+    static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x",
+                                        "romfs:/weather/clouds.t3x"};
+    static const unsigned sizes[] = {128, 256, 256};
     if (!frame_open || (uint32_t)index >= sizeof(weather_noise) / sizeof(weather_noise[0])) return 0;
 #ifdef M3DS_WORLD_ATLAS
     if (!reserve_geometry(1)) return 0;
@@ -910,6 +911,7 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
         static const char *const names[] = {
             "UPSTREAM_WEATHER_TEXTURE name=noiseAlpha\n",
             "UPSTREAM_WEATHER_TEXTURE name=fog\n",
+            "UPSTREAM_WEATHER_TEXTURE name=clouds\n",
         };
         svcOutputDebugString(names[index], strlen(names[index]));
     }

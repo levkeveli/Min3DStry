@@ -117,7 +117,7 @@
                  if(Mathf.chanceDelta(lightningLaunchChance * Interp.pow3In.apply(chargeFout))){
                      float a = Mathf.random(360f);
                      lightningSound.at(this, 1f + Mathf.range(0.1f), lightningSoundVolume);
-@@ -447,61 +466,92 @@
+@@ -447,61 +466,100 @@
 
              float fout = 1f - fin;
              float scl = Scl.scl(4f) / cameraScl;
@@ -141,7 +141,15 @@
 +                }
 +            }
 +
-+            //draw clouds
++            drawLaunchClouds(clouds, fin, cameraScl);
++        }
++
++        /** Draw the original wrapped launch cloud texture over the handheld camera. */
++        public void drawHandheldLaunchClouds(Texture clouds, float elapsed, float magnification){
++            drawLaunchClouds(clouds, handheldFlightFin(elapsed), magnification * landZoomTo);
++        }
++
++        private void drawLaunchClouds(Texture clouds, float fin, float cameraScl){
 +            if(state.rules.cloudColor.a > 0.0001f){
 +                float scaling = CoreBlock.cloudScaling;
 +                float sscl = Math.max(1f + Mathf.clamp(fin + CoreBlock.cfinOffset) * CoreBlock.cfinScl, 0f) * cameraScl;
@@ -259,7 +267,7 @@
              //fade out rings during launch.
              chargeFout = Mathf.clamp(chargeFout - fout * 2f);
 
-@@ -557,9 +607,12 @@
+@@ -557,9 +615,12 @@
 
          protected void drawLanding(float fin, float x, float y){
              float rawTime = launchDuration() - renderer.getLandTime();
@@ -274,7 +282,7 @@
              float shake = 0f;
              float s = launchBlock.region.width * launchBlock.region.scl() * scl * 3.6f * Interp.pow2Out.apply(fout);
              float rotation = Interp.pow2In.apply(fout) * 135f;
-@@ -570,7 +623,7 @@
+@@ -570,7 +631,7 @@
              float thrusterSize = Mathf.sample(CoreBlock.thrusterSizes, fin);
 
              //when launching, thrusters stay out the entire time.

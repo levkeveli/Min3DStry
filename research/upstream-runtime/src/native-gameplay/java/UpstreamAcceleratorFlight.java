@@ -6,12 +6,14 @@ import mindustry.type.Sector;
 import mindustry.world.blocks.campaign.Accelerator;
 import port.input.LinkedWorldCamera.View;
 import port.render.UpstreamEffectGate;
+import port.render.WeatherNoiseTexture;
 
 /** Runs the stock launch sequence until the offline campaign can safely change worlds. */
 final class UpstreamAcceleratorFlight {
     final UpstreamNativeAcceleratorMenu.Request request;
     final ItemSeq cargo;
     private final boolean ownsEffects;
+    private final WeatherNoiseTexture clouds = WeatherNoiseTexture.load("clouds");
     private float elapsed;
 
     private UpstreamAcceleratorFlight(UpstreamNativeAcceleratorMenu.Request request, ItemSeq cargo,
@@ -55,6 +57,10 @@ final class UpstreamAcceleratorFlight {
 
     void draw() {
         request.source().drawHandheldLaunch(elapsed, magnification());
+    }
+
+    void drawClouds() {
+        request.source().drawHandheldLaunchClouds(clouds, elapsed, magnification());
     }
 
     float fade() {
