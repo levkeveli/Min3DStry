@@ -36,6 +36,10 @@ view rendered and the client and server recorded a clean disconnect.
 
 ![Title actions on the New 3DS lower screen](evidence/native-title-navigation/title-menu.png)
 
+To open this layout manually with the ROM from the replay, place an empty
+`native-view.txt` in `sd:/3ds/min3dstry/` and start the ROM from Homebrew
+Launcher. The replay creates the marker in its isolated SD profile.
+
 ```sh
 python3 tools/verify_native_session_menu.py --native-title-navigation \
   --rom upstream-probe.3dsx --server server-release.jar --output title-evidence
