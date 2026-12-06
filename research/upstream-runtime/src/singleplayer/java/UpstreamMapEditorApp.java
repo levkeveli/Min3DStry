@@ -211,7 +211,10 @@ final class UpstreamMapEditorApp {
     private void preparePlaytest() {
         try {
             playtest = UpstreamEditorPlaytest.snapshot(editor, mapDirectory.parent());
-            session.choosePlaytestMode(playtest.modes());
+            if (!session.choosePlaytestMode(playtest.modes())) {
+                clearPlaytest();
+                return;
+            }
             System.out.println("UPSTREAM_EDITOR_PLAYTEST_READY");
         } catch (IOException | RuntimeException failed) {
             clearPlaytest();
@@ -231,14 +234,15 @@ final class UpstreamMapEditorApp {
         playtest = null;
         boolean returnToEditor = true;
         String notice = "Returned from playtest";
-        try {
-            returnToEditor = snapshot.play(playtestRunner, session.playtestMode());
-        } catch (IOException | RuntimeException failed) {
-            notice = "Could not start playtest";
-            System.out.println("UPSTREAM_EDITOR_PLAYTEST_FAILED " + failed.getMessage());
-        } finally {
-            if (returnToEditor) snapshot.restore(editor);
-            snapshot.close();
+        try (snapshot) {
+            try {
+                returnToEditor = snapshot.play(playtestRunner, session.playtestMode());
+            } catch (IOException | RuntimeException failed) {
+                notice = "Could not start playtest";
+                System.out.println("UPSTREAM_EDITOR_PLAYTEST_FAILED " + failed.getMessage());
+            } finally {
+                if (returnToEditor) snapshot.restore(editor);
+            }
         }
         if (returnToEditor) {
             session.playtestFinished(notice);

@@ -445,7 +445,7 @@ public final class UpstreamSinglePlayerApp {
             reportWeather();
             uploadMinimap();
             System.out.println("UPSTREAM_EDITOR_PLAYTEST_START mode=" + mode.name());
-            runMainLoop(map.file);
+            runMainLoop(null);
             return returnToEditorRequested;
         } finally {
             linkedView = editorView;
@@ -2335,9 +2335,9 @@ public final class UpstreamSinglePlayerApp {
                 }
                 if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
-                if (linkedView.takeResearchChange()) session.save(saveFile);
+                if (linkedView.takeResearchChange() && saveFile != null) session.save(saveFile);
                 var load = linkedView.takeSessionSaveLoad();
-                if (load != null) {
+                if (load != null && saveFile != null) {
                     unit = null;
                     loadPauseSave(new PauseLoad(load.file(), load.picked(), load.saveCount(), false));
                     if (load.picked()) saveFile = load.file();
@@ -2346,7 +2346,7 @@ public final class UpstreamSinglePlayerApp {
                     continue;
                 }
                 String newSaveName = linkedView.takeNamedSessionSave();
-                if (newSaveName != null) {
+                if (newSaveName != null && saveFile != null) {
                     try {
                         saveFile = session.createNamedOfflineSave(newSaveName);
                         linkedView.sessionNotice("Saved " + newSaveName);
@@ -2361,6 +2361,7 @@ public final class UpstreamSinglePlayerApp {
                     switch (sessionAction) {
                         case RESPAWN -> UpstreamPlayerControl.respawn();
                         case SAVE -> {
+                            if (saveFile == null) break;
                             session.save(saveFile);
                             linkedView.sessionNotice("Saved " + saveFile.name());
                             System.out.println("UPSTREAM_NATIVE_SESSION saved=true");
@@ -2380,7 +2381,7 @@ public final class UpstreamSinglePlayerApp {
                             }
                         }
                         case QUIT -> {
-                            session.save(saveFile);
+                            if (saveFile != null) session.save(saveFile);
                             returnToTitleRequested = true;
                             return false;
                         }
@@ -2470,7 +2471,7 @@ public final class UpstreamSinglePlayerApp {
                         var action = pauseMenu.activate();
                         if (action == UpstreamPauseMenu.Action.RESUME) {
                             closePauseMenu();
-                        } else if (action == UpstreamPauseMenu.Action.LOAD) {
+                        } else if (action == UpstreamPauseMenu.Action.LOAD && saveFile != null) {
                             var choice = choosePauseSave(saveFile);
                             if (choice.exit()) return false;
                             if (choice.file() != null) {
@@ -2499,12 +2500,12 @@ public final class UpstreamSinglePlayerApp {
                             settingsOpen = true;
                             openHudSettings(Core.settings);
                             System.out.println("UPSTREAM_PAUSE_MENU settings=true");
-                        } else if (action == UpstreamPauseMenu.Action.SAVE) {
+                        } else if (action == UpstreamPauseMenu.Action.SAVE && saveFile != null) {
                             session.save(saveFile);
                             System.out.println("UPSTREAM_PAUSE_MENU save=true");
                         } else if (action == UpstreamPauseMenu.Action.QUIT) {
                             pauseOpen = false;
-                            session.save(saveFile);
+                            if (saveFile != null) session.save(saveFile);
                             returnToTitleRequested = true;
                             System.out.println("UPSTREAM_PAUSE_MENU quit=true");
                             return false;
@@ -2567,7 +2568,7 @@ public final class UpstreamSinglePlayerApp {
                         int enemies = Groups.unit.count(u -> u.team == Vars.state.rules.waveTeam && !u.dead);
                         System.out.println("UPSTREAM_SP_WAVE wave=" + wave + " enemies=" + enemies);
                     }
-                    if ((input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) {
+                    if (saveFile != null && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) {
                         session.save(saveFile);
                         if (unit != null) {
                             int shots = UpstreamOfflineWeaponInput.totalShots(unit);
