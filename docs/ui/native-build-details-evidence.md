@@ -11,3 +11,7 @@ actions sent a build plan. Use `tools/verify_native_linked_camera.py --build-onl
 with the stock server to reproduce.
 
 ![Conveyor Details and the stock Copper requirement on the lower screen](evidence/native-build/recipe-details.png)
+
+The host fixture sends a press followed by held stylus frames over the
+favourite row and Place preview. Only the press changes the favourite,
+and dragging the existing contact keeps the details panel open.
