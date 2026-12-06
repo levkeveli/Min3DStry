@@ -66,6 +66,7 @@ public final class UpstreamStockMapEditorReference {
             verifyDataPatches(editor, exported.parent().child("patch-fixture"));
             verifyAssetArchive(session, editor, exported.parent().child("assets-fixture"));
             verifyIndividualAssets(editor, exported.parent().child("individual-assets"));
+            verifyClipboardContent(exported.parent().child("content-clipboard"));
             verifySpritePreview(exported.parent().child("sprite-preview.png"));
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
                 + " x=" + x + " y=" + y + " floor=" + replacement.name + " export=ok");
@@ -128,12 +129,27 @@ public final class UpstreamStockMapEditorReference {
         if (!"fixture=updated\n".equals(bundle.readString("UTF-8"))) {
             throw new AssertionError("Export must write the staged replacement bytes after confirmation");
         }
+        Fi clipboard = directory.child("asset-clipboard.txt");
+        clipboard.writeString("fixture=clipboard\n", false, "UTF-8");
+        menu.input(0, touch(160, 86)); // Replace asset.
+        menu.input(0, touch(160, 112)); // Read asset clipboard.
+        clipboard.writeString("keep\n", false, "UTF-8");
+        menu.input(0, touch(160, 164)); // Write asset clipboard.
+        menu.input(2, -1); // Cancel overwrite.
+        if (!"keep\n".equals(clipboard.readString("UTF-8")) || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("Cancel must preserve the clipboard and the live asset set");
+        }
+        menu.input(0, touch(160, 164));
+        menu.input(0, touch(240, 130));
+        if (!"fixture=clipboard\n".equals(clipboard.readString("UTF-8"))) {
+            throw new AssertionError("The clipboard must receive the original staged text");
+        }
         menu.input(2, -1);
         menu.input(2, -1);
         menu.input(2, -1);
         menu.input(1, -1); // Apply from the top of Map assets.
         if (data.getBundles().size != 1 || !"bundle.properties".equals(data.getBundles().first().path)
-            || !"fixture=updated\n".equals(data.getBundles().first().getCacheFileNoNull().readString("UTF-8"))) {
+            || !"fixture=clipboard\n".equals(data.getBundles().first().getCacheFileNoNull().readString("UTF-8"))) {
             throw new AssertionError("Apply must keep the bundle path and the new bytes");
         }
         editor.export(directory.child("edited-bundle.msav"), "Glacier with edited bundle");
@@ -147,7 +163,46 @@ public final class UpstreamStockMapEditorReference {
         menu.input(2, -1);
         menu.input(1, -1);
         if (!data.getAllAssets().isEmpty()) throw new AssertionError("Applied deletion must remove the original bundle");
-        System.out.println("UPSTREAM_NATIVE_EDITOR_INDIVIDUAL_ASSET import=stock replace=stock export=exact delete=confirmed");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_INDIVIDUAL_ASSET import=stock replace=stock export=exact clipboard=exact delete=confirmed");
+    }
+
+    private static void verifyClipboardContent(Fi directory) {
+        directory.mkdirs();
+        Fi clipboard = directory.child("asset-clipboard.txt");
+        String text = "{\"color\":\"aabbcc\"}\n";
+        clipboard.writeString(text, false, "UTF-8");
+        var menu = new UpstreamNativeEditorAssets(() -> {}, directory);
+        menu.show();
+        menu.input(0, touch(160, 164)); // Individual assets.
+        menu.input(0, touch(160, 58)); // Content.
+        menu.input(0, touch(160, 58)); // Import asset.
+        menu.input(0, touch(160, 58)); // Items.
+        menu.input(0, touch(160, 138)); // Read asset clipboard.
+        menu.input(0, touch(75, 80)); // Name the new item "3".
+        menu.input(0, touch(260, 224));
+        menu.input(0, touch(160, 112)); // Open the staged item.
+        clipboard.writeString("previous\n", false, "UTF-8");
+        menu.input(0, touch(160, 164)); // Write asset clipboard.
+        menu.input(0, touch(240, 130));
+        if (!text.equals(clipboard.readString("UTF-8")) || !Vars.state.data.getAllAssets().isEmpty()) {
+            throw new AssertionError("New stock content clipboard data must stay staged and export unchanged");
+        }
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(1, -1); // Apply the new item.
+        var content = Vars.state.data.getContent();
+        if (content.size != 1 || content.first().content == null
+            || !"content/items/3.json".equals(content.first().getFullPath()) || !text.equals(content.first().data)) {
+            throw new AssertionError("The stock content loader must accept the named clipboard item");
+        }
+        menu.show();
+        menu.input(0, touch(160, 138)); // Assets ZIP.
+        menu.input(0, touch(160, 112)); // Clear.
+        menu.input(0, touch(240, 130));
+        menu.input(1, -1);
+        if (!Vars.state.data.getAllAssets().isEmpty()) throw new AssertionError("Clear the new content asset");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_CONTENT_CLIPBOARD name=stock item=loaded bytes=exact");
     }
 
     private static void verifyAssetArchive(UpstreamSinglePlayerSession session, Arm11MapEditor editor, Fi directory)

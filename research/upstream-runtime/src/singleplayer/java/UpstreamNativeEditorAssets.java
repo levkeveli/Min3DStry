@@ -1,6 +1,7 @@
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import arc.files.Fi;
 import arc.graphics.Pixmap;
@@ -22,6 +23,8 @@ import port.render.UpstreamCanvasTexture;
 /** Bottom-screen authoring of the pinned map's assets and data patches. */
 final class UpstreamNativeEditorAssets {
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
+    private static final String assetClipboard = "asset-clipboard.txt";
+    private static final Pattern unsafeContentName = Pattern.compile("[\\s\\[\\]{}`!@#$%^&*();:,]");
     private enum Page { PATCHES, PATCH, SOURCE, WARNINGS, IMPORT, ARCHIVE, TYPES, ASSETS, ASSET,
         CONTENT_TYPES, ASSET_IMPORT, ASSET_INSPECT }
     private record Row(String label, Runnable action) {}
@@ -196,6 +199,9 @@ final class UpstreamNativeEditorAssets {
                 title = replacingAsset ? "Replace asset" : "Import asset";
                 for (String extension : assetType.extensions) assetImportRow(extension);
                 if (assetType == DataAssetType.bundle) assetImportRow("txt");
+                if (assetType == DataAssetType.content || assetType == DataAssetType.bundle && replacingAsset) {
+                    row("Read asset clipboard", this::importAssetClipboard);
+                }
             }
             case ASSET_INSPECT -> {
                 DataAsset asset = otherAssets.get(assetIndex);
@@ -273,6 +279,9 @@ final class UpstreamNativeEditorAssets {
         if (assetType == DataAssetType.sound || assetType == DataAssetType.music) {
             row("Preview audio", () -> previewAudio(asset));
         }
+        if (assetType == DataAssetType.content || assetType == DataAssetType.bundle) {
+            row("Write asset clipboard", () -> exportAssetClipboard(asset));
+        }
     }
 
     private void previewAudio(DataAsset asset) {
@@ -308,6 +317,51 @@ final class UpstreamNativeEditorAssets {
         row("Choose ." + extension, () -> files.show(root, extension, null, (file, ignored) -> stageAsset(file)));
     }
 
+    private void importAssetClipboard() {
+        byte[] bytes;
+        try {
+            bytes = root.child(assetClipboard).readBytes();
+        } catch (RuntimeException invalid) {
+            notice = "Could not read asset clipboard";
+            return;
+        }
+        if (replacingAsset) {
+            stageAssetClipboard(otherAssets.get(assetIndex).path, bytes);
+            return;
+        }
+        keyboard.request("Content name", "", 250, false, name -> {
+            if (name.isEmpty() || !Strings.isSafeFilename(name) || unsafeContentName.matcher(name).find()
+                || Vars.content.byName(name) != null) {
+                notice = "Invalid or existing content name";
+                return;
+            }
+            stageAssetClipboard(name + ".json", bytes);
+        });
+    }
+
+    private void stageAssetClipboard(String path, byte[] bytes) {
+        try {
+            stageAsset(path, bytes);
+        } catch (RuntimeException invalid) {
+            notice = "Could not stage asset clipboard";
+        }
+    }
+
+    private void exportAssetClipboard(DataAsset asset) {
+        Fi file = root.child(assetClipboard);
+        boolean replace = file.exists();
+        Runnable write = () -> {
+            try {
+                UpstreamEditorAssetArchive.writeAsset(file, asset, replace);
+                notice = "Wrote " + file.name();
+            } catch (IOException | RuntimeException invalid) {
+                notice = "Could not write asset clipboard";
+            }
+        };
+        if (replace) ask("Replace asset clipboard?", write);
+        else write.run();
+    }
+
     private void stageAsset(Fi file) throws IOException {
         String path = file.name();
         if (replacingAsset) {
@@ -319,7 +373,11 @@ final class UpstreamNativeEditorAssets {
         } else if (assetType == DataAssetType.bundle && !file.extEquals("properties")) {
             path = file.nameWithoutExtension() + ".properties";
         }
-        DataAsset candidate = UpstreamEditorAssetArchive.readAsset(assetType, contentType, path, file.readBytes());
+        stageAsset(path, file.readBytes());
+    }
+
+    private void stageAsset(String path, byte[] bytes) {
+        DataAsset candidate = UpstreamEditorAssetArchive.readAsset(assetType, contentType, path, bytes);
         if (replacingAsset) {
             otherAssets.set(assetIndex, candidate);
             show(Page.ASSET, 0);
