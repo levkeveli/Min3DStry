@@ -136,6 +136,48 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
 
 
+def hidden_grid_matches(png, half_tile_pixels):
+    column_centres = (200, 301)
+    row_centres = (100, 360)
+    # Avoid the map-centre guides and tile cursor. A true grid repeats in both directions.
+    vertical = [tuple((200 + cell * half_tile_pixels + offset, 301) for offset in (-1, 0, 1))
+                for cell in (-5, -3, 3, 5)]
+    horizontal = [tuple((100, 360 + cell * half_tile_pixels + offset) for offset in (-1, 0, 1))
+                  for cell in (-5, -3, 3, 5)]
+    lines = vertical + horizontal
+    points = (column_centres, row_centres, *(point for line in lines for point in line))
+    info = sp.az.inspect_png(png, points)
+    pixels = info["samples"]
+    clear = pixels[column_centres]
+    return (info["width"], info["height"]) == (400, 480) and info["top_distinct_colors"] == 1 and (
+        pixels[row_centres] == clear
+        and all(any(pixels[point] != clear for point in line) for line in lines)
+    )
+
+
+def capture_hidden_grid(rpc, output, half_tile_pixels):
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        png = rpc.screenshot(res_scale=1)
+        if hidden_grid_matches(png, half_tile_pixels):
+            output.write_bytes(png)
+            return
+        time.sleep(0.2)
+    raise AssertionError(f"Missing bottom-only grid with all map layers hidden: {half_tile_pixels * 2}px/tile")
+
+
+def verify_editor_display(emulator, rpc, log, output):
+    sp._wait_for_log(log, emulator,
+        r"(?s)UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=true terrain=true buildings=true.*?"
+        r"UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=false terrain=true buildings=true.*?"
+        r"UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=false terrain=false buildings=true.*?"
+        r"UPSTREAM_NATIVE_EDITOR_DISPLAY grid=true floor=false terrain=false buildings=false", 105)
+    capture_hidden_grid(rpc, output / "editor-grid-1x.png", 8)
+    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=2\.0\b", 25)
+    capture_hidden_grid(rpc, output / "editor-grid-2x.png", 16)
+    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 35)
+
+
 def verify_picker(proc, rpc, log, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_PICKER bundled=[1-9]\d*", 95)
     deadline = time.monotonic() + 8
@@ -177,7 +219,14 @@ def replay(args, model, azahar, config, log):
     if args.trace_undo:
         (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
-    if args.native_picker:
+    if args.native_display:
+        (root / "native-view.txt").touch()
+        write_movie(movie, model, seconds=114,
+                    buttons={0: (1 << 8) | (1 << 9), 80: sp.KEY_B, 92: sp.KEY_SELECT | (1 << 8),
+                             101: sp.KEY_START}, button_durations={0: 24},
+                    taps={44: (160, 225), 50: (280, 225), 56: (150, 110),
+                          62: (150, 136), 68: (150, 162), 74: (150, 188), 108: (150, 190)})
+    elif args.native_picker:
         (root / "native-view.txt").touch()
         write_movie(movie, model, seconds=230,
                     buttons={110: sp.KEY_START, 179: sp.KEY_A, 194: sp.KEY_START},
@@ -283,6 +332,12 @@ def replay(args, model, azahar, config, log):
                              rf"UPSTREAM_EDITOR_OPEN source={re.escape(source.name)} width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
+            if args.native_display:
+                verify_editor_display(emulator, rpc, log, output)
+                if source.read_bytes() != args.map.read_bytes():
+                    raise AssertionError("Editor display options changed the source map")
+                print(f"[PASS] {model}: independent editor layers and bottom grid at 1x and 2x", flush=True)
+                return
             undo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor=([\w-]+)", 190)
             redo = sp._wait_for_log(log, emulator,
@@ -389,6 +444,7 @@ def main():
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
+    parser.add_argument("--native-display", action="store_true", help="Verify the editor grid and layers in a focused replay")
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
     parser.add_argument("--native-assets", action="store_true", help="Import assets, preview both audio formats and export the map")
     parser.add_argument("--asset-ogg", type=Path, help="Ogg Vorbis fixture for the asset preview replay")
@@ -399,9 +455,11 @@ def main():
     if args.native_assets:
         if args.asset_ogg is None or args.asset_mp3 is None:
             parser.error("--native-assets requires --asset-ogg and --asset-mp3")
-        if args.native_tools or args.native_overview or args.native_resize or args.native_playtest:
+        if args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_display:
             parser.error("--native-assets uses a separate editor replay")
         args.native_ui = True
+    if args.native_display and (args.native_tools or args.native_overview or args.native_resize):
+        parser.error("--native-display uses a separate editor replay")
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
