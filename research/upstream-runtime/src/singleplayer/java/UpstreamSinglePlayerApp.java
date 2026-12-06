@@ -74,6 +74,8 @@ public final class UpstreamSinglePlayerApp {
     private static final float DEAD_ZONE = 20f / 127f;
     private static final float STOP_SPEED = 0.03f;
     private static final int CAMPAIGN_ROWS = 6;
+    private static final int CAMPAIGN_RIGHT = 1 << 4, CAMPAIGN_LEFT = 1 << 5;
+    private static final int CAMPAIGN_UP = 1 << 6, CAMPAIGN_DOWN = 1 << 7;
     private static final Gamemode[] CUSTOM_MODES = {
         Gamemode.survival, Gamemode.sandbox, Gamemode.attack, Gamemode.pvp
     };
@@ -1274,7 +1276,11 @@ public final class UpstreamSinglePlayerApp {
         }
         var globe = new UpstreamCampaignGlobe(initial);
         boolean nativeMenu = linkedView != null;
-        int globeFocus = 0, lastGlobeAxis = 0;
+        var research = new UpstreamNativeResearch();
+        var researchKeyboard = new UpstreamNativeTextEntry();
+        var researchDatabase = new UpstreamNativeDatabase(researchKeyboard::request);
+        boolean waitForGlobeAxes = false;
+        int globeFocus = 0;
         List<String> globeRows = List.of();
         var overlay = new UpstreamCampaignSectorOverlay();
         var grid = new UpstreamCampaignGrid();
@@ -1301,15 +1307,39 @@ public final class UpstreamSinglePlayerApp {
                 // Match the 60 Hz rotation rate across slower draw frames without a large jump after a stall.
                 float rotationTicks = Math.min(8f, (frame - previousFrame) / (float)FRAME_NS);
                 previousFrame = frame;
-                int input = pollCampaignInput();
-                if (input == -1) return null;
+                boolean researching = research.open();
+                int input = researching ? UpstreamSinglePlayerInput.pollSession() : pollCampaignInput();
+                if (input == -1) {
+                    pickerExitRequested = true;
+                    return null;
+                }
                 int touch = UpstreamSinglePlayerInput.touch();
+                int globeAxes = nativeMenu ? Arm11HidInput.axes() : input;
+                boolean returnFromResearch = false;
+                if (researching) {
+                    int pressed = Arm11HidInput.pressed();
+                    if (researchKeyboard.open()) researchKeyboard.input(pressed, touch);
+                    else if (researchDatabase.open()) researchDatabase.input(pressed, touch);
+                    else {
+                        research.input(pressed, touch);
+                        if (research.takeDatabaseRequest()) researchDatabase.show();
+                        if (research.takeChange()) {
+                            if (!Vars.state.gameOver && campaignSlot != null) session.save(campaignSlot);
+                            else Core.settings.manualSave();
+                        }
+                    }
+                    returnFromResearch = !research.open();
+                    input = 0;
+                    globeAxes = 0;
+                    touch = -1;
+                } else if (waitForGlobeAxes) {
+                    waitForGlobeAxes = Math.abs((byte)globeAxes) > 20 || Math.abs((byte)(globeAxes >> 8)) > 20;
+                    if (waitForGlobeAxes) globeAxes = 0;
+                }
                 int choice = -1;
-                if (nativeMenu) {
-                    int y = (input & UpstreamSinglePlayerInput.DPAD_ACTIVE) == 0 ? 0 : (byte)(input >> 8);
-                    if (y > 60 && lastGlobeAxis <= 20) globeFocus = Math.floorMod(globeFocus - 1, 4);
-                    if (y < -60 && lastGlobeAxis >= -20) globeFocus = (globeFocus + 1) % 4;
-                    lastGlobeAxis = y;
+                if (nativeMenu && !researching) {
+                    int step = campaignDirection(Arm11HidInput.pressed(), CAMPAIGN_UP, CAMPAIGN_DOWN);
+                    globeFocus = Math.floorMod(globeFocus + step, 4);
                     if ((input & UpstreamSinglePlayerInput.A_PRESSED) != 0) choice = globeFocus;
                     int touchY = touch >>> 16;
                     int touchedRow = campaignRowAt(touch, 4);
@@ -1332,6 +1362,10 @@ public final class UpstreamSinglePlayerApp {
                 if ((input & UpstreamSinglePlayerInput.X_PRESSED) != 0) {
                     Planet chosen = chooseCampaignSystem(globe.planet());
                     if (pickerExitRequested) return null;
+                    if (nativeMenu) {
+                        waitForGlobeAxes = true;
+                        globeAxes = 0;
+                    }
                     if (chosen != null) {
                         globe.focus(chosen.getStartSector());
                         preview = null;
@@ -1345,10 +1379,20 @@ public final class UpstreamSinglePlayerApp {
                 if (researchRoot != null && (choice == 3 || (input & UpstreamSinglePlayerInput.R_PRESSED) != 0)) {
                     loadInterfaceGraphics(atlas);
                     System.out.println("UPSTREAM_CAMPAIGN_GLOBE_RESEARCH planet=" + globe.planet().name);
-                    if (!openResearch(researchRoot, Vars.state.gameOver ? null : campaignSlot)) {
-                        pickerExitRequested = true;
-                        return null;
+                    if (nativeMenu) {
+                        research.show(researchRoot);
+                        input = 0;
+                        globeAxes = 0;
+                        touch = -1;
+                    } else {
+                        if (!openResearch(researchRoot, Vars.state.gameOver ? null : campaignSlot)) {
+                            pickerExitRequested = true;
+                            return null;
+                        }
+                        returnFromResearch = true;
                     }
+                }
+                if (returnFromResearch) {
                     var updated = session.campaignSlots(session.sectorSaves(), Vars.state.getSector());
                     slots.clear();
                     slots.addAll(updated);
@@ -1364,13 +1408,17 @@ public final class UpstreamSinglePlayerApp {
                     }
                     rows = null;
                     globeRows = List.of();
+                    stableFrames = 0;
+                    if (nativeMenu) {
+                        waitForGlobeAxes = true;
+                        System.out.println("UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=" + globe.planet().name
+                            + " focus=" + globeFocus + " selection=" + (preview == null ? -1 : preview.sector.id));
+                    }
                     continue;
                 }
                 if ((input & (1 << 26)) != 0) globe.zoom(0.9f);
                 if ((input & (1 << 27)) != 0) globe.zoom(1 / 0.9f);
-                if (!nativeMenu || (input & UpstreamSinglePlayerInput.DPAD_ACTIVE) == 0) {
-                    globe.rotate((byte)input, (byte)(input >> 8), rotationTicks);
-                }
+                globe.rotate((byte)globeAxes, (byte)(globeAxes >> 8), rotationTicks);
                 if (!nativeMenu && touch != -1) {
                     cursorX = (touch & 0xffff) * 400f / 320f;
                     cursorY = touch >>> 16;
@@ -1491,7 +1539,10 @@ public final class UpstreamSinglePlayerApp {
                     if (nativeMenu) {
                         target.beginLinkedBottom();
                         int enabled = (hovered == null && preview == null ? 0 : 1) | 6 | (researchRoot == null ? 0 : 8);
-                        target.linkedSession(globeRows, globe.planet().localizedName, "", globeFocus,
+                        if (researchKeyboard.open()) drawTitleKeyboard(researchKeyboard);
+                        else if (researchDatabase.open()) researchDatabase.draw(target);
+                        else if (research.open()) research.draw(target);
+                        else target.linkedSession(globeRows, globe.planet().localizedName, "", globeFocus,
                             false, false, "", false, enabled);
                     } else {
                         target.hudPanel(cursorX - 4, cursorY, 9, 1, -1);
@@ -1539,12 +1590,16 @@ public final class UpstreamSinglePlayerApp {
                 int footerX = touch & 0xffff;
                 boolean back = nativeMenu && touch >= 0 && touch >>> 16 >= 216 && footerX >= 80 && footerX < 240;
                 if (input == -1 || back || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return null;
-                int x = (byte)input;
-                int y = (byte)(input >> 8);
-                if (nativeMenu && x >= -60 && x <= 60) x = -y;
-                int direction = x > 60 ? 1 : x < -60 ? -1 : 0;
-                if (direction != 0 && direction != previousDirection) system.select(direction);
-                previousDirection = direction;
+                if (nativeMenu) {
+                    int direction = campaignDirection(Arm11HidInput.pressed(), CAMPAIGN_LEFT | CAMPAIGN_UP,
+                        CAMPAIGN_RIGHT | CAMPAIGN_DOWN);
+                    if (direction != 0) system.select(direction);
+                } else {
+                    int x = (byte)input;
+                    int direction = x > 60 ? 1 : x < -60 ? -1 : 0;
+                    if (direction != 0 && direction != previousDirection) system.select(direction);
+                    previousDirection = direction;
+                }
                 if ((input & UpstreamLiveBuildControls.ZOOM_IN_PRESSED) != 0) system.zoom(0.9f);
                 if ((input & UpstreamLiveBuildControls.ZOOM_OUT_PRESSED) != 0) system.zoom(1 / 0.9f);
                 system.update();
@@ -1931,17 +1986,15 @@ public final class UpstreamSinglePlayerApp {
     private int chooseCampaignRow(String title, int count, int selected, IntFunction<String> label) {
         if (count == 0 || pollCampaignInput() == -1) return -1;
         selected = Math.max(0, Math.min(count - 1, selected));
-        int previousX = 0, previousY = 0, drawnPage = -1;
+        int drawnPage = -1;
         var rows = new ArrayList<String>(CAMPAIGN_ROWS);
         while (true) {
             long nextFrame = System.nanoTime() + FRAME_NS;
             int input = pollCampaignInput();
             if (input == -1 || (input & UpstreamSinglePlayerInput.B_PRESSED) != 0) return -1;
-            int x = (byte)input, y = (byte)(input >> 8);
-            int horizontal = x > 60 && previousX <= 20 ? 1 : x < -60 && previousX >= -20 ? -1 : 0;
-            int vertical = y > 60 && previousY <= 20 ? -1 : y < -60 && previousY >= -20 ? 1 : 0;
-            previousX = x;
-            previousY = y;
+            int pressed = Arm11HidInput.pressed();
+            int horizontal = campaignDirection(pressed, CAMPAIGN_LEFT | SelectGesture.L, CAMPAIGN_RIGHT | SelectGesture.R);
+            int vertical = campaignDirection(pressed, CAMPAIGN_UP, CAMPAIGN_DOWN);
             int touch = UpstreamSinglePlayerInput.touch();
             int touchX = touch & 0xffff, touchY = touch >>> 16;
             int first = selected / CAMPAIGN_ROWS * CAMPAIGN_ROWS;
@@ -1970,6 +2023,10 @@ public final class UpstreamSinglePlayerApp {
         }
     }
 
+    private static int campaignDirection(int pressed, int previous, int next) {
+        return ((pressed & next) != 0 ? 1 : 0) - ((pressed & previous) != 0 ? 1 : 0);
+    }
+
     static int campaignRowAt(int touch, int visibleRows) {
         if (touch < 0) return -1;
         int x = touch & 0xffff, y = (touch >>> 16) - 54;
@@ -1988,10 +2045,10 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private boolean showCampaignDefeat(Sector sector) {
-        MenuRows rows = encodeMenuRows(new String[]{
-            Strings.stripColors(Core.bundle.format("sector.lost", sector.name())),
-            "A " + Core.bundle.get("continue")
-        });
+        String loss = Strings.stripColors(Core.bundle.format("sector.lost", sector.name()));
+        String proceed = Core.bundle.get("continue");
+        if (linkedView != null) return showNativeCampaignDefeat(sector, loss, proceed);
+        MenuRows rows = encodeMenuRows(new String[]{loss, "A " + proceed});
         while (true) {
             long nextFrame = System.nanoTime() + FRAME_NS;
             int input = pollCampaignInput();
@@ -2000,6 +2057,38 @@ public final class UpstreamSinglePlayerApp {
             drawMenuRows(rows);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
+    }
+
+    private boolean showNativeCampaignDefeat(Sector sector, String loss, String proceed) {
+        String title = Core.bundle.get("campaign");
+        var camera = Core.camera;
+        var view = new LinkedWorldCamera.View(camera.position.x - camera.width / 2f,
+            camera.position.y - camera.height / 2f, camera.width, camera.height, Vars.tilesize);
+        Runnable panel = () -> target.linkedCampaignDefeat(title, loss, proceed);
+        boolean displayed = false;
+        while (true) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            int input = pollCampaignInput();
+            if (input == -1) return false;
+            if (displayed && campaignDefeatAccepted(input, UpstreamSinglePlayerInput.touch())) {
+                String route = (input & UpstreamSinglePlayerInput.A_PRESSED) != 0 ? "button" : "touch";
+                System.out.println("UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector=" + sector.id + " via=" + route);
+                return true;
+            }
+            draws = 0;
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, false, panel);
+            if (!displayed) {
+                displayed = true;
+                System.out.println("UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_OPEN sector=" + sector.id);
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
+    static boolean campaignDefeatAccepted(int input, int touch) {
+        int y = touch >>> 16;
+        return (input & UpstreamSinglePlayerInput.A_PRESSED) != 0
+            || (touch & 0xffff) < 320 && y >= 216 && y < 240;
     }
 
     private boolean openResearch(TechNode root, Fi saveFile) throws IOException {
