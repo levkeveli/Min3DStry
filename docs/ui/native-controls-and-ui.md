@@ -237,6 +237,11 @@ screen while the last world view stays above. Press A or tap Continue to
 return to sector selection and retry using the stock campaign rules.
 The campaign defeat replay takes `--native-ui` to check both input routes
 and reopen the lost and rebuilt sectors with stock PC v160.8.
+The [New 3DS Azahar run](https://github.com/levkeveli/Min3DStry/actions/runs/47589477723)
+used touch on [Ground Zero](evidence/native-campaign-defeat/serpulo.png) and A
+on [The Onset](evidence/native-campaign-defeat/erekir.png). Stock PC v160.8
+reopened the saved loss and rebuilt sector for both planets.
+[Replay and stock readback](evidence/native-campaign-defeat/readback.txt).
 
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
