@@ -34,6 +34,8 @@ final class UpstreamMapEditorApp {
     private final Fi mapDirectory;
     private final Arm11MapEditor editor = new Arm11MapEditor();
     private final UpstreamNativeEditorSession session;
+    private final UpstreamEditorPlaytest.Runner playtestRunner;
+    private UpstreamEditorPlaytest playtest;
     private final UpstreamNativeEditorTools tools = new UpstreamNativeEditorTools(editor);
     private final IntSeq linePreview = new IntSeq();
     private boolean stylusStroke, buttonLine;
@@ -53,12 +55,14 @@ final class UpstreamMapEditorApp {
     private long nextMove;
     private int exportNumber = 1;
 
-    UpstreamMapEditorApp(UpstreamTerrainRenderProbe target, Fi source, Fi export, Fi mapDirectory, boolean nativeUi) {
+    UpstreamMapEditorApp(UpstreamTerrainRenderProbe target, Fi source, Fi export, Fi mapDirectory, boolean nativeUi,
+                         UpstreamEditorPlaytest.Runner playtestRunner) {
         this.target = target;
         this.source = source;
         this.export = export;
         this.mapDirectory = mapDirectory;
-        session = nativeUi ? new UpstreamNativeEditorSession(editor) : null;
+        this.playtestRunner = playtestRunner;
+        session = nativeUi ? new UpstreamNativeEditorSession(editor, playtestRunner != null) : null;
     }
 
     void open() throws IOException {
@@ -72,7 +76,7 @@ final class UpstreamMapEditorApp {
             + " width=" + editor.width() + " height=" + editor.height());
     }
 
-    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) {
+    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) throws IOException {
         this.viewport = viewport;
         for (Block block : Vars.content.blocks()) {
             if (block.inEditor && block.buildVisibility != BuildVisibility.debugOnly
@@ -94,6 +98,7 @@ final class UpstreamMapEditorApp {
                 return runNative();
             } finally {
                 session.stopAssetAudioPreview();
+                clearPlaytest();
             }
         }
         UpstreamSinglePlayerInput.poll();
@@ -125,7 +130,7 @@ final class UpstreamMapEditorApp {
         return false;
     }
 
-    private boolean runNative() {
+    private boolean runNative() throws IOException {
         camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
         Arm11HidInput.poll();
         int held;
@@ -174,6 +179,9 @@ final class UpstreamMapEditorApp {
                     case UNDO -> undoNative();
                     case REDO -> redoNative();
                     case RESIZE -> resizeNative(session.resize());
+                    case PREPARE_PLAYTEST -> preparePlaytest();
+                    case CANCEL_PLAYTEST -> clearPlaytest();
+                    case PLAYTEST -> { if (!runPlaytest()) return false; }
                     case NONE -> { }
                 }
             } else if ((pressed & start) != 0 || touch >= 0 && touch >>> 16 >= 216 && (touch & 0xffff) >= 216) {
@@ -194,6 +202,50 @@ final class UpstreamMapEditorApp {
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
         return false;
+    }
+
+    private void preparePlaytest() {
+        try {
+            playtest = UpstreamEditorPlaytest.snapshot(editor, mapDirectory.parent());
+            if (!session.choosePlaytestMode(playtest.modes())) {
+                clearPlaytest();
+                return;
+            }
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_READY");
+        } catch (IOException | RuntimeException failed) {
+            clearPlaytest();
+            session.playtestFinished("Could not prepare playtest");
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_PREPARE_FAILED " + failed.getMessage());
+        }
+    }
+
+    private void clearPlaytest() {
+        if (playtest == null) return;
+        playtest.close();
+        playtest = null;
+    }
+
+    private boolean runPlaytest() throws IOException {
+        var snapshot = playtest;
+        playtest = null;
+        boolean returnToEditor = true;
+        String notice = "Returned from playtest";
+        try (snapshot) {
+            try {
+                returnToEditor = snapshot.play(playtestRunner, session.playtestMode());
+            } catch (IOException | RuntimeException failed) {
+                notice = "Could not start playtest";
+                System.out.println("UPSTREAM_EDITOR_PLAYTEST_FAILED " + failed.getMessage());
+            } finally {
+                if (returnToEditor) snapshot.restore(editor);
+            }
+        }
+        if (returnToEditor) {
+            session.playtestFinished(notice);
+            Arm11HidInput.poll();
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_RESTORED width=" + editor.width() + " height=" + editor.height());
+        }
+        return returnToEditor;
     }
 
     private void resizeNative(UpstreamNativeEditorSession.Resize resize) {

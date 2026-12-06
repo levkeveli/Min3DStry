@@ -26,7 +26,7 @@ def stage_map_assets(args, root):
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 256, 128, 8, 6, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(row * 128)) + chunk(b"IEND", b"")
     entries = {
-        "patches/duct.json": b'{"block":{"duct":{"speed":7.5}}}',
+        "patches/duct.json": b'{"block":{"duct":{"speed":7.5,"hasLiquids":true}}}',
         "bundles/bundle.properties": b"fixture=Map preview\n",
         "sprites/preview.png": png,
         "sounds/preview.ogg": args.asset_ogg.read_bytes(),
@@ -69,8 +69,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 archive.extractall(directory / "original-assets")
             check_assets = """
                 const assets = Vars.state.data.getAllAssets();
-                if (assets.size !== 5 || Vars.content.block('duct').speed !== 7.5)
-                    throw 'Stock Java missed the imported assets or rule patch';
+                const duct = Vars.content.block('duct');
+                if (assets.size !== 5 || duct.speed !== 7.5 || duct.hasLiquids)
+                    throw 'Stock Java missed the assets, speed patch, or protected field';
                 for (let index = 0; index < assets.size; index++) {
                     const asset = assets.get(index);
                     const expected = Fi.get('original-assets/' + asset.getFullPath()).readBytes();
@@ -190,6 +191,7 @@ def replay(args, model, azahar, config, log):
         taps = {119 + delay: (160, 86), 124 + delay: (160, 112),
                 132 + delay: (75, 80), 139 + delay: (260, 224), 154 + delay: (160, 190),
                 170 + delay: (160, 112), 182 + delay: (160, 190)}
+        circle = {}
         if args.native_tools:
             taps.update({114: (160, 226), 124: (160, 86), 134: (160, 112)})
             buttons.update({141: sp.KEY_A, 146: 1 << 4, 151: 1 << 6, 157: sp.KEY_A})
@@ -221,17 +223,25 @@ def replay(args, model, azahar, config, log):
                             222: sp.KEY_B, 229: sp.KEY_B, 236: sp.KEY_B,
                             270: sp.KEY_B, 277: sp.KEY_B, 311: sp.KEY_B,
                             318: sp.KEY_B, 325: sp.KEY_B, 332: sp.KEY_A,
-                            339: sp.KEY_B, 353: sp.KEY_A})
-            taps.update({146: (160, 164), 153: (160, 138), 160: (160, 58),
+                            339: sp.KEY_B, 343: sp.KEY_B, 353: sp.KEY_A})
+            taps.update({146: (280, 224), 150: (160, 58), 153: (160, 138), 160: (160, 58),
                          189: (160, 190), 196: (160, 112), 203: (160, 112), 210: (160, 58),
                          243: (160, 138), 250: (160, 112), 257: (160, 164),
                          284: (160, 164), 291: (160, 112), 298: (160, 164),
                          346: (160, 190), 360: (160, 112), 390: (160, 190)})
             delay += 210
+        if args.native_playtest:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
+            taps.update({146: (160, 165), 216: (160, 112), 225: (240, 125),
+                         244: (160, 208), 260: (160, 112), 272: (160, 208)})
+            circle = {second: (115, 0) for second in range(186, 191)}
+            delay += 92
         write_movie(movie, model, seconds=196 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
-                    taps={**import_taps, **{when + import_delay: point for when, point in taps.items()}})
+                    taps={**import_taps, **{when + import_delay: point for when, point in taps.items()}},
+                    circle={when + import_delay: axes for when, axes in circle.items()})
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -306,14 +316,23 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
                     patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 45)
-                    if not re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=0\b", patch_log):
-                        raise AssertionError("ARM11 did not apply the stock Duct speed patch cleanly")
+                    only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)
+                    protected = re.search(r"\[ContentPatcher\] Field '[^'\n]*\bhasLiquids\b[^'\n]*' cannot be edited", patch_log)
+                    if not only_protected or not protected:
+                        raise AssertionError("ARM11 must apply speed and reject only the protected Duct field")
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
                                      r"shift=-2,0 cursor=78,125 zoom=0\.5\b", 120)
                     (output / "resized.png").write_bytes(rpc.screenshot())
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
+                if args.native_playtest:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_READY", 45)
+                    capture(rpc, output / "playtest-mode.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=sandbox\b", 80)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
             if args.native_ui:
@@ -328,6 +347,8 @@ def replay(args, model, azahar, config, log):
             raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
+        if args.native_playtest and list(root.glob("editor-playtest-*.msav")):
+            raise AssertionError("Playtest left its private map on the SD card")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
         if args.native_resize:
             print(f"[PASS] {model}: stock export resized to 160 by 250 with the edit shifted to (78, 125)",
@@ -363,19 +384,22 @@ def main():
     parser.add_argument("--native-assets", action="store_true", help="Import assets, preview both audio formats and export the map")
     parser.add_argument("--asset-ogg", type=Path, help="Ogg Vorbis fixture for the asset preview replay")
     parser.add_argument("--asset-mp3", type=Path, help="MP3 fixture for the asset preview replay")
+    parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_assets:
         if args.asset_ogg is None or args.asset_mp3 is None:
             parser.error("--native-assets requires --asset-ogg and --asset-mp3")
-        if args.native_tools or args.native_overview or args.native_resize:
+        if args.native_tools or args.native_overview or args.native_resize or args.native_playtest:
             parser.error("--native-assets uses a separate editor replay")
         args.native_ui = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
+    if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
+        parser.error("--native-playtest uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize:
+    if args.native_tools or args.native_resize or args.native_playtest:
         args.native_ui = True
     if args.native_ui and args.native_picker:
         parser.error("Choose either the editor canvas replay or --native-picker")

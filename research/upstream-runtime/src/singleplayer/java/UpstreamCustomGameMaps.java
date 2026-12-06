@@ -3,6 +3,7 @@ import arc.struct.Seq;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import mindustry.game.Gamemode;
 import mindustry.io.MapIO;
 import mindustry.maps.Map;
 
@@ -21,6 +22,16 @@ final class UpstreamCustomGameMaps {
         var sorted = new ArrayList<Map>(maps.size);
         for (Map map : maps) sorted.add(map);
         return sorted;
+    }
+
+    static List<Gamemode> playableModes(Map map) throws IOException {
+        // Stock preview decoding populates the spawn and team metadata used by MapPlayDialog.
+        MapIO.generatePreview(map).dispose();
+        var modes = new ArrayList<Gamemode>();
+        for (Gamemode mode : Gamemode.all) {
+            if (!mode.hidden && mode.valid(map)) modes.add(mode);
+        }
+        return modes;
     }
 
     private static void readMaps(Fi directory, boolean custom, Seq<Map> maps) {
