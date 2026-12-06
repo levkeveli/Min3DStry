@@ -182,6 +182,12 @@ clipboard. Map SHA-256
 Clipboard SHA-256
 `601D714C7BB6F40FB676DCAADCEB91AC2BED4282F25285608AD8380E2948CC03`.
 
+The [combined New 3DS rules replay](https://github.com/levkeveli/Min3DStry/actions/runs/47658656788)
+repeated the same checks on revision `18d35d448bf7d49f19b89bf0ed5ba70e9327be70`.
+It reproduced the clipboard bytes and confirmed a clean editor exit.
+Stock v160.8 verified the edited rules, original waves and objectives in
+map SHA-256 `BE043448B95A7B907E05F79825FD657DCC2A5F7B7B61E64BFEC710E4F4F7ED12`.
+
 ![The lower-screen rules clipboard confirming the SD export](evidence/native-editor-tools/map-rules-clipboard.png)
 
 The remaining stock selectors are tracked in
