@@ -1,3 +1,5 @@
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,13 +22,14 @@ final class UpstreamNativeLogicEditor {
     private enum Confirmation { DISCARD, EXPORT }
     private static final int rowsPerPage = 6, valueColumns = 30;
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
-    private static final List<String> menuRows = List.of("Apply", "Instructions", "Edit source text", "Import file",
-        "Export file", "Variables", "Links");
-    private static final int nameRow = menuRows.size();
+    private static final List<String> menuRows = List.of("Apply", "Instructions", "Edit source text", "Import clipboard",
+        "Export clipboard", "Variables", "Links", "Import .mlog from SD", "Export .mlog to SD");
+    private static final int nameRow = 7;
     private static final List<String> statementRows = List.of("Edit operands", "Jump destination", "Duplicate",
         "Move up", "Move down", "Delete");
 
     private final Fi clipboard;
+    private final UpstreamNativeFilePicker files;
     private final UpstreamNativeTextEntry.Editor editText;
     private final Seq<LVar> variables = new Seq<>();
     private final List<String> valueRows = new ArrayList<>();
@@ -44,8 +47,13 @@ final class UpstreamNativeLogicEditor {
     }
 
     UpstreamNativeLogicEditor(Fi clipboard, UpstreamNativeTextEntry.Editor editText) {
+        this(clipboard, editText, clipboard.parent());
+    }
+
+    UpstreamNativeLogicEditor(Fi clipboard, UpstreamNativeTextEntry.Editor editText, Fi fileRoot) {
         this.clipboard = clipboard;
         this.editText = editText;
+        files = new UpstreamNativeFilePicker(fileRoot, editText);
     }
 
     static boolean available(LogicBuild processor) {
@@ -65,6 +73,7 @@ final class UpstreamNativeLogicEditor {
         } catch (RuntimeException invalid) {
             program = null;
         }
+        files.close();
         target = processor;
         original = pending = processor.code;
         confirmation = null;
@@ -74,6 +83,7 @@ final class UpstreamNativeLogicEditor {
     }
 
     void close() {
+        files.close();
         if (pauseForEditor && !Vars.net.active() && Vars.state.isPaused()) Vars.state.set(State.playing);
         pauseForEditor = false;
         target = requestedLink = null;
@@ -107,6 +117,10 @@ final class UpstreamNativeLogicEditor {
     }
 
     void input(int pressed, int touch, LogicBuild visible) {
+        if (files.open()) {
+            files.input(pressed, touch);
+            return;
+        }
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
         boolean back = (pressed & b) != 0 || (footer && x >= 80 && x < 240);
@@ -236,9 +250,12 @@ final class UpstreamNativeLogicEditor {
     }
 
     private void menuAction(int row, LogicBuild visible) {
-        if (row == nameRow) {
-            editName(visible);
-            return;
+        if (target.block.privileged && row >= nameRow) {
+            if (row == nameRow) {
+                editName(visible);
+                return;
+            }
+            row--;
         }
         switch (row) {
             case 0 -> apply(visible);
@@ -248,10 +265,20 @@ final class UpstreamNativeLogicEditor {
             case 3 -> importFile();
             case 4 -> {
                 if (clipboard.exists()) confirm(Confirmation.EXPORT);
-                else exportFile();
+                else exportFile(false);
             }
             case 5 -> setView(View.VARIABLES, 0);
             case 6 -> setView(View.LINKS, 0);
+            case 7 -> {
+                files.show(clipboard.parent(), "mlog", null, (source, ignored) -> {
+                    if (!importSource(source)) throw new IOException("Invalid processor source");
+                });
+                System.out.println("UPSTREAM_NATIVE_LOGIC_FILE open=import");
+            }
+            case 8 -> {
+                files.show(clipboard.parent(), "mlog", "processor.mlog", this::exportSource);
+                System.out.println("UPSTREAM_NATIVE_LOGIC_FILE open=export");
+            }
         }
     }
 
@@ -354,37 +381,56 @@ final class UpstreamNativeLogicEditor {
 
     private void importFile() {
         try {
-            if (!clipboard.exists() || clipboard.isDirectory() || clipboard.length() > UpstreamProcessorConfiguration.MAX_SOURCE_BYTES) {
-                notice = "Cannot read logic-clipboard.mlog";
-                return;
-            }
-            stageSource(clipboard.readString("UTF-8"));
+            importSource(clipboard);
         } catch (RuntimeException error) {
             notice = "Import failed. Previous draft kept.";
         }
     }
 
-    private void stageSource(String source) {
+    private boolean importSource(Fi file) {
+        if (!file.file().isFile() || file.length() > UpstreamProcessorConfiguration.MAX_SOURCE_BYTES) {
+            notice = "Cannot read " + file.name();
+            return false;
+        }
+        return stageSource(file.readString("UTF-8"));
+    }
+
+    private boolean stageSource(String source) {
         try {
             if (source.getBytes(StandardCharsets.UTF_8).length > UpstreamProcessorConfiguration.MAX_SOURCE_BYTES
                 || UpstreamProcessorConfiguration.encode(target, source) == null) {
                 notice = "Source exceeds the stock processor limits.";
-                return;
+                return false;
             }
             var staged = UpstreamLogicStatements.checked(source, target.block.privileged, Vars.state.rules.logicUnitControl);
             program = staged;
             pending = source;
             notice = "Draft staged";
+            return true;
         } catch (RuntimeException invalid) {
             notice = "Invalid source. Previous draft kept.";
+            return false;
         }
     }
 
-    private void exportFile() {
+    private void exportSource(Fi destination, boolean replace) throws IOException {
+        if (!destination.extEquals("mlog") || (destination.exists() && (!replace || !destination.file().isFile()))) {
+            throw new IOException("Choose a processor source file");
+        }
+        File staged = File.createTempFile("mlog-", ".tmp", destination.parent().file());
         try {
-            clipboard.writeString(pending, false, "UTF-8");
-            notice = "Exported logic-clipboard.mlog";
-        } catch (RuntimeException error) {
+            new Fi(staged).writeString(pending, false, "UTF-8");
+            UpstreamSchematicPlacement.publishStagedFile(staged, destination, replace);
+            notice = "Exported " + destination.name();
+        } finally {
+            staged.delete();
+        }
+    }
+
+    private void exportFile(boolean replace) {
+        try {
+            exportSource(clipboard, replace);
+        } catch (IOException | RuntimeException error) {
             notice = "Export failed";
         }
     }
@@ -428,12 +474,16 @@ final class UpstreamNativeLogicEditor {
             confirmation = null;
             if (confirmFocused) {
                 if (action == Confirmation.DISCARD) close();
-                else exportFile();
+                else exportFile(true);
             }
         }
     }
 
     void draw(UpstreamTerrainRenderProbe renderer, LogicBuild visible) {
+        if (files.open()) {
+            files.draw(renderer);
+            return;
+        }
         refreshRows(visible);
         int count = count(), enabled = 0;
         focus = Math.min(focus, Math.max(0, count - 1));
@@ -466,7 +516,13 @@ final class UpstreamNativeLogicEditor {
 
     private String rowLabel(int row) {
         return switch (view) {
-            case MENU -> row == nameRow ? "Edit world processor name" : menuRows.get(row);
+            case MENU -> {
+                if (target.block.privileged && row >= nameRow) {
+                    if (row == nameRow) yield "Edit world processor name";
+                    row--;
+                }
+                yield menuRows.get(row);
+            }
             case PROGRAM -> row == 0 ? "Add instruction" : instructionLabel(row - 1);
             case PALETTE -> program.paletteEntry(row).localizedName();
             case STATEMENT -> statementRows.get(row);

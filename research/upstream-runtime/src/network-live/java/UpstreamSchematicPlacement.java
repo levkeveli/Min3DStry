@@ -461,7 +461,7 @@ final class UpstreamSchematicPlacement {
         }
     }
 
-    private static void publishStagedFile(File temporary, Fi destination, boolean replacing) throws IOException {
+    static void publishStagedFile(File temporary, Fi destination, boolean replacing) throws IOException {
         if (!replacing) {
             if (destination.exists() || !temporary.renameTo(destination.file())) {
                 throw new IOException("Unable to publish " + destination.name());
@@ -472,7 +472,7 @@ final class UpstreamSchematicPlacement {
     }
 
     private static void replaceOnFat(File temporary, File destination) throws IOException {
-        File backup = File.createTempFile("schematic-backup-", ".tmp", destination.getParentFile());
+        File backup = File.createTempFile("export-backup-", ".tmp", destination.getParentFile());
         if (!backup.delete() || !destination.renameTo(backup)) {
             throw new IOException("Unable to back up " + destination.getName());
         }
