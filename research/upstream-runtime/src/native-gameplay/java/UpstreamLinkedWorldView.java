@@ -174,6 +174,12 @@ final class UpstreamLinkedWorldView {
         this.hosting = hosting;
     }
 
+    private boolean editorPlaytest;
+
+    void editorPlaytest() {
+        editorPlaytest = true;
+    }
+
     boolean sessionOpen() {
         return sessionMenu.open();
     }
@@ -233,7 +239,7 @@ final class UpstreamLinkedWorldView {
         if (draft.blocked() || command.blocked()) touch = -1;
         boolean startPressed = (pressed & (1 << 3)) != 0;
         if (startPressed && !panel && !localPanelOpen()) {
-            sessionMenu.show(multiplayer, Vars.state.isCampaign(), canHost, hosting);
+            sessionMenu.show(multiplayer, Vars.state.isCampaign(), canHost, hosting, editorPlaytest);
         }
         boolean localPanel = localPanelOpen();
         GameplayTabs next = panel || mapOpen || localPanel ? tab : tab.navigate(pressed, touch);
