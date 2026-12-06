@@ -90,6 +90,17 @@ are the sum of the completed World timing windows. Workload columns are the high
 observed at window boundaries. The operator's hardware and workload
 record is still needed for acceptance.
 
+To check duration and the worst timing window at both required zooms in one
+command, give it the two freshly recorded offline logs.
+
+```sh
+python3 tools/linked_performance.py --check-cadence linked-frame-1x.log linked-frame-025x.log
+```
+
+The check requires 300 sampled seconds at each zoom and at least 24 FPS in
+every completed window. The console model, workload, and continuity of each
+run still come from the device and operator record.
+
 For emulator pre-flight, use `tools/verify_native_linked_camera.py --pacing-only`.
 The replay checks the timing records at 1× and 0.25× and checks that the
 sampler excludes the Map and Status views. Use `--pacing-menu-only` with a fresh output directory to check the menu

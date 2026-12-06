@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from linked_performance import read_windows, summarize  # noqa: E402
+from linked_performance import check_cadence, read_windows, summarize  # noqa: E402
 
 
 def record(mode, zoom, fps, elapsed=5_000_000, memory=4_194_304, enemies=24):
@@ -15,6 +15,20 @@ def record(mode, zoom, fps, elapsed=5_000_000, memory=4_194_304, enemies=24):
 
 
 class LinkedPerformanceTest(unittest.TestCase):
+    def test_cadence_requires_both_offline_zooms_and_every_window_above_target(self):
+        baseline = [record("offline", 1, 24000)] * 60
+        quarter = [record("offline", 0.25, 24000)] * 60
+        slow = record("offline", 0.25, 20000, elapsed=6_000_000)
+        cases = (
+            (baseline + quarter, []),
+            (baseline + quarter[:-1], ["0.25×: 295.00 sampled seconds, need 300"]),
+            (baseline + quarter[:-1] + [slow], ["0.25×: slowest window 20.000 FPS, need 24"]),
+            (baseline + [record("client", 0.25, 24000)] * 60, ["0.25×: missing offline World timing windows"]),
+        )
+        for index, (records, issues) in enumerate(cases):
+            with self.subTest(case=index):
+                self.assertEqual(check_cadence(read_windows("\n".join(records))), issues)
+
     def test_group_by_mode_and_zoom_and_use_worst_timing(self):
         reports = "\n".join((
             "BENCH fps=60.0 p95_ms=17",

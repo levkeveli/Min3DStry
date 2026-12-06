@@ -98,13 +98,43 @@ def summarize(windows):
     return "\n".join(rows)
 
 
+def check_cadence(windows):
+    """Check the timing thresholds for the offline linked World workload."""
+    issues = []
+    for zoom in (1.0, 0.25):
+        samples = [window for window in windows if window.mode == "offline" and window.zoom == zoom]
+        if not samples:
+            issues.append(f"{zoom:g}×: missing offline World timing windows")
+            continue
+        sampled_us = sum(sample.elapsed_us for sample in samples)
+        if sampled_us < 300_000_000:
+            issues.append(f"{zoom:g}×: {sampled_us / 1_000_000:.2f} sampled seconds, need 300")
+        min_fps = min(sample.fps_milli for sample in samples) / 1_000
+        if min_fps < 24:
+            issues.append(f"{zoom:g}×: slowest window {min_fps:.3f} FPS, need 24")
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path)
+    parser.add_argument("log", nargs="+", type=Path)
+    parser.add_argument("--check-cadence", action="store_true",
+                        help="Check sampled duration and minimum FPS for the offline 1× and 0.25× runs")
     args = parser.parse_args()
     try:
-        print(summarize(read_windows(args.log.read_text(encoding="utf-8", errors="replace"))))
-    except (OSError, ValueError) as error:
+        windows = []
+        for log in args.log:
+            try:
+                windows.extend(read_windows(log.read_text(encoding="utf-8", errors="replace")))
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{log}: {error}") from error
+        print(summarize(windows))
+        if args.check_cadence:
+            issues = check_cadence(windows)
+            if issues:
+                parser.exit(1, "\n".join(issues) + "\n")
+            print("Linked World timing thresholds met for both zoom levels.")
+    except ValueError as error:
         parser.exit(1, str(error) + "\n")
 
 
