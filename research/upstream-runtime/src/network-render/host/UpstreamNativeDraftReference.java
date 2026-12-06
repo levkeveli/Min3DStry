@@ -544,6 +544,22 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok");
     }
 
+    private static final class FixtureSettings extends arc.Settings implements AutoCloseable {
+        @Override
+        public void close() throws java.io.IOException {
+            // The stock settings writer saves timestamped backups on its executor.
+            executor.shutdown();
+            try {
+                if (!executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new java.io.IOException("Timed out while writing fixture settings backups");
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new java.io.IOException("Interrupted while writing fixture settings backups", interrupted);
+            }
+        }
+    }
+
     private static void verifyBuildDetails() throws java.io.IOException {
         int stylus = 1 << 20;
         var heldStylus = new SelectGesture.Sample(stylus, 0, 0, false, false);
@@ -551,10 +567,10 @@ public final class UpstreamNativeDraftReference {
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
         var unit = Vars.player.unit();
         int plans = unit.plans().size;
-        try {
-            Core.settings = new arc.Settings();
-            Core.settings.setDataDirectory(new Fi(temp.toFile()));
-            Core.settings.load();
+        try (var settings = new FixtureSettings()) {
+            settings.setDataDirectory(new Fi(temp.toFile()));
+            settings.load();
+            Core.settings = settings;
             var build = new UpstreamNativeBuildTab();
             require(build.input(buildButtons(1 << 10), -1, 0) == null && build.detailsOpen(),
                 "X opens the focused stock recipe details");
