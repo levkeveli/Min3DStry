@@ -429,6 +429,9 @@ if (usesContentSources) {
 }
 if (usesWorldSources) {
     sourceSets.main.java.srcDir('src/world/java')
+    if (usesSinglePlayer || usesLiveNetwork) {
+        sourceSets.main.java.srcDir('src/content-patch/java')
+    }
     sourceSets.main.java.srcDir('src/native-input/java')
 }
 if (usesTerrainRenderer) {

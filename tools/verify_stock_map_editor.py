@@ -518,8 +518,8 @@ def replay(args, model, azahar, config, log):
                          185: (160, 190), 192: (160, 112), 199: (160, 112), 206: (160, 58),
                          239: (160, 138), 246: (160, 112), 253: (160, 164),
                          280: (160, 164), 287: (160, 112), 294: (160, 164),
-                         356: (160, 190), 370: (160, 112), 380: (160, 190)})
-            delay += 216
+                         356: (160, 190), 370: (160, 112), 400: (160, 190)})
+            delay += 236
         write_movie(movie, model, seconds=174 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -628,7 +628,9 @@ def replay(args, model, azahar, config, log):
                         raise AssertionError("Sprite preview did not draw the brown and blue halves")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
-                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1", 45)
+                    patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 45)
+                    if not re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=0\b", patch_log):
+                        raise AssertionError("ARM11 did not apply the stock Duct speed patch cleanly")
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "

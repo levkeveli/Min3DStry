@@ -446,7 +446,9 @@ final class UpstreamNativeEditorAssets {
             return;
         }
         edited.run();
-        System.out.println("UPSTREAM_NATIVE_EDITOR_PATCHES applied=" + draft.size);
+        int warnings = 0;
+        for (PatchAsset patch : draft) warnings += patch.warnings.size;
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PATCHES applied=" + draft.size + " warnings=" + warnings);
         close();
     }
 
