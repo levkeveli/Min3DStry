@@ -43,12 +43,27 @@ active tool, current block, zoom and labelled editor actions.
 | Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
+| Map metadata → Map locales | Edit stock map translation bundles and transfer clipboard text through SD |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+**Map locales** lists the bundles stored in this map. Add a language,
+then select it to add or edit properties. Search by key or text, filter
+translations, append stock icons, or copy a property into bundles that
+lack it. **Edit all locales** applies property creation, rename and
+deletion across the map's bundles. **Apply map locales** commits the
+draft before the map is exported.
+
+**Transfer all locales** uses `sd:/3ds/min3dstry/map-locales.txt`.
+**Transfer this locale** uses `sd:/3ds/min3dstry/map-locale.txt`.
+Both use the pinned desktop editor's clipboard syntax, including its
+newline escapes. The host reference checks that editing and copying to a
+missing locale preserve an existing translation and that the stock map
+reader reopens all three values.
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

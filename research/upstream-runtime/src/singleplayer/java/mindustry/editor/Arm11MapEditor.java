@@ -6,7 +6,9 @@ import java.io.IOException;
 import mindustry.Vars;
 import mindustry.core.GameState.State;
 import mindustry.gen.TileOp;
+import mindustry.io.JsonIO;
 import mindustry.io.MapIO;
+import mindustry.type.MapLocales;
 import mindustry.world.Block;
 
 /** Platform boundary for the pinned editor. The 3DS viewport draws the world directly. */
@@ -109,8 +111,21 @@ public final class Arm11MapEditor extends MapEditor {
 
     public void export(Fi file, String name) throws IOException {
         if (file.exists()) throw new IOException("Map already exists: " + file.name());
+        MapLocales previousLocales = Vars.state.mapLocales;
+        // SaveVersion writes the live locale object even when the map has a locales tag.
+        MapLocales mapLocales;
+        try {
+            mapLocales = JsonIO.read(MapLocales.class, tags.get("locales", "{}"));
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid map locales", invalid);
+        }
         tags.put("name", name);
-        MapIO.writeMap(file, createMap(file));
+        Vars.state.mapLocales = mapLocales;
+        try {
+            MapIO.writeMap(file, createMap(file));
+        } finally {
+            Vars.state.mapLocales = previousLocales;
+        }
     }
 
     private static final class DirectViewport extends EditorRenderer {
