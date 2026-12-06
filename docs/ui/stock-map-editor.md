@@ -239,12 +239,15 @@ scaled preview and the sprite menu can change its relative path.
 **Preview audio** streams map Ogg Vorbis and MP3 assets from the SD asset
 cache. Leaving the asset, editor, or application focus stops the preview.
 The sound or music volume setting applies to the corresponding preview.
-The bundle test covered import, replacement, canceling overwrite,
-exporting the replacement, and deleting after applying.
+Content and bundle actions can write stock text to
+`sd:/3ds/min3dstry/asset-clipboard.txt`. Use that file to replace either
+type or to stage a new content entry after choosing its type and name.
+Clipboard exports confirm overwrite. The host test checked bundle
+replacement, an exact clipboard round trip and a newly named stock item.
 The Windows MP3 decoder check verified EOF, rewind and invalid-file
 handling on mono and stereo test files at 22.05 and 44.1 kHz.
 Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
-to replay ZIP import, sprite preview, both audio formats, and export.
+to replay ZIP import, sprite preview, both audio formats, clipboard transfer, and export.
 The replay checks the lower-screen sprite colors, both native decode markers,
 and exit after export. It expects only the stock warning for the protected
 Duct field, and stock v160.8 Java checks the valid speed edit and embedded bytes.

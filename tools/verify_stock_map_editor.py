@@ -157,6 +157,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         if args.native_assets:
             source = exported.parents[1] / "preview-assets.zip"
             with zipfile.ZipFile(source) as archive:
+                clipboard = exported.parents[1] / "asset-clipboard.txt"
+                if clipboard.read_bytes() != archive.read("bundles/bundle.properties"):
+                    raise AssertionError("Native asset clipboard changed the stock bundle bytes")
                 archive.extractall(directory / "original-assets")
             check_assets = """
                 const assets = Vars.state.data.getAllAssets();
@@ -511,16 +514,18 @@ def replay(args, model, azahar, config, log):
             del buttons[128], buttons[143], taps[136], taps[152], taps[164]
             buttons.update({163: 1 << 6, 170: sp.KEY_A, 178: sp.KEY_B,
                             218: sp.KEY_B, 225: sp.KEY_B, 232: sp.KEY_B,
-                            266: sp.KEY_B, 273: sp.KEY_B, 307: sp.KEY_B,
-                            314: sp.KEY_B, 321: sp.KEY_B, 328: sp.KEY_A,
-                            335: sp.KEY_B, 342: sp.KEY_B, 349: sp.KEY_B, 363: sp.KEY_A})
+                            266: sp.KEY_B, 273: sp.KEY_B, 307: sp.KEY_B, 314: sp.KEY_B,
+                            356: sp.KEY_B, 363: sp.KEY_B, 370: sp.KEY_B, 377: sp.KEY_A,
+                            384: sp.KEY_B, 391: sp.KEY_B, 398: sp.KEY_B, 412: sp.KEY_A})
             taps.update({128: (280, 226), 135: (280, 226), 142: (160, 58),
                          149: (160, 138), 156: (160, 58),
                          185: (160, 190), 192: (160, 112), 199: (160, 112), 206: (160, 58),
                          239: (160, 138), 246: (160, 112), 253: (160, 164),
                          280: (160, 164), 287: (160, 112), 294: (160, 164),
-                         356: (160, 190), 370: (160, 112), 400: (160, 190)})
-            delay += 236
+                         321: (160, 86), 328: (160, 112), 335: (160, 164),
+                         342: (160, 86), 349: (160, 112),
+                         405: (160, 190), 419: (160, 112), 449: (160, 190)})
+            delay += 286
         write_movie(movie, model, seconds=174 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -629,7 +634,7 @@ def replay(args, model, azahar, config, log):
                         raise AssertionError("Sprite preview did not draw the brown and blue halves")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
-                    patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 45)
+                    patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 100)
                     only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)
                     protected = re.search(r"\[ContentPatcher\] Field '[^'\n]*\bhasLiquids\b[^'\n]*' cannot be edited", patch_log)
                     if not only_protected or not protected:
