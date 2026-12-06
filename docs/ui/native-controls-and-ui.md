@@ -231,6 +231,10 @@ research and The Onset with [Duct research](evidence/native-campaign-globe/ereki
 completed. The replays preserved their respective sector previews on return.
 [Serpulo replay](evidence/native-campaign-globe/serpulo-readback.txt) and
 [Erekir replay](evidence/native-campaign-globe/erekir-readback.txt).
+The [input regression replay](evidence/native-campaign-globe/input-readback.txt)
+repeated those routes on the D-pad and Circle Pad update.
+The [Conveyor details capture](evidence/native-campaign-globe/serpulo-conveyor.png)
+shows the stock prerequisites beneath the Serpulo globe.
 
 After a sector loss, the stock message and Continue appear on the lower
 screen while the last world view stays above. Press A or tap Continue to
