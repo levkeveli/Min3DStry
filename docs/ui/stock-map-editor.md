@@ -137,6 +137,14 @@ are available by touch. Import and Export transfer stock wave JSON through
 the authored map keeps its current waves until Apply. Export asks before
 overwriting the transfer file.
 
+The [combined New 3DS wave replay](https://github.com/levkeveli/Min3DStry/actions/runs/47658656788)
+used revision `18d35d448bf7d49f19b89bf0ed5ba70e9327be70`. It imported the
+stock wave clipboard, drew the edited wave graph, exported the clipboard,
+applied the groups, and exited cleanly after map export. Unmodified v160.8
+read back the authored group from the map and the exported clipboard.
+Map SHA-256 `CBB2D1FE6FC623300391750141EB32E71AD84A3CCFDA36061785D5D92EB2A464`.
+Clipboard SHA-256 `5B589C7239120760E6F8214AA92171BF9BD0076E6F6558B749EEEFCF2208B765`.
+
 Map rules opens the stock settings in sections. A or a touch toggles a
 switch or opens a numeric field in the shared keyboard. Disabled rules
 follow the prerequisites shown by the stock rules dialog. Apply rules
