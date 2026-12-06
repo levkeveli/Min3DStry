@@ -455,6 +455,7 @@
         "research/upstream-runtime/README.md",
         "research/upstream-runtime/src/campaign-saves-load/java/UpstreamCampaignSavesLoadProbe.java",
         "tools/verify_upstream_campaign_research.py",
+        "docs/ui/native-session-research-evidence.md",
         "tools/campaign_research_fixture.py",
         "tools/verify_upstream_campaign_globe.py",
         "research/upstream-runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java",
