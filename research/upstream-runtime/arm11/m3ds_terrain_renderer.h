@@ -3,6 +3,8 @@
 #include <stdint.h>
 
 int32_t m3ds_terrain_initialize(void);
+int32_t m3ds_terrain_add_map_page(int32_t width, int32_t height, const uint8_t *rgba);
+void m3ds_terrain_clear_map_pages(void);
 int32_t m3ds_terrain_mount_assets(void);
 int32_t m3ds_terrain_system_language(void);
 int32_t m3ds_terrain_build_labels(const char *labels);

@@ -70,9 +70,19 @@ static M3DS_StockText stock_text;
 _Static_assert(M3DS_WORLD_ATLAS_SLOTS > 0, "The world atlas cache needs at least one slot");
 static struct {
     C2D_SpriteSheet sheet;
+    C3D_Tex map_tile;
     int page, x, y;
     uint32_t frame;
 } world_textures[M3DS_WORLD_ATLAS_SLOTS];
+enum { first_map_page = 1000 };
+_Static_assert(sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0]) <= first_map_page,
+    "Packaged and embedded atlas page IDs overlap");
+typedef struct MapAtlasPage {
+    struct MapAtlasPage *next;
+    int32_t page, width, height;
+    uint32_t pixels[];
+} MapAtlasPage;
+static MapAtlasPage *map_atlas;
 typedef struct {
     C3D_Tex textures[2];
     uint32_t pass;
@@ -447,17 +457,68 @@ static void report_atlas_failure(const char *stage, int page, int x, int y, int 
     if (length > 0 && length < (int)sizeof(record)) svcOutputDebugString(record, length);
 }
 
-static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
+static MapAtlasPage *map_page(int page) {
+    for (MapAtlasPage *entry = map_atlas; entry; entry = entry->next) {
+        if (entry->page == page) return entry;
+    }
+    return NULL;
+}
+
+static bool world_page_size(int page, int *width, int *height) {
+    if (page >= 0 && (size_t)page < sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])) {
+        *width = world_atlas_sizes[page][0];
+        *height = world_atlas_sizes[page][1];
+        return true;
+    }
+    MapAtlasPage *entry = page >= first_map_page ? map_page(page) : NULL;
+    if (!entry) return false;
+    *width = entry->width;
+    *height = entry->height;
+    return true;
+}
+
+static C3D_Tex *world_texture(size_t slot) {
+    if (world_textures[slot].sheet) return C2D_SpriteSheetGetImage(world_textures[slot].sheet, 0).tex;
+    return world_textures[slot].map_tile.data ? &world_textures[slot].map_tile : NULL;
+}
+
+static void release_world_texture(size_t slot) {
+    if (world_textures[slot].sheet) {
+        C2D_SpriteSheetFree(world_textures[slot].sheet);
+    } else if (world_textures[slot].map_tile.data) {
+        C3D_TexDelete(&world_textures[slot].map_tile);
+    }
+    memset(&world_textures[slot], 0, sizeof(world_textures[slot]));
+}
+
+static bool upload_map_tile(C3D_Tex *texture, const MapAtlasPage *entry, int x, int y) {
+    const int side = WORLD_ATLAS_TILE;
+    if (!C3D_TexInit(texture, side, side, GPU_RGBA8)) return false;
+    const int left = x * side, top = y * side;
+    uint32_t *tiled = texture->data;
+    for (int row = 0; row < side; row++) {
+        int src_y = top + row < entry->height ? top + row : entry->height - 1;
+        const uint32_t *source = entry->pixels + src_y * entry->width;
+        for (int col = 0; col < side; col++) {
+            int src_x = left + col < entry->width ? left + col : entry->width - 1;
+            tiled[raster_texel(col, row, side)] = __builtin_bswap32(source[src_x]);
+        }
+    }
+    C3D_TexFlush(texture);
+    return true;
+}
+
+static C3D_Tex *get_world_texture(int page, int x, int y) {
     int vacant = -1;
     int victim = -1;
     for (size_t i = 0; i < sizeof(world_textures) / sizeof(world_textures[0]); i++) {
-        if (!world_textures[i].sheet) {
+        if (!world_textures[i].sheet && !world_textures[i].map_tile.data) {
             if (vacant < 0) vacant = (int)i;
             continue;
         }
         if (world_textures[i].page == page && world_textures[i].x == x && world_textures[i].y == y) {
             world_textures[i].frame = world_pass;
-            return world_textures[i].sheet;
+            return world_texture(i);
         }
         if (world_textures[i].frame != world_pass
                 && (victim < 0 || world_textures[i].frame < world_textures[victim].frame)) {
@@ -475,7 +536,7 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
         victim = vacant;
     } else if (victim < 0) {
         // Slots fill in order. A populated slot zero can be overwritten after the fence.
-        if (!world_textures[0].sheet) {
+        if (!world_textures[0].sheet && !world_textures[0].map_tile.data) {
             report_atlas_failure("budget", page, x, y, 0);
             return NULL;
         }
@@ -485,47 +546,66 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
         }
         victim = 0;
     }
-    if (world_textures[victim].sheet) C2D_SpriteSheetFree(world_textures[victim].sheet);
-    char path[48];
-    snprintf(path, sizeof(path), "romfs:/world-atlas/%d-%d-%d.t3x", page, x, y);
-    world_textures[victim].sheet = NULL;
+    release_world_texture(victim);
     u64 load_started = perf_enabled ? svcGetSystemTick() : 0;
-    FILE *file = fopen(path, "rb");
-    if (!file) {
-        report_atlas_failure("open", page, x, y, errno);
-        return NULL;
+    if (page >= first_map_page) {
+        MapAtlasPage *entry = map_page(page);
+        if (!entry || !upload_map_tile(&world_textures[victim].map_tile, entry, x, y)) {
+            report_atlas_failure("embedded", page, x, y, 0);
+            return NULL;
+        }
+        if (perf_enabled) perf.loads++;
+    } else {
+        char path[48];
+        snprintf(path, sizeof(path), "romfs:/world-atlas/%d-%d-%d.t3x", page, x, y);
+        FILE *file = fopen(path, "rb");
+        if (!file) {
+            report_atlas_failure("open", page, x, y, errno);
+            return NULL;
+        }
+        setvbuf(file, NULL, _IOFBF, 64 * 1024);
+        C2D_SpriteSheet sheet = C2D_SpriteSheetLoadFromHandle(file);
+        if (perf_enabled && sheet) {
+            perf.loads++;
+            long consumed = ftell(file);
+            if (consumed > 0) perf.bytes += (unsigned long)consumed;
+        }
+        fclose(file);
+        if (!sheet) {
+            report_atlas_failure("import", page, x, y, 0);
+            return NULL;
+        }
+        world_textures[victim].sheet = sheet;
     }
-    setvbuf(file, NULL, _IOFBF, 64 * 1024);
-    C2D_SpriteSheet sheet = C2D_SpriteSheetLoadFromHandle(file);
-    if (perf_enabled && sheet) {
-        perf.loads++;
-        long consumed = ftell(file);
-        if (consumed > 0) perf.bytes += (unsigned long)consumed;
-    }
-    fclose(file);
     if (perf_enabled) perf.atlas_load += svcGetSystemTick() - load_started;
-    if (!sheet) {
-        report_atlas_failure("import", page, x, y, 0);
-        return NULL;
-    }
-    world_textures[victim].sheet = sheet;
     world_textures[victim].page = page;
     world_textures[victim].x = x;
     world_textures[victim].y = y;
     world_textures[victim].frame = world_pass;
-    C3D_Tex *texture = C2D_SpriteSheetGetImage(sheet, 0).tex;
+    C3D_Tex *texture = world_texture(victim);
     C3D_TexSetFilter(texture, GPU_NEAREST, GPU_NEAREST);
     // A pixel center exactly on an internal atlas edge can sample coordinate 1.
     // Clamp to the adjacent texel instead of introducing a transparent border.
     C3D_TexSetWrap(texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    return sheet;
+    return texture;
+}
+
+static void release_map_atlas(void) {
+    for (size_t i = 0; i < sizeof(world_textures) / sizeof(world_textures[0]); i++) {
+        if (world_textures[i].map_tile.data) release_world_texture(i);
+    }
+    while (map_atlas) {
+        MapAtlasPage *next = map_atlas->next;
+        free(map_atlas);
+        map_atlas = next;
+    }
 }
 
 static int32_t draw_world_region(int page, int left, int top, int w, int h,
                                  const C2D_DrawParams *whole, const C2D_ImageTint *tint) {
-    if (page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
-            || left < 0 || top < 0 || w > world_atlas_sizes[page][0] - left
-            || h > world_atlas_sizes[page][1] - top) return 0;
+    int width, height;
+    if (!world_page_size(page, &width, &height) || left < 0 || top < 0
+            || w > width - left || h > height - top) return 0;
 
     const int tile = WORLD_ATLAS_TILE;
     const int right = left + w, bottom = top + h;
@@ -538,23 +618,21 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
             int tile_x = x / tile, col_end = (tile_x + 1) * tile;
             if (col_end > right) col_end = right;
             if (!reserve_geometry(1)) return 0;
-            C2D_SpriteSheet sheet = get_world_texture(page, tile_x, tile_y);
-            if (!sheet) return 0;
-            C2D_Image image = C2D_SpriteSheetGetImage(sheet, 0);
+            C3D_Tex *texture = get_world_texture(page, tile_x, tile_y);
+            if (!texture) return 0;
             Tex3DS_SubTexture sub = {
                 .width = col_end - x, .height = row_end - y,
                 .left = (float)(x - tile_x * tile) / tile, .right = (float)(col_end - tile_x * tile) / tile,
                 .top = 1.0f - (float)(y - tile_y * tile) / tile,
                 .bottom = 1.0f - (float)(row_end - tile_y * tile) / tile,
             };
-            image.subtex = &sub;
             C2D_DrawParams piece = *whole;
             piece.pos.w = sub.width * step_x;
             piece.pos.h = sub.height * step_y;
             // Retain the original pivot for positive and mirrored fragments.
             piece.center.x = m3ds_world_fragment_center(whole->center.x, x, col_end, left, right, step_x);
             piece.center.y = m3ds_world_fragment_center(whole->center.y, y, row_end, top, bottom, step_y);
-            if (!C2D_DrawImage(image, &piece, tint)) {
+            if (!C2D_DrawImage((C2D_Image){texture, &sub}, &piece, tint)) {
                 report_atlas_failure("draw", page, tile_x, tile_y, 0);
                 return 0;
             }
@@ -574,6 +652,38 @@ static int32_t draw_world_region(int page, int left, int top, int w, int h,
     return 1;
 }
 #endif
+
+int32_t m3ds_terrain_add_map_page(int32_t width, int32_t height, const uint8_t *rgba) {
+#ifdef M3DS_WORLD_ATLAS
+    if (!rgba || width < 1 || height < 1 || width > 4096 || height > 4096) return 0;
+    size_t pixel_bytes = (size_t)width * height * sizeof(uint32_t);
+    MapAtlasPage *entry = malloc(sizeof(*entry) + pixel_bytes);
+    if (!entry) return 0;
+    entry->next = map_atlas;
+    entry->page = map_atlas ? map_atlas->page + 1 : first_map_page;
+    entry->width = width;
+    entry->height = height;
+    memcpy(entry->pixels, rgba, pixel_bytes);
+    map_atlas = entry;
+    return entry->page;
+#else
+    (void)width; (void)height; (void)rgba;
+    return 0;
+#endif
+}
+
+void m3ds_terrain_clear_map_pages(void) {
+#ifdef M3DS_WORLD_ATLAS
+    if (!map_atlas) return;
+    if (frame_open) {
+        // Retire queued draws before freeing any atlas tiles sampled by the GPU.
+        recycle_world_pass();
+    } else if (gpu_ready && C3D_FrameBegin(0)) {
+        C3D_FrameEnd(0);
+    }
+    release_map_atlas();
+#endif
+}
 
 static void set_world_blend(int32_t mode) {
     if (world_blend == mode) return;
@@ -638,9 +748,9 @@ static bool shade_unit_build_textures(UnitBuildTextures *result, int page, int l
         for (int x = left; x < right;) {
             const int tile_x = x / tile;
             const int column_end = (tile_x + 1) * tile < right ? (tile_x + 1) * tile : right;
-            C2D_SpriteSheet atlas = get_world_texture(page, tile_x, tile_y);
+            C3D_Tex *atlas = get_world_texture(page, tile_x, tile_y);
             if (!atlas) return false;
-            const uint8_t *input = C2D_SpriteSheetGetImage(atlas, 0).tex->data;
+            const uint8_t *input = atlas->data;
             for (int src_x = x; src_x < column_end; ++src_x) {
                 for (int src_y = y; src_y < row_end; ++src_y) {
                     const unsigned offset_in = m3ds_unit_build_texel_offset(src_x % tile, src_y % tile, tile);
@@ -666,11 +776,11 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
                                      float progress, float r, float g, float b, float alpha, float phase,
                                      int32_t vertex_color) {
 #ifdef M3DS_WORLD_ATLAS
+    int page_width, page_height;
     if (!frame_open || width <= 0 || height <= 0
             || width > M3DS_UNIT_BUILD_TEXTURE_LIMIT || height > M3DS_UNIT_BUILD_TEXTURE_LIMIT
-            || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
-            || left < 0 || top < 0 || width > world_atlas_sizes[page][0] - left
-            || height > world_atlas_sizes[page][1] - top) return 0;
+            || !world_page_size(page, &page_width, &page_height)
+            || left < 0 || top < 0 || width > page_width - left || height > page_height - top) return 0;
     if (!reserve_geometry(8)) return 0;
     unsigned texture_width = 8, texture_height = 8;
     while (texture_width < (unsigned)width) texture_width *= 2;
@@ -1042,8 +1152,8 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
                                       const float *vertices, int32_t offset, int32_t blend_mode) {
 #ifdef M3DS_WORLD_ATLAS
     if (!frame_open) return 0;
-    if (page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
-            || width != world_atlas_sizes[page][0] || height != world_atlas_sizes[page][1]) {
+    int page_width, page_height;
+    if (!world_page_size(page, &page_width, &page_height) || width != page_width || height != page_height) {
         return skip_unsupported_quad();
     }
     M3DS_QuadVertex corners[4];
@@ -1070,11 +1180,11 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
                 int count = m3ds_quad_clip_triangle(tri, polygon, x, y, x + WORLD_ATLAS_TILE, y + WORLD_ATLAS_TILE);
                 if (count < 3) continue;
                 if (!reserve_geometry(1)) return 0;
-                C2D_SpriteSheet atlas = get_world_texture(page, tile_x, tile_y);
+                C3D_Tex *atlas = get_world_texture(page, tile_x, tile_y);
                 if (!atlas) return 0;
                 set_world_blend(blend_mode);
                 set_world_mix(0, 0);
-                draw_quad_piece(C2D_SpriteSheetGetImage(atlas, 0).tex, polygon, count, x, y, mix, &projection);
+                draw_quad_piece(atlas, polygon, count, x, y, mix, &projection);
                 pieces++;
             }
         }
@@ -2348,9 +2458,8 @@ void m3ds_terrain_fini(void) {
     for (int i = 0; i < canvas_texture_slots; i++) {
         if (canvas_textures[i].tex.data) C3D_TexDelete(&canvas_textures[i].tex);
     }
-    for (size_t i = 0; i < sizeof(world_textures) / sizeof(world_textures[0]); i++) {
-        if (world_textures[i].sheet) C2D_SpriteSheetFree(world_textures[i].sheet);
-    }
+    release_map_atlas();
+    for (size_t i = 0; i < sizeof(world_textures) / sizeof(world_textures[0]); i++) release_world_texture(i);
     for (size_t i = 0; i < sizeof(unit_build_textures) / sizeof(unit_build_textures[0]); ++i) {
         for (int stripe = 0; stripe < 2; ++stripe) {
             C3D_Tex *texture = &unit_build_textures[i].textures[stripe];
