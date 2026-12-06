@@ -158,6 +158,9 @@ public final class UpstreamStockMapEditorReference {
         menu.input(1 << 7, -1);
         menu.input(1 << 7, -1);
         menu.input(1, -1);
+        if (!menu.grid() || !editor.showFloor || !editor.showTerrain || !editor.showBuildings) {
+            throw new AssertionError("A on the Grid row enables only the grid");
+        }
         menu.input(0, touch(150, 136));
         menu.input(0, touch(150, 162));
         menu.input(0, touch(150, 188));
