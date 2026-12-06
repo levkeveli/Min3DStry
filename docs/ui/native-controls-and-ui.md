@@ -217,6 +217,9 @@ MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. Handle supported destructive sector operations with explicit confirmation.
 
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
+
+A fresh SD card without stored preferences stays free of empty settings files.
+Stored preferences use the stock Arc settings format and backup handling.
 Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
