@@ -431,11 +431,18 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             Address.ofData(notice), selected, previous ? 1 : 0, next ? 1 : 0, Address.ofData(icons));
     }
 
+    void linkedResearch(java.util.List<String> rows, String title, int selected, boolean previous,
+                        boolean next, boolean tree, boolean switchable, boolean research) {
+        byte[] labels = text(String.join("\0", rows)), heading = text(title);
+        NativeTerrain.linkedResearch(Address.ofData(labels), rows.size(), Address.ofData(heading), selected,
+            previous ? 1 : 0, next ? 1 : 0, tree ? 1 : 0, switchable ? 1 : 0, research ? 1 : 0);
+    }
+
     void linkedBuildTab(int[] ids, int focus, String category, String name, String requirements,
-                        int page, int pages, float zoom) {
+                        int page, int pages, float zoom, int categoryFocus, int footerFocus, boolean favourites) {
         byte[] categoryLabel = text(category), nameLabel = text(name), costLabel = text(requirements);
         NativeTerrain.linkedBuildTab(Address.ofData(ids), focus, Address.ofData(categoryLabel), Address.ofData(nameLabel),
-            Address.ofData(costLabel), page, pages, zoom);
+            Address.ofData(costLabel), page, pages, zoom, categoryFocus, footerFocus, favourites ? 1 : 0);
     }
 
     private static byte[] text(String value) {
@@ -649,9 +656,13 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void linkedDatabase(Address rows, int count, Address heading, int selected, int previous,
                                           int next, int enabledRows, int browser);
 
+        @Import(name = "m3ds_terrain_linked_research")
+        static native void linkedResearch(Address rows, int count, Address title, int selected, int previous,
+                                          int next, int tree, int switchable, int research);
+
         @Import(name = "m3ds_terrain_linked_build_tab")
         static native void linkedBuildTab(Address ids, int focus, Address category, Address name, Address requirements,
-                                          int page, int pages, float zoom);
+                                          int page, int pages, float zoom, int categoryFocus, int footerFocus, int favourites);
 
         @Import(name = "m3ds_terrain_draw_unit_build")
         static native int drawUnitBuild(int page, int left, int top, int width, int height,

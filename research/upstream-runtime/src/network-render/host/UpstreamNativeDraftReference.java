@@ -85,6 +85,7 @@ public final class UpstreamNativeDraftReference {
         verifyQueue();
         verifySessionMenu();
         verifyLeftHandedStylus();
+        verifyBuildDetails();
         verifyNativeDatabase();
         verifyLaunchLayout();
         verifyPilot();
@@ -109,6 +110,7 @@ public final class UpstreamNativeDraftReference {
         verifyWorldProcessorName();
         verifyNativeSchematics();
         verifyCampaignRows();
+        verifyWorldToolSelection();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
@@ -300,6 +302,24 @@ public final class UpstreamNativeDraftReference {
         wrapped.move(1);
         require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
         System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
+    }
+
+    private static void verifyWorldToolSelection() {
+        var button = UpstreamLinkedWorldView.worldToolSelection(false, 5, 1, -1);
+        var stylus = UpstreamLinkedWorldView.worldToolSelection(false, 0, 0, touch(240, 151));
+        require(button == UpstreamLinkedWorldView.WorldAction.PILOT && stylus == button,
+            "A and a primary-page tap select the same Pilot tool");
+        require(UpstreamLinkedWorldView.worldToolSelection(false, 7, 0, touch(240, 111))
+                == UpstreamLinkedWorldView.WorldAction.COPY,
+            "A tap selects Copy area even when Plan queue has focus");
+        require(UpstreamLinkedWorldView.worldToolSelection(true, 0, 0, touch(80, 151))
+                == UpstreamLinkedWorldView.WorldAction.REBUILD,
+            "The extra page exposes the stock rebuild action");
+        require(UpstreamLinkedWorldView.worldToolSelection(true, 0, 1, touch(240, 191)) == null
+                && UpstreamLinkedWorldView.worldToolSelection(false, 0, 1, touch(160, 216)) == null,
+            "Empty palette space and the footer cannot select a tool through a simultaneous A");
+        require(UpstreamLinkedWorldView.worldToolSelection(true, 7, 1, -1) == null,
+            "A cannot activate a stale primary-page focus on the shorter More tools page");
     }
 
     private static void verifyCampaignRows() {
@@ -541,6 +561,58 @@ public final class UpstreamNativeDraftReference {
             }
         }
         System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok");
+    }
+
+    private static void verifyBuildDetails() throws java.io.IOException {
+        int stylus = 1 << 20;
+        var heldStylus = new SelectGesture.Sample(stylus, 0, 0, false, false);
+        var priorSettings = Core.settings;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
+        var unit = Vars.player.unit();
+        int plans = unit.plans().size;
+        try {
+            Core.settings = new arc.Settings();
+            Core.settings.setDataDirectory(new Fi(temp.toFile()));
+            Core.settings.load();
+            var build = new UpstreamNativeBuildTab();
+            require(build.input(buildButtons(1 << 10), -1, 0) == null && build.detailsOpen(),
+                "X opens the focused stock recipe details");
+            build.input(buildButtons(stylus), touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 86), 0);
+            require(build.detailsOpen(), "Dragging a held contact onto Place keeps Details open");
+            require(unit.plans().size == plans, "Adding a favourite cannot submit a plan");
+            build.input(buildButtons(2), -1, 0);
+            require(!build.detailsOpen(), "B returns from details to Build");
+            var reload = new UpstreamNativeBuildTab();
+            reload.input(buildButtons(stylus), touch(195, 227), 0);
+            reload.input(buildButtons(1 << 6), -1, 0);
+            require(reload.input(buildButtons(1), -1, 0) == Blocks.conveyor,
+                "Favourites resolves the saved stock block by name");
+            require(unit.plans().size == plans, "Choosing a saved recipe only returns the preview selection");
+            reload.input(buildButtons(stylus), touch(250, 226), 0);
+            require(reload.detailsOpen(), "Touch Details opens the same editor");
+            reload.input(buildButtons(stylus), touch(160, 60), 0);
+            reload.input(heldStylus, touch(160, 60), 0);
+            reload.input(buildButtons(2), -1, 0);
+            reload.input(buildButtons(1 << 6), -1, 0);
+            require(reload.input(buildButtons(1), -1, 0) == null, "A held tap removes a favourite only once");
+            reload.input(buildButtons(stylus), touch(124, 228), 0);
+            require(reload.takeSchematicRequest() && !reload.takeSchematicRequest(),
+                "Schematics selector routes once to the shared library");
+        } finally {
+            Core.settings = priorSettings;
+            try (var files = java.nio.file.Files.walk(temp)) {
+                for (var path : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(path);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_BUILD_DETAILS recipe=stock favourites=saved touch=ok schematics=shared staged=explicit");
+    }
+
+    private static SelectGesture.Sample buildButtons(int pressed) {
+        return new SelectGesture.Sample(pressed, pressed, 0, false, false);
     }
 
     private static void verifyNativeDatabase() {
@@ -1813,6 +1885,13 @@ public final class UpstreamNativeDraftReference {
         library.input(1, -1);
         require(UpstreamSchematicPlacement.readSchematic(stockFile).labels.contains("glacier"),
             "Confirmed SD export is readable by the stock schematic parser");
+
+        var newLibrary = root.child("empty-library");
+        require(!newLibrary.exists(), "The first-import fixture starts without a schematic directory");
+        var firstImport = new UpstreamSchematicPlacement(newLibrary).importFile(stockFile);
+        require(firstImport.exists() && firstImport.parent().equals(newLibrary)
+            && UpstreamSchematicPlacement.readSchematic(firstImport).labels.contains("glacier"),
+            "The first stock file import creates its library and preserves the schematic");
 
         library.input(2, -1);
         library.input(1 << 11, -1);
