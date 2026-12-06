@@ -50,6 +50,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Next → Generation filters | Edit the stock generation filter pipeline |
 | Map metadata → Next → Editor controls | Change or restore the canvas face buttons |
 | Map metadata → Next → Map locales | Edit stock map translation bundles and transfer clipboard text through SD |
+| Map metadata → Next → Next → Map assets | Import, inspect, replace, export or remove data patches and transfer an assets ZIP |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -214,6 +215,48 @@ type, Rotate setting, neutral seed, and authored tile edit. The input map
 remained byte-identical. Use `--native-generation` to reproduce.
 
 ![Generation preview of a staged Mirror filter on the bottom screen](evidence/native-editor-tools/generation-preview.png)
+
+**Map assets** uses the stock Mindustry JSON, HJSON and JSON5
+patch formats. Browse the SD card or place desktop clipboard text at
+`sd:/3ds/min3dstry/patch-clipboard.txt`. Inspect a patch's source and
+the warnings from stock Mindustry, or export the original text.
+Choose **Apply map assets** to activate the staged set. The stock map writer
+embeds the applied patches when exporting the map.
+
+**Assets ZIP** opens the SD browser for the stock archive format. The
+archive uses the original `patches`, `content`, `bundles`, `sprites`,
+`sounds` and `music` folders, including the content-type subdirectories.
+Imports skip duplicate names or paths and stage the accepted assets.
+Export preserves their original file bytes and asks before replacing a
+ZIP. **Clear staged assets** removes the draft assets after confirmation.
+Apply to update the live map before export.
+
+**Individual assets** browses content, bundles, sprites, sounds and
+music separately. Choose a stock content type before importing a
+definition. The asset menu can inspect text, replace from SD, export the
+original bytes, and delete with confirmation. Sprite details show a
+scaled preview and the sprite menu can change its relative path.
+**Preview audio** streams map Ogg Vorbis and MP3 assets from the SD asset
+cache. Leaving the asset, editor, or application focus stops the preview.
+The sound or music volume setting applies to the corresponding preview.
+The bundle test covered import, replacement, canceling overwrite,
+exporting the replacement, and deleting after applying.
+The Windows MP3 decoder check verified EOF, rewind and invalid-file
+handling on mono and stereo test files at 22.05 and 44.1 kHz. Native
+decode and audible console playback still need verification.
+Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
+to replay ZIP import, sprite preview, both audio formats, and export.
+The replay checks the lower-screen sprite colors, native decode markers,
+and the embedded bytes in stock v160.8 Java.
+
+The editor host reference verified a patch changing Duct speed to 7.5
+and then removed it to restore the original speed. Stock Java v160.8
+reopened the exported map, matched the original text, applied the same
+value, and restored the original setting when the patch was unloaded.
+The ZIP host test checked all six folder types, confirmed that duplicate
+entries and unconfirmed overwrite preserve existing data, and compared the
+exact bytes in both archives. The stock v160.8 process reopened the
+ZIP-authored map with both the applied patch and the embedded bundle.
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed

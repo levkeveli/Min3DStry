@@ -141,7 +141,8 @@ if [[ $# -gt 0 ]]; then
             portlibs="$DEVKITPRO/portlibs/3ds"
             terrain_flags+=(-DM3DS_LIVE_MUSIC -I"$portlibs/include" -L"$portlibs/lib")
             terrain_sources+=("$repo/src/audio/audio_vorbis_stream.c"
-                "$repo/src/platform/3ds/tremor_stream_source.c")
+                "$repo/src/platform/3ds/tremor_stream_source.c"
+                "$repo/src/audio/audio_mp3_stream.c")
             terrain_libraries+=(-lvorbisidec -logg)
         fi
         cp -R "$1/audio" "$output/romfs/audio"

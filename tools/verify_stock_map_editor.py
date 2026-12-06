@@ -6,8 +6,11 @@ import json
 from pathlib import Path
 import re
 import shutil
+import struct
 import tempfile
 import time
+import zipfile
+import zlib
 
 from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
@@ -32,6 +35,26 @@ def capture_editor_palette(rpc, destination):
             return
         time.sleep(0.1)
     raise AssertionError("The stock block icons were not visible in the editor palette")
+
+
+def stage_map_assets(args, root):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    row = b"\x00" + b"\xc6\x73\x42\xff" * 128 + b"\x24\xa8\xdd\xff" * 128
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 256, 128, 8, 6, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(row * 128)) + chunk(b"IEND", b"")
+    entries = {
+        "patches/duct.json": b'{"block":{"duct":{"speed":7.5}}}',
+        "bundles/bundle.properties": b"fixture=Map preview\n",
+        "sprites/preview.png": png,
+        "sounds/preview.ogg": args.asset_ogg.read_bytes(),
+        "music/preview.mp3": args.asset_mp3.read_bytes(),
+    }
+    with zipfile.ZipFile(root / "preview-assets.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
+
 
 def capture_editor_keyboard(rpc, destination, timeout):
     # Sample the inside of all ten top-row key cells, in native stacked mode.
@@ -130,6 +153,23 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             for code, value in (("en", "Ready3"), ("de", "Bereit"), ("fr", "Ready3")):
                 if f"{code}:\nwelcome = {value}\n" not in clipboard:
                     raise AssertionError(f"Stock clipboard export missed {code}")
+        check_assets = ""
+        if args.native_assets:
+            source = exported.parents[1] / "preview-assets.zip"
+            with zipfile.ZipFile(source) as archive:
+                archive.extractall(directory / "original-assets")
+            check_assets = """
+                const assets = Vars.state.data.getAllAssets();
+                if (assets.size !== 5 || Vars.content.block('duct').speed !== 7.5)
+                    throw 'Stock Java missed the imported assets or rule patch';
+                for (let index = 0; index < assets.size; index++) {
+                    const asset = assets.get(index);
+                    const expected = Fi.get('original-assets/' + asset.getFullPath()).readBytes();
+                    const bytes = asset.isAlwaysEmbedded() ? asset.getData() : asset.getCacheFileNoNull().readBytes();
+                    if (!Packages.java.util.Arrays.equals(expected, bytes))
+                        throw 'Stock save changed ' + asset.getFullPath();
+                }
+            """
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -185,6 +225,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             {check_rules}
             {check_objectives}
             {check_locales}
+            {check_assets}
             {line_after}
             {check_paint}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
@@ -464,6 +505,21 @@ def replay(args, model, azahar, config, log):
             taps.update({135: (160, 164), 142: (160, 112), 198: (160, 190),
                          214: (160, 112), 226: (160, 190)})
             delay += 72
+        if args.native_assets:
+            stage_map_assets(args, root)
+            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
+            buttons.update({163: 1 << 6, 170: sp.KEY_A, 178: sp.KEY_B,
+                            218: sp.KEY_B, 225: sp.KEY_B, 232: sp.KEY_B,
+                            266: sp.KEY_B, 273: sp.KEY_B, 307: sp.KEY_B,
+                            314: sp.KEY_B, 321: sp.KEY_B, 328: sp.KEY_A,
+                            335: sp.KEY_B, 342: sp.KEY_B, 349: sp.KEY_B, 363: sp.KEY_A})
+            taps.update({128: (280, 226), 135: (280, 226), 142: (160, 58),
+                         149: (160, 138), 156: (160, 58),
+                         185: (160, 190), 192: (160, 112), 199: (160, 112), 206: (160, 58),
+                         239: (160, 138), 246: (160, 112), 253: (160, 164),
+                         280: (160, 164), 287: (160, 112), 294: (160, 164),
+                         356: (160, 190), 370: (160, 112), 380: (160, 190)})
+            delay += 216
         write_movie(movie, model, seconds=174 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -563,6 +619,16 @@ def replay(args, model, azahar, config, log):
                     capture(rpc, output / "map-locales.png", (49, 271), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_LOCALES export=map-locales\.txt", 140)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_LOCALES applied=3", 40)
+                if args.native_assets:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW width=128 height=64", 120)
+                    preview = output / "map-asset-sprite.png"
+                    capture(rpc, preview, (49, 271), 6)
+                    samples = sp.az.inspect_png(preview.read_bytes(), ((150, 400), (250, 400)))["samples"]
+                    if samples[(150, 400)][0] <= samples[(150, 400)][2] or samples[(250, 400)][0] >= samples[(250, 400)][2]:
+                        raise AssertionError("Sprite preview did not draw the brown and blue halves")
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1", 45)
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
@@ -674,6 +740,9 @@ def main():
     parser.add_argument("--native-paint", action="store_true", help="Select a floor and brush, paint, and reopen the exported map")
     parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--native-locales", action="store_true", help="Edit and exchange stock map translations")
+    parser.add_argument("--native-assets", action="store_true", help="Import assets, preview both audio formats and export the map")
+    parser.add_argument("--asset-ogg", type=Path, help="Ogg Vorbis fixture for the asset preview replay")
+    parser.add_argument("--asset-mp3", type=Path, help="MP3 fixture for the asset preview replay")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_locales and any((args.native_tools, args.native_overview, args.native_resize, args.native_playtest,
@@ -684,6 +753,14 @@ def main():
         args.native_ui = True
     if args.native_rule_clipboard:
         args.native_rules = True
+    if args.native_assets:
+        if args.asset_ogg is None or args.asset_mp3 is None:
+            parser.error("--native-assets requires --asset-ogg and --asset-mp3")
+        if any((args.native_tools, args.native_overview, args.native_resize, args.native_playtest,
+                args.native_waves, args.native_rules, args.native_objectives, args.native_generation,
+                args.native_bindings, args.native_locales)):
+            parser.error("--native-assets uses a separate editor replay")
+        args.native_ui = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):

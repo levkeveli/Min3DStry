@@ -1,8 +1,15 @@
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
 import arc.Core;
 import arc.Settings;
 import arc.files.Fi;
-import java.nio.file.Files;
-import java.util.List;
+import arc.graphics.Pixmap;
 import arc.struct.Seq;
 import arc.struct.StringMap;
 import mindustry.Vars;
@@ -23,6 +30,8 @@ import mindustry.maps.filters.ClearFilter;
 import mindustry.maps.filters.MirrorFilter;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
+import mindustry.mod.data.DataAssetType;
+import mindustry.world.blocks.distribution.Duct;
 import mindustry.world.blocks.logic.LogicBlock.LogicLink;
 import mindustry.world.meta.Attribute;
 
@@ -140,6 +149,10 @@ public final class UpstreamStockMapEditorReference {
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
+            verifyDataPatches(editor, exported.parent().child("patch-fixture"));
+            verifyAssetArchive(editor, exported.parent().child("assets-fixture"));
+            verifyIndividualAssets(editor, exported.parent().child("individual-assets"));
+            verifySpritePreview(exported.parent().child("sprite-preview.png"));
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
                 + " x=" + x + " y=" + y + " floor=" + replacement.name + " export=ok");
         } finally {
@@ -252,6 +265,204 @@ public final class UpstreamStockMapEditorReference {
         }
         System.out.println("UPSTREAM_EDITOR_WORLD_PROCESSOR_PANEL buttons=ok touch=ok name=stock icon=stock program=stock links=preserved delete=confirmed");
     }
+
+    private static void verifySpritePreview(Fi fixture) {
+        var image = new Pixmap(256, 128);
+        try {
+            for (int y = 0; y < image.height; y++) {
+                for (int x = 0; x < image.width; x++) image.set(x, y, x < 128 ? 0xc67342ff : 0x24a8ddff);
+            }
+            fixture.writePng(image);
+        } finally {
+            image.dispose();
+        }
+        var preview = UpstreamNativeEditorAssets.decodePreview(fixture);
+        try {
+            if (preview.width != 128 || preview.height != 64 || preview.pixels[0] != 0xc67342ff
+                || preview.pixels[preview.pixels.length - 1] != 0x24a8ddff) {
+                throw new AssertionError("Sprite preview must retain asset colors and aspect ratio");
+            }
+        } finally {
+            preview.dispose();
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW size=128x64 rgba=preserved");
+    }
+
+    private static void verifyIndividualAssets(Arm11MapEditor editor, Fi directory) throws Exception {
+        directory.mkdirs();
+        Fi bundle = directory.child("bundle.properties");
+        bundle.writeString("fixture=first\n", false, "UTF-8");
+        directory.child("replacement.txt").writeString("fixture=updated\n", false, "UTF-8");
+        var data = Vars.state.data;
+        var menu = new UpstreamNativeEditorAssets(() -> {}, directory);
+        menu.show();
+        menu.input(0, touch(160, 164)); // Individual assets.
+        menu.input(0, touch(160, 86)); // Bundles.
+        menu.input(0, touch(160, 58)); // Import asset.
+        menu.input(0, touch(160, 58)); // Choose .properties.
+        menu.input(0, touch(160, 58)); // Select the bundle.
+        menu.input(0, touch(160, 112)); // Open the imported asset.
+        menu.input(0, touch(160, 58)); // Inspect the original property text.
+        menu.input(2, -1);
+        menu.input(0, touch(160, 86)); // Replace asset.
+        menu.input(0, touch(160, 86)); // Choose .txt.
+        menu.input(0, touch(160, 58)); // Select replacement text.
+        menu.input(0, touch(160, 112)); // Export asset.
+        menu.input(0, touch(160, 58)); // Save as.
+        menu.input(0, touch(260, 224)); // Keep bundle.properties, prompt for overwrite.
+        menu.input(2, -1); // Cancel overwrite.
+        if (!"fixture=first\n".equals(bundle.readString("UTF-8")) || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("Pending asset changes must preserve the existing file and live data");
+        }
+        menu.input(0, touch(160, 58));
+        menu.input(0, touch(260, 224));
+        menu.input(0, touch(240, 130));
+        if (!"fixture=updated\n".equals(bundle.readString("UTF-8"))) {
+            throw new AssertionError("Export must write the staged replacement bytes after confirmation");
+        }
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(1, -1); // Apply from the top of Map assets.
+        if (data.getBundles().size != 1 || !"bundle.properties".equals(data.getBundles().first().path)
+            || !"fixture=updated\n".equals(data.getBundles().first().getCacheFileNoNull().readString("UTF-8"))) {
+            throw new AssertionError("Apply must keep the bundle path and the new bytes");
+        }
+        editor.export(directory.child("edited-bundle.msav"), "Glacier with edited bundle");
+        menu.show();
+        menu.input(0, touch(160, 164));
+        menu.input(0, touch(160, 86));
+        menu.input(0, touch(160, 112));
+        menu.input(0, touch(160, 138)); // Confirm Delete in two steps.
+        menu.input(0, touch(240, 130));
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(1, -1);
+        if (!data.getAllAssets().isEmpty()) throw new AssertionError("Applied deletion must remove the original bundle");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_INDIVIDUAL_ASSET import=stock replace=stock export=exact delete=confirmed");
+    }
+
+    private static void verifyAssetArchive(Arm11MapEditor editor, Fi directory) throws Exception {
+        directory.mkdirs();
+        String patch = "{\"name\":\"ZIP patch\",\"block\":{\"duct\":{\"speed\":7.5}}}";
+        Map<String, byte[]> files = Map.of(
+            "patches/duct.hjson", patch.getBytes(StandardCharsets.UTF_8),
+            "content/items/fixture.json", "{\"color\":\"ffcc88\"}".getBytes(StandardCharsets.UTF_8),
+            "bundles/bundle.properties", "name=Map fixture\n".getBytes(StandardCharsets.UTF_8),
+            "sprites/fixture.png", new byte[] {1, 2, 3},
+            "sounds/fixture.ogg", new byte[] {4, 5, 6},
+            "music/fixture.mp3", new byte[] {7, 8, 9}
+        );
+        Fi source = directory.child("assets-input.zip");
+        try (var zip = new ZipOutputStream(source.write(false))) {
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+            zip.putNextEntry(new ZipEntry("patches/../ignored.json"));
+            zip.write(patch.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        var imported = UpstreamEditorAssetArchive.read(source, new Seq<>());
+        if (imported.assets().size != files.size() || imported.skipped() != 1) {
+            throw new AssertionError("Read all six original asset folders and skip an invalid path");
+        }
+        var duplicate = UpstreamEditorAssetArchive.read(source, imported.assets());
+        if (!duplicate.assets().isEmpty() || duplicate.skipped() != files.size() + 1) {
+            throw new AssertionError("An import must preserve existing same-name and same-path assets");
+        }
+        Fi output = directory.child("assets-output.zip");
+        output.writeString("Existing export", false);
+        try {
+            UpstreamEditorAssetArchive.write(output, imported.assets(), false);
+            throw new AssertionError("Existing exports require explicit overwrite");
+        } catch (java.io.IOException expected) {
+            if (!"Existing export".equals(output.readString())) throw expected;
+        }
+        UpstreamEditorAssetArchive.write(output, imported.assets(), true);
+        var roundTrip = UpstreamEditorAssetArchive.read(output, new Seq<>());
+        if (roundTrip.assets().size != files.size() || roundTrip.skipped() != 0) {
+            throw new AssertionError("Read back the complete stock ZIP layout");
+        }
+        for (var asset : roundTrip.assets()) {
+            byte[] bytes = asset.isAlwaysEmbedded() ? asset.getData() : asset.getCacheFileNoNull().readBytes();
+            if (!Arrays.equals(files.get(asset.getFullPath()), bytes)) {
+                throw new AssertionError("Stock ZIP changed " + asset.getFullPath());
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_ASSET_ZIP types=6 bytes=exact duplicates=preserved overwrite=confirmed");
+
+        Fi interactive = directory.child("interactive");
+        interactive.mkdirs();
+        UpstreamEditorAssetArchive.write(interactive.child("assets.zip"),
+            imported.assets().select(asset -> asset.getType() == DataAssetType.patch
+                || asset.getType() == DataAssetType.bundle), false);
+        var duct = (Duct)Blocks.duct;
+        float speed = duct.speed;
+        var data = Vars.state.data;
+        var menu = new UpstreamNativeEditorAssets(() -> {}, interactive);
+        menu.show();
+        menu.input(0, touch(160, 138)); // Assets ZIP.
+        menu.input(0, touch(160, 58)); // Import.
+        menu.input(0, touch(160, 58)); // assets.zip.
+        if (duct.speed != speed || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("ZIP import must stay staged");
+        }
+        menu.input(2, -1);
+        menu.input(1, -1);
+        if (duct.speed != 7.5f || data.getPatches().size != 1 || data.getBundles().size != 1) {
+            throw new AssertionError("Apply ZIP assets through the stock map data manager");
+        }
+        editor.export(directory.child("zip-assets.msav"), "Glacier with ZIP assets");
+        menu.show();
+        menu.input(0, touch(160, 164)); // Assets ZIP after the imported patch.
+        menu.input(0, touch(160, 112)); // Clear.
+        menu.input(0, touch(240, 130));
+        menu.input(1, -1); // Apply the empty draft.
+        if (duct.speed != speed || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("Clear and Apply must unload the map assets");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_ASSET_ZIP_APPLY patch=stock bundle=stock clear=stock");
+    }
+
+    private static void verifyDataPatches(Arm11MapEditor editor, Fi directory) throws Exception {
+        var duct = (Duct)Blocks.duct;
+        float speed = duct.speed;
+        String patch = "{\"name\":\"Duct fixture\",\"block\":{\"duct\":{\"speed\":7.5}}}";
+        directory.child("patch-clipboard.txt").writeString(patch, false, "UTF-8");
+        var data = Vars.state.data;
+        var initial = data.getPatches().copy();
+        int[] edits = {0};
+        var menu = new UpstreamNativeEditorAssets(() -> edits[0]++, directory);
+        menu.show();
+        menu.input(0, touch(160, 86)); // Import patch.
+        menu.input(0, touch(160, 138)); // Read the text transfer file.
+        if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 0) {
+            throw new AssertionError("Import must stage the patch without touching the stock simulation");
+        }
+        menu.input(1, -1); // Apply.
+        if (duct.speed != 7.5f || data.getPatches().size != initial.size + 1 || edits[0] != 1) {
+            throw new AssertionError("Apply must activate the real stock data patch");
+        }
+        editor.export(directory.child("patched.msav"), "Patched Glacier");
+
+        menu.show();
+        menu.input(0, touch(160, 138)); // First patch.
+        menu.input(0, touch(160, 138)); // Delete patch.
+        menu.input(2, -1); // Cancel deletion.
+        if (data.getPatches().size != initial.size + 1 || duct.speed != 7.5f) {
+            throw new AssertionError("Cancel must keep the map patch active");
+        }
+        menu.input(0, touch(160, 138));
+        menu.input(0, touch(240, 130));
+        menu.input(1, -1); // Apply deletion.
+        if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 2) {
+            throw new AssertionError("Delete must restore the original stock content fields");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PATCHES stock=applied reset=stock export=ok staged=ok");
+    }
+
     private static void verifyNativePicker(Fi source) throws Exception {
         var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
         try {

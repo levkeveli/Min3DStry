@@ -9,7 +9,7 @@ import mindustry.game.Gamemode;
 final class UpstreamNativeEditorSession {
     enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, PREPARE_PLAYTEST, CANCEL_PLAYTEST, PLAYTEST, EXIT }
 
-    private enum Page { MENU, METADATA, MAP_SETTINGS, EDITOR_BINDINGS, RESIZE, PLAYTEST }
+    private enum Page { MENU, METADATA, MAP_SETTINGS, MAP_FILES, EDITOR_BINDINGS, RESIZE, PLAYTEST }
 
     record Resize(int width, int height, int shiftX, int shiftY) {
         boolean canApply(Arm11MapEditor editor) {
@@ -32,6 +32,7 @@ final class UpstreamNativeEditorSession {
     private final UpstreamNativeEditorGeneration generation;
     private final boolean playtestingAvailable;
     private final UpstreamNativeEditorLocales locales;
+    private final UpstreamNativeEditorAssets assets;
     private final int[] resizeValues = new int[resizeFields.length];
     private Page page = Page.MENU;
     private boolean open, dirty, confirming, confirmFocus;
@@ -60,6 +61,7 @@ final class UpstreamNativeEditorSession {
         generation = new UpstreamNativeEditorGeneration(editor, this::changed);
         this.playtestingAvailable = playtestingAvailable;
         locales = new UpstreamNativeEditorLocales(editor, this::changed);
+        assets = new UpstreamNativeEditorAssets(this::changed);
     }
 
     void show() {
@@ -69,6 +71,10 @@ final class UpstreamNativeEditorSession {
 
     boolean open() { return open; }
     UpstreamNativeBindings bindings() { return bindings; }
+
+    void stopAssetAudioPreview() {
+        assets.stopAudioPreview();
+    }
 
     void changed() {
         dirty = true;
@@ -109,6 +115,10 @@ final class UpstreamNativeEditorSession {
     }
 
     Action input(int pressed, int touch) {
+        if (assets.open()) {
+            assets.input(pressed, touch);
+            return Action.NONE;
+        }
         if (locales.open()) {
             locales.input(pressed, touch);
             return Action.NONE;
@@ -175,6 +185,10 @@ final class UpstreamNativeEditorSession {
                     page = Page.METADATA;
                     focus = 5;
                 }
+                case MAP_FILES -> {
+                    page = Page.MAP_SETTINGS;
+                    focus = 5;
+                }
                 case EDITOR_BINDINGS -> {
                     page = Page.MAP_SETTINGS;
                     focus = 4;
@@ -183,14 +197,16 @@ final class UpstreamNativeEditorSession {
             }
             return Action.NONE;
         }
-        if (page == Page.METADATA && ((pressed & right) != 0 || touch >= 0 && y >= 216 && x >= 240)) {
-            page = Page.MAP_SETTINGS;
+        if ((page == Page.METADATA || page == Page.MAP_SETTINGS)
+            && ((pressed & right) != 0 || touch >= 0 && y >= 216 && x >= 240)) {
+            page = page == Page.METADATA ? Page.MAP_SETTINGS : Page.MAP_FILES;
             focus = 0;
             notice = "";
             return Action.NONE;
         }
-        if (page == Page.MAP_SETTINGS && ((pressed & left) != 0 || touch >= 0 && y >= 216 && x < 80)) {
-            page = Page.METADATA;
+        if ((page == Page.MAP_SETTINGS || page == Page.MAP_FILES)
+            && ((pressed & left) != 0 || touch >= 0 && y >= 216 && x < 80)) {
+            page = page == Page.MAP_FILES ? Page.MAP_SETTINGS : Page.METADATA;
             focus = 5;
             notice = "";
             return Action.NONE;
@@ -199,6 +215,7 @@ final class UpstreamNativeEditorSession {
             case MENU -> 6;
             case METADATA -> 6;
             case MAP_SETTINGS -> 6;
+            case MAP_FILES -> 1;
             case EDITOR_BINDINGS -> 5;
             case RESIZE -> 5;
             case PLAYTEST -> playtestModes.size();
@@ -210,6 +227,10 @@ final class UpstreamNativeEditorSession {
         if (!hit && (pressed & a) == 0) return Action.NONE;
         notice = "";
         if (page == Page.PLAYTEST) return Action.PLAYTEST;
+        if (page == Page.MAP_FILES) {
+            assets.show();
+            return Action.NONE;
+        }
         if (page == Page.MAP_SETTINGS) {
             if (focus == 0 && !rules.show()) notice = "Could not read map rules";
             if (focus == 1 && !objectives.show()) notice = "Could not read map objectives";
@@ -321,6 +342,10 @@ final class UpstreamNativeEditorSession {
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (assets.open()) {
+            assets.draw(target);
+            return;
+        }
         if (locales.open()) {
             locales.draw(target);
             return;
@@ -355,6 +380,7 @@ final class UpstreamNativeEditorSession {
                 "Resize map", playtestingAvailable ? "Playtest" : "Playtest unavailable", "Map waves");
             case MAP_SETTINGS -> List.of("Map rules", "Map objectives", "Generation filters", "World processors",
                 "Editor controls", "Map locales");
+            case MAP_FILES -> List.of("Map assets");
             case EDITOR_BINDINGS -> bindings.rows(UpstreamNativeBindings.Context.EDITOR);
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
             case PLAYTEST -> playtestModes.stream().map(mode -> "Play " + mode).toList();
@@ -363,6 +389,7 @@ final class UpstreamNativeEditorSession {
             case MENU -> "Map editor";
             case METADATA -> "Map metadata";
             case MAP_SETTINGS -> "Map settings";
+            case MAP_FILES -> "Map files";
             case EDITOR_BINDINGS -> "Editor / Face buttons";
             case RESIZE -> "Resize map";
             case PLAYTEST -> "Editor playtest / Choose mode";
@@ -371,12 +398,14 @@ final class UpstreamNativeEditorSession {
             case MENU -> 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
             case METADATA -> playtestingAvailable ? 63 : 47;
             case MAP_SETTINGS -> 63;
+            case MAP_FILES -> 1;
             case EDITOR_BINDINGS -> 31;
             case RESIZE -> resize().canApply(editor) ? 31 : 15;
             case PLAYTEST -> -1;
         };
         String message = page == Page.RESIZE && notice.isEmpty() ? "Applying clears undo / redo" : notice;
-        target.linkedSession(rows, heading, message, focus, page == Page.MAP_SETTINGS, page == Page.METADATA,
+        target.linkedSession(rows, heading, message, focus, page == Page.MAP_SETTINGS || page == Page.MAP_FILES,
+            page == Page.METADATA || page == Page.MAP_SETTINGS,
             confirming ? "Exit and discard unsaved edits?" : "", confirmFocus, enabled);
     }
 

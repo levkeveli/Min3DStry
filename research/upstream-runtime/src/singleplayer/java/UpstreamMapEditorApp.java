@@ -98,6 +98,7 @@ final class UpstreamMapEditorApp {
                 return runNative();
             } finally {
                 clearPlaytest();
+                session.stopAssetAudioPreview();
             }
         }
         UpstreamSinglePlayerInput.poll();
@@ -146,6 +147,7 @@ final class UpstreamMapEditorApp {
             int currentFocusEpoch = Arm11HidInput.focusEpoch();
             boolean focusChanged = currentFocusEpoch != focusEpoch;
             focusEpoch = currentFocusEpoch;
+            if (focusChanged) session.stopAssetAudioPreview();
             if (focusChanged && stylusStroke) endNativeStroke(false);
             boolean overviewOpen = overview.open();
             boolean changed = focusChanged || previousPanel != panel || previousOverview != overviewOpen;
