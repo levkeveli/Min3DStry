@@ -8,12 +8,35 @@ import java.util.List;
 /** Pages the original HUD and local team's inventory. */
 final class UpstreamNativeStatusTab {
     private static final int rowsPerPage = 6;
+    private final UpstreamNativeWaveMenu waves = new UpstreamNativeWaveMenu();
+    private final UpstreamNativeAlerts alerts = new UpstreamNativeAlerts();
     private boolean resources;
     private final IntSeq resourceCounts = new IntSeq();
     private int overviewPage;
 
+    UpstreamNativeWaveMenu waves() {
+        return waves;
+    }
+
+    UpstreamNativeAlerts alerts() {
+        return alerts;
+    }
+
+    boolean panelOpen() {
+        return waves.open() || alerts.open();
+    }
+
     void input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
+        boolean header = !resources && touch >= 0 && y >= 28 && y < 52;
+        if (!resources && ((pressed & (1 << 10)) != 0 || (header && x >= 112 && x < 212))) {
+            waves.show();
+            return;
+        }
+        if (!resources && ((pressed & (1 << 11)) != 0 || (header && x >= 212 && x < 312))) {
+            alerts.show();
+            return;
+        }
         if ((pressed & 1) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 188)) {
             resources = !resources;
             System.out.println("UPSTREAM_NATIVE_STATUS resources=" + resources);

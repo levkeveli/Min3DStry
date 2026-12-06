@@ -11,6 +11,7 @@ import arc.mock.MockAudio;
 import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
+import mindustry.ai.WaveSpawner;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
@@ -24,6 +25,7 @@ import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
+import mindustry.gen.AdminRequestCallPacket;
 import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
@@ -35,6 +37,7 @@ import mindustry.gen.RotateBlockCallPacket;
 import mindustry.gen.Unit;
 import mindustry.io.JsonIO;
 import mindustry.net.Net;
+import mindustry.net.Packets.AdminAction;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
@@ -110,7 +113,161 @@ public final class UpstreamNativeDraftReference {
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
+        verifyNativeWaves();
+        verifyNativeAlerts();
         verifyNativeTitleMenu();
+    }
+
+    private static void verifyNativeAlerts() {
+        var status = new UpstreamNativeStatusTab();
+        var alerts = status.alerts();
+        var state = Vars.state;
+        var rules = state.rules;
+        var team = Vars.player.team();
+        var core = team.core();
+        require(core != null, "The stock Glacier fixture has an allied core");
+        float health = core.health;
+        var originalState = state.getState();
+        var spawnGroups = rules.spawns;
+        int wave = state.wave, winWave = rules.winWave;
+        boolean waves = rules.waves;
+        try {
+            state.set(mindustry.core.GameState.State.playing);
+            rules.waves = true;
+            rules.winWave = 20;
+            state.wave = 7;
+            var guardian = new mindustry.game.SpawnGroup(UnitTypes.dagger);
+            guardian.effect = StatusEffects.boss;
+            guardian.begin = 11;
+            guardian.end = 12;
+            guardian.unitAmount = 1;
+            rules.spawns = arc.struct.Seq.with(guardian);
+            long start = 1_000_000_000L;
+            alerts.update(start);
+            require(alerts.active(start) == null, "Initial state is the baseline, not an alert");
+            core.health = health - 1;
+            alerts.update(start + 1);
+            var coreWarning = Core.bundle.get("coreattack");
+            require(coreWarning.equals(alerts.active(start + 1)) && !alerts.open(),
+                "Damage announces an alert without opening a panel");
+            core.health = health - 2;
+            alerts.update(start + 2);
+            require(alerts.rows().equals(java.util.List.of(coreWarning)), "Repeated damage is one alert burst");
+            status.input(1 << 11, -1);
+            require(alerts.open(), "Y opens alert history");
+            alerts.input(2, -1);
+            require(!alerts.open(), "B returns to Status");
+            status.input(0, touch(260, 39));
+            require(alerts.open(), "The Alerts header opens by stylus");
+            state.wave = 8;
+            alerts.update(start + 3);
+            require(alerts.open() && alerts.rows().get(0).equals(
+                arc.util.Strings.stripColors(UpstreamGuardianWarning.find(rules, state.wave))),
+                "A stock guardian warning is recorded without changing UI ownership");
+            require(alerts.active(start + 6_000_000_000L) == null && alerts.rows().size() == 2,
+                "Expired alerts remain readable in history");
+            core.health = health;
+            long now = start + 7_000_000_000L;
+            alerts.update(now);
+            require(alerts.rows().size() == 2, "Repair does not create a warning");
+            for (int i = 1; i <= 25; i++) {
+                core.health = health - i;
+                alerts.update(now + i * 5_000_000_000L);
+            }
+            for (int i = 0; i < 8; i++) alerts.input(1 << 4, -1);
+            require(alerts.rows().size() == 6, "Four full pages retain the latest 24 alerts");
+            alerts.input(0, touch(160, 225));
+            require(!alerts.open(), "Touch Back closes the history panel");
+        } finally {
+            core.health = health;
+            rules.spawns = spawnGroups;
+            rules.winWave = winWave;
+            rules.waves = waves;
+            state.wave = wave;
+            state.set(originalState);
+        }
+        System.out.println("UPSTREAM_NATIVE_ALERTS_FLOW guardian=stock core=stock history=24 passive=ok input=ok");
+    }
+
+    private static void verifyNativeWaves() {
+        var status = new UpstreamNativeStatusTab();
+        var waves = status.waves();
+        status.input(1 << 10, -1);
+        require(waves.open(), "X reaches waves from Status");
+        waves.input(2, -1);
+        status.input(0, touch(160, 39));
+        require(waves.open(), "The Waves header is a stylus target");
+
+        var state = Vars.state;
+        var rules = state.rules;
+        var oldSpawner = Vars.spawner;
+        var offline = Vars.net;
+        boolean admin = Vars.player.admin;
+        boolean originalWaves = rules.waves, originalWaveSending = rules.waveSending;
+        int wave = state.wave, enemies = state.enemies;
+        float time = state.wavetime;
+        var originalGameState = state.getState();
+        var spawns = new int[1];
+        try {
+            state.set(mindustry.core.GameState.State.playing);
+            Vars.spawner = new WaveSpawner() {
+                @Override
+                public void spawnEnemies() {
+                    spawns[0]++;
+                }
+
+                @Override
+                public boolean isSpawning() {
+                    return spawns[0] != 0 && !Vars.net.client();
+                }
+            };
+            rules.waves = rules.waveSending = true;
+            state.enemies = 1;
+            waves.input(1, -1);
+            require(!UpstreamNativeWaveMenu.canSend() && state.wave == wave, "Active enemies block early waves");
+            state.enemies = 0;
+            rules.waveSending = false;
+            waves.input(0, touch(120, 114));
+            require(state.wave == wave, "Rules can disable early waves");
+            rules.waveSending = true;
+            rules.waves = false;
+            require(!UpstreamNativeWaveMenu.canSend(), "No wave action in a wave-free match");
+            rules.waves = true;
+            waves.input(1, -1);
+            require(state.wave == wave + 1 && spawns[0] == 1 && !UpstreamNativeWaveMenu.canSend(),
+                "Offline A calls stock skipWave and prevents another wave while spawning");
+            waves.input(1, -1);
+            require(state.wave == wave + 1, "A cannot bypass the stock spawn check");
+
+            var sent = new AdminRequestCallPacket[1];
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("sendClient")) sent[0] = (AdminRequestCallPacket)args[0];
+                    return null;
+                });
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            Vars.player.admin = false;
+            waves.input(0, touch(120, 114));
+            require(sent[0] == null && !UpstreamNativeWaveMenu.canSend(), "Ordinary clients cannot send waves");
+            Vars.player.admin = true;
+            waves.input(0, touch(120, 114));
+            require(sent[0] != null && sent[0].action == AdminAction.wave && sent[0].other == Vars.player
+                && state.wave == wave + 1, "The admin stylus action sends the stock request without a local wave");
+            waves.input(0, touch(160, 227));
+            require(!waves.open(), "Back returns to the Status overview");
+        } finally {
+            Vars.spawner = oldSpawner;
+            Vars.net = offline;
+            Vars.player.admin = admin;
+            rules.waves = originalWaves;
+            rules.waveSending = originalWaveSending;
+            state.wave = wave;
+            state.wavetime = time;
+            state.enemies = enemies;
+            state.set(originalGameState);
+        }
+        System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
     }
 
     private static void verifyNativeTitleMenu() {
