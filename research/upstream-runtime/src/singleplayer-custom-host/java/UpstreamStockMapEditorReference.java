@@ -292,6 +292,11 @@ public final class UpstreamStockMapEditorReference {
         if (form.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.PREPARE_PLAYTEST) {
             throw new AssertionError("Touch opens editor playtest");
         }
+        if (form.choosePlaytestMode(java.util.List.of())
+            || form.input(1 << 7, -1) != UpstreamNativeEditorSession.Action.NONE
+            || form.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.PREPARE_PLAYTEST) {
+            throw new AssertionError("An empty stock mode list keeps the metadata form usable");
+        }
         var scratch = UpstreamEditorPlaytest.snapshot(editor, directory);
         try (scratch) {
             var modes = scratch.modes();

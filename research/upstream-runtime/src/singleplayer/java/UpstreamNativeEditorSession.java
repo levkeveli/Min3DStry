@@ -55,10 +55,15 @@ final class UpstreamNativeEditorSession {
     }
     void exportFailed() { notice = "Could not export map"; }
 
-    void choosePlaytestMode(List<Gamemode> modes) {
+    boolean choosePlaytestMode(List<Gamemode> modes) {
+        if (modes.isEmpty()) {
+            notice = "No stock playtest mode available";
+            return false;
+        }
         playtestModes = modes;
         page = Page.PLAYTEST;
         focus = 0;
+        return true;
     }
 
     Gamemode playtestMode() {
