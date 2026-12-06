@@ -2071,12 +2071,24 @@ void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t pag
     if (!linked_pane()) return;
     char heading[36];
     snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
-    linked_cell(8, 28, 304, 24, heading, false, true);
+    linked_cell(8, 28, 104, 24, heading, false, true);
+    linked_cell(112, 28, 100, 24, "X Waves", false, true);
+    linked_cell(212, 28, 100, 24, "Y Alerts", false, true);
     for (int32_t i = 0; i < count; i++) {
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
     linked_page_footer(page, pages, "Resources", zoom);
+}
+
+void m3ds_terrain_linked_alert(const char *message, int32_t show_text) {
+    if (!linked_pane()) return;
+    const u32 gold = C2D_Color32(243, 174, 87, 255);
+    if (show_text) {
+        C2D_DrawRectSolid(8, 26, 0.5f, 304, 20, C2D_Color32(27, 26, 32, 226));
+        catalog_label(message, 160, 29, 0.43f, 292, gold);
+    }
+    C2D_DrawRectSolid(0, 24, 0.5f, 320, 2, gold);
 }
 
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
