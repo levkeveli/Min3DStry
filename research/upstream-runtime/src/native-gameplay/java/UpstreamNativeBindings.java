@@ -18,7 +18,8 @@ final class UpstreamNativeBindings {
         WORLD("World", "Primary", "Back", "Inspect / Command menu", "Tools"),
         BUILD("Build", "Choose", "Back", "Details", "Schematics"),
         MAP("Map", "View", "Back", "Ping", "Options"),
-        STATUS("Status", "Resources", "Back", "Unused", "Unused");
+        STATUS("Status", "Resources", "Back", "Unused", "Unused"),
+        EDITOR("Editor canvas", "Apply tool", "Erase / cancel", "Undo", "Redo");
 
         final String label;
         final String[] actions;
@@ -46,6 +47,11 @@ final class UpstreamNativeBindings {
             int value = loaded == null ? defaults : loaded.getInt(context.key(), defaults);
             bindings[context.ordinal()] = valid(value) ? value : defaults;
         }
+    }
+
+    void reload() {
+        loaded = null;
+        java.util.Arrays.fill(bindings, defaults);
     }
 
     private static boolean valid(int mapping) {
@@ -137,8 +143,11 @@ final class UpstreamNativeBindings {
     }
 
     String actionLabel(Context context, int action, String label) {
-        int mapping = mapping(context);
-        return mapping == defaults ? label : label + " (" + names[physical(mapping, action)] + ")";
+        return mapping(context) == defaults ? label : label + " (" + buttonName(context, action) + ")";
+    }
+
+    String buttonName(Context context, int action) {
+        return names[physical(mapping(context), action)];
     }
 
     static final class Router {

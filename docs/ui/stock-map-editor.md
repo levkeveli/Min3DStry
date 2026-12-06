@@ -48,12 +48,20 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
 | Map metadata → Next → Map objectives | Author the stock objective graph |
 | Map metadata → Next → Generation filters | Edit the stock generation filter pipeline |
+| Map metadata → Next → Editor controls | Change or restore the canvas face buttons |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+Editor controls saves the Apply tool, Erase / cancel, Undo, and Redo bindings
+in the console settings. Choosing a button that's assigned to another editor
+action swaps the two assignments. The canvas shows the active buttons after a
+change. The overview uses the Map View and Back bindings. Forms and keyboards
+keep their standard navigation, and a held button must be released after
+returning to the canvas.
 
 Playtest uses a private stock map snapshot of the current editor draft. In
 play, START opens a session with Resume, Respawn and Return to editor.
