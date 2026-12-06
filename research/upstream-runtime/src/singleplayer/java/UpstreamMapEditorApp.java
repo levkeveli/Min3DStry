@@ -89,7 +89,11 @@ final class UpstreamMapEditorApp {
         selected = Math.max(0, palette.indexOf(Blocks.stone, true));
         updateLabel(palette.get(selected).localizedName);
         if (session != null) {
-            runNative();
+            try {
+                runNative();
+            } finally {
+                session.stopAssetAudioPreview();
+            }
             return;
         }
         UpstreamSinglePlayerInput.poll();
@@ -136,6 +140,7 @@ final class UpstreamMapEditorApp {
             int currentFocusEpoch = Arm11HidInput.focusEpoch();
             boolean focusChanged = currentFocusEpoch != focusEpoch;
             focusEpoch = currentFocusEpoch;
+            if (focusChanged) session.stopAssetAudioPreview();
             if (focusChanged && stylusStroke) endNativeStroke(false);
             boolean overviewOpen = overview.open();
             boolean changed = focusChanged || previousPanel != panel || previousOverview != overviewOpen;

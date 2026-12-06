@@ -39,6 +39,10 @@ final class UpstreamNativeEditorSession {
     }
 
     boolean open() { return open; }
+
+    void stopAssetAudioPreview() {
+        assets.stopAudioPreview();
+    }
     void changed() {
         dirty = true;
         notice = "";

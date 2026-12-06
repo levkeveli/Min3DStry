@@ -16,6 +16,7 @@ import mindustry.mod.data.DataAssetType;
 import mindustry.mod.data.ContentAsset;
 import mindustry.mod.data.ImageAsset;
 import mindustry.mod.data.PatchAsset;
+import port.audio.Arm11Audio;
 import port.render.UpstreamCanvasTexture;
 
 /** Bottom-screen authoring of the pinned map's assets and data patches. */
@@ -44,6 +45,7 @@ final class UpstreamNativeEditorAssets {
     private DataAssetType assetType;
     private String title, notice, query, prompt;
     private UpstreamCanvasTexture spritePreview;
+    private boolean audioPreview;
 
     UpstreamNativeEditorAssets(Runnable edited) {
         this(edited, new Fi("/3ds/min3dstry"));
@@ -72,6 +74,7 @@ final class UpstreamNativeEditorAssets {
     }
 
     private void show(Page next, int selected) {
+        stopAudioPreview();
         page = next;
         rows.clear();
         if (spritePreview != null) {
@@ -253,8 +256,11 @@ final class UpstreamNativeEditorAssets {
             if (asset instanceof ContentAsset content) contentType = content.type;
             show(Page.ASSET_IMPORT, 0);
         });
-        row("Export asset", () -> files.show(root, Strings.getFileExtension(asset.path),
-            Strings.getFileName(asset.path), (file, replace) -> UpstreamEditorAssetArchive.writeAsset(file, asset, replace)));
+        row("Export asset", () -> {
+            stopAudioPreview();
+            files.show(root, Strings.getFileExtension(asset.path), Strings.getFileName(asset.path),
+                (file, replace) -> UpstreamEditorAssetArchive.writeAsset(file, asset, replace));
+        });
         if (asset instanceof ImageAsset image && !image.isGenerated() && image.byteHash != null) {
             row("Rename sprite path", () -> renameImage(image));
         }
@@ -262,6 +268,38 @@ final class UpstreamNativeEditorAssets {
             otherAssets.remove(assetIndex);
             show(Page.ASSETS, 0);
         }));
+        if (assetType == DataAssetType.sound || assetType == DataAssetType.music) {
+            row("Preview audio", () -> previewAudio(asset));
+        }
+    }
+
+    private void previewAudio(DataAsset asset) {
+        if (audioPreview) {
+            stopAudioPreview();
+            notice = "Audio preview stopped";
+            return;
+        }
+        Fi cached = asset.getCacheFile();
+        if (cached == null || !cached.exists()) {
+            notice = "Missing audio data";
+            return;
+        }
+        boolean mp3 = Strings.getFileExtension(asset.path).equalsIgnoreCase("mp3");
+        int result = Arm11Audio.playAssetPreview(cached, mp3, asset.getType() == DataAssetType.music);
+        audioPreview = result == 2;
+        notice = switch (result) {
+            case 2 -> "Playing audio preview";
+            case 1 -> "Audio decoded, DSP unavailable";
+            default -> "Could not preview audio";
+        };
+    }
+
+    void stopAudioPreview() {
+        if (audioPreview) {
+            Arm11Audio.stopAssetPreview();
+            audioPreview = false;
+            notice = "";
+        }
     }
 
     private void assetImportRow(String extension) {
@@ -421,6 +459,7 @@ final class UpstreamNativeEditorAssets {
     }
 
     private void close() {
+        stopAudioPreview();
         original = draft = null;
         originalAssets = otherAssets = null;
         data = null;
@@ -430,6 +469,7 @@ final class UpstreamNativeEditorAssets {
     }
 
     private void ask(String message, Runnable action) {
+        stopAudioPreview();
         prompt = message;
         confirmed = action;
         confirmFocus = false;
@@ -489,6 +529,10 @@ final class UpstreamNativeEditorAssets {
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (audioPreview && !Arm11Audio.updateAssetPreview()) {
+            audioPreview = false;
+            notice = "Audio preview finished";
+        }
         if (keyboard.open()) {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             return;

@@ -71,8 +71,14 @@ music separately. Choose a stock content type before importing a
 definition. The asset menu can inspect text, replace from SD, export the
 original bytes, and delete with confirmation. Sprite details show a
 scaled preview and the sprite menu can change its relative path.
+**Preview audio** streams map Ogg Vorbis and MP3 assets from the SD asset
+cache. Leaving the asset, editor, or application focus stops the preview.
+The sound or music volume setting applies to the corresponding preview.
 The bundle test covered import, replacement, canceling overwrite,
 exporting the replacement, and deleting after applying.
+The Windows MP3 decoder check verified EOF, rewind and invalid-file
+handling on mono and stereo test files at 22.05 and 44.1 kHz. Native
+decode and audible console playback still need verification.
 
 The editor host reference verified a patch changing Duct speed to 7.5
 and then removed it to restore the original speed. Stock Java v160.8
