@@ -23,7 +23,15 @@ import mindustry.graphics.Pal;
 final class UpstreamCommandOrders {
     enum Selection { REPLACE, ADD, REMOVE }
     private record BuildingIdentity(int position, int id) {}
-    record Group(IntSeq units, Seq<BuildingIdentity> buildings) {}
+    record Group(IntSeq units, Seq<BuildingIdentity> buildings) {
+        static Group savedUnits(IntSeq units) {
+            return new Group(units, new Seq<>());
+        }
+
+        boolean empty() {
+            return units.isEmpty() && buildings.isEmpty();
+        }
+    }
     private static final int COMMAND_BATCH_SIZE = 200;
     private final Seq<Unit> units = new Seq<>();
     private final Seq<Building> buildings = new Seq<>();
