@@ -2726,6 +2726,8 @@ def main():
     startup = endpoint.with_name("startup.txt")
     if args.join_from_title:
         originals[startup] = startup.read_bytes() if startup.exists() else None
+    legacy = endpoint.with_name("legacy-view.txt")
+    originals[legacy] = legacy.read_bytes() if legacy.is_file() else None
     atlas_path = endpoint.with_name("sprites.aatls")
     locale_path = endpoint.with_name("locale.txt")
     settings_path = endpoint.with_name("settings.bin")
@@ -2765,6 +2767,7 @@ def main():
             endpoint.unlink(missing_ok=True)
         else:
             endpoint.write_text(f"127.0.0.1 {args.port}{suffix}\n", encoding="ascii")
+        az.stage_legacy_controls(endpoint.parents[2])
         if args.locale and args.join_from_title:
             locale_path.unlink(missing_ok=True)
             # Arc Settings stores a big-endian entry count, UTF key, String type and UTF value.

@@ -1,0 +1,20 @@
+Runtime 453e6a48c2259f4a4fb6d6b7bf362fc5903a8c5c
+ROM SHA-256 371851630b3de84cfa136af091976f9ee59e99f3d843a4cef6d878da65f396db
+
+[  96.859792] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+[ 104.900604] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_READY version=160.8 port=6567 map=Ground Zero tiles=256x256
+[ 107.647832] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_PEER_LEFT slot=0
+[ 110.332505] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_PEER_LEFT slot=0
+[ 166.963409] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_SESSION open=true live=true paused=false
+[ 189.928251] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+[ 216.942053] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_RESPAWN_REQUEST
+[ 229.976658] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+[ 237.967865] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_READY version=160.8 port=6567 map=Ground Zero tiles=256x256
+[ 240.689473] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_HOST_PEER_LEFT slot=0
+
+Stock Java client after the second Host Game
+UPSTREAM_WORLD_STREAM_CAPTURE bytes=18483
+UPSTREAM_HOSTED_WORLD_STOCK_LOAD tiles=256x256 core=core-shard map=Ground Zero
+UPSTREAM_HOSTED_WORLD_CONFIRMED stock-snapshot=true
+UPSTREAM_HOSTED_WORLD_CHAT stock-echo=true
+UPSTREAM_HOSTED_WORLD_CORE_SYNC pos=8454199 block=core-shard
