@@ -1867,6 +1867,13 @@ public final class UpstreamNativeDraftReference {
         require(UpstreamSchematicPlacement.readSchematic(stockFile).labels.contains("glacier"),
             "Confirmed SD export is readable by the stock schematic parser");
 
+        var newLibrary = root.child("empty-library");
+        require(!newLibrary.exists(), "The first-import fixture starts without a schematic directory");
+        var firstImport = new UpstreamSchematicPlacement(newLibrary).importFile(stockFile);
+        require(firstImport.exists() && firstImport.parent().equals(newLibrary)
+            && UpstreamSchematicPlacement.readSchematic(firstImport).labels.contains("glacier"),
+            "The first stock file import creates its library and preserves the schematic");
+
         library.input(2, -1);
         library.input(1 << 11, -1);
         library.input(1, -1);
