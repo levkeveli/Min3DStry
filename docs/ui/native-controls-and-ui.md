@@ -222,6 +222,13 @@ input until Back closes them. Returning preserves the focused Research
 action and any selected sector. Contributions update the active sector
 save when available, or the campaign settings from the title flow.
 Use `--native-globe` in the campaign research replay to exercise this route.
+In [New 3DS Azahar](https://github.com/levkeveli/Min3DStry/actions/runs/47587522999),
+both a tap and A opened the [lower-screen research tree](evidence/native-campaign-globe/serpulo-tree.png).
+Stock v160.8 reopened Ground Zero with three copper applied to Conveyor
+research and The Onset with [Duct research](evidence/native-campaign-globe/erekir-duct.png)
+completed. The replays preserved their respective sector previews on return.
+[Serpulo replay](evidence/native-campaign-globe/serpulo-readback.txt) and
+[Erekir replay](evidence/native-campaign-globe/erekir-readback.txt).
 
 After a sector loss, the stock message and Continue appear on the lower
 screen while the last world view stays above. Press A or tap Continue to
