@@ -616,6 +616,9 @@ public final class UpstreamSinglePlayerSession {
         }
     }
 
+    String controlGroups() { return savedControlGroups; }
+    void controlGroups(String groups) { savedControlGroups = groups; }
+
     private void restorePlayerMetadata(StringMap tags) {
         ensurePlayerObject();
         Vars.player.clearUnit();
