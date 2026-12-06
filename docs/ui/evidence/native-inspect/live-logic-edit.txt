@@ -1,0 +1,14 @@
+New 3DS Azahar and unmodified Mindustry v160.8 Java server on Windows
+Runtime revision 79835569f1c3d44b5877fa57b9dd442a9c87bb86
+ARM11 package https://github.com/levkeveli/Min3DStry/actions/runs/47601679315
+ROM SHA-256 8C46387C5DDE0E2D14D076EEA80EA23752768A5CC67E84E22AEB2170B54F8D9F
+Server JAR SHA-256 FAEAF247A8B622DE940181A96CB21CB20692D3C3DA4E8AC3F79CB4AF5059AA6C
+
+Native debug markers
+UPSTREAM_NATIVE_LOGIC_OPEN x=84 y=25
+UPSTREAM_NATIVE_LOGIC_APPLY x=84 y=25
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+Stock server readback
+STOCK_NATIVE_LOGIC_EDIT operand=74 jump=2 link=preserved applies=1
+Min3DStry ARM11 has disconnected. (closed)

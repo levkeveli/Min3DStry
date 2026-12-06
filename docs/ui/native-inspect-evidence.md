@@ -161,3 +161,21 @@ Reproduce with `tools/verify_stock_building_links.py --native-live
 [Stock readback and exact package hashes](evidence/native-inspect/live-building-links.txt).
 
 ![Bottom-screen prompt for selecting the second building](evidence/native-inspect/power-link-target.png)
+
+## Editing stock processor instructions and reading live variables
+
+The [instrumented integration ROM](https://github.com/levkeveli/Min3DStry/actions/runs/47601679315)
+at revision `79835569f1c3d44b5877fa57b9dd442a9c87bb86` ran in Windows
+New 3DS Azahar against an unmodified Mindustry v160.8 server. The replay
+opened the Micro Processor at (84, 25), canceled the source editor, and
+showed the running value `x = 7` in the bottom-screen Variables view.
+
+The stylus opened the Set operands and the bottom keyboard changed the
+value to 74. The Jump destination changed from instruction 0 to the
+End instruction at index 2. Touching Apply sent both edits in one
+stock configuration. The server checked the exact resulting program
+and confirmed that the original Memory Cell link was still active.
+
+[Stock readback and exact ROM hash](evidence/native-inspect/live-logic-edit.txt).
+
+![The stock processor's live x variable on the bottom screen](evidence/native-inspect/live-logic-variables.png)
