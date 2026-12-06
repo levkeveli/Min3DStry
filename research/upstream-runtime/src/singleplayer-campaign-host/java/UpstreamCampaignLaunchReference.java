@@ -17,6 +17,8 @@ import mindustry.game.Schematics;
 import mindustry.io.SaveIO;
 import mindustry.type.ItemSeq;
 import mindustry.type.Sector;
+import mindustry.world.blocks.campaign.Accelerator;
+import mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild;
 
 /** Launch original preset and generated campaign sectors through the offline session. */
 public final class UpstreamCampaignLaunchReference {
@@ -191,8 +193,123 @@ public final class UpstreamCampaignLaunchReference {
             if (zero.items().get(Items.copper) != remaining) {
                 throw new AssertionError("Resuming the old base must apply its post-launch inventory");
             }
+            var onsetBytes = onsetSave.readBytes();
+            onset.info.items.add(Items.beryllium, 17);
+            onset.saveInfo();
+            if (!UpstreamSinglePlayerSession.abandonCampaignSector(onset)) {
+                throw new AssertionError("A confirmed inactive base can be abandoned");
+            }
+            onset.loadInfo();
+            if (onset.hasBase() || onset.info.items.get(Items.beryllium) != 0 || !onset.info.production.isEmpty()
+                    || !java.util.Arrays.equals(onsetBytes, onsetSave.readBytes())
+                    || !zero.hasBase() || Vars.state.rules.sector != zero
+                    || UpstreamSinglePlayerSession.abandonCampaignSector(onset)) {
+                throw new AssertionError("Abandoning an inactive base changes only its stock sector information");
+            }
+            if (!UpstreamSinglePlayerSession.abandonCampaignSector(zero) || Vars.state.rules.sector != zero
+                    || Vars.state.rules.defaultTeam.core() == null) {
+                throw new AssertionError("Active abandonment schedules core destruction after the menu closes");
+            }
+            for (int i = 0; i < 12 && Vars.state.rules.defaultTeam.core() != null; i++) {
+                session.stepSimulation(0f, 0f);
+            }
+            if (Vars.state.rules.defaultTeam.core() != null) {
+                throw new AssertionError("Confirmed active abandonment must destroy the stock core");
+            }
+            System.out.println("UPSTREAM_NATIVE_CAMPAIGN_ABANDON stock_active=ok stock_inactive=ok");
+            session.start(null, origin, "campaign", zero);
+            var accelerator = (AcceleratorBuild)Blocks.interplanetaryAccelerator.newBuilding();
+            var acceleratorCargo = new ItemSeq();
+            acceleratorCargo.add(Items.coal, 7);
+            try {
+                session.landAccelerator(accelerator, target, acceleratorCargo);
+                throw new AssertionError("Accelerator must reject occupied destinations");
+            } catch (IOException expected) {
+                if (Vars.state.rules.sector != zero || !target.hasBase()) throw expected;
+            }
+            var unvisited = launchSlots.stream().map(slot -> slot.sector)
+                .filter(sector -> sector != target && sector.preset == null && !sector.hasEnemyBase()
+                    && sector.planet.generator.allowAcceleratorLanding(sector))
+                .findFirst().orElseThrow();
+            var launcher = prepareAccelerator();
+            session.save(origin);
+            var acceleratorFixture = root.child("accelerator");
+            acceleratorFixture.child("saves").mkdirs();
+            origin.copyTo(acceleratorFixture.child("saves").child(origin.name()));
+            settings.getSettingsFile().copyTo(acceleratorFixture.child("settings.bin"));
+            acceleratorFixture.child("source.txt").writeString(launcher.tileX() + " " + launcher.tileY());
+            session.start(null, origin, "campaign", zero);
+            var flight = simulateAcceleratorFlight(session, (AcceleratorBuild)Vars.world.build(launcher.tileX(),
+                launcher.tileY()), zero, unvisited);
+            session.save(origin);
+            verifyAcceleratorLanding(session, flight.request.source(), unvisited, flight.cargo);
+            if (!UpstreamSinglePlayerSession.abandonCampaignSector(target)) {
+                throw new AssertionError("The existing destination must have a recorded loss before retry");
+            }
+            verifyAcceleratorLanding(session, accelerator, target, acceleratorCargo);
+            System.out.println("UPSTREAM_ACCELERATOR_LANDING timed=ok new=ok retry=ok occupied=blocked cargo=7");
         } finally {
             session.shutdown();
+        }
+    }
+
+    private static AcceleratorBuild prepareAccelerator() {
+        var team = Vars.player.team();
+        var core = Vars.state.rules.defaultTeam.core();
+        var tile = Vars.world.tile(core.tileX() + 8, core.tileY());
+        var block = (Accelerator)Blocks.interplanetaryAccelerator;
+        tile.setBlock(block, team);
+        var source = (AcceleratorBuild)tile.build;
+        source.progress = 1f;
+        for (var requirement : block.launchBlock.requirements) source.items.add(requirement.item, requirement.amount);
+        source.items.add(Items.coal, 7);
+        // A stock, serializable battery array. Adjacent batteries share the accelerator's power graph.
+        for (int row = 0; row < 8; row++) {
+            for (int column = -1; column <= 1; column++) {
+                var batteryTile = Vars.world.tile(tile.x + 3 * column, tile.y + 5 + 3 * row);
+                batteryTile.setBlock(Blocks.batteryLarge, team);
+                batteryTile.build.power.status = 1f;
+            }
+        }
+        return source;
+    }
+
+    private static UpstreamAcceleratorFlight simulateAcceleratorFlight(UpstreamSinglePlayerSession session,
+                                                                      AcceleratorBuild source, Sector origin,
+                                                                      Sector destination) {
+        for (int tick = 0; tick < 60 && !source.canLaunch(); tick++) session.stepSimulation(0f, 0f);
+        var tile = source.tile;
+        var launch = new UpstreamNativeAcceleratorMenu.Request(source, origin, destination);
+        if (!launch.available(UpstreamNativeInspectMenu.visibleBuilding(tile))) {
+            throw new AssertionError("Invalid launch fixture: source charged=" + source.canLaunch()
+                + ", buffer=" + source.power.graph.getBatteryStored() + ", efficiency=" + source.efficiency
+                + ", progress=" + source.progress
+                + ", player alive=" + !Vars.player.dead() + ", source visible="
+                + (UpstreamNativeInspectMenu.visibleBuilding(tile) == source));
+        }
+        var flight = UpstreamAcceleratorFlight.start(launch);
+        if (flight == null || flight.cargo.get(Items.coal) != 7 || source.items.total() != 0
+                || UpstreamAcceleratorFlight.start(launch) != null) {
+            throw new AssertionError("A confirmed launch must spend its stock costs exactly once");
+        }
+        int arrival = (int)(source.launchDuration() - 6f);
+        for (int tick = 1; tick <= arrival; tick++) {
+            session.stepSimulation(0f, 0f);
+            if (flight.tick() != (tick == arrival) || Vars.state.rules.sector != origin) {
+                throw new AssertionError("Accelerator transferred early or missed the stock transition tick");
+            }
+        }
+        return flight;
+    }
+
+    private static void verifyAcceleratorLanding(UpstreamSinglePlayerSession session, AcceleratorBuild accelerator,
+                                                 Sector sector, ItemSeq cargo) throws IOException {
+        var file = session.landAccelerator(accelerator, sector, cargo);
+        var core = Vars.state.rules.defaultTeam.core();
+        if (Vars.state.rules.sector != sector || sector.info.origin != sector || sector.info.destination != sector
+                || core == null || core.block != Blocks.coreNucleus || core.items.get(Items.coal) != 7
+                || !SaveIO.isSaveValid(file) || SaveIO.getMeta(file).rules.sector != sector) {
+            throw new AssertionError("Accelerator landing did not preserve stock loadout, cargo and sector metadata");
         }
     }
 }

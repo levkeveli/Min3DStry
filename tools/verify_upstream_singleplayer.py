@@ -54,8 +54,10 @@ def resolve_sd_save_path(log_path: Path) -> Path:
     return log_path.parent.parent / "sdmc" / "3ds" / "min3dstry" / "singleplayer-save.msav"
 
 
-def stage_direct_startup(sd: Path) -> None:
+def stage_direct_startup(sd: Path, *, legacy_controls: bool = False) -> None:
     """Select direct offline launch in an isolated virtual SD fixture."""
+    if legacy_controls:
+        az.stage_legacy_controls(sd)
     startup = sd / "3ds/min3dstry/startup.txt"
     startup.parent.mkdir(parents=True, exist_ok=True)
     startup.write_text("direct\n", encoding="ascii")
@@ -312,6 +314,8 @@ def run_singleplayer_model(
     sd_save = resolve_sd_save_path(log_path)
     startup = sd_save.with_name("startup.txt")
     original_startup = startup.read_bytes() if startup.is_file() else None
+    legacy = startup.with_name("legacy-view.txt")
+    had_legacy = legacy.exists()
     if sd_save.exists():
         sd_save.unlink()
 
@@ -319,8 +323,7 @@ def run_singleplayer_model(
     write_singleplayer_ctm(ctm_path, model, verify_database)
 
     try:
-        startup.parent.mkdir(parents=True, exist_ok=True)
-        startup.write_text("direct\n", encoding="utf-8")
+        stage_direct_startup(sd_save.parents[2], legacy_controls=True)
         # Boot 1: full offline Ground Zero vertical slice via CTM replay.
         proc, rpc = _launch_azahar(model, rom_path, azahar_bin, config_path, log_path, ctm_path)
         try:
@@ -447,6 +450,8 @@ def run_singleplayer_model(
             },
         }
     finally:
+        if not had_legacy:
+            legacy.unlink(missing_ok=True)
         if original_startup is None:
             startup.unlink(missing_ok=True)
         else:

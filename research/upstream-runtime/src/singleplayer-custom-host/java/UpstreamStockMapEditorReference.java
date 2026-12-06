@@ -164,6 +164,10 @@ public final class UpstreamStockMapEditorReference {
         camera.restoreZoom(0.5f);
         camera.followPlayer(15 * Vars.tilesize, 16 * Vars.tilesize);
         var before = camera.snapshot();
+        if (before.touchTile(280, LinkedWorldCamera.BOTTOM_TOP - 1, editor.width(), editor.height()) != null
+            || before.touchTile(280, LinkedWorldCamera.BOTTOM_TOP, editor.width(), editor.height()) == null) {
+            throw new AssertionError("Only the canvas side of the editor header boundary picks a tile");
+        }
         var overview = UpstreamLinkedMap.editorOverview();
         overview.open(15 * Vars.tilesize, 16 * Vars.tilesize);
 

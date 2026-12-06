@@ -12,20 +12,29 @@ their legacy packed input adapters while the new screen and camera routing
 is being implemented. The raw binding exposes the physical button masks,
 separate analog axes, and stylus position on press, drag and release.
 
-The linked-world rendering path can be enabled for verification with
-`/3ds/min3dstry/native-view.txt` on the SD card. The 1× baseline is 20 by 12 tiles,
+The unified playable build opens the linked layout on a fresh SD card.
+The standalone verification harness can opt into the linked layout with
+`/3ds/min3dstry/native-view.txt`. Replays of the legacy controls explicitly
+stage `/3ds/min3dstry/legacy-view.txt` on their virtual SD card.
+The 1× baseline is 20 by 12 tiles,
 retaining the former top-screen scale of 20 pixels per tile. 0.25× spans 80 by
 48 tiles at that same camera centre. Citro2D/Citro3D draw both views from that
 projection at their native viewport sizes.
 The renderer submits bounded Citro2D batches inside a linked frame so both
 views can finish low-zoom terrain drawing before display.
 SELECT+L/R and the bottom zoom
-buttons use one settings-backed magnification. The opt-in covers following
+buttons use one settings-backed magnification. The linked layout supports following
 the player, entering Free camera with the C-stick, restoring Follow, and
 moving the world cursor with the D-pad or a viewport tap, offline and on a
 stock Java server. The cursor
-uses the previous drawn snapshot so it can pick one tile at 0.25×. Existing
-panels still use their legacy layout during this change.
+uses the previous drawn snapshot so it can pick one tile at 0.25×. The
+screen input router handles Follow and zoom hit regions before world-tile
+picking. The lower world pass shares the frame's Citro2D budget because
+flushing a scene does not reset the geometry buffer.
+An earlier revision passed the offline and stock Java New 3DS Azahar
+replays. Exact-revision emulator and physical performance evidence is
+tracked in [the linked-camera PR](https://github.com/levkeveli/Min3DStry/pull/906).
+Existing panels still use their legacy layout during this change.
 SELECT opens a separate map in the bottom viewport. L/R and SELECT+L/R
 zoom that map independently. D-pad or stylus selects its location, and
 View centres the linked camera at that location in Free mode.
@@ -45,10 +54,10 @@ validation before it adds plans. Line geometry uses v160.8 Placement helpers;
 the native route passes the selected block into the original A* pathfinder.
 
 Plan Queue pages the controlled unit's real pending plans and operates on
-their identities. Cancel last affects only plans from the last stroke that
-remain pending. Cancel all requires confirmation. Builder pause stops the
-stock builder and its active-plan snapshots while the gameplay session
-continues. Rebuild area reads the team's recorded destroyed buildings and
+their identities. Cancel last affects pending plans from the last confirmed
+World stroke, including Rebuild. Cancel all requires confirmation. While a
+builder is paused, snapshots still carry its pending queue and send a false
+building flag so the stock server keeps the plans and stops construction. The stock server fixture in tools/verify_stock_paused_queue.py checks the same queue before pause, during pause, and after resume. Rebuild area reads the team's recorded destroyed buildings and
 preserves their block, rotation and configuration.
 
 START opens the native bottom session panel. Offline play pauses only when
@@ -64,7 +73,7 @@ aims independently of Circle Pad movement, L boosts supported units, and R
 fires. Pilot also captures a valid world contact and aims through the drawn
 bottom projection until release. UI touches and changes of context keep that
 contact from firing. Stock multiplayer snapshots carry pointer, fire and
-boost state.
+boost state. See the [New 3DS Pilot replay](ui/native-pilot-evidence.md).
 
 Camera is reachable from the second World Tools page by touch or button.
 It shows the active magnification and follow mode, offers both zoom steps,
