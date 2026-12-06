@@ -1955,22 +1955,20 @@ void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count) {
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
                                       int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page, int32_t copy_allowed) {
     if (!linked_pane()) return;
-    static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
-        "Place area", "Remove area", "Rebuild area", "Plan queue"};
+    static const char *const tool_labels[] = {"Inspect", "Place last", "Remove", "Copy area",
+        "Command", "Pilot", "Camera", "Plan queue"};
+    static const char *const extra_labels[] = {"Place line", "Diagonal route", "Place area", "Schematics",
+        "Rebuild area", "Inspect here"};
     if (tools) {
-        catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
-        if (second_page) {
-            linked_cell(0, 52, 160, 40, "Pilot", focus == 0, true);
-            linked_cell(160, 52, 160, 40, "Camera", focus == 1, true);
-            linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
-            linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
-            linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
-            linked_cell(160, 132, 160, 40, "Inspect here", focus == 5, true);
-        } else {
-            for (int i = 0; i < 8; i++) {
-                bool available = i == 0 || i >= 5 || has_recipe;
-                linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
-            }
+        const char *heading = "World Tools";
+        if (!has_recipe && (second_page ? focus < 3 : focus == 1)) heading = "Choose a recipe in Build";
+        if (!second_page && focus == 3 && !copy_allowed) heading = "Copy disabled by game rules";
+        catalog_label(heading, 160, 32, 0.45f, 294, C2D_Color32(233, 236, 238, 255));
+        const char *const *labels = second_page ? extra_labels : tool_labels;
+        for (int i = 0; i < (second_page ? 6 : 8); i++) {
+            bool available = (has_recipe || !(second_page ? i < 3 : i == 1))
+                && (copy_allowed || second_page || i != 3);
+            linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, labels[i], i == focus, available);
         }
         linked_cell(0, 216, 320, 24, second_page ? "Previous tools" : "More tools", false, true);
         return;
@@ -2148,6 +2146,22 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
         linked_cell(8, 27, 304, 24, heading, false, true);
     }
     linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+}
+
+void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
+                                  int32_t previous, int32_t next, int32_t tree, int32_t switchable,
+                                  int32_t research) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, tree && switchable ? 208 : 304, 24, title, false, true);
+    if (tree && switchable) linked_cell(216, 27, 96, 24, "X Tree", false, true);
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + i * 26, 304, 24, rows, i == selected, true);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 56, 24, "Previous", false, previous);
+    linked_cell(56, 216, 96, 24, "Back", false, true);
+    linked_cell(152, 216, 112, 24, tree ? "Y Database" : "A Research", false, tree || research);
+    linked_cell(264, 216, 56, 24, "Next", false, next);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
