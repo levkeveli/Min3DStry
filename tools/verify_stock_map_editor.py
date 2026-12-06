@@ -36,10 +36,23 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         directory = Path(temp)
         shutil.copyfile(args.map, directory / "original.msav")
         shutil.copyfile(exported, directory / "edited.msav")
+        if args.native_waves:
+            shutil.copyfile(exported.parents[1] / "waves-clipboard.json", directory / "waves-clipboard.json")
         author = " + '3'" if args.native_ui else ""
         width_delta = 10 if args.native_resize else 0
         edited_x = x + 3 if args.native_resize else x
         new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
+        check_waves = """
+            const checkGroups = groups => {
+                if (groups.size !== 1) throw 'Expected one edited group';
+                const group = groups.first();
+                if (String(group.type.name) !== 'dagger' || group.begin !== 2
+                    || group.spacing !== 2 || group.unitAmount !== 4)
+                    throw 'Unexpected imported and edited stock wave group';
+            };
+            checkGroups(edited.rules().spawns);
+            checkGroups(Vars.maps.readWaves(Fi.get('waves-clipboard.json').readString('UTF-8')));
+        """ if args.native_waves else ""
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -83,6 +96,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             if (floorAt({edited_x}, {y}) !== '{replacement}')
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
+            {check_waves}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -180,6 +194,19 @@ def replay(args, model, azahar, config, log):
                          244: (160, 208), 260: (160, 112), 272: (160, 208)})
             circle = {second: (115, 0) for second in range(186, 191)}
             delay += 92
+        if args.native_waves:
+            # A stock clipboard group with settings distinct from Glacier's stock default groups.
+            (root / "waves-clipboard.json").write_text(
+                '[{"type":"dagger","spacing":2,"amount":4}]', encoding="utf-8")
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({160: 1 << 4, 215: sp.KEY_B, 229: 1 << 4, 243: sp.KEY_X,
+                            250: sp.KEY_B, 257: 1 << 4, 278: sp.KEY_B, 292: sp.KEY_B, 307: sp.KEY_A})
+            taps.update({146: (160, 188), 153: (160, 112), 167: (160, 112), 174: (240, 125),
+                         181: (160, 138), 188: (160, 86), 195: (138, 224), 202: (80, 80),
+                         208: (260, 224), 222: (160, 112), 236: (160, 86), 264: (160, 138),
+                         271: (240, 125), 285: (160, 58), 300: (160, 190), 316: (160, 112),
+                         328: (160, 190)})
+            delay += 146
         write_movie(movie, model, seconds=196 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -261,11 +288,29 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
+                if args.native_waves:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=27", 28)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 125)
+                    graph = output / "wave-graph.png"
+                    capture(rpc, graph, (49, 271), 6)
+                    plot = [(x, y) for y in range(300, 390, 2) for x in range(54, 346, 2)]
+                    colors = sp.az.inspect_png(graph.read_bytes(), plot)["samples"]
+                    peaks = {x for (x, y), color in colors.items() if color == (250, 213, 107) and y < 335}
+                    if len(peaks) < 8:
+                        raise AssertionError("Imported wave groups did not draw visible peaks")
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
             if args.native_ui:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 35)
+        except (AssertionError, RuntimeError, TimeoutError):
+            if emulator.poll() is None:
+                try:
+                    (output / "editor-failure.png").write_bytes(rpc.screenshot(res_scale=1))
+                except (OSError, RuntimeError, TimeoutError):
+                    pass
+            raise
         finally:
             rpc.close()
             sp._stop_proc(emulator, azahar)
@@ -311,15 +356,18 @@ def main():
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
+    parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
         parser.error("--native-playtest uses a separate editor replay")
+    if args.native_waves and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest):
+        parser.error("--native-waves uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize or args.native_playtest:
+    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves:
         args.native_ui = True
     if args.native_ui and args.native_picker:
         parser.error("Choose either the editor canvas replay or --native-picker")
