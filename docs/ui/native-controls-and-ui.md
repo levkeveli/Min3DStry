@@ -252,6 +252,16 @@ sector, and stock v160.8 reopened the rebuilt world.
 
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 
+From the title, open Custom Game under Play to list stock maps, SD maps and
+compatible saves on the lower screen. Open a map with A or a tap, choose a mode
+permitted by the stock map's spawn and team rules, then select Play. B or Back
+from mode selection restores focus to the chosen map. A map that cannot be
+loaded or has no eligible modes shows the stock invalid-map notice.
+The [New 3DS replay](evidence/native-custom-game/readback.txt) exercised Caldera,
+returned to its focused map entry, and reopened the Sandbox save. Stock PC
+v160.8 confirmed infinite resources and the original non-campaign map.
+Use `tools/verify_upstream_custom_game.py --native-ui` with the ROM and stock server JAR.
+
 A fresh SD card without stored preferences stays free of empty settings files.
 Stored preferences use the stock Arc settings format and backup handling.
 [Fresh SD replay and stock readback](evidence/native-default-startup/fresh-settings.txt).
