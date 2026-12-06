@@ -385,9 +385,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedConstructionResources(Address.ofData(resources), count);
     }
 
-    void linkedStatusTab(java.util.List<String> rows, int page, int pages, float zoom) {
+    void linkedStatusTab(java.util.List<String> rows, int page, int pages, int selected, float zoom) {
         byte[] labels = text(String.join("\0", rows));
-        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, zoom);
+        NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, selected, zoom);
     }
 
     void linkedAlert(String label, boolean showText) {
@@ -628,7 +628,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         static native void linkedConstructionResources(Address values, int count);
 
         @Import(name = "m3ds_terrain_linked_status_tab")
-        static native void linkedStatusTab(Address rows, int count, int page, int pages, float zoom);
+        static native void linkedStatusTab(Address rows, int count, int page, int pages, int selected, float zoom);
 
         @Import(name = "m3ds_terrain_linked_alert")
         static native void linkedAlert(Address message, int showText);
