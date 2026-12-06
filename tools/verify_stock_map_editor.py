@@ -38,6 +38,8 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         shutil.copyfile(exported, directory / "edited.msav")
         if args.native_waves:
             shutil.copyfile(exported.parents[1] / "waves-clipboard.json", directory / "waves-clipboard.json")
+        if args.native_rule_clipboard:
+            shutil.copyfile(exported.parents[1] / "rules-clipboard.json", directory / "rules-clipboard.json")
         author = " + '3'" if args.native_ui else ""
         width_delta = 10 if args.native_resize else 0
         edited_x = x + 3 if args.native_resize else x
@@ -53,6 +55,43 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             checkGroups(edited.rules().spawns);
             checkGroups(Vars.maps.readWaves(Fi.get('waves-clipboard.json').readString('UTF-8')));
         """ if args.native_waves else ""
+        check_music = """
+            if (rules.ambientMusic.size !== 1 || String(rules.ambientMusic.first().name) !== 'game2'
+                || rules.darkMusic.size !== 1 || String(rules.darkMusic.first().name) !== 'game3')
+                throw 'Stock readback missed the two authored music lists';
+        """ if args.native_rule_music else ""
+        check_environment = """
+            const Attribute = Packages.mindustry.world.meta.Attribute;
+            if (String(rules.planet.name) !== 'sun' || rules.env !== Vars.defaultEnv
+                || rules.attributes.get(Attribute.heat) !== 0 || rules.lighting || !rules.onlyDepositCore)
+                throw 'Stock readback missed the Erekir rules or the unrestricted environment reset';
+        """ if args.native_rule_search else ""
+        check_rules = """
+            const rules = edited.rules();
+            if (rules.fog === initialFog || String(rules.waveTeam.name) !== 'malis')
+                throw 'Unexpected authored fog or enemy team';
+            if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups)
+                throw 'Editing fog and teams changed stock wave groups';
+        """ + check_music + check_environment if args.native_rules else ""
+        initial_rules = """
+            const initialFog = original.rules().fog;
+            const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
+        """ if args.native_rules else ""
+        if args.native_rule_clipboard:
+            initial_rules += """
+                const JsonIO = Packages.mindustry.io.JsonIO;
+                const originalObjectives = String(JsonIO.write(original.rules().objectives));
+            """
+            check_rules = """
+                const rules = edited.rules();
+                const copied = JsonIO.read(Packages.mindustry.game.Rules,
+                    Fi.get('rules-clipboard.json').readString('UTF-8'));
+                if (!rules.attackMode || rules.unitCap !== 321 || !copied.attackMode || copied.unitCap !== 321)
+                    throw 'Stock editor did not read the imported and exported rules';
+                if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups || copied.spawns.size !== 0
+                    || String(JsonIO.write(rules.objectives)) !== originalObjectives)
+                    throw 'Rules clipboard changed the destination waves or objectives';
+            """
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -81,6 +120,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             }};
             const floorAt = (x, y) => String(Vars.world.tile(x, y).floor().name);
             const original = load('original.msav');
+            {initial_rules}
             if (String(Vars.world.tile({x},{y}).floor().name) !== '{original}')
                 throw 'Unexpected original floor';
             {line_before}
@@ -97,6 +137,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
             {check_waves}
+            {check_rules}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -207,6 +248,52 @@ def replay(args, model, azahar, config, log):
                          271: (240, 125), 285: (160, 58), 300: (160, 190), 316: (160, 112),
                          328: (160, 190)})
             delay += 146
+        if args.native_rules:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 153: sp.KEY_A, 174: sp.KEY_B, 181: 1 << 4,
+                            188: sp.KEY_A, 209: sp.KEY_B, 216: 1 << 5, 230: sp.KEY_B,
+                            237: sp.KEY_B, 251: sp.KEY_A})
+            taps.update({160: (160, 190), 167: (160, 58), 195: (160, 86), 202: (160, 138),
+                         223: (160, 58), 244: (160, 190), 260: (160, 112), 272: (160, 190)})
+            delay += 90
+            if args.native_rule_clipboard:
+                (root / "rules-clipboard.json").write_text('{"attackMode":true,"unitCap":321}', encoding="utf-8")
+                for moment in (174, 181, 188, 209, 216, 230, 237, 251):
+                    del buttons[moment]
+                for moment in (160, 167, 195, 202, 223, 244, 260, 272):
+                    del taps[moment]
+                buttons.update({160: sp.KEY_RIGHT, 212: sp.KEY_B, 219: sp.KEY_B, 226: 1 << 5,
+                                233: sp.KEY_A, 240: sp.KEY_B, 247: sp.KEY_B, 261: sp.KEY_A})
+                taps.update({167: (160, 112), 174: (160, 58), 182: (240, 130),
+                             190: (160, 86), 198: (240, 130), 205: (160, 112),
+                             254: (160, 190), 270: (160, 112), 282: (160, 190)})
+                delay += 12
+            if args.native_rule_search:
+                for moment in (174, 181, 188, 209, 216, 230, 237, 251):
+                    del buttons[moment]
+                for moment in (160, 167, 195, 202, 223, 244, 260, 272):
+                    del taps[moment]
+                buttons.update({160: sp.KEY_RIGHT, 219: sp.KEY_A, 226: sp.KEY_A, 233: sp.KEY_A,
+                                240: sp.KEY_UP, 247: sp.KEY_A, 254: sp.KEY_B, 261: sp.KEY_B,
+                                268: 1 << 5, 275: sp.KEY_A, 282: sp.KEY_B, 289: sp.KEY_B, 303: sp.KEY_A})
+                taps.update({167: (160, 86), 174: (160, 58), 180: (304, 116), 184: (272, 152),
+                             188: (16, 152), 192: (176, 190), 196: (80, 116), 200: (144, 116),
+                             205: (260, 224), 212: (160, 86), 296: (160, 190), 310: (160, 112),
+                             321: (160, 190)})
+                delay += 50
+            if args.native_rule_music:
+                for moment in (230, 237, 251):
+                    del buttons[moment]
+                for moment in (223, 244, 260, 272):
+                    del taps[moment]
+                buttons.update({230: sp.KEY_RIGHT, 237: sp.KEY_RIGHT, 307: sp.KEY_B, 321: sp.KEY_B,
+                                328: sp.KEY_B, 342: sp.KEY_A})
+                taps.update({223: (160, 190), 244: (160, 112), 248: (144, 152), 252: (16, 152),
+                             256: (208, 190), 260: (80, 116), 264: (48, 80), 269: (260, 224),
+                             275: (160, 138), 279: (144, 152), 283: (16, 152), 287: (208, 190),
+                             291: (80, 116), 295: (80, 80), 300: (260, 224), 314: (160, 58),
+                             335: (160, 190), 351: (160, 112), 363: (160, 190)})
+                delay += 92
         write_movie(movie, model, seconds=196 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -299,6 +386,19 @@ def replay(args, model, azahar, config, log):
                     if len(peaks) < 8:
                         raise AssertionError("Imported wave groups did not draw visible peaks")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
+                if args.native_rules:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
+                    capture(rpc, output / "map-rules.png", (49, 271), 6)
+                    if args.native_rule_music:
+                        capture_editor_keyboard(rpc, output / "map-music-keyboard.png", 110)
+                    if args.native_rule_search:
+                        capture_editor_keyboard(rpc, output / "map-rule-search-keyboard.png", 45)
+                    if args.native_rule_clipboard:
+                        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULE_CLIPBOARD action=export", 75)
+                        capture(rpc, output / "map-rules-clipboard.png", (49, 271), 6)
+                    team = r"\w+" if args.native_rule_clipboard else "malis"
+                    sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam={team}",
+                                     125 if args.native_rule_search else 100)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -357,17 +457,26 @@ def main():
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
+    parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
+    rule_mode = parser.add_mutually_exclusive_group()
+    rule_mode.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
+    rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
+    rule_mode.add_argument("--native-rule-clipboard", action="store_true", help="Import and export stock rules JSON")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_rule_music or args.native_rule_search or args.native_rule_clipboard:
+        args.native_rules = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
         parser.error("--native-playtest uses a separate editor replay")
     if args.native_waves and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest):
         parser.error("--native-waves uses a separate editor replay")
+    if args.native_rules and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_waves):
+        parser.error("--native-rules uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves:
+    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves or args.native_rules:
         args.native_ui = True
     if args.native_ui and args.native_picker:
         parser.error("Choose either the editor canvas replay or --native-picker")

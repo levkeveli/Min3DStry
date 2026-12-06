@@ -1,14 +1,21 @@
 import arc.files.Fi;
+import arc.struct.Seq;
 import java.nio.file.Files;
 import java.util.List;
 import mindustry.Vars;
+import mindustry.audio.MusicContainer;
 import mindustry.content.Blocks;
+import mindustry.content.Planets;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
+import mindustry.game.MapObjectives.TimerObjective;
+import mindustry.game.Rules;
 import mindustry.game.Team;
+import mindustry.io.JsonIO;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.world.meta.Attribute;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -46,6 +53,10 @@ public final class UpstreamStockMapEditorReference {
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
             verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyWaveEditing(editor);
+            verifyRuleEditing(editor);
+            verifyRuleMusic(editor);
+            verifyRuleSearch(editor);
+            verifyRuleClipboard(editor, exported.sibling("rules-clipboard.json"));
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -54,8 +65,16 @@ public final class UpstreamStockMapEditorReference {
             }
             var waveRules = readback.rules();
             if (waveRules.spawns.size != 2 || waveRules.spawns.first().begin != 2 || waveRules.spawns.first().spacing != 2
-                || waveRules.spawns.first().team != Team.derelict || !waveRules.waves || !waveRules.lighting) {
-                throw new AssertionError("Stock map readback must preserve edited wave rules");
+                || waveRules.spawns.first().team != Team.derelict || !waveRules.waves || !waveRules.lighting
+                || !waveRules.fog || waveRules.waveTeam != Team.malis) {
+                throw new AssertionError("Stock map readback must preserve fog, teams and edited wave rules");
+            }
+            if (!waveRules.ambientMusic.first().name.equals("game2") || waveRules.darkMusic != null) {
+                throw new AssertionError("Stock map readback must preserve the custom and default music lists");
+            }
+            if (waveRules.planet != Planets.sun || waveRules.env != Vars.defaultEnv
+                || waveRules.attributes.get(Attribute.heat) != 0f) {
+                throw new AssertionError("Stock map readback must preserve the unrestricted environment");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -463,6 +482,175 @@ public final class UpstreamStockMapEditorReference {
         form.input(0, touch(240, 125));
         if (!editor.tags.get("rules").equals(saved)) throw new AssertionError("Back must preserve applied waves");
         System.out.println("UPSTREAM_NATIVE_EDITOR_WAVES unit=stock duplicate=ok begin=3 interval=2 rules=preserved");
+    }
+
+    private static void verifyRuleEditing(Arm11MapEditor editor) {
+        String initial = editor.tags.get("rules");
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 86));
+        form.input(1 << 4, -1);
+        form.input(1, -1);
+        form.input(0, touch(160, 190));
+        form.input(0, touch(160, 58));
+        form.input(2, -1);
+        if (!initial.equals(editor.tags.get("rules")) || Vars.state.rules.fog) {
+            throw new AssertionError("Rule edits must stay staged");
+        }
+        form.input(2, -1);
+        form.input(0, touch(240, 125));
+        if (!initial.equals(editor.tags.get("rules")) || Vars.state.rules.fog) {
+            throw new AssertionError("Discard preserves the current map rules");
+        }
+        form.input(0, touch(160, 58));
+        form.input(0, touch(160, 190));
+        form.input(1, -1);
+        form.input(2, -1);
+        form.input(1 << 4, -1);
+        form.input(1, -1);
+        form.input(0, touch(160, 86));
+        form.input(0, touch(160, 138));
+        form.input(2, -1);
+        form.input(1 << 5, -1);
+        form.input(0, touch(160, 58));
+        if (!Vars.state.rules.fog || Vars.state.rules.spawns.size != 2 || !Vars.state.rules.lighting
+            || Vars.state.rules.waveTeam != Team.malis) {
+            throw new AssertionError("Apply preserves previously authored behavior");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RULES fog=applied waveTeam=malis cancel=preserved waves=preserved");
+    }
+
+    private static void verifyRuleMusic(Arm11MapEditor editor) {
+        var original = Vars.state.rules;
+        original.ambientMusic = Seq.with(new MusicContainer("game1"));
+        original.darkMusic = Seq.with(new MusicContainer("game3"));
+        String initial = JsonIO.write(original);
+        editor.tags.put("rules", initial);
+        var rules = new UpstreamNativeEditorRules(editor, () -> {});
+        if (!rules.show()) throw new AssertionError("Open stock music rules");
+        rules.input(0, touch(160, 190)); // Environment.
+        rules.input(1 << 4, -1);
+        rules.input(1 << 4, -1);
+        rules.input(0, touch(160, 112)); // Ambient music.
+        rules.input(0, touch(138, 224)); // Replace the final digit.
+        rules.input(0, touch(48, 80));
+        rules.input(0, touch(260, 224));
+        rules.input(0, touch(160, 138)); // Dark music.
+        for (int i = 0; i < "game3".length(); i++) rules.input(0, touch(138, 224));
+        rules.input(0, touch(260, 224));
+        if (!editor.tags.get("rules").equals(initial)) throw new AssertionError("Music changes must stay staged");
+        rules.input(2, -1);
+        rules.input(0, touch(160, 58)); // Apply rules.
+        var edited = Vars.state.rules;
+        if (!edited.ambientMusic.first().name.equals("game2") || edited.darkMusic != null) {
+            throw new AssertionError("Apply must store the chosen track and the cleared dark list");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RULES_MUSIC ambient=stock dark=default staged=ok");
+    }
+
+    private static void verifyRuleSearch(Arm11MapEditor editor) {
+        var original = Vars.state.rules;
+        original.planet = Planets.erekir;
+        original.env = Planets.erekir.defaultEnv;
+        original.attributes.set(Attribute.heat, 0.25f);
+        String untouchedTeams = JsonIO.write(original.teams);
+        String initial = JsonIO.write(original);
+        editor.tags.put("rules", initial);
+        var rules = new UpstreamNativeEditorRules(editor, () -> {});
+        if (!rules.show()) throw new AssertionError("Open stock environment rules");
+        rules.input(1 << 4, -1); // Next page.
+        rules.input(0, touch(160, 86)); // Search rules.
+        rules.input(0, touch(160, 58)); // Search field.
+        rules.input(0, touch(304, 116)); // p
+        rules.input(0, touch(272, 152)); // l
+        rules.input(0, touch(16, 152)); // a
+        rules.input(0, touch(176, 190)); // n
+        rules.input(0, touch(80, 116)); // e
+        rules.input(0, touch(144, 116)); // t
+        rules.input(0, touch(260, 224));
+        rules.input(0, touch(160, 86)); // Planet / Environment result.
+        rules.input(1, -1); // Open the focused field.
+        rules.input(1 << 6, -1); // Wrap to No planet restrictions.
+        rules.input(1, -1);
+        rules.input(2, -1); // Return to the search results.
+        rules.input(2, -1); // Return to the rules index.
+        if (Vars.state.rules != original || !editor.tags.get("rules").equals(initial)) {
+            throw new AssertionError("Search and planet selection must stay staged");
+        }
+        rules.input(1 << 5, -1); // First page.
+        rules.input(0, touch(160, 58)); // Apply.
+        var edited = Vars.state.rules;
+        if (edited.planet != Planets.sun || edited.env != Vars.defaultEnv || edited.attributes.get(Attribute.heat) != 0f
+            || !JsonIO.write(edited.teams).equals(untouchedTeams)) {
+            throw new AssertionError("The stock reset must clear attributes and environment flags without changing teams");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RULE_SEARCH route=stock reset=unrestricted teams=preserved");
+    }
+
+    private static void verifyRuleClipboard(Arm11MapEditor editor, Fi clipboard) {
+        var original = Vars.state.rules;
+        var seeded = original.copy();
+        seeded.objectives.all.add(new TimerObjective());
+        String initial = JsonIO.write(seeded);
+        String originalTag = editor.tags.get("rules");
+        Vars.state.rules = seeded;
+        editor.tags.put("rules", initial);
+        try {
+            int[] changes = {0};
+            var menu = new UpstreamNativeEditorRules(editor, () -> changes[0]++, clipboard);
+            if (!menu.show()) throw new AssertionError("Open rules clipboard from real map");
+            menu.input(1 << 4, -1);
+            menu.input(0, touch(160, 112)); // Import, export and reset.
+            menu.input(0, touch(160, 86)); // Export rules JSON.
+            var copied = JsonIO.read(Rules.class, clipboard.readString("UTF-8"));
+            if (!copied.spawns.isEmpty() || copied.objectives.all.size != 1 || !copied.fog
+                || !initial.equals(JsonIO.write(seeded))) {
+                throw new AssertionError("Stock clipboard export excludes waves without mutating the authored map");
+            }
+
+            clipboard.writeString("[]", false, "UTF-8");
+            menu.input(0, touch(160, 86)); // Prompt before replacing the SD file.
+            menu.input(2, -1);
+            if (!"[]".equals(clipboard.readString("UTF-8"))) {
+                throw new AssertionError("Cancel must keep the existing clipboard");
+            }
+            menu.input(0, touch(160, 58)); // Import invalid rules data.
+            var incoming = new Rules();
+            incoming.attackMode = true;
+            clipboard.writeString(JsonIO.write(incoming), false, "UTF-8");
+            menu.input(0, touch(160, 58)); // Import stock rules from SD.
+            menu.input(0, touch(240, 130)); // Confirm replacement of the draft.
+            menu.input(0, touch(160, 112)); // Reset.
+            menu.input(2, -1); // Cancel reset.
+            if (changes[0] != 0 || Vars.state.rules != seeded || !initial.equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Clipboard changes must remain staged until Apply");
+            }
+            menu.input(2, -1);
+            menu.input(1 << 5, -1);
+            menu.input(1, -1);
+            var imported = JsonIO.read(Rules.class, editor.tags.get("rules"));
+            if (changes[0] != 1 || !imported.attackMode || imported.fog
+                || !JsonIO.write(imported.spawns).equals(JsonIO.write(seeded.spawns))
+                || !JsonIO.write(imported.objectives).equals(JsonIO.write(seeded.objectives))) {
+                throw new AssertionError("Apply imports stock settings while retaining this map's waves and objectives");
+            }
+
+            if (!menu.show()) throw new AssertionError("Reopen imported rules");
+            menu.input(1 << 4, -1);
+            menu.input(0, touch(160, 112));
+            menu.input(0, touch(160, 112));
+            menu.input(0, touch(240, 130));
+            menu.input(2, -1);
+            menu.input(1 << 5, -1);
+            menu.input(1, -1);
+            if (changes[0] != 2 || !JsonIO.write(new Rules()).equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Confirmed reset restores the stock editor defaults");
+            }
+            System.out.println("UPSTREAM_NATIVE_EDITOR_RULE_CLIPBOARD export=stock import=stock waves=preserved objectives=preserved reset=stock");
+        } finally {
+            Vars.state.rules = original;
+            editor.tags.put("rules", originalTag);
+        }
     }
 
     private static int touch(int x, int y) {

@@ -45,6 +45,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
 | Map metadata → Map waves | Edit and apply stock enemy spawn groups |
+| Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -94,6 +95,77 @@ from both exports, with four Dagger units every other wave. Use
 `--native-waves` to reproduce.
 
 ![Stock Dagger spawn counts in the editor wave graph](evidence/native-editor-tools/wave-graph.png)
+
+Map rules opens the stock settings in sections. A or a touch toggles a
+switch or opens a numeric field in the shared keyboard. Disabled rules
+follow the prerequisites shown by the stock rules dialog. Apply rules
+updates the map. Back asks before discarding a changed draft. Building and
+Units include stock content lists and whitelist switches. Building also
+edits the starting items. Teams includes player and enemy team selection
+and per-team settings. Environment includes weather, ambient light,
+planet rules, map bounds, and the stock ambient and dark music lists.
+Enter comma-separated track names, or clear a list to restore its default
+music. Apply rules saves the music lists with the other map rules.
+Use Search rules to find settings by name across the rules sections and
+team overrides. A matching result focuses its original editable row.
+No planet restrictions resets the environment flags and attributes to
+the stock unrestricted environment.
+Use `--native-rule-search` to replay that reset from the search results.
+
+Open **Import, export and reset** on the second page of Map rules to
+exchange `sd:/3ds/min3dstry/rules-clipboard.json` with the stock desktop
+rules clipboard. Export writes the stock JSON and omits wave groups.
+Import keeps the receiving map's wave groups and objectives. Reset
+restores the stock editor defaults, including empty waves and objectives.
+Import and reset update the draft after confirmation. Choose **Apply
+rules** to commit either change to the map. Export asks before replacing
+the existing SD file. Use `--native-rule-clipboard` to replay the
+import and export and reopen both outputs with stock Java.
+
+The [New 3DS clipboard replay](https://github.com/levkeveli/Min3DStry/actions/runs/47650404356)
+used revision `2334d1dfb0a2c7a60ee2ba883fc350706ed167a3` and ROM SHA-256
+`8858474F10DF9BDBD3763E259B5B8D86A260CA0C8195F042C6AD8F039C5FAD2C`.
+It imported Attack mode and unit cap 321, confirmed SD overwrite,
+canceled Reset, and exported Glacier after applying the draft. Stock
+v160.8 verified both settings in the map and clipboard, confirmed that the
+map kept its original waves and objectives, and found no waves in the
+clipboard. Map SHA-256
+`EDB0883E11753015C57DD6A73EE10A09B665CA0CBD4E1FFA1FE995BDC051249D`.
+Clipboard SHA-256
+`601D714C7BB6F40FB676DCAADCEB91AC2BED4282F25285608AD8380E2948CC03`.
+
+![The lower-screen rules clipboard confirming the SD export](evidence/native-editor-tools/map-rules-clipboard.png)
+
+The [New 3DS rule-search replay](https://github.com/levkeveli/Min3DStry/actions/runs/47520745557)
+used revision `47b5308f0a818bbb98b523b3da5e454399f09c73` and ROM SHA-256
+`0FE516D5AC66D9761E9D518050F0C6B0FD06B0EA91B55A4508AAC7B7859911C0`.
+The replay found the Planet rule by name, chose Erekir, and then selected
+No planet restrictions. Unmodified Mindustry v160.8 verified the default
+environment flags and cleared heat attribute in the export. The selected
+Erekir settings and original wave groups were preserved.
+
+![Searching stock editor rules through the lower-screen keyboard](evidence/native-editor-tools/map-rule-search-keyboard.png)
+The remaining stock selectors are tracked in
+[#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
+
+The [New 3DS rules replay](https://github.com/levkeveli/Min3DStry/actions/runs/47512110686)
+used revision `be82c1a7` and ROM SHA-256
+`80273C73651DD77376D339A0F604845A2672706FDE25E05E971192D369D5E338`.
+The replay enabled fog and set Malis as the enemy team. Unmodified
+Mindustry v160.8 reopened the edited Glacier map and verified those rules
+and the original spawn groups. Use `--native-rules` to reproduce.
+
+![Map rules open on the New 3DS bottom screen](evidence/native-editor-tools/map-rules.png)
+
+The [New 3DS map music replay](https://github.com/levkeveli/Min3DStry/actions/runs/47518516732)
+used revision `bc9af1634a851e4d974f0df5dcfc391a2f12b828` and ROM SHA-256
+`42431E18DE5FD772E3D2CAEA0124F01963B390922CF132C136F50F56B1D1093F`.
+The bottom-screen keyboard authored `game2` for ambient music and `game3`
+for dark music. Stock Mindustry v160.8 reopened the export, verified both
+lists and confirmed the original spawn groups were preserved. Use
+`--native-rule-music` to reproduce.
+
+![Bottom-screen keyboard editing the stock ambient music list](evidence/native-editor-tools/map-music-keyboard.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
