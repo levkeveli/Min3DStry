@@ -66,12 +66,20 @@ Export preserves their original file bytes and asks before replacing a
 ZIP. **Clear staged assets** removes the draft assets after confirmation.
 Apply to update the live map before export.
 
+**Individual assets** browses content, bundles, sprites, sounds and
+music separately. Choose a stock content type before importing a
+definition. The asset menu can inspect text, replace from SD, export the
+original bytes, and delete with confirmation. Sprite details show a
+scaled preview and the sprite menu can change its relative path.
+The bundle test covered import, replacement, canceling overwrite,
+exporting the replacement, and deleting after applying.
+
 The editor host reference verified a patch changing Duct speed to 7.5
 and then removed it to restore the original speed. Stock Java v160.8
 reopened the exported map, matched the original text, applied the same
 value, and restored the original setting when the patch was unloaded.
 The ZIP host test checked all six folder types, confirmed that duplicate
-entries and canceled overwrite preserve existing data, and compared the
+entries and unconfirmed overwrite preserve existing data, and compared the
 exact bytes in both archives. The stock v160.8 process reopened the
 ZIP-authored map with both the applied patch and the embedded bundle.
 

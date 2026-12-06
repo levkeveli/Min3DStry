@@ -5,6 +5,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import arc.files.Fi;
+import arc.graphics.Pixmap;
 import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -60,12 +61,90 @@ public final class UpstreamStockMapEditorReference {
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
             verifyDataPatches(editor, exported.parent().child("patch-fixture"));
             verifyAssetArchive(editor, exported.parent().child("assets-fixture"));
+            verifyIndividualAssets(editor, exported.parent().child("individual-assets"));
+            verifySpritePreview(exported.parent().child("sprite-preview.png"));
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
                 + " x=" + x + " y=" + y + " floor=" + replacement.name + " export=ok");
         } finally {
             session.shutdown();
         }
     }
+    private static void verifySpritePreview(Fi fixture) {
+        var image = new Pixmap(256, 128);
+        try {
+            for (int y = 0; y < image.height; y++) {
+                for (int x = 0; x < image.width; x++) image.set(x, y, x < 128 ? 0xc67342ff : 0x24a8ddff);
+            }
+            fixture.writePng(image);
+        } finally {
+            image.dispose();
+        }
+        var preview = UpstreamNativeEditorAssets.decodePreview(fixture);
+        try {
+            if (preview.width != 128 || preview.height != 64 || preview.pixels[0] != 0xc67342ff
+                || preview.pixels[preview.pixels.length - 1] != 0x24a8ddff) {
+                throw new AssertionError("Sprite preview must retain asset colors and aspect ratio");
+            }
+        } finally {
+            preview.dispose();
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW size=128x64 rgba=preserved");
+    }
+
+    private static void verifyIndividualAssets(Arm11MapEditor editor, Fi directory) throws Exception {
+        directory.mkdirs();
+        Fi bundle = directory.child("bundle.properties");
+        bundle.writeString("fixture=first\n", false, "UTF-8");
+        directory.child("replacement.txt").writeString("fixture=updated\n", false, "UTF-8");
+        var data = Vars.state.data;
+        var menu = new UpstreamNativeEditorAssets(() -> {}, directory);
+        menu.show();
+        menu.input(0, touch(160, 164)); // Individual assets.
+        menu.input(0, touch(160, 86)); // Bundles.
+        menu.input(0, touch(160, 58)); // Import asset.
+        menu.input(0, touch(160, 58)); // Choose .properties.
+        menu.input(0, touch(160, 58)); // Select the bundle.
+        menu.input(0, touch(160, 112)); // Open the imported asset.
+        menu.input(0, touch(160, 58)); // Inspect the original property text.
+        menu.input(2, -1);
+        menu.input(0, touch(160, 86)); // Replace asset.
+        menu.input(0, touch(160, 86)); // Choose .txt.
+        menu.input(0, touch(160, 58)); // Select replacement text.
+        menu.input(0, touch(160, 112)); // Export asset.
+        menu.input(0, touch(160, 58)); // Save as.
+        menu.input(0, touch(260, 224)); // Keep bundle.properties, prompt for overwrite.
+        menu.input(2, -1); // Cancel overwrite.
+        if (!"fixture=first\n".equals(bundle.readString("UTF-8")) || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("Pending asset changes must preserve the existing file and live data");
+        }
+        menu.input(0, touch(160, 58));
+        menu.input(0, touch(260, 224));
+        menu.input(0, touch(240, 130));
+        if (!"fixture=updated\n".equals(bundle.readString("UTF-8"))) {
+            throw new AssertionError("Export must write the staged replacement bytes after confirmation");
+        }
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(1, -1); // Apply from the top of Map assets.
+        if (data.getBundles().size != 1 || !"bundle.properties".equals(data.getBundles().first().path)
+            || !"fixture=updated\n".equals(data.getBundles().first().getCacheFileNoNull().readString("UTF-8"))) {
+            throw new AssertionError("Apply must keep the bundle path and the new bytes");
+        }
+        editor.export(directory.child("edited-bundle.msav"), "Glacier with edited bundle");
+        menu.show();
+        menu.input(0, touch(160, 164));
+        menu.input(0, touch(160, 86));
+        menu.input(0, touch(160, 112));
+        menu.input(0, touch(160, 138)); // Confirm Delete in two steps.
+        menu.input(0, touch(240, 130));
+        menu.input(2, -1);
+        menu.input(2, -1);
+        menu.input(1, -1);
+        if (!data.getAllAssets().isEmpty()) throw new AssertionError("Applied deletion must remove the original bundle");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_INDIVIDUAL_ASSET import=stock replace=stock export=exact delete=confirmed");
+    }
+
     private static void verifyAssetArchive(Arm11MapEditor editor, Fi directory) throws Exception {
         directory.mkdirs();
         String patch = "{\"name\":\"ZIP patch\",\"block\":{\"duct\":{\"speed\":7.5}}}";

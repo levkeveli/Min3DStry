@@ -2134,6 +2134,25 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
     linked_session_rows(rows, count, selected, previous, next, enabled_rows);
 }
 
+void m3ds_terrain_linked_asset_preview(int32_t id, int32_t width, int32_t height, const uint32_t *pixels) {
+#ifdef M3DS_WORLD_ATLAS
+    if (!frame_open || !linked_bottom || id <= 0 || width < 1 || width > 128 || height < 1 || height > 128) return;
+    if (!reserve_geometry(1)) return;
+    // Reserve a cache key range outside the Canvas and Logic Display ID ranges.
+    C3D_Tex *texture = upload_raster(-0x40000000 - id, 1, width, height, pixels);
+    if (!texture) return;
+    Tex3DS_SubTexture region = {
+        .width = width, .height = height, .left = 0, .top = 1,
+        .right = (float)width / texture_dimension(width), .bottom = 1 - (float)height / texture_dimension(height),
+    };
+    float fit = fminf(208.0f / width, 100.0f / height);
+    C2D_DrawImageAt((C2D_Image){texture, &region}, 160.0f - width * fit / 2, 161.0f - height * fit / 2,
+        0.4f, NULL, fit, fit);
+#else
+    (void)id; (void)width; (void)height; (void)pixels;
+#endif
+}
+
 void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
                                   int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser) {
     if (!linked_pane()) return;

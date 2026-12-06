@@ -3,19 +3,26 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 import arc.files.Fi;
+import arc.graphics.Pixmap;
 import arc.struct.Seq;
+import arc.util.Strings;
 import arc.util.serialization.Jval;
 import mindustry.Vars;
+import mindustry.ctype.ContentType;
 import mindustry.mod.DataManager;
 import mindustry.mod.DataPatcher;
 import mindustry.mod.data.DataAsset;
 import mindustry.mod.data.DataAssetType;
+import mindustry.mod.data.ContentAsset;
+import mindustry.mod.data.ImageAsset;
 import mindustry.mod.data.PatchAsset;
+import port.render.UpstreamCanvasTexture;
 
 /** Bottom-screen authoring of the pinned map's assets and data patches. */
 final class UpstreamNativeEditorAssets {
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
-    private enum Page { PATCHES, PATCH, SOURCE, WARNINGS, IMPORT, ARCHIVE }
+    private enum Page { PATCHES, PATCH, SOURCE, WARNINGS, IMPORT, ARCHIVE, TYPES, ASSETS, ASSET,
+        CONTENT_TYPES, ASSET_IMPORT, ASSET_INSPECT }
     private record Row(String label, Runnable action) {}
 
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
@@ -31,7 +38,12 @@ final class UpstreamNativeEditorAssets {
     private Runnable confirmed;
     private boolean confirmFocus;
     private int patchIndex, replacement;
+    private int assetIndex;
+    private boolean replacingAsset;
+    private ContentType contentType;
+    private DataAssetType assetType;
     private String title, notice, query, prompt;
+    private UpstreamCanvasTexture spritePreview;
 
     UpstreamNativeEditorAssets(Runnable edited) {
         this(edited, new Fi("/3ds/min3dstry"));
@@ -62,6 +74,10 @@ final class UpstreamNativeEditorAssets {
     private void show(Page next, int selected) {
         page = next;
         rows.clear();
+        if (spritePreview != null) {
+            spritePreview.dispose();
+            spritePreview = null;
+        }
         String[] headings = new String[0];
         switch (next) {
             case PATCHES -> {
@@ -83,6 +99,7 @@ final class UpstreamNativeEditorAssets {
                     });
                 }
                 row("Assets ZIP", () -> show(Page.ARCHIVE, 0));
+                row("Individual assets", () -> show(Page.TYPES, 0));
             }
             case PATCH -> {
                 PatchAsset patch = draft.get(patchIndex);
@@ -132,6 +149,63 @@ final class UpstreamNativeEditorAssets {
                     show(Page.PATCHES, 0);
                 }));
             }
+            case TYPES -> {
+                title = "Individual map assets";
+                for (DataAssetType type : DataAssetType.all) {
+                    if (type == DataAssetType.patch) continue;
+                    row(type.localized(), () -> {
+                        assetType = type;
+                        query = "";
+                        show(Page.ASSETS, 0);
+                    });
+                }
+            }
+            case ASSETS -> {
+                title = assetType.localized();
+                row("Import asset", () -> {
+                    replacingAsset = false;
+                    show(assetType == DataAssetType.content ? Page.CONTENT_TYPES : Page.ASSET_IMPORT, 0);
+                });
+                row(query.isEmpty() ? "Search assets" : "Search  " + query, () ->
+                    keyboard.request("Search assets", query, 64, false, text -> {
+                        query = text.toLowerCase(Locale.ROOT);
+                        show(Page.ASSETS, 1);
+                    }));
+                for (int i = 0; i < otherAssets.size; i++) {
+                    DataAsset asset = otherAssets.get(i);
+                    if (asset.getType() != assetType || !asset.path.toLowerCase(Locale.ROOT).contains(query)) continue;
+                    int index = i;
+                    row(asset.path, () -> {
+                        assetIndex = index;
+                        show(Page.ASSET, 0);
+                    });
+                }
+            }
+            case ASSET -> assetActions();
+            case CONTENT_TYPES -> {
+                title = "Choose content type";
+                for (ContentType type : ContentAsset.loadableContent) row(type.folderName, () -> {
+                    contentType = type;
+                    show(Page.ASSET_IMPORT, 0);
+                });
+            }
+            case ASSET_IMPORT -> {
+                title = replacingAsset ? "Replace asset" : "Import asset";
+                for (String extension : assetType.extensions) assetImportRow(extension);
+                if (assetType == DataAssetType.bundle) assetImportRow("txt");
+            }
+            case ASSET_INSPECT -> {
+                DataAsset asset = otherAssets.get(assetIndex);
+                title = "Asset details";
+                headings = describe(asset);
+                if (asset instanceof ImageAsset && asset.isCached()) {
+                    try {
+                        spritePreview = decodePreview(asset.getCacheFileNoNull());
+                    } catch (RuntimeException invalid) {
+                        notice = "Could not preview sprite";
+                    }
+                }
+            }
         }
         menu = new UpstreamNativeTitleMenu(headings, rows.stream().map(Row::label).toArray(String[]::new), selected);
     }
@@ -167,7 +241,119 @@ final class UpstreamNativeEditorAssets {
 
     private void exportPatch(PatchAsset patch) {
         files.show(root, "json", patch.name.isEmpty() ? "patch.json" : patch.name + ".json",
-            (destination, ignored) -> destination.writeString(patch.patch, false, "UTF-8"));
+            (destination, replace) -> UpstreamEditorAssetArchive.writeAsset(destination, patch, replace));
+    }
+
+    private void assetActions() {
+        DataAsset asset = otherAssets.get(assetIndex);
+        title = asset.path;
+        row("Inspect asset", () -> show(Page.ASSET_INSPECT, 0));
+        row("Replace asset", () -> {
+            replacingAsset = true;
+            if (asset instanceof ContentAsset content) contentType = content.type;
+            show(Page.ASSET_IMPORT, 0);
+        });
+        row("Export asset", () -> files.show(root, Strings.getFileExtension(asset.path),
+            Strings.getFileName(asset.path), (file, replace) -> UpstreamEditorAssetArchive.writeAsset(file, asset, replace)));
+        if (asset instanceof ImageAsset image && !image.isGenerated() && image.byteHash != null) {
+            row("Rename sprite path", () -> renameImage(image));
+        }
+        row("Delete asset", () -> ask("Delete this map asset?", () -> {
+            otherAssets.remove(assetIndex);
+            show(Page.ASSETS, 0);
+        }));
+    }
+
+    private void assetImportRow(String extension) {
+        row("Choose ." + extension, () -> files.show(root, extension, null, (file, ignored) -> stageAsset(file)));
+    }
+
+    private void stageAsset(Fi file) throws IOException {
+        String path = file.name();
+        if (replacingAsset) {
+            path = otherAssets.get(assetIndex).path;
+            if (assetType == DataAssetType.sound || assetType == DataAssetType.music) {
+                int dot = path.lastIndexOf('.');
+                if (dot > path.lastIndexOf('/')) path = path.substring(0, dot) + "." + file.extension();
+            }
+        } else if (assetType == DataAssetType.bundle && !file.extEquals("properties")) {
+            path = file.nameWithoutExtension() + ".properties";
+        }
+        DataAsset candidate = UpstreamEditorAssetArchive.readAsset(assetType, contentType, path, file.readBytes());
+        if (replacingAsset) {
+            otherAssets.set(assetIndex, candidate);
+            show(Page.ASSET, 0);
+        } else if (assetExists(assetType, candidate.path, candidate.name, null)) {
+            notice = "That asset name or path exists";
+            return;
+        } else {
+            otherAssets.add(candidate);
+            show(Page.ASSETS, 0);
+        }
+        notice = "Asset staged";
+    }
+
+    private boolean assetExists(DataAssetType type, String path, String name, DataAsset ignored) {
+        return otherAssets.contains(asset -> asset != ignored && asset.getType() == type
+            && (asset.path.equalsIgnoreCase(path) || asset.name.equalsIgnoreCase(name)));
+    }
+
+    private void renameImage(ImageAsset image) {
+        keyboard.request("Sprite path", image.path, 1000, false, entered -> {
+            String path = entered.trim();
+            if (path.isEmpty() || path.startsWith("/") || path.endsWith("/") || path.indexOf('\\') >= 0
+                || path.indexOf(':') >= 0 || !DataAsset.validPath(path)) {
+                notice = "Invalid sprite path";
+                return;
+            }
+            if (!path.toLowerCase(Locale.ROOT).endsWith(".png")) path += ".png";
+            String name = Strings.getFileNameWithoutExtension(path);
+            if (assetExists(DataAssetType.image, path, name, image)) {
+                notice = "That sprite name or path exists";
+                return;
+            }
+            if (!path.equals(image.path)) otherAssets.set(assetIndex, new ImageAsset(path, image.byteHash));
+            show(Page.ASSET, 0);
+        });
+    }
+
+    private static String[] describe(DataAsset asset) {
+        var lines = new ArrayList<String>();
+        lines.add(asset.getFullPath());
+        if (asset instanceof ContentAsset content) {
+            for (String warning : content.warnings) lines.add(warning.replace("\t", "  "));
+            for (String line : content.data.split("\n", -1)) lines.add(line.replace("\t", "  "));
+        } else {
+            Fi cached = asset.getCacheFile();
+            if (cached == null || !cached.exists()) lines.add("Missing asset data");
+            else if (asset.getType() == DataAssetType.bundle) {
+                for (String line : cached.readString("UTF-8").split("\n", -1)) lines.add(line.replace("\t", "  "));
+            } else lines.add(cached.length() + " bytes");
+        }
+        return lines.toArray(String[]::new);
+    }
+
+    static UpstreamCanvasTexture decodePreview(Fi file) {
+        var image = new Pixmap(file);
+        try {
+            int longest = Math.max(image.width, image.height);
+            if (longest <= 128) return new UpstreamCanvasTexture(image);
+            int width = Math.max(1, 128 * image.width / longest);
+            int height = Math.max(1, 128 * image.height / longest);
+            var thumbnail = new Pixmap(width, height);
+            try {
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        thumbnail.set(x, y, image.get(x * image.width / width, y * image.height / height));
+                    }
+                }
+                return new UpstreamCanvasTexture(thumbnail);
+            } finally {
+                thumbnail.dispose();
+            }
+        } finally {
+            image.dispose();
+        }
     }
 
     private void stageArchive(Fi file) throws IOException {
@@ -282,7 +468,12 @@ final class UpstreamNativeEditorAssets {
                 case PATCH -> show(Page.PATCHES, 0);
                 case IMPORT -> show(replacement < 0 ? Page.PATCHES : Page.PATCH, 0);
                 case SOURCE, WARNINGS -> show(Page.PATCH, 0);
-                case ARCHIVE -> show(Page.PATCHES, 0);
+                case ARCHIVE, TYPES -> show(Page.PATCHES, 0);
+                case ASSETS -> show(Page.TYPES, 0);
+                case ASSET, CONTENT_TYPES -> show(Page.ASSETS, 0);
+                case ASSET_IMPORT -> show(replacingAsset ? Page.ASSET
+                    : assetType == DataAssetType.content ? Page.CONTENT_TYPES : Page.ASSETS, 0);
+                case ASSET_INSPECT -> show(Page.ASSET, 0);
             }
             return;
         }
@@ -308,5 +499,6 @@ final class UpstreamNativeEditorAssets {
         }
         target.linkedSession(menu.labels(), title, notice, menu.focusOnPage(), menu.previousPage(),
             menu.nextPage(), confirmed == null ? "" : prompt, confirmFocus, menu.enabledRows());
+        if (spritePreview != null && confirmed == null) target.linkedAssetPreview(spritePreview);
     }
 }

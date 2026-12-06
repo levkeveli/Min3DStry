@@ -20,6 +20,10 @@ import mindustry.mod.data.PatchAsset;
 /** Transfers the directory layout used by the stock editor's Assets ZIP. */
 final class UpstreamEditorAssetArchive {
     record Imported(Seq<DataAsset> assets, int skipped) {}
+    @FunctionalInterface
+    private interface Writer {
+        void write(Fi destination) throws IOException;
+    }
 
     private record Entry(DataAssetType type, ContentType content, String path) {
         String name() {
@@ -46,7 +50,7 @@ final class UpstreamEditorAssetArchive {
                 var output = new ByteArrayOutputStream();
                 for (int count; (count = zip.read(buffer)) != -1;) output.write(buffer, 0, count);
                 try {
-                    imported.add(readAsset(target, output.toByteArray()));
+                    imported.add(readAsset(target.type, target.content, target.path, output.toByteArray()));
                 } catch (RuntimeException invalid) {
                     skipped++;
                 }
@@ -86,41 +90,53 @@ final class UpstreamEditorAssetArchive {
         return null;
     }
 
-    private static DataAsset readAsset(Entry entry, byte[] bytes) {
-        if (entry.type == DataAssetType.content) {
-            return new ContentAsset(entry.path, entry.content, new String(bytes, StandardCharsets.UTF_8));
+    static DataAsset readAsset(DataAssetType type, ContentType content, String path, byte[] bytes) {
+        if (type == DataAssetType.content) {
+            return new ContentAsset(path, content, new String(bytes, StandardCharsets.UTF_8));
         }
-        if (entry.type == DataAssetType.patch) {
+        if (type == DataAssetType.patch) {
             String text = new String(bytes, StandardCharsets.UTF_8);
             if (!Jval.read(text).isObject()) throw new IllegalArgumentException("Expected a patch object");
             var patch = new PatchAsset(text);
-            patch.setPath(entry.path);
+            patch.setPath(path);
             return patch;
         }
-        DataAsset asset = entry.type.create();
-        asset.setPath(entry.path);
+        DataAsset asset = type.create();
+        asset.setPath(path);
         asset.updateData(bytes);
         return asset;
     }
 
     static void write(Fi file, Seq<DataAsset> assets, boolean replace) throws IOException {
+        publish(file, replace, temporary -> writeArchive(temporary, assets));
+    }
+
+    static void writeAsset(Fi file, DataAsset asset, boolean replace) throws IOException {
+        publish(file, replace, temporary -> {
+            try (var output = temporary.write(false, 8192)) {
+                writeBytes(asset, output, new byte[8192]);
+            }
+        });
+    }
+
+    private static void publish(Fi file, boolean replace, Writer writer) throws IOException {
         File destination = file.file();
         File temporary = File.createTempFile("map-assets-", ".tmp", destination.getParentFile());
         try {
-            writeArchive(new Fi(temporary), assets);
-            if (!replace && destination.exists()) throw new IOException("Asset ZIP already exists");
+            writer.write(new Fi(temporary));
+            if (!replace && destination.exists()) throw new IOException("Asset export already exists");
             if (temporary.renameTo(destination)) return;
-            if (!replace || !destination.exists()) throw new IOException("Could not publish asset ZIP");
+            if (!replace || !destination.exists()) throw new IOException("Could not publish asset export");
 
             // FAT may require moving the existing file aside before publishing.
             File backup = File.createTempFile("map-assets-backup-", ".tmp", destination.getParentFile());
-            if (!backup.delete() || !destination.renameTo(backup)) throw new IOException("Could not back up asset ZIP");
+            if (!backup.delete() || !destination.renameTo(backup)) throw new IOException("Could not back up asset export");
             if (temporary.renameTo(destination)) {
                 backup.delete();
             } else if (backup.renameTo(destination)) {
-                throw new IOException("Could not replace asset ZIP");
+                throw new IOException("Could not replace asset export");
             } else {
-                throw new IOException("Could not restore asset ZIP from " + backup.getName());
+                throw new IOException("Could not restore asset export from " + backup.getName());
             }
         } finally {
             temporary.delete();
@@ -131,18 +147,22 @@ final class UpstreamEditorAssetArchive {
         byte[] buffer = new byte[8192];
         try (var zip = new ZipOutputStream(file.write(false, 8192))) {
             for (DataAsset asset : assets) {
-                Fi cached = asset.isAlwaysEmbedded() ? null : asset.getCacheFile();
-                if (!asset.isAlwaysEmbedded() && (cached == null || !cached.exists())) {
-                    throw new IOException("Missing map asset: " + asset.getFullPath());
-                }
                 zip.putNextEntry(new ZipEntry(asset.getFullPath()));
-                if (asset.isAlwaysEmbedded()) {
-                    zip.write(asset.getData());
-                } else try (var input = cached.read(8192)) {
-                    for (int count; (count = input.read(buffer)) != -1;) zip.write(buffer, 0, count);
-                }
+                writeBytes(asset, zip, buffer);
                 zip.closeEntry();
             }
+        }
+    }
+
+    private static void writeBytes(DataAsset asset, java.io.OutputStream output, byte[] buffer) throws IOException {
+        if (asset.isAlwaysEmbedded()) {
+            output.write(asset.getData());
+            return;
+        }
+        Fi cached = asset.getCacheFile();
+        if (cached == null || !cached.exists()) throw new IOException("Missing map asset: " + asset.getFullPath());
+        try (var input = cached.read(8192)) {
+            for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
         }
     }
 }
