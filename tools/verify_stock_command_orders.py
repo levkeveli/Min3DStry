@@ -37,7 +37,7 @@ TAPS = {
 }
 QUEUE_ORDER = 1 << 8
 NATIVE_TAPS = {
-    62: (280, 228), 69: (80, 146), 104: (160, 58), 111: (160, 112), 118: (160, 58),
+    69: (80, 146), 104: (160, 58), 111: (160, 112), 118: (160, 58),
     125: (64, 72), 140: (112, 184), 161: (160, 58), 168: (160, 86), 175: (240, 152),
     202: (160, 164), 209: (240, 125),
 }
@@ -98,7 +98,7 @@ def read_stock_group(server, log):
 def replay_control_groups(args, fixture):
     # Use the same World Tools route as the live Command replay.
     open_command = {55: sp.KEY_Y, 76: sp.KEY_X}
-    tool_taps = {62: (280, 228), 69: (80, 146)}
+    tool_taps = {69: (80, 146)}
 
     def verify_group_menu(log, proc):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_COMMAND open=true", 110)

@@ -1767,7 +1767,7 @@ void m3ds_terrain_linked_world_controls(float zoom, int32_t follow, float cursor
     catalog_label("+", 308, 198, 0.43f, 20, text);
 }
 
-void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping) {
+void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pings, int32_t count, int32_t can_ping, int32_t editor_overview) {
     if (!linked_bottom || !frame_open || !catalog_buffer) return;
     set_world_blend(0);
     set_world_mix(0, 0);
@@ -1786,12 +1786,19 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pin
     C2D_TextBufClear(catalog_buffer);
     const u32 control = C2D_Color32(38, 45, 52, 255);
     const u32 text = C2D_Color32(233, 236, 238, 255);
-    for (int i = 0; i < 4; i++) C2D_DrawRectSolid(i * 80, 216, 0.5f, 79, 24, control);
+    C2D_DrawRectSolid(0, 216, 0.5f, 79, 24, control);
+    C2D_DrawRectSolid(240, 216, 0.5f, 79, 24, control);
     catalog_label("View", 40, 222, 0.43f, 75, text);
-    catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
-    catalog_label("Options", 200, 222, 0.43f, 75, text);
     catalog_label("Back", 280, 222, 0.43f, 75, text);
-    catalog_label("Map", 160, 6, 0.43f, 100, text);
+    if (editor_overview) {
+        catalog_label("Editor overview", 160, 6, 0.43f, 190, text);
+    } else {
+        C2D_DrawRectSolid(80, 216, 0.5f, 79, 24, control);
+        C2D_DrawRectSolid(160, 216, 0.5f, 79, 24, control);
+        catalog_label("Ping", 120, 222, 0.43f, 75, can_ping ? text : C2D_Color32(170, 180, 188, 255));
+        catalog_label("Options", 200, 222, 0.43f, 75, text);
+        catalog_label("Map", 160, 6, 0.43f, 100, text);
+    }
 }
 
 static bool draw_catalog_icon(C2D_SpriteSheet sheet, float x, float y, float size) {
@@ -1855,12 +1862,10 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
-void m3ds_terrain_linked_editor_footer(const char *caption, float zoom) {
+void m3ds_terrain_linked_editor_footer(const char *caption) {
     if (!linked_pane()) return;
-    char factor[24];
-    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
-    linked_cell(0, 0, 264, 24, caption, false, true);
-    linked_cell(264, 0, 56, 24, factor, false, true);
+    linked_cell(0, 0, 248, 24, caption, false, true);
+    linked_cell(248, 0, 72, 24, "Reset 1x", false, true);
     linked_cell(0, 216, 108, 24, "Apply tool", false, true);
     linked_cell(108, 216, 108, 24, "Tools (ZL)", false, true);
     linked_cell(216, 216, 104, 24, "Editor menu", false, true);
@@ -1950,22 +1955,20 @@ void m3ds_terrain_linked_schematic_footer(const char *title, int32_t count) {
 void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t count, int32_t tools,
                                       int32_t has_recipe, int32_t focus, int32_t zoom_hint, int32_t second_page, int32_t copy_allowed) {
     if (!linked_pane()) return;
-    static const char *const tool_labels[] = {"Inspect", "Place single", "Place line", "Diagonal route",
-        "Place area", "Remove area", "Rebuild area", "Plan queue"};
+    static const char *const tool_labels[] = {"Inspect", "Place last", "Remove", "Copy area",
+        "Command", "Pilot", "Camera", "Plan queue"};
+    static const char *const extra_labels[] = {"Place line", "Diagonal route", "Place area", "Schematics",
+        "Rebuild area", "Inspect here"};
     if (tools) {
-        catalog_label("World Tools", 160, 32, 0.45f, 220, C2D_Color32(233, 236, 238, 255));
-        if (second_page) {
-            linked_cell(0, 52, 160, 40, "Pilot", focus == 0, true);
-            linked_cell(160, 52, 160, 40, "Camera", focus == 1, true);
-            linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
-            linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
-            linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
-            linked_cell(160, 132, 160, 40, "Inspect here", focus == 5, true);
-        } else {
-            for (int i = 0; i < 8; i++) {
-                bool available = i == 0 || i >= 5 || has_recipe;
-                linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, tool_labels[i], i == focus, available);
-            }
+        const char *heading = "World Tools";
+        if (!has_recipe && (second_page ? focus < 3 : focus == 1)) heading = "Choose a recipe in Build";
+        if (!second_page && focus == 3 && !copy_allowed) heading = "Copy disabled by game rules";
+        catalog_label(heading, 160, 32, 0.45f, 294, C2D_Color32(233, 236, 238, 255));
+        const char *const *labels = second_page ? extra_labels : tool_labels;
+        for (int i = 0; i < (second_page ? 6 : 8); i++) {
+            bool available = (has_recipe || !(second_page ? i < 3 : i == 1))
+                && (copy_allowed || second_page || i != 3);
+            linked_cell(i % 2 * 160, 52 + i / 2 * 40, 160, 40, labels[i], i == focus, available);
         }
         linked_cell(0, 216, 320, 24, second_page ? "Previous tools" : "More tools", false, true);
         return;
@@ -2162,11 +2165,12 @@ void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *t
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
-                                   const char *requirements, int32_t page, int32_t pages, float zoom) {
+                                   const char *requirements, int32_t page, int32_t pages, float zoom,
+                                   int32_t category_focus, int32_t footer_focus, int32_t favourites) {
     if (!linked_pane()) return;
-    linked_cell(8, 26, 40, 26, "<", false, true);
+    linked_cell(8, 26, 40, 26, "<", category_focus == 0, !favourites);
     linked_cell(48, 26, 224, 26, category, false, true);
-    linked_cell(272, 26, 40, 26, ">", false, true);
+    linked_cell(272, 26, 40, 26, ">", category_focus == 1, !favourites);
     for (int i = 0; i < 12; i++) {
         int x = 8 + 76 * (i % 4), y = 56 + 36 * (i / 4);
         linked_cell(x, y, 73, 33, NULL, i == focus, ids[i] >= 0);
@@ -2174,7 +2178,15 @@ void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char
     }
     catalog_label(name, 160, 169, 0.47f, 302, C2D_Color32(233, 236, 238, 255));
     catalog_label(requirements, 160, 188, 0.43f, 302, C2D_Color32(170, 180, 188, 255));
-    linked_page_footer(page, pages, "Schematics", zoom);
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    catalog_label(factor, 286, 203, 0.38f, 52, C2D_Color32(170, 180, 188, 255));
+    static const int32_t edges[] = {0, 38, 88, 163, 234, 284, 320};
+    static const char *const labels[] = {"<", "Blocks", "Schematics", "Favourites", "Details", ">"};
+    for (int i = 0; i < 6; i++) {
+        bool enabled = i == 0 ? page > 1 : i == 4 ? ids[0] >= 0 : i == 5 ? page < pages : true;
+        linked_cell(edges[i], 216, edges[i + 1] - edges[i], 24, labels[i], i == footer_focus && enabled, enabled);
+    }
 }
 
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {
