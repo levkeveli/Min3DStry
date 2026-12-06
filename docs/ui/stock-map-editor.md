@@ -66,6 +66,18 @@ missing locale preserve an existing translation and that the stock map
 reader reopens all three values. Use `--native-locales` to replay the
 lower-screen workflow and check the exported map with stock Java.
 
+The [New 3DS locales replay](https://github.com/levkeveli/Min3DStry/actions/runs/47651794849)
+used revision `8e3537da148cf8efb1bdc793866eb058d5b98ded` and ROM SHA-256
+`367BBD50E07BFB26B606FD62D071CD25076940C9180E22221D37D5DE3C9AFCD2`.
+It imported a desktop-format SD clipboard, edited the English greeting
+with the stylus keyboard, copied it to French, preserved the existing
+German text, and exported both the clipboard and edited Glacier map.
+Stock v160.8 loaded the exported map and verified all three translations.
+Map SHA-256 `372E9B1A64E45F6E094E3F5DF757ECE6B079F93E54E5EDA6D217170D72DC6C83`.
+Clipboard SHA-256 `A4CDA0E2D07562379444F51EE62E78EDEA39201447653CABF051494C58B5A871`.
+
+![Map locales on the lower screen before importing the SD clipboard](evidence/native-editor-tools/map-locales.png)
+
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
 values. Applying runs the upstream tile and building shift, fills new space
