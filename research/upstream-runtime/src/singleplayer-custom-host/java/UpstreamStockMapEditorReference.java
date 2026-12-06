@@ -150,7 +150,7 @@ public final class UpstreamStockMapEditorReference {
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
             verifyDataPatches(editor, exported.parent().child("patch-fixture"));
-            verifyAssetArchive(editor, exported.parent().child("assets-fixture"));
+            verifyAssetArchive(session, editor, exported.parent().child("assets-fixture"));
             verifyIndividualAssets(editor, exported.parent().child("individual-assets"));
             verifySpritePreview(exported.parent().child("sprite-preview.png"));
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
@@ -342,7 +342,8 @@ public final class UpstreamStockMapEditorReference {
         System.out.println("UPSTREAM_NATIVE_EDITOR_INDIVIDUAL_ASSET import=stock replace=stock export=exact delete=confirmed");
     }
 
-    private static void verifyAssetArchive(Arm11MapEditor editor, Fi directory) throws Exception {
+    private static void verifyAssetArchive(UpstreamSinglePlayerSession session, Arm11MapEditor editor, Fi directory)
+        throws Exception {
         directory.mkdirs();
         String patch = "{\"name\":\"ZIP patch\",\"block\":{\"duct\":{\"speed\":7.5}}}";
         Map<String, byte[]> files = Map.of(
@@ -415,15 +416,43 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Apply ZIP assets through the stock map data manager");
         }
         editor.export(directory.child("zip-assets.msav"), "Glacier with ZIP assets");
+        var paths = data.getAllAssets().map(asset -> asset.getFullPath());
+        try (var playtest = UpstreamEditorPlaytest.snapshot(editor, directory)) {
+            boolean returned = playtest.play((map, mode) -> {
+                session.startCustomGame(map, mode);
+                verifyPlaytestAssets(duct, paths, files);
+                Vars.player.clearUnit();
+                Vars.logic.reset();
+                return true;
+            }, mindustry.game.Gamemode.sandbox);
+            if (!returned) throw new AssertionError("The asset fixture must return to the editor");
+            playtest.restore(editor);
+            verifyPlaytestAssets(duct, paths, files);
+        }
         menu.show();
         menu.input(0, touch(160, 164)); // Assets ZIP after the imported patch.
         menu.input(0, touch(160, 112)); // Clear.
         menu.input(0, touch(240, 130));
         menu.input(1, -1); // Apply the empty draft.
-        if (duct.speed != speed || !data.getAllAssets().isEmpty()) {
+        if (duct.speed != speed || !Vars.state.data.getAllAssets().isEmpty()) {
             throw new AssertionError("Clear and Apply must unload the map assets");
         }
-        System.out.println("UPSTREAM_NATIVE_EDITOR_ASSET_ZIP_APPLY patch=stock bundle=stock clear=stock");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_ASSET_ZIP_APPLY patch=stock bundle=stock playtest=preserved clear=stock");
+    }
+
+    private static void verifyPlaytestAssets(Duct duct, Seq<String> paths, Map<String, byte[]> files) {
+        var assets = Vars.state.data.getAllAssets();
+        if (duct.speed != 7.5f || assets.size != paths.size) {
+            throw new AssertionError("Playtest and restoration must keep the applied stock assets");
+        }
+        for (int index = 0; index < paths.size; index++) {
+            var asset = assets.get(index);
+            String path = paths.get(index);
+            byte[] bytes = asset.isAlwaysEmbedded() ? asset.getData() : asset.getCacheFileNoNull().readBytes();
+            if (!path.equals(asset.getFullPath()) || !Arrays.equals(files.get(path), bytes)) {
+                throw new AssertionError("Playtest changed the order or bytes for " + path);
+            }
+        }
     }
 
     private static void verifyDataPatches(Arm11MapEditor editor, Fi directory) throws Exception {
