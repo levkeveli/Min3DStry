@@ -128,6 +128,7 @@ def usesSinglePlayer = usesSinglePlayerApp || probe == 'singleplayer-sim'
 def usesLiveNetwork = probe in ['network-live', 'network-render', 'unified']
 def usesLiveAudio = probe in ['network-render', 'unified']
 def usesRenderedClient = usesSinglePlayerApp || probe == 'network-render'
+def usesAccelerator = usesRenderedClient || usesSinglePlayer
 def usesBuildControls = usesSinglePlayerApp || usesLiveNetwork
 if (usesBuildControls) {
     sourceSets.main.java.srcDir('src/native-input/java')
@@ -267,7 +268,8 @@ if (usesRenderedClient) {
 if (usesArcSources || usesExecutor) {
     def stagedClasses = []
     def handheldSources = (usesSinglePlayerApp ? sparseTileSources : []) +
-        (usesRenderedClient ? databaseStatSources + databaseAbilitySources + [acceleratorPath] : [])
+        (usesRenderedClient ? databaseStatSources + databaseAbilitySources : []) +
+        (usesAccelerator ? [acceleratorPath] : [])
     handheldSources.each { path ->
         def type = path.substring(0, path.length() - '.java'.length())
         stagedClasses.addAll([type + '.class', type + '$*.class'])
@@ -633,7 +635,8 @@ if (usesSinglePlayer) {
     if (!usesSinglePlayerApp) {
         sourceSets.main.java.exclude('UpstreamSinglePlayerApp.java', 'UpstreamSinglePlayerInput.java',
             'UpstreamOfflineWeaponInput.java', 'UpstreamMapEditorApp.java',
-            'UpstreamCoreDatabaseMenu.java')
+            'UpstreamCoreDatabaseMenu.java', 'UpstreamNativeEditor*.java',
+            'UpstreamNativeGenerationPreview.java', 'UpstreamNativeWaveGraph.java')
     } else if (!usesLiveNetwork) {
         sourceSets.main.java.srcDir('src/network-live/java')
         sourceSets.main.java.srcDir('src/network-render/java')
@@ -765,8 +768,11 @@ tasks.register('prepareUpstreamProbe') {
         outputs.files(sourceDir.map { dir -> sparseTileSources.collect { dir.file(it) } })
     }
     if (usesRenderedClient) {
+        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources).collect { dir.file(it) } })
+    }
+    if (usesAccelerator) {
         inputs.file(acceleratorPatch)
-        outputs.files(sourceDir.map { dir -> (databaseStatSources + databaseAbilitySources + [acceleratorPath]).collect { dir.file(it) } })
+        outputs.file(sourceDir.map { dir -> dir.file(acceleratorPath) })
     }
     if (usesWorldStream) {
         outputs.file(networkIoFile)
@@ -1286,6 +1292,8 @@ tasks.register('prepareUpstreamProbe') {
             if (values.count(stockDrillCell) != 1) throw new GradleException('Pinned drill rate display changed')
             values = values.replace(stockDrillCell, 'b.add(drillableRate(block, drillTime, drillMultiplier, size, multipliers))')
             valuesFile.setText(values, 'UTF-8')
+        }
+        if (usesAccelerator) {
             def accelerator = sourceDir.get().file(acceleratorPath).asFile
             accelerator.parentFile.mkdirs()
             accelerator.bytes = readUpstream('core/src/' + acceleratorPath)
