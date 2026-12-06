@@ -190,6 +190,10 @@ final class UpstreamLinkedWorldView {
         sessionMenu.saveContext(currentSave, campaign);
     }
 
+    String takeNamedSessionSave() {
+        return sessionMenu.takeNamedSave();
+    }
+
     UpstreamNativeSaveSlots.Load takeSessionSaveLoad() {
         return sessionMenu.takeSaveLoad();
     }

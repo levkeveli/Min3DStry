@@ -18,7 +18,8 @@ public final class UpstreamCustomGameReference {
         Fi bundled = new Fi(args[0]), user = new Fi(args[1]), save = new Fi(args[2]);
         Core.bundle = I18NBundle.createBundle(new Fi(args[3]), Locale.ENGLISH);
         verifyFreshSettings(save.parent().child("new-sd"));
-        var session = UpstreamSinglePlayerSession.create(save.parent(), "en");
+        var settings = UpstreamSinglePlayerSession.loadSettings(save.parent());
+        var session = UpstreamSinglePlayerSession.create(save.parent(), "en", null, settings);
         try {
             var maps = UpstreamCustomGameMaps.discover(bundled, user);
             var names = Maps.class.getDeclaredField("defaultMapNames");
@@ -85,9 +86,31 @@ public final class UpstreamCustomGameReference {
                 throw new AssertionError("Reload must restore the stock group tag and its unit identity");
             }
             System.out.println("UPSTREAM_STOCK_CONTROL_GROUP_SAVE stock=ok slot=10 unit=restored");
+            verifyNamedSlotCreation(session);
         } finally {
             session.shutdown();
         }
+    }
+
+    private static void verifyNamedSlotCreation(UpstreamSinglePlayerSession session) throws Exception {
+        session.core().items.set(Items.copper, 43);
+        var first = session.createNamedOfflineSave("Before the wave");
+        byte[] original = first.readBytes();
+        session.core().items.set(Items.copper, 59);
+        var second = session.createNamedOfflineSave("After the wave");
+        var savedSettings = new arc.Settings();
+        savedSettings.loadValues(Core.settings.getSettingsFile());
+        if (!first.name().equals("0.msav") || !second.name().equals("1.msav")
+                || !savedSettings.getString("save-0-name", "").equals("Before the wave")
+                || !savedSettings.getString("save-1-name", "").equals("After the wave")
+                || !Arrays.equals(first.readBytes(), original)) {
+            throw new AssertionError("New stock slots must be distinct and keep their saved names");
+        }
+        if (!session.start(null, first, null) || session.core().items.get(Items.copper) != 43
+                || !session.start(null, second, null) || session.core().items.get(Items.copper) != 59) {
+            throw new AssertionError("The stock save reader must reopen both independent inventories");
+        }
+        System.out.println("UPSTREAM_STOCK_NAMED_SAVE_CREATION slots=0,1 settings=stock reload=ok source=unchanged");
     }
 
     private static void verifyFreshSettings(Fi directory) {

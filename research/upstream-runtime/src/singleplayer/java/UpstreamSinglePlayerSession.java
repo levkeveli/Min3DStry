@@ -756,6 +756,23 @@ public final class UpstreamSinglePlayerSession {
         playtimeMillis = Math.min(playtimeMillis, Long.MAX_VALUE - millis) + millis;
     }
 
+    Fi createNamedOfflineSave(String name) throws IOException {
+        if (Vars.state.rules.sector != null || Vars.net.client()) {
+            throw new IOException("Only the local owner of a non-campaign match can create a named save");
+        }
+        var saves = campaignSaves();
+        var slot = saves.new SaveSlot(saves.getNextSlotFile());
+        try {
+            save(slot.file);
+        } catch (IOException | RuntimeException failure) {
+            slot.file.delete();
+            throw failure;
+        }
+        slot.setName(name);
+        Core.settings.forceSave();
+        return slot.file;
+    }
+
     long save(Fi saveFile) throws IOException {
         if (saveFile.parent() != null) {
             saveFile.parent().mkdirs();

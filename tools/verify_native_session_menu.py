@@ -13,6 +13,7 @@ from verify_stock_command_orders import replay as replay_stock_client
 from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
+from campaign_settings_fixture import stock_console
 
 
 def stock_tick(server, log, marker):
@@ -370,6 +371,55 @@ def replay(args):
                 path.write_bytes(data)
 
 
+def replay_named_save(args):
+    output = args.output / "native-save-name-fixture"
+    fixture_server, fixture_log = stock_session(args, output)
+    try:
+        stock_command(fixture_server, fixture_log, "save native-save-name", r"Saved to .*native-save-name\.msav")
+    finally:
+        stop(fixture_server)
+    fixture = output / "config/saves" / "native-save-name.msav"
+    virtual_sd = args.output / "new3ds/offline/sdmc/3ds/min3dstry"
+    seed = fixture.read_bytes()
+
+    def prepare_sd(app):
+        (app / "saves").mkdir()
+        shutil.copyfile(fixture, app / "saves/0.msav")
+
+    def verify_input(log, proc, rpc, output):
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SAVE_NAME open=true", 100)
+        capture(rpc, output / "save-name-keyboard.png", (42, 306), 6)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_NAMED_SAVE file=1\.msav\b", 65)
+        sp._wait_for_log(log, proc, r"(?s)UPSTREAM_NATIVE_NAMED_SAVE file=1\.msav.*?UPSTREAM_SP_SAVED path=.*?/saves/1\.msav", 55)
+
+    buttons = {44: sp.KEY_START, 51: sp.KEY_UP, 58: sp.KEY_UP, 65: sp.KEY_UP,
+               72: sp.KEY_A, 84: sp.KEY_B, 92: sp.KEY_A,
+               125: sp.KEY_DOWN, 132: sp.KEY_DOWN, 139: sp.KEY_A,
+               146: sp.KEY_RIGHT, 153: sp.KEY_A, 164: sp.KEY_B}
+    taps = {100: (272, 118), 105: (112, 118), 110: (80, 118), 116: (260, 224)}
+    replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=176,
+                        native_layout=True, prepare_sd=prepare_sd, verify_input=verify_input,
+                        offline_ready=r"UPSTREAM_LINKED_WORLD_READY", read_stock=verify_default_stock_save)
+    saves = virtual_sd / "saves"
+    if (virtual_sd / "singleplayer-save.msav").read_bytes() != seed or (saves / "0.msav").read_bytes() != seed:
+        raise AssertionError("Creating a new named save changed an existing file")
+    if sorted(file.name for file in saves.glob("*.msav") if file.stem.isdecimal()) != ["0.msav", "1.msav"]:
+        raise AssertionError("Cancel created an extra stock save slot")
+    server, log = stock_session(args, args.output / "named-save-stock", saves / "1.msav")
+    try:
+        verify_default_stock_save(server, log)
+    finally:
+        stop(server)
+
+    config = args.output / "name-readback/config"
+    config.mkdir(parents=True)
+    shutil.copyfile(virtual_sd / "settings.bin", config / "settings.bin")
+    stock_console(args.java, args.server, config.parent,
+                  'if (String(Packages.arc.Core.settings.getString("save-1-name", "")) !== "ore") throw "Wrong name"; '
+                  'return "STOCK_NAMED_SAVE_READBACK";', "STOCK_NAMED_SAVE_READBACK")
+    print("[PASS] New 3DS named save, canceled draft, stock settings and independent .msav", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -380,6 +430,8 @@ def main():
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native-named-save", action="store_true",
+                      help="Create and reopen a named save after canceling the first keyboard draft")
     mode.add_argument("--native-chat", action="store_true", help="Exercise history and Team composition with stock PC")
     mode.add_argument("--native-default-offline", action="store_true",
                       help="Load a stock save from the ordinary marker-free title and use the native tabs")
@@ -395,11 +447,13 @@ def main():
         parser.error("--default-layout requires --native-title-navigation")
     if args.server:
         args.server = args.server.resolve()
-    if (args.native_chat or args.native_title_address or args.native_title_navigation
+    if (args.native_named_save or args.native_chat or args.native_title_address or args.native_title_navigation
             or args.native_default_offline or args.native_controls or args.world_processor_name) and not args.server:
         parser.error("The stock fixture and cross-play replays require --server")
     if args.native_default_offline:
         replay_default_offline(args)
+    elif args.native_named_save:
+        replay_named_save(args)
     elif args.native_chat:
         replay_chat(args)
     elif args.native_title_address or args.native_title_navigation:
