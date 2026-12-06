@@ -36,7 +36,64 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         directory = Path(temp)
         shutil.copyfile(args.map, directory / "original.msav")
         shutil.copyfile(exported, directory / "edited.msav")
+        if args.native_waves:
+            shutil.copyfile(exported.parents[1] / "waves-clipboard.json", directory / "waves-clipboard.json")
         author = " + '3'" if args.native_ui else ""
+        width_delta = 10 if args.native_resize else 0
+        edited_x = x + 3 if args.native_resize else x
+        new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
+        check_waves = """
+            const checkGroups = groups => {
+                if (groups.size !== 1) throw 'Expected one edited group';
+                const group = groups.first();
+                if (String(group.type.name) !== 'dagger' || group.begin !== 2
+                    || group.spacing !== 2 || group.unitAmount !== 4)
+                    throw 'Unexpected imported and edited stock wave group';
+            };
+            checkGroups(edited.rules().spawns);
+            checkGroups(Vars.maps.readWaves(Fi.get('waves-clipboard.json').readString('UTF-8')));
+        """ if args.native_waves else ""
+        check_music = """
+            if (rules.ambientMusic.size !== 1 || String(rules.ambientMusic.first().name) !== 'game2'
+                || rules.darkMusic.size !== 1 || String(rules.darkMusic.first().name) !== 'game3')
+                throw 'Stock readback missed the two authored music lists';
+        """ if args.native_rule_music else ""
+        check_environment = """
+            const Attribute = Packages.mindustry.world.meta.Attribute;
+            if (String(rules.planet.name) !== 'sun' || rules.env !== Vars.defaultEnv
+                || rules.attributes.get(Attribute.heat) !== 0 || rules.lighting || !rules.onlyDepositCore)
+                throw 'Stock readback missed the Erekir rules or the unrestricted environment reset';
+        """ if args.native_rule_search else ""
+        check_rules = """
+            const rules = edited.rules();
+            if (rules.fog === initialFog || String(rules.waveTeam.name) !== 'malis')
+                throw 'Unexpected authored fog or enemy team';
+            if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups)
+                throw 'Editing fog and teams changed stock wave groups';
+        """ + check_music + check_environment if args.native_rules else ""
+        initial_rules = """
+            const initialFog = original.rules().fog;
+            const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
+        """ if args.native_rules else ""
+        check_objectives = """
+            const objectives = edited.rules().objectives;
+            const timer = objectives.get(0), item = objectives.get(1);
+            if (objectives.all.size !== 2 || !timer.hidden || timer.duration !== 1800
+                || timer.markers.length !== 1 || timer.markers[0].minimap !== 1
+                || String(timer.markers[0].getClass().getSimpleName()) !== 'PointMarker'
+                || String(item.getClass().getSimpleName()) !== 'CoreItemObjective'
+                || item.amount !== 2 || !item.parents.contains(timer, true))
+                throw 'Stock readback missed the objective fields, point marker, or dependency';
+        """ if args.native_objectives else ""
+        check_generation = """
+            const filters = Vars.maps.readFilters(edited.tags.get("genfilters", ""));
+            if (filters.size !== 1 || String(filters.first().getClass().getSimpleName()) !== 'MirrorFilter'
+                || !filters.first().rotate || filters.first().seed !== 0)
+                throw 'Stock readback missed the authored generation filter';
+        """ if args.native_generation else """
+            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
+                throw 'Unexpected exported generation metadata';
+        """
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -65,20 +122,24 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             }};
             const floorAt = (x, y) => String(Vars.world.tile(x, y).floor().name);
             const original = load('original.msav');
+            {initial_rules}
             if (String(Vars.world.tile({x},{y}).floor().name) !== '{original}')
                 throw 'Unexpected original floor';
             {line_before}
             const edited = load('edited.msav');
-            if (edited.width !== original.width || edited.height !== original.height)
+            if (edited.width !== original.width + {width_delta} || edited.height !== original.height)
                 throw 'Unexpected exported map dimensions';
             if (String(edited.name()) !== String(original.name()))
                 throw 'Unexpected exported name: ' + edited.name();
             if (String(edited.tags.get("author", "")) !== String(original.tags.get("author", "")){author})
                 throw 'Unexpected exported author: ' + edited.tags.get("author", "");
-            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
-                throw 'Unexpected exported generation metadata';
-            if (floorAt({x}, {y}) !== '{replacement}')
-                throw 'Unexpected exported floor: ' + floorAt({x}, {y});
+            {check_generation}
+            if (floorAt({edited_x}, {y}) !== '{replacement}')
+                throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
+            {new_floor}
+            {check_waves}
+            {check_rules}
+            {check_objectives}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -107,6 +168,7 @@ def replay(args, model, azahar, config, log):
         taps = {34: (160, 118), 119 + delay: (160, 86), 124 + delay: (160, 112),
                 132 + delay: (75, 80), 139 + delay: (260, 224), 154 + delay: (160, 190),
                 170 + delay: (160, 112), 182 + delay: (160, 190)}
+        circle = {}
         if args.native_tools:
             taps.update({114: (160, 226), 124: (160, 86), 134: (160, 112)})
             buttons.update({141: sp.KEY_A, 146: 1 << 4, 151: 1 << 6, 157: sp.KEY_A})
@@ -117,7 +179,92 @@ def replay(args, model, azahar, config, log):
                             183: 1 << 4, 190: sp.KEY_A, 197: sp.KEY_SELECT,
                             204: sp.KEY_B, 211: sp.KEY_A})
             taps[217] = (280, 12)
-        write_movie(movie, model, seconds=196 + delay, buttons=buttons, button_durations=durations, taps=taps)
+        if args.native_resize:
+            buttons[108] = sp.KEY_SELECT | (1 << 9)
+            buttons[146 + delay + 78] = buttons.pop(146 + delay)
+            buttons[161 + delay + 78] = buttons.pop(161 + delay)
+            for moment in (154, 170, 182):
+                taps[moment + delay + 78] = taps.pop(moment + delay)
+            taps.update({145: (160, 138), 153: (160, 60), 159: (138, 224), 165: (138, 224),
+                         171: (176, 80), 177: (304, 80), 183: (260, 224),
+                         189: (160, 112), 195: (138, 224), 201: (304, 154),
+                         207: (48, 80), 213: (260, 224), 219: (160, 164)})
+            buttons[227] = sp.KEY_B
+            delay += 78
+        if args.native_playtest:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
+            taps.update({146: (160, 165), 216: (160, 112), 225: (240, 125),
+                         244: (160, 208), 260: (160, 112), 272: (160, 208)})
+            circle = {second: (115, 0) for second in range(186, 191)}
+            delay += 92
+        if args.native_waves:
+            # A stock clipboard group with settings distinct from Glacier's stock default groups.
+            (root / "waves-clipboard.json").write_text(
+                '[{"type":"dagger","spacing":2,"amount":4}]', encoding="utf-8")
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({160: 1 << 4, 215: sp.KEY_B, 229: 1 << 4, 243: sp.KEY_X,
+                            250: sp.KEY_B, 257: 1 << 4, 278: sp.KEY_B, 292: sp.KEY_B, 307: sp.KEY_A})
+            taps.update({146: (160, 188), 153: (160, 112), 167: (160, 112), 174: (240, 125),
+                         181: (160, 138), 188: (160, 86), 195: (138, 224), 202: (80, 80),
+                         208: (260, 224), 222: (160, 112), 236: (160, 86), 264: (160, 138),
+                         271: (240, 125), 285: (160, 58), 300: (160, 190), 316: (160, 112),
+                         328: (160, 190)})
+            delay += 146
+        if args.native_rules:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 153: sp.KEY_A, 174: sp.KEY_B, 181: 1 << 4,
+                            188: sp.KEY_A, 209: sp.KEY_B, 216: 1 << 5, 230: sp.KEY_B,
+                            237: sp.KEY_B, 251: sp.KEY_A})
+            taps.update({160: (160, 190), 167: (160, 58), 195: (160, 86), 202: (160, 138),
+                         223: (160, 58), 244: (160, 190), 260: (160, 112), 272: (160, 190)})
+            delay += 90
+            if args.native_rule_search:
+                for moment in (174, 181, 188, 209, 216, 230, 237, 251):
+                    del buttons[moment]
+                for moment in (160, 167, 195, 202, 223, 244, 260, 272):
+                    del taps[moment]
+                buttons.update({160: sp.KEY_RIGHT, 219: sp.KEY_A, 226: sp.KEY_A, 233: sp.KEY_A,
+                                240: sp.KEY_UP, 247: sp.KEY_A, 254: sp.KEY_B, 261: sp.KEY_B,
+                                268: 1 << 5, 275: sp.KEY_A, 282: sp.KEY_B, 289: sp.KEY_B, 303: sp.KEY_A})
+                taps.update({167: (160, 86), 174: (160, 58), 180: (304, 116), 184: (272, 152),
+                             188: (16, 152), 192: (176, 190), 196: (80, 116), 200: (144, 116),
+                             205: (260, 224), 212: (160, 86), 296: (160, 190), 310: (160, 112),
+                             321: (160, 190)})
+                delay += 50
+            if args.native_rule_music:
+                for moment in (230, 237, 251):
+                    del buttons[moment]
+                for moment in (223, 244, 260, 272):
+                    del taps[moment]
+                buttons.update({230: sp.KEY_RIGHT, 237: sp.KEY_RIGHT, 307: sp.KEY_B, 321: sp.KEY_B,
+                                328: sp.KEY_B, 342: sp.KEY_A})
+                taps.update({223: (160, 190), 244: (160, 112), 248: (144, 152), 252: (16, 152),
+                             256: (208, 190), 260: (80, 116), 264: (48, 80), 269: (260, 224),
+                             275: (160, 138), 279: (144, 152), 283: (16, 152), 287: (208, 190),
+                             291: (80, 116), 295: (80, 80), 300: (260, 224), 314: (160, 58),
+                             335: (160, 190), 351: (160, 112), 363: (160, 190)})
+                delay += 92
+        if args.native_objectives:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 167: 1 << 4, 185: 1 << 4, 215: sp.KEY_B, 221: sp.KEY_B,
+                            227: sp.KEY_B, 245: 1 << 4, 257: sp.KEY_A, 263: sp.KEY_B, 269: sp.KEY_B,
+                            281: sp.KEY_B, 287: sp.KEY_B, 299: sp.KEY_A})
+            taps.update({153: (160, 86), 160: (160, 86), 173: (160, 86), 179: (160, 112),
+                         191: (160, 112), 197: (160, 58), 203: (160, 86), 209: (160, 86),
+                         233: (160, 86), 239: (160, 138), 251: (160, 86), 275: (160, 58),
+                         293: (160, 190), 306: (160, 112), 318: (160, 190)})
+            delay += 136
+        if args.native_generation:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 188: 1 << 4, 209: sp.KEY_B, 230: sp.KEY_B, 237: sp.KEY_B,
+                            251: sp.KEY_B, 258: sp.KEY_B, 272: sp.KEY_A})
+            taps.update({153: (160, 112), 160: (160, 112), 167: (160, 112), 174: (240, 125),
+                         181: (160, 86), 195: (160, 138), 202: (160, 86), 216: (160, 112),
+                         223: (160, 164), 244: (160, 58), 265: (160, 190), 280: (160, 112),
+                         292: (160, 190)})
+            delay += 110
+        write_movie(movie, model, seconds=196 + delay, buttons=buttons, button_durations=durations, taps=taps, circle=circle)
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -174,11 +321,58 @@ def replay(args, model, azahar, config, log):
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
+                if args.native_resize:
+                    sp._wait_for_log(log, emulator,
+                                     r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
+                                     r"shift=-2,0 cursor=78,125 zoom=0\.5\b", 120)
+                    (output / "resized.png").write_bytes(rpc.screenshot())
+                if args.native_playtest:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_READY", 45)
+                    capture(rpc, output / "playtest-mode.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=(survival|sandbox|attack|pvp)", 80)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
+                if args.native_waves:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=27", 28)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 125)
+                    graph = output / "wave-graph.png"
+                    capture(rpc, graph, (49, 271), 6)
+                    plot = [(x, y) for y in range(300, 390, 2) for x in range(54, 346, 2)]
+                    colors = sp.az.inspect_png(graph.read_bytes(), plot)["samples"]
+                    peaks = {x for (x, y), color in colors.items() if color == (250, 213, 107) and y < 335}
+                    if len(peaks) < 8:
+                        raise AssertionError("Imported wave groups did not draw visible peaks")
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_APPLIED groups=1", 70)
+                if args.native_rules:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_OPEN", 45)
+                    capture(rpc, output / "map-rules.png", (49, 271), 6)
+                    if args.native_rule_music:
+                        capture_editor_keyboard(rpc, output / "map-music-keyboard.png", 110)
+                    if args.native_rule_search:
+                        capture_editor_keyboard(rpc, output / "map-rule-search-keyboard.png", 45)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis",
+                                     125 if args.native_rule_search else 100)
+                if args.native_objectives:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_OPEN count=0", 45)
+                    capture(rpc, output / "map-objectives.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_APPLIED count=2", 155)
+                if args.native_generation:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_PREVIEW filters=1", 135)
+                    capture(rpc, output / "generation-preview.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_APPLIED count=1", 55)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
             if args.native_ui:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_EXIT discard=false", 35)
+        except (AssertionError, RuntimeError, TimeoutError):
+            if emulator.poll() is None:
+                try:
+                    (output / "editor-failure.png").write_bytes(rpc.screenshot(res_scale=1))
+                except (OSError, RuntimeError, TimeoutError):
+                    pass
+            raise
         finally:
             rpc.close()
             sp._stop_proc(emulator, azahar)
@@ -189,7 +383,12 @@ def replay(args, model, azahar, config, log):
             raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
+        if args.native_playtest and list(root.glob("editor-playtest-*.msav")):
+            raise AssertionError("Playtest left its private map on the SD card")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
+        if args.native_resize:
+            print(f"[PASS] {model}: stock export resized to 160 by 250 with the edit shifted to (78, 125)",
+                  flush=True)
         if line_end is not None:
             print(f"[PASS] {model}: stock export contains the orthogonal line from (75, 125) to "
                   f"({line_end[0]}, 125) and preserves the off-axis endpoint {line_end}", flush=True)
@@ -216,11 +415,37 @@ def main():
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
+    parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
+    parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
+    parser.add_argument("--native-waves", action="store_true", help="Import, edit, plot and export stock map waves")
+    parser.add_argument("--native-rules", action="store_true", help="Edit stock fog and the enemy team before export")
+    rule_mode = parser.add_mutually_exclusive_group()
+    rule_mode.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
+    rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
+    parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
+    parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_rule_music or args.native_rule_search:
+        args.native_rules = True
+    if args.native_resize and (args.native_tools or args.native_overview):
+        parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
+    if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
+        parser.error("--native-playtest uses a separate editor replay")
+    if args.native_waves and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest):
+        parser.error("--native-waves uses a separate editor replay")
+    if args.native_rules and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_waves):
+        parser.error("--native-rules uses a separate editor replay")
+    if args.native_objectives and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                   or args.native_waves or args.native_rules):
+        parser.error("--native-objectives uses a separate editor replay")
+    if args.native_generation and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                   or args.native_waves or args.native_rules or args.native_objectives):
+        parser.error("--native-generation uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools:
+    if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
+            or args.native_rules or args.native_objectives or args.native_generation):
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
