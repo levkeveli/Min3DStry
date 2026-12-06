@@ -81,7 +81,9 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             taps[95] = (160, 228)
         else:
             buttons[95] = sp.KEY_A
-        write_movie(movie, model, seconds=285, taps=taps, buttons=buttons)
+        # Holding the movement stick after Continue must leave the retry sector focused.
+        circle = {second: (0, -110) for second in range(105, 112)}
+        write_movie(movie, model, seconds=285, taps=taps, buttons=buttons, circle=circle)
     else:
         write_input_replay(movie, model, [(88, 90, 1), (108, 110, 1), (220, 222, sp.KEY_START)], 220,
                            b"Min3DStry Campaign Defeat")
