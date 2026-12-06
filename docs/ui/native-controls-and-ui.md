@@ -212,6 +212,14 @@ and A. Previous and Next page through long action lists and read-only
 details. The lower Back footer and B return to the previous menu. These
 routes use the existing campaign, saves, server and editor actions.
 
+In a live or hosted session, Players opens the roster. Select a player
+with D-pad and A or tap their row. View player centres the camera when
+stock fog and team rules allow it. Admin actions come from the stock
+server rules and refresh when the player's role or availability changes.
+Back is selected when confirming a kick, ban or change to admin access.
+Vote kick uses the shared keyboard and the original stock command. An
+admin trace stays in the current Players panel and closes with Back.
+
 MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-pad moves map cursor; C-stick pans; L/R zoom this map; A/View moves the world camera to the selected location; X/Ping pings; Y opens map options. Touch selects a location then uses labelled actions. View enters Free camera; it never teleports or orders the player unit. Order targeting must have a distinct label from merely viewing.
 
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. In an active campaign, Session Research opens the stock tree as a focusable bottom-screen list. A or an entry tap shows prerequisites and costs. A second A press or the Research footer contributes through the stock sector-inventory rules and saves the campaign. X switches eligible trees and Y opens the Core Database. Use --native-session in the campaign research replay to capture the lower-screen panel and reopen its saved research and inventory with stock PC v160.8. Handle supported destructive sector operations with explicit confirmation.
