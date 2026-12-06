@@ -63,7 +63,8 @@ draft before the map is exported.
 Both use the pinned desktop editor's clipboard syntax, including its
 newline escapes. The host reference checks that editing and copying to a
 missing locale preserve an existing translation and that the stock map
-reader reopens all three values.
+reader reopens all three values. Use `--native-locales` to replay the
+lower-screen workflow and check the exported map with stock Java.
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
