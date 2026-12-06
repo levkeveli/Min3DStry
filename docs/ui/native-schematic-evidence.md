@@ -83,3 +83,19 @@ the [matching ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs
 and the stock v160.8 server JAR. [Stock readback](evidence/native-schematics/metadata-readback.txt).
 
 ![Deletion confirmation for the saved Othera schematic on the lower screen](evidence/native-schematics/metadata-delete-confirmation.png)
+
+## Horizontal and vertical mirroring
+
+New 3DS Azahar placed the same asymmetric bridge-and-Sorter schematic
+twice on the unmodified v160.8 server. The horizontal reflection put the
+sending bridge at (86, 29), linked to (84, 29). The second placement
+restored the horizontal orientation, rotated the preview and reflected
+it vertically. The sending bridge at (86, 24) linked to (86, 22).
+
+The first placement used A. The second used the touch Place footer.
+The stock server checked both links and both Lead filters, and the
+client disconnected cleanly. Run `tools/verify_stock_schematics.py --native-mirrors`
+with the [matching ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47594830222)
+and the stock server JAR. [Stock readback](evidence/native-schematics/mirror-readback.txt).
+
+![Both reflected bridge layouts in the linked World](evidence/native-schematics/mirror-world.png)

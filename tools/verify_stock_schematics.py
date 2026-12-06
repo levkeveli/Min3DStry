@@ -72,7 +72,7 @@ COPY_BUTTONS = {0: sp.KEY_X, 55: sp.KEY_Y, 89: sp.KEY_A, 103: sp.KEY_B, 131: sp.
                 138: sp.KEY_B, 145: sp.KEY_B, 152: sp.KEY_START, 159: sp.KEY_UP, 166: sp.KEY_A}
 
 
-def create_fixture(args, output, *, capture_fixture=False, metadata_fixture=False):
+def create_fixture(args, output, *, capture_fixture=False, metadata_fixture=False, transform_fixture=False):
     server, log = stock_session(args, output)
     try:
         stock_command(server, log, "js (() => { " + SETUP + " })()", "STOCK_SCHEMATIC_FIXTURE_READY")
@@ -88,6 +88,16 @@ def create_fixture(args, output, *, capture_fixture=False, metadata_fixture=Fals
                 'return "STOCK_SCHEMATIC_METADATA_FIXTURE_READY";'
             )
             stock_command(server, log, "js (() => { " + script + " })()", "STOCK_SCHEMATIC_METADATA_FIXTURE_READY")
+        if transform_fixture:
+            setup = (
+                'const team=Vars.state.rules.defaultTeam; '
+                'team.core().items.set(Items.copper,500); team.core().items.set(Items.lead,500); '
+                'function pad(x,y){ const tile=Vars.world.tile(x,y); tile.setBlock(Blocks.air); '
+                'tile.setFloor(Blocks.stone); tile.setOverlay(Blocks.air); } '
+                'for(let x=84;x<=86;x++)pad(x,29); for(let y=22;y<=24;y++)pad(86,y); '
+                'return "STOCK_SCHEMATIC_TRANSFORM_FIXTURE_READY";'
+            )
+            stock_command(server, log, "js (() => { " + setup + " })()", "STOCK_SCHEMATIC_TRANSFORM_FIXTURE_READY")
         stock_command(server, log, "save schematic", r"Saved to .*schematic\.msav")
     finally:
         stop(server)
@@ -329,6 +339,50 @@ def replay_native_metadata(args, model, fixture, schematic):
     print("[PASS] Stock Java reopened the edited schematic and only the selected file was deleted", flush=True)
 
 
+def replay_native_mirrors(args, model, fixture, schematic):
+    def prepare_library(app):
+        library = app / "schematics"
+        library.mkdir()
+        shutil.copyfile(schematic, library / schematic.name)
+
+    def verify_mirrors(log, proc, rpc, output):
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATIC_PREVIEW plans=3\b", 105)
+        sp._wait_for_log(log, proc,
+                         r"(?s)UPSTREAM_NATIVE_SCHEMATIC_SUBMIT plans=3\b.*?UPSTREAM_NATIVE_SCHEMATIC_SUBMIT plans=3\b", 145)
+        for block, x, y in (("sorter", 85, 29), ("sorter", 86, 23)):
+            sp._wait_for_log(log, proc, rf"UPSTREAM_LIVE_BUILD block={block} x={x} y={y}\b", 50)
+
+    def read_stock_mirrors(server, log):
+        script = (
+            'function verify(source,sorter,receiver){ '
+            'if(source==null || receiver==null || sorter==null || source.block!==Blocks.itemBridge '
+            '|| receiver.block!==Blocks.itemBridge || source.link!==receiver.pos() '
+            '|| sorter.block!==Blocks.sorter || sorter.config()!==Items.lead) '
+            'throw "Mirrored bridge direction or sorter configuration changed"; } '
+            'verify(Vars.world.build(86,29),Vars.world.build(85,29),Vars.world.build(84,29)); '
+            'verify(Vars.world.build(86,24),Vars.world.build(86,23),Vars.world.build(86,22)); '
+            'return "STOCK_NATIVE_SCHEMATIC_MIRRORS horizontal=linked vertical=linked filters=lead";'
+        )
+        stock_command(server, log, "js (() => { " + script + " })()", "STOCK_NATIVE_SCHEMATIC_MIRRORS")
+
+    # Mirror horizontally and place with A. Undo that reflection on the
+    # preview, rotate, mirror vertically and use the touch Place footer.
+    taps = {
+        55: (278, 12), 69: (160, 112), 76: (160, 58), 90: (160, 112), 104: (224, 72),
+        124: (160, 224), 131: (160, 112), 152: (160, 224), 159: (160, 138),
+        173: (240, 168), 180: (224, 224), 223: (240, 125),
+    }
+    buttons = {
+        0: sp.KEY_X, 62: sp.KEY_Y, 83: sp.KEY_Y, 97: sp.KEY_B, 111: sp.KEY_A,
+        138: sp.KEY_B, 145: 1 << 9, 166: sp.KEY_B,
+        195: sp.KEY_B, 202: sp.KEY_START, 209: sp.KEY_UP, 216: sp.KEY_A,
+    }
+    replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=237,
+           verify_input=verify_mirrors, read_stock=read_stock_mirrors, prepare_sd=prepare_library,
+           native_layout=True, live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] Stock Java verified both mirrored bridge links and Lead filters", flush=True)
+
+
 def read_stock_export(server, log, original, exported):
     if exported.read_bytes() == original.read_bytes():
         raise RuntimeError("Expected export to replace the original Workshop-tagged clipboard text")
@@ -448,6 +502,7 @@ def main():
     native.add_argument("--native-files", action="store_true", help="Import, export, and reimport stock files through the native picker")
     native.add_argument("--native-clipboard", action="store_true", help="Round-trip stock text through native Build")
     native.add_argument("--native-metadata", action="store_true", help="Search, edit and delete stock schematic metadata")
+    native.add_argument("--native-mirrors", action="store_true", help="Verify both stock mirror directions in live placement")
     parser.add_argument("--clipboard", action="store_true",
                         help="Round-trip stock clipboard text from the build picker and title library")
     args = parser.parse_args()
@@ -457,9 +512,13 @@ def main():
         schematic = args.fixture_dir / "factory.msch"
     else:
         fixture, schematic = create_fixture(args, args.output / "stock-fixture",
-                                            capture_fixture=args.native_copy, metadata_fixture=args.native_metadata)
+                                            capture_fixture=args.native_copy, metadata_fixture=args.native_metadata,
+                                            transform_fixture=args.native_mirrors)
     original_clipboard = schematic.with_name("clipboard.txt")
     for model in args.model or ("new3ds",):
+        if args.native_mirrors:
+            replay_native_mirrors(args, model, fixture, schematic)
+            continue
         if args.native_metadata:
             replay_native_metadata(args, model, fixture, schematic)
             continue

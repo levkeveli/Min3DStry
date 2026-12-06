@@ -1,0 +1,16 @@
+New 3DS Azahar 2126.2 and unmodified Mindustry v160.8 Java server
+ARM11 package from run 47594830222 at 6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45
+ROM SHA-256 899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76
+
+UPSTREAM_NATIVE_SCHEMATIC_PREVIEW plans=3
+UPSTREAM_NATIVE_SCHEMATIC_SUBMIT plans=3
+UPSTREAM_LIVE_BUILD block=bridge-conveyor x=86 y=29 rotation=0 team=1
+UPSTREAM_LIVE_BUILD block=sorter x=85 y=29 rotation=0 team=1
+UPSTREAM_LIVE_BUILD block=bridge-conveyor x=84 y=29 rotation=0 team=1
+UPSTREAM_NATIVE_SCHEMATIC_SUBMIT plans=3
+UPSTREAM_LIVE_BUILD block=bridge-conveyor x=86 y=24 rotation=0 team=1
+UPSTREAM_LIVE_BUILD block=sorter x=86 y=23 rotation=0 team=1
+UPSTREAM_LIVE_BUILD block=bridge-conveyor x=86 y=22 rotation=0 team=1
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+STOCK_NATIVE_SCHEMATIC_MIRRORS horizontal=linked vertical=linked filters=lead
