@@ -1219,6 +1219,10 @@ public final class UpstreamSinglePlayerApp {
         }
         var globe = new UpstreamCampaignGlobe(initial);
         boolean nativeMenu = linkedView != null;
+        var research = new UpstreamNativeResearch();
+        var researchKeyboard = new UpstreamNativeTextEntry();
+        var researchDatabase = new UpstreamNativeDatabase(researchKeyboard::request);
+        boolean waitForGlobeAxes = false;
         int globeFocus = 0, lastGlobeAxis = 0;
         List<String> globeRows = List.of();
         var overlay = new UpstreamCampaignSectorOverlay();
@@ -1246,11 +1250,35 @@ public final class UpstreamSinglePlayerApp {
                 // Match the 60 Hz rotation rate across slower draw frames without a large jump after a stall.
                 float rotationTicks = Math.min(8f, (frame - previousFrame) / (float)FRAME_NS);
                 previousFrame = frame;
-                int input = pollCampaignInput();
-                if (input == -1) return null;
+                boolean researching = research.open();
+                int input = researching ? UpstreamSinglePlayerInput.pollSession() : pollCampaignInput();
+                if (input == -1) {
+                    pickerExitRequested = true;
+                    return null;
+                }
                 int touch = UpstreamSinglePlayerInput.touch();
+                boolean returnFromResearch = false;
+                if (researching) {
+                    int pressed = Arm11HidInput.pressed();
+                    if (researchKeyboard.open()) researchKeyboard.input(pressed, touch);
+                    else if (researchDatabase.open()) researchDatabase.input(pressed, touch);
+                    else {
+                        research.input(pressed, touch);
+                        if (research.takeDatabaseRequest()) researchDatabase.show();
+                        if (research.takeChange()) {
+                            if (!Vars.state.gameOver && campaignSlot != null) session.save(campaignSlot);
+                            else Core.settings.manualSave();
+                        }
+                    }
+                    returnFromResearch = !research.open();
+                    input = 0;
+                    touch = -1;
+                } else if (waitForGlobeAxes) {
+                    waitForGlobeAxes = Math.abs((byte)input) > 20 || Math.abs((byte)(input >> 8)) > 20;
+                    if (waitForGlobeAxes) input &= ~0xffff;
+                }
                 int choice = -1;
-                if (nativeMenu) {
+                if (nativeMenu && !researching) {
                     int y = (input & UpstreamSinglePlayerInput.DPAD_ACTIVE) == 0 ? 0 : (byte)(input >> 8);
                     if (y > 60 && lastGlobeAxis <= 20) globeFocus = Math.floorMod(globeFocus - 1, 4);
                     if (y < -60 && lastGlobeAxis >= -20) globeFocus = (globeFocus + 1) % 4;
@@ -1290,10 +1318,19 @@ public final class UpstreamSinglePlayerApp {
                 if (researchRoot != null && (choice == 3 || (input & UpstreamSinglePlayerInput.R_PRESSED) != 0)) {
                     loadInterfaceGraphics(atlas);
                     System.out.println("UPSTREAM_CAMPAIGN_GLOBE_RESEARCH planet=" + globe.planet().name);
-                    if (!openResearch(researchRoot, Vars.state.gameOver ? null : campaignSlot)) {
-                        pickerExitRequested = true;
-                        return null;
+                    if (nativeMenu) {
+                        research.show(researchRoot);
+                        input = 0;
+                        touch = -1;
+                    } else {
+                        if (!openResearch(researchRoot, Vars.state.gameOver ? null : campaignSlot)) {
+                            pickerExitRequested = true;
+                            return null;
+                        }
+                        returnFromResearch = true;
                     }
+                }
+                if (returnFromResearch) {
                     var updated = session.campaignSlots(session.sectorSaves(), Vars.state.getSector());
                     slots.clear();
                     slots.addAll(updated);
@@ -1309,6 +1346,12 @@ public final class UpstreamSinglePlayerApp {
                     }
                     rows = null;
                     globeRows = List.of();
+                    stableFrames = 0;
+                    if (nativeMenu) {
+                        waitForGlobeAxes = true;
+                        System.out.println("UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=" + globe.planet().name
+                            + " focus=" + globeFocus + " selection=" + (preview == null ? -1 : preview.sector.id));
+                    }
                     continue;
                 }
                 if ((input & (1 << 26)) != 0) globe.zoom(0.9f);
@@ -1436,7 +1479,10 @@ public final class UpstreamSinglePlayerApp {
                     if (nativeMenu) {
                         target.beginLinkedBottom();
                         int enabled = (hovered == null && preview == null ? 0 : 1) | 6 | (researchRoot == null ? 0 : 8);
-                        target.linkedSession(globeRows, globe.planet().localizedName, "", globeFocus,
+                        if (researchKeyboard.open()) drawTitleKeyboard(researchKeyboard);
+                        else if (researchDatabase.open()) researchDatabase.draw(target);
+                        else if (research.open()) research.draw(target);
+                        else target.linkedSession(globeRows, globe.planet().localizedName, "", globeFocus,
                             false, false, "", false, enabled);
                     } else {
                         target.hudPanel(cursorX - 4, cursorY, 9, 1, -1);

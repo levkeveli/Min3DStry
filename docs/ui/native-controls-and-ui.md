@@ -242,6 +242,13 @@ MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-
 
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. In an active campaign, Session Research opens the stock tree as a focusable bottom-screen list. A or an entry tap shows prerequisites and costs. A second A press or the Research footer contributes through the stock sector-inventory rules and saves the campaign. X switches eligible trees and Y opens the Core Database. Use --native-session in the campaign research replay to capture the lower-screen panel and reopen its saved research and inventory with stock PC v160.8. Handle supported destructive sector operations with explicit confirmation.
 
+The globe's Research action opens the same stock tree on the lower screen
+and keeps the planet visible above. The tree and its Core Database own
+input until Back closes them. Returning preserves the focused Research
+action and any selected sector. Contributions update the active sector
+save when available, or the campaign settings from the title flow.
+Use `--native-globe` in the campaign research replay to exercise this route.
+
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 Session Settings opens the stock Game, Graphics and Sound preferences on the bottom screen while keeping the active world above. Use A or a tap to toggle a checkbox or open a slider. Adjust by one step with Left/Right or by ten with L/R. The stylus can set a value on the bar. B or Back returns one level and settings save on leaving the category. Pass `--verify-settings` to the Session Database replay to exercise an in-game volume change after the database workflow. Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 
