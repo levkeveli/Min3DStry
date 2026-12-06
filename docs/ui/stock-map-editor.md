@@ -280,9 +280,16 @@ from each stereo audio file. Unmodified Java v160.8 reopened the exported map
 and matched all five asset files byte for byte. The export SHA-256 was
 `1C55589CD8779007711194F131ACB84A93E7E22680BEBC4C736CEF52B25F35A9`.
 That run reported an unretained Duct field on ARM11 and timed out waiting
-for the exit after export. The follow-up retains stock patch fields and gives
-the export more time before exit. Its native replay and audible console
-playback are still pending.
+for the exit after export.
+
+The [follow-up ARM11 replay](https://github.com/levkeveli/Min3DStry/actions/runs/47659806690)
+used revision `f0fb415ffbbc14b3ddcf227a9d67432897fba5cc` and ROM SHA-256
+`60549064C516C90AB9D682C9E679C8CF1AB208A825FE1D0E11EA0BED9030C416`.
+It applied the Duct speed patch with zero warnings, exported the map,
+and reached a clean editor exit. Stock v160.8 verified all five asset
+bytes and the patched speed of 7.5. The exported map matched the earlier
+SHA-256. The follow-up also rendered the PNG and decoded both audio files
+again. Audible console playback remains pending.
 
 ![A stock-format sprite asset preview on the bottom editor screen](evidence/native-editor-tools/map-asset-sprite.png)
 
