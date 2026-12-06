@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import arc.files.Fi;
@@ -67,7 +68,9 @@ public final class UpstreamStockMapEditorReference {
             verifyAssetArchive(session, editor, exported.parent().child("assets-fixture"));
             verifyIndividualAssets(editor, exported.parent().child("individual-assets"));
             verifyClipboardContent(exported.parent().child("content-clipboard"));
-            verifySpritePreview(exported.parent().child("sprite-preview.png"));
+            var sprite = exported.parent().child("sprite-preview.png");
+            verifySpritePreview(sprite);
+            verifySpriteArchive(exported.parent().child("sprite-archive"), sprite);
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
                 + " x=" + x + " y=" + y + " floor=" + replacement.name + " export=ok");
         } finally {
@@ -95,6 +98,79 @@ public final class UpstreamStockMapEditorReference {
             preview.dispose();
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW size=128x64 rgba=preserved");
+    }
+
+    private static void verifySpriteArchive(Fi directory, Fi fixture) throws Exception {
+        directory.mkdirs();
+        Fi input = directory.child("input.zip");
+        byte[] png = fixture.readBytes();
+        try (var zip = new ZipOutputStream(input.write(false))) {
+            for (String path : List.of("nested/preview.png", "other/PREVIEW.PNG")) {
+                zip.putNextEntry(new ZipEntry(path));
+                zip.write(png);
+                zip.closeEntry();
+            }
+            zip.putNextEntry(new ZipEntry("notes.txt"));
+            zip.write("Ignore this file".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        var data = Vars.state.data;
+        var bundle = UpstreamEditorAssetArchive.readAsset(DataAssetType.bundle, null, "bundle.properties",
+            "fixture=unchanged\n".getBytes(StandardCharsets.UTF_8));
+        data.load(Seq.with(bundle));
+        try {
+            var menu = new UpstreamNativeEditorAssets(() -> {}, directory);
+            menu.show();
+            menu.input(0, touch(160, 164)); // Individual assets.
+            menu.input(0, touch(160, 112)); // Sprites.
+            menu.input(0, touch(160, 112)); // Sprites ZIP.
+            menu.input(0, touch(160, 58)); // Import sprite ZIP.
+            menu.input(0, touch(160, 58)); // input.zip.
+            if (!data.getImages().isEmpty()) throw new AssertionError("Import must stage the sprites");
+            menu.input(0, touch(160, 86)); // Export sprite ZIP.
+            menu.input(0, touch(160, 58)); // Save as.
+            menu.input(0, touch(260, 224));
+            try (var zip = new ZipFile(directory.child("images.zip").file())) {
+                var entry = zip.getEntry("nested/preview.png");
+                if (zip.size() != 1 || entry == null) {
+                    throw new AssertionError("Export must use the stock sprite-only paths and skip duplicates");
+                }
+                try (var imageData = zip.getInputStream(entry)) {
+                    var image = new Pixmap(imageData.readAllBytes());
+                    try {
+                        if (image.get(16, 32) != 0xc67342ff || image.get(240, 32) != 0x24a8ddff) {
+                            throw new AssertionError("Sprite ZIP must preserve the image pixels");
+                        }
+                    } finally {
+                        image.dispose();
+                    }
+                }
+            }
+            menu.input(2, -1);
+            menu.input(2, -1);
+            menu.input(2, -1);
+            menu.input(1, -1); // Apply sprites.
+            if (data.getImages().size != 1 || data.getBundles().size != 1) {
+                throw new AssertionError("Apply must keep the sprite and the original bundle");
+            }
+            menu.show();
+            menu.input(0, touch(160, 164));
+            menu.input(0, touch(160, 112));
+            menu.input(0, touch(160, 112));
+            menu.input(0, touch(160, 112)); // Clear sprites.
+            menu.input(0, touch(240, 130)); // Confirm.
+            menu.input(2, -1);
+            menu.input(2, -1);
+            menu.input(2, -1);
+            menu.input(1, -1); // Apply the clear.
+            if (!data.getImages().isEmpty() || data.getBundles().size != 1
+                || !"fixture=unchanged\n".equals(data.getBundles().first().getCacheFileNoNull().readString("UTF-8"))) {
+                throw new AssertionError("Clear sprites must preserve the original bundle bytes");
+            }
+        } finally {
+            data.load(new Seq<>());
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_SPRITE_ZIP paths=stock pixels=exact duplicate=skipped clear=sprite-only");
     }
 
     private static void verifyIndividualAssets(Arm11MapEditor editor, Fi directory) throws Exception {

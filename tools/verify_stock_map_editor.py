@@ -69,6 +69,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 clipboard = exported.parents[1] / "asset-clipboard.txt"
                 if clipboard.read_bytes() != archive.read("bundles/bundle.properties"):
                     raise AssertionError("Native asset clipboard changed the stock bundle bytes")
+                with zipfile.ZipFile(exported.parents[1] / "images.zip") as sprites:
+                    if sprites.namelist() != ["preview.png"] or sprites.read("preview.png") != archive.read("sprites/preview.png"):
+                        raise AssertionError("Native sprite ZIP must retain only the original PNG")
                 archive.extractall(directory / "original-assets")
             check_assets = """
                 const assets = Vars.state.data.getAllAssets();
@@ -223,18 +226,19 @@ def replay(args, model, azahar, config, log):
             for moment in (154, 170, 182):
                 del taps[moment]
             buttons.update({167: 1 << 6, 174: sp.KEY_A, 182: sp.KEY_B,
-                            222: sp.KEY_B, 229: sp.KEY_B, 236: sp.KEY_B,
-                            270: sp.KEY_B, 277: sp.KEY_B, 311: sp.KEY_B, 318: sp.KEY_B,
-                            360: sp.KEY_B, 367: sp.KEY_B, 374: sp.KEY_B, 381: sp.KEY_A,
-                            388: sp.KEY_B, 392: sp.KEY_B, 406: sp.KEY_A})
+                            222: sp.KEY_B, 229: sp.KEY_B, 264: sp.KEY_B, 271: sp.KEY_B,
+                            305: sp.KEY_B, 312: sp.KEY_B, 346: sp.KEY_B, 353: sp.KEY_B,
+                            395: sp.KEY_B, 402: sp.KEY_B, 409: sp.KEY_B, 416: sp.KEY_A,
+                            423: sp.KEY_B, 427: sp.KEY_B, 441: sp.KEY_A})
             taps.update({146: (280, 224), 150: (160, 58), 153: (160, 138), 160: (160, 58),
-                         189: (160, 190), 196: (160, 112), 203: (160, 112), 210: (160, 58),
-                         243: (160, 138), 250: (160, 112), 257: (160, 164),
-                         284: (160, 164), 291: (160, 112), 298: (160, 164),
-                         325: (160, 86), 332: (160, 112), 339: (160, 164),
-                         346: (160, 86), 353: (160, 112),
-                         399: (160, 190), 413: (160, 112), 443: (160, 190)})
-            delay += 260
+                         189: (160, 190), 196: (160, 112), 203: (160, 138), 210: (160, 58),
+                         236: (160, 112), 243: (160, 86), 250: (160, 58), 257: (260, 224),
+                         278: (160, 138), 285: (160, 112), 292: (160, 164),
+                         319: (160, 164), 326: (160, 112), 333: (160, 164),
+                         360: (160, 86), 367: (160, 112), 374: (160, 164),
+                         381: (160, 86), 388: (160, 112),
+                         434: (160, 190), 448: (160, 112), 478: (160, 190)})
+            delay += 295
         if args.native_playtest:
             del buttons[146], buttons[161], taps[154], taps[170], taps[182]
             buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
@@ -318,7 +322,7 @@ def replay(args, model, azahar, config, log):
                     samples = sp.az.inspect_png(preview.read_bytes(), ((150, 400), (250, 400)))["samples"]
                     if samples[(150, 400)][0] <= samples[(150, 400)][2] or samples[(250, 400)][0] >= samples[(250, 400)][2]:
                         raise AssertionError("Sprite preview did not draw the brown and blue halves")
-                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 100)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
                     patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 100)
                     only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)

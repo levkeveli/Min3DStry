@@ -8,13 +8,18 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import arc.files.Fi;
+import arc.graphics.Pixmap;
+import arc.graphics.PixmapIO;
+import arc.graphics.Pixmaps;
 import arc.struct.Seq;
 import arc.util.Strings;
 import arc.util.serialization.Jval;
 import mindustry.ctype.ContentType;
+import mindustry.mod.DataPatcher;
 import mindustry.mod.data.ContentAsset;
 import mindustry.mod.data.DataAsset;
 import mindustry.mod.data.DataAssetType;
+import mindustry.mod.data.ImageAsset;
 import mindustry.mod.data.PatchAsset;
 
 /** Transfers the directory layout used by the stock editor's Assets ZIP. */
@@ -36,22 +41,31 @@ final class UpstreamEditorAssetArchive {
     }
 
     static Imported read(Fi file, Seq<DataAsset> existing) throws IOException {
+        return read(file, existing, false);
+    }
+
+    static Imported readSprites(Fi file, Seq<DataAsset> existing) throws IOException {
+        return read(file, existing.select(asset -> asset instanceof ImageAsset image && !image.isGenerated()), true);
+    }
+
+    private static Imported read(Fi file, Seq<DataAsset> existing, boolean spritesOnly) throws IOException {
         var imported = new Seq<DataAsset>();
         int skipped = 0;
         byte[] buffer = new byte[8192];
         try (var zip = new ZipInputStream(file.read(8192))) {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; zip.closeEntry()) {
                 if (entry.isDirectory()) continue;
-                Entry target = entry(entry.getName());
-                if (target == null || duplicate(existing, target) || duplicate(imported, target)) {
+                Entry target = spritesOnly ? spriteEntry(entry.getName()) : entry(entry.getName());
+                if (target == null || duplicate(existing, target, spritesOnly) || duplicate(imported, target, spritesOnly)) {
                     skipped++;
                     continue;
                 }
                 var output = new ByteArrayOutputStream();
                 for (int count; (count = zip.read(buffer)) != -1;) output.write(buffer, 0, count);
                 try {
-                    imported.add(readAsset(target.type, target.content, target.path, output.toByteArray()));
-                } catch (RuntimeException invalid) {
+                    byte[] bytes = output.toByteArray();
+                    imported.add(readAsset(target.type, target.content, target.path, spritesOnly ? prepareSprite(bytes) : bytes));
+                } catch (IOException | RuntimeException invalid) {
                     skipped++;
                 }
             }
@@ -59,9 +73,30 @@ final class UpstreamEditorAssetArchive {
         return new Imported(imported, skipped);
     }
 
-    private static boolean duplicate(Seq<DataAsset> assets, Entry entry) {
+    private static boolean duplicate(Seq<DataAsset> assets, Entry entry, boolean spritesOnly) {
         return assets.contains(asset -> asset.getType() == entry.type
-            && (asset.name.equals(entry.name()) || asset.getFullPath().equals(entry.fullPath())));
+            && (spritesOnly ? asset.name.equalsIgnoreCase(entry.name()) || asset.path.equalsIgnoreCase(entry.path)
+                : asset.name.equals(entry.name()) || asset.getFullPath().equals(entry.fullPath())));
+    }
+
+    private static Entry spriteEntry(String path) {
+        if (path.startsWith("/") || path.indexOf('\\') >= 0 || path.indexOf(':') >= 0
+            || !DataAsset.validPath(path) || !path.toLowerCase(Locale.ROOT).endsWith(".png")
+            || path.length() - 4 <= path.lastIndexOf('/') + 1) return null;
+        return new Entry(DataAssetType.image, null, path.substring(0, path.length() - 4) + ".png");
+    }
+
+    private static byte[] prepareSprite(byte[] bytes) throws IOException {
+        var pixmap = new Pixmap(bytes);
+        try {
+            if (pixmap.width >= DataPatcher.maxImageSize || pixmap.height >= DataPatcher.maxImageSize) {
+                throw new IllegalArgumentException("Sprite exceeds the stock editor size limit");
+            }
+            Pixmaps.bleed(pixmap);
+            return PixmapIO.writePngBytes(pixmap);
+        } finally {
+            pixmap.dispose();
+        }
     }
 
     private static Entry entry(String name) {
@@ -108,7 +143,11 @@ final class UpstreamEditorAssetArchive {
     }
 
     static void write(Fi file, Seq<DataAsset> assets, boolean replace) throws IOException {
-        publish(file, replace, temporary -> writeArchive(temporary, assets));
+        publish(file, replace, temporary -> writeArchive(temporary, assets, false));
+    }
+
+    static void writeSprites(Fi file, Seq<DataAsset> assets, boolean replace) throws IOException {
+        publish(file, replace, temporary -> writeArchive(temporary, assets, true));
     }
 
     static void writeAsset(Fi file, DataAsset asset, boolean replace) throws IOException {
@@ -143,15 +182,20 @@ final class UpstreamEditorAssetArchive {
         }
     }
 
-    private static void writeArchive(Fi file, Seq<DataAsset> assets) throws IOException {
+    private static void writeArchive(Fi file, Seq<DataAsset> assets, boolean spritesOnly) throws IOException {
         byte[] buffer = new byte[8192];
         try (var zip = new ZipOutputStream(file.write(false, 8192))) {
             for (DataAsset asset : assets) {
-                zip.putNextEntry(new ZipEntry(asset.getFullPath()));
+                if (spritesOnly && (!(asset instanceof ImageAsset) || !asset.isCached())) continue;
+                zip.putNextEntry(new ZipEntry(spritesOnly ? spriteZipPath(asset) : asset.getFullPath()));
                 writeBytes(asset, zip, buffer);
                 zip.closeEntry();
             }
         }
+    }
+
+    private static String spriteZipPath(DataAsset asset) {
+        return asset.path.toLowerCase(Locale.ROOT).endsWith(".png") ? asset.path : asset.path + ".png";
     }
 
     private static void writeBytes(DataAsset asset, java.io.OutputStream output, byte[] buffer) throws IOException {
