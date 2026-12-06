@@ -1,4 +1,6 @@
 import arc.files.Fi;
+import java.nio.file.Files;
+import java.util.List;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
@@ -34,6 +36,7 @@ public final class UpstreamStockMapEditorReference {
             verifyResize(editor);
 
             var map = MapIO.createMap(source, true);
+            verifyNativePicker(source);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
             int x = map.width / 2, y = map.height / 2;
@@ -56,6 +59,50 @@ public final class UpstreamStockMapEditorReference {
             session.shutdown();
         }
     }
+
+    private static void verifyNativePicker(Fi source) throws Exception {
+        var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
+        try {
+            var maps = root.child("maps");
+            var nested = maps.child("imports");
+            nested.mkdirs();
+            var imported = nested.child("Glacier.msav");
+            source.copyTo(imported);
+            nested.child("broken.msav").writeString("invalid map");
+            var defaults = List.of(MapIO.createMap(source, false));
+
+            var blank = new UpstreamNativeEditorPicker(root, maps, defaults);
+            blank.input(1, -1);
+            if (blank.open() || blank.choice() == null || blank.choice().source() != null) {
+                throw new AssertionError("New map choice");
+            }
+
+            var stock = new UpstreamNativeEditorPicker(root, maps, defaults);
+            stock.input(0, touch(160, 112));
+            if (stock.open() || !stock.choice().source().equals(source)) throw new AssertionError("Bundled map choice");
+
+            var external = new UpstreamNativeEditorPicker(root, maps, defaults);
+            external.input(0, touch(160, 86));
+            external.input(0, touch(160, 86)); // imports/
+            external.input(0, touch(160, 86)); // broken.msav
+            if (!external.open() || external.choice() != null) throw new AssertionError("Reject corrupt map");
+            external.input(0, touch(160, 112)); // Glacier.msav
+            if (external.open() || !external.choice().source().equals(imported)) {
+                throw new AssertionError("Nested SD map choice");
+            }
+
+            var canceled = new UpstreamNativeEditorPicker(root, maps, defaults);
+            canceled.input(0, touch(160, 86));
+            canceled.input(2, -1);
+            if (!canceled.open() || canceled.choice() != null) throw new AssertionError("Back to editor chooser");
+            canceled.input(2, -1);
+            if (canceled.open() || canceled.choice() != null) throw new AssertionError("Back to title");
+            System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER new=ok bundled=ok sd=ok invalid=rejected back=ok");
+        } finally {
+            root.deleteDirectory();
+        }
+    }
+
     private static void verifyNativeTools(Arm11MapEditor editor) {
         editor.beginEdit(32, 32);
         var menu = new UpstreamNativeEditorTools(editor);
