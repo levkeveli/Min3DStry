@@ -12,6 +12,7 @@ final class UpstreamNativeControlSettings {
     private static final int[] delays = {330, 260, 450};
     private static final int[] intervals = {105, 80, 150};
     private static final String[] repeatLabels = {"Normal", "Fast", "Slow"};
+    private final UpstreamNativeBindings bindings = new UpstreamNativeBindings();
     private Settings loaded;
     private boolean leftHanded;
     private int deadZone, repeat;
@@ -20,6 +21,7 @@ final class UpstreamNativeControlSettings {
     float stickDeadZone() { restore(); return zones[deadZone] / 100f; }
     long repeatDelay() { restore(); return delays[repeat] * 1_000_000L; }
     long repeatInterval() { restore(); return intervals[repeat] * 1_000_000L; }
+    UpstreamNativeBindings bindings() { return bindings; }
 
     private void restore() {
         if (loaded == Core.settings) return;
@@ -37,7 +39,8 @@ final class UpstreamNativeControlSettings {
         restore();
         return List.of(leftHanded ? "Preset  /  Left-handed stylus" : "Preset  /  Standard",
             "Camera pan dead zone  /  " + zones[deadZone] + "%", "D-pad repeat  /  " + repeatLabels[repeat],
-            "Restore defaults", leftHanded ? "World  /  X up, B down, Y left, A right" : "World movement  /  Circle Pad");
+            "Restore defaults", "Button bindings",
+            leftHanded ? "World  /  X up, B down, Y left, A right" : "World movement  /  Circle Pad");
     }
 
     void activate(int row) {
@@ -49,6 +52,7 @@ final class UpstreamNativeControlSettings {
             case 3 -> {
                 leftHanded = false;
                 deadZone = repeat = 0;
+                bindings.restoreDefaults();
             }
             default -> { return; }
         }
