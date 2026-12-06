@@ -20,3 +20,9 @@ warning in Alerts. The upper screen kept the live world visible.
 The JVM suite also covers the live request, enemy and spawn restrictions,
 allied core damage, duplicate alerts and the 24-entry history. Physical
 sound and high-load measurements are still pending.
+
+The replay fixture starts on wave 1 with a positive countdown and the
+stock wave timer disabled. The stock server reopens the saved match and
+checks that state before Azahar sends wave 1. The guardian at spawn index 5
+then produces the stock five-wave warning when the counter reaches wave 2.
+Use B or the Back row to return from Waves and Alerts to Status.

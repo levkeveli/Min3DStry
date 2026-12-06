@@ -1,9 +1,13 @@
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
+import arc.Core;
 import arc.graphics.g2d.Draw;
+import arc.struct.IntSeq;
 import arc.graphics.g2d.Lines;
 import mindustry.Vars;
+import mindustry.io.JsonIO;
 import mindustry.ai.UnitCommand;
 import mindustry.ai.UnitStance;
 import mindustry.graphics.Pal;
@@ -19,7 +23,9 @@ final class UpstreamNativeCommand {
     private static final int rowsPerPage = 6;
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private final UpstreamCommandOrders orders = new UpstreamCommandOrders();
-    private final UpstreamCommandOrders.Group[] groups = new UpstreamCommandOrders.Group[6];
+    // The pinned InputHandler has ten stock control-group key slots.
+    private final UpstreamCommandOrders.Group[] groups = new UpstreamCommandOrders.Group[10];
+    private Consumer<String> groupChanges;
     private final WorldDraftGesture rectangle = new WorldDraftGesture();
     private UpstreamCommandOrders.Selection selection = UpstreamCommandOrders.Selection.REPLACE;
     private Mode mode = Mode.SELECT;
@@ -56,6 +62,39 @@ final class UpstreamNativeCommand {
         orders.resetNative();
         selection = UpstreamCommandOrders.Selection.REPLACE;
         savingGroup = false;
+    }
+
+    void groupChanges(Consumer<String> changes) { groupChanges = changes; }
+
+    void restoreGroups(String saved) {
+        if (saved == null || saved.equals("null")) return;
+        try {
+            IntSeq[] restored = JsonIO.read(IntSeq[].class, saved);
+            if (restored == null || restored.length != groups.length) return;
+            for (int i = 0; i < restored.length; i++) {
+                var ids = restored[i];
+                if (ids != null && !ids.isEmpty()) groups[i] = UpstreamCommandOrders.Group.savedUnits(ids);
+            }
+        } catch (RuntimeException invalid) {
+            System.out.println("UPSTREAM_NATIVE_COMMAND_GROUPS invalid-metadata");
+        }
+    }
+
+    private void saveGroup(int index) {
+        var group = orders.saveGroup();
+        if (Core.settings.getBool("distinctcontrolgroups", true)) {
+            for (int i = 0; i < groups.length; i++) {
+                if (i != index && groups[i] != null) groups[i].units().removeAll(group.units());
+            }
+        }
+        groups[index] = group;
+        if (groupChanges == null) return;
+        var unitGroups = new IntSeq[groups.length];
+        for (int i = 0; i < groups.length; i++) {
+            var saved = groups[i];
+            if (saved != null && !saved.units().isEmpty()) unitGroups[i] = saved.units();
+        }
+        groupChanges.accept(JsonIO.write(unitGroups));
     }
 
     void interrupt(boolean touching) { rectangle.interrupt(touching); }
@@ -222,10 +261,11 @@ final class UpstreamNativeCommand {
                 for (int i = 0; i < groups.length; i++) {
                     int index = i;
                     var group = groups[i];
-                    String label = "Group " + (i + 1) + (group == null ? "  /  Empty" : "");
-                    boolean enabled = savingGroup ? units + buildings > 0 : group != null;
+                    boolean populated = group != null && !group.empty();
+                    String label = "Group " + (i + 1) + (populated ? "" : "  /  Empty");
+                    boolean enabled = savingGroup ? units + buildings > 0 : populated;
                     rows.add(new Row(label, !enabled ? null : () -> {
-                        if (savingGroup) groups[index] = orders.saveGroup();
+                        if (savingGroup) saveGroup(index);
                         else orders.recallGroup(group);
                         notice = (savingGroup ? "Saved group " : "Recalled group ") + (index + 1);
                     }));

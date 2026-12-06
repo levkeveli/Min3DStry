@@ -88,7 +88,7 @@ final class UpstreamNativeAlerts {
     void input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
-        if ((pressed & (2 | 1 << 3)) != 0 || (footer && x >= 80 && x < 240)) {
+        if ((pressed & 2) != 0 || (footer && x >= 80 && x < 240)) {
             close();
             return;
         }
