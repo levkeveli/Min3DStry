@@ -198,7 +198,8 @@ def verify_native_globe_frames(planet, block, unlocked, name, output, prefix, pr
     sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_GLOBE_PREVIEW planet={planet} sector={sector}\b", 30)
     sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_RESEARCH open=true root={planet}\b", 30)
     sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_RESEARCH detail={block}\b", 35)
-    capture(rpc, output / f"{prefix}-research.png", (49, 271), 8)
+    # Details replace the split tree header with a single full-width row.
+    capture(rpc, output / f"{prefix}-research.png", (256, 271), 8)
     sp._wait_for_log(log, proc,
         rf"(?s)UPSTREAM_NATIVE_RESEARCH node={block} unlocked={str(unlocked).lower()}\b.*?"
         rf"UPSTREAM_SP_SAVED path=[^\r\n]*{name}\b", 35)
