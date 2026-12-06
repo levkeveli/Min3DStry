@@ -122,11 +122,16 @@ public final class UpstreamCampaignResearchReference {
         if (!sessionMenu.open()) throw new AssertionError("Back must restore Session");
         sessionMenu.input(1 << 4, -1);
         sessionMenu.input(0, 160 | (112 << 16));
-        sessionMenu.input(1, -1);
-        if (!sessionMenu.controls().leftHanded() || sessionMenu.takeAction() != null) {
-            throw new AssertionError("Controls must remain reachable after closing Research");
+        var controls = sessionMenu.controls();
+        boolean oldLeftHanded = controls.leftHanded();
+        try {
+            sessionMenu.input(1, -1);
+            if (controls.leftHanded() == oldLeftHanded || sessionMenu.takeAction() != null) {
+                throw new AssertionError("Controls must remain reachable after closing Research");
+            }
+        } finally {
+            if (controls.leftHanded() != oldLeftHanded) controls.activate(0);
         }
-        sessionMenu.controls().activate(0);
 
         var panel = new UpstreamNativeResearch();
         panel.show(Planets.serpulo.techTree);
