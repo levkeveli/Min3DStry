@@ -1,4 +1,6 @@
 import arc.files.Fi;
+import java.nio.file.Files;
+import java.util.List;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
@@ -31,8 +33,10 @@ public final class UpstreamStockMapEditorReference {
 
             verifyNativeTools(editor);
             verifyEditorOverview(editor);
+            verifyResize(editor);
 
             var map = MapIO.createMap(source, true);
+            verifyNativePicker(source);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
             int x = map.width / 2, y = map.height / 2;
@@ -40,6 +44,7 @@ public final class UpstreamStockMapEditorReference {
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
             editor.stroke(x, y, replacement, false);
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
+            verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -54,6 +59,50 @@ public final class UpstreamStockMapEditorReference {
             session.shutdown();
         }
     }
+
+    private static void verifyNativePicker(Fi source) throws Exception {
+        var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
+        try {
+            var maps = root.child("maps");
+            var nested = maps.child("imports");
+            nested.mkdirs();
+            var imported = nested.child("Glacier.msav");
+            source.copyTo(imported);
+            nested.child("broken.msav").writeString("invalid map");
+            var defaults = List.of(MapIO.createMap(source, false));
+
+            var blank = new UpstreamNativeEditorPicker(root, maps, defaults);
+            blank.input(1, -1);
+            if (blank.open() || blank.choice() == null || blank.choice().source() != null) {
+                throw new AssertionError("New map choice");
+            }
+
+            var stock = new UpstreamNativeEditorPicker(root, maps, defaults);
+            stock.input(0, touch(160, 112));
+            if (stock.open() || !stock.choice().source().equals(source)) throw new AssertionError("Bundled map choice");
+
+            var external = new UpstreamNativeEditorPicker(root, maps, defaults);
+            external.input(0, touch(160, 86));
+            external.input(0, touch(160, 86)); // imports/
+            external.input(0, touch(160, 86)); // broken.msav
+            if (!external.open() || external.choice() != null) throw new AssertionError("Reject corrupt map");
+            external.input(0, touch(160, 112)); // Glacier.msav
+            if (external.open() || !external.choice().source().equals(imported)) {
+                throw new AssertionError("Nested SD map choice");
+            }
+
+            var canceled = new UpstreamNativeEditorPicker(root, maps, defaults);
+            canceled.input(0, touch(160, 86));
+            canceled.input(2, -1);
+            if (!canceled.open() || canceled.choice() != null) throw new AssertionError("Back to editor chooser");
+            canceled.input(2, -1);
+            if (canceled.open() || canceled.choice() != null) throw new AssertionError("Back to title");
+            System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER new=ok bundled=ok sd=ok invalid=rejected back=ok");
+        } finally {
+            root.deleteDirectory();
+        }
+    }
+
     private static void verifyNativeTools(Arm11MapEditor editor) {
         editor.beginEdit(32, 32);
         var menu = new UpstreamNativeEditorTools(editor);
@@ -228,6 +277,123 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("A saved map exits directly");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_SESSION metadata=stock cancel=ok dirty_exit=confirmed saved_exit=ok");
+    }
+
+    private static void verifyResize(Arm11MapEditor editor) {
+        editor.beginEdit(64, 64);
+        editor.stroke(23, 25, Blocks.sand, false);
+        var controls = new UpstreamNativeEditorSession(editor);
+        controls.show();
+        controls.input(0, touch(160, 86));
+        controls.input(0, touch(160, 136));
+        if (controls.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.NONE || !editor.canUndo()) {
+            throw new AssertionError("An unchanged resize preserves the undo history");
+        }
+
+        controls.input(0, touch(160, 60));
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(176, 80));
+        controls.input(0, touch(260, 224));
+        controls.input(2, -1);
+        controls.input(1, -1);
+        if (controls.resize().width() != 64 || !editor.canUndo()) {
+            throw new AssertionError("Cancel discards the proposed dimensions");
+        }
+
+        controls.input(1, -1);
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(260, 224));
+        if (controls.resize().width() != 64) throw new AssertionError("Dimensions below 50 are rejected");
+        controls.input(1, -1);
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(176, 80));
+        controls.input(0, touch(260, 224));
+
+        controls.input(0, touch(160, 136));
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(304, 154));
+        controls.input(0, touch(48, 80));
+        controls.input(0, touch(260, 224));
+        controls.input(1 << 7, -1);
+        if (controls.input(1, -1) != UpstreamNativeEditorSession.Action.RESIZE) {
+            throw new AssertionError("Button confirmation applies the resize");
+        }
+        var resize = controls.resize();
+        if (resize.width() != 66 || resize.height() != 64 || resize.shiftX() != 0 || resize.shiftY() != -2) {
+            throw new AssertionError("Resize supplies the exact dimensions and signed shift: " + resize);
+        }
+        editor.resize(resize.width(), resize.height(), resize.shiftX(), resize.shiftY());
+        controls.resized();
+        if (editor.width() != 66 || editor.height() != 64 || editor.tile(24, 23).floor() != Blocks.sand
+            || editor.tile(0, 0).floor() != Blocks.stone || editor.canUndo() || editor.canRedo()) {
+            throw new AssertionError("Stock resize shifts tiles, fills new space and clears history");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RESIZE_REFERENCE width=66 height=64 shiftY=-2 cancel=ok floor=sand");
+    }
+
+    private static void verifyPlaytest(UpstreamSinglePlayerSession session, Arm11MapEditor editor, Fi directory,
+                                       int x, int y, mindustry.world.Block replacement) throws Exception {
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 87));
+        if (form.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.PREPARE_PLAYTEST) {
+            throw new AssertionError("Touch opens editor playtest");
+        }
+        if (form.choosePlaytestMode(java.util.List.of())
+            || form.input(1 << 7, -1) != UpstreamNativeEditorSession.Action.NONE
+            || form.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.PREPARE_PLAYTEST) {
+            throw new AssertionError("An empty stock mode list keeps the metadata form usable");
+        }
+        var scratch = UpstreamEditorPlaytest.snapshot(editor, directory);
+        try (scratch) {
+            var modes = scratch.modes();
+            if (!modes.contains(mindustry.game.Gamemode.sandbox) || modes.contains(mindustry.game.Gamemode.editor)) {
+                throw new AssertionError("Expose stock available playtest modes");
+            }
+            form.choosePlaytestMode(modes);
+            if (form.input(2, -1) != UpstreamNativeEditorSession.Action.CANCEL_PLAYTEST
+                || editor.tile(x, y).floor() != replacement) {
+                throw new AssertionError("Back preserves edits before playtesting");
+            }
+            form.choosePlaytestMode(modes);
+            int sandbox = modes.indexOf(mindustry.game.Gamemode.sandbox);
+            for (int i = 0; i < sandbox; i++) form.input(1 << 7, -1);
+            if (form.input(1, -1) != UpstreamNativeEditorSession.Action.PLAYTEST) {
+                throw new AssertionError("Button selection starts the focused stock mode");
+            }
+            boolean returned = scratch.play((map, mode) -> {
+                if (session.startCustomGame(map, mode) != mindustry.game.Gamemode.sandbox
+                    || !Vars.state.rules.infiniteResources || Vars.player == null || Vars.player.dead()) {
+                    throw new AssertionError("Stock playtest starts an actual world with a player and rules");
+                }
+                var pause = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+                pause.show(false, false, true, false, true);
+                pause.input(0, touch(160, 111));
+                pause.input(1, -1);
+                if (!pause.open() || pause.takeAction() != null) {
+                    throw new AssertionError("Return to editor defaults to staying in the playtest");
+                }
+                pause.input(0, touch(160, 111));
+                pause.input(0, touch(240, 125));
+                if (pause.open() || pause.takeAction() != UpstreamNativeSessionMenu.Action.RETURN_EDITOR) {
+                    throw new AssertionError("Explicit return exits the isolated gameplay session");
+                }
+                var tile = Vars.world.tile(x, y);
+                tile.setBlock(Blocks.copperWall);
+                Vars.player.clearUnit();
+                Vars.logic.reset();
+                return true;
+            }, form.playtestMode());
+            if (!returned) throw new AssertionError("Expected to return from the playtest");
+            scratch.restore(editor);
+            if (editor.tile(x, y).floor() != replacement || editor.tile(x, y).block() == Blocks.copperWall) {
+                throw new AssertionError("Gameplay changes must leave the editor draft intact");
+            }
+        }
+        if (java.util.Arrays.stream(directory.list()).anyMatch(file -> file.name().startsWith("editor-playtest-"))) {
+            throw new AssertionError("Playtest did not remove its isolated snapshot");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PLAYTEST_REFERENCE mode=sandbox player=stock draft=restored snapshot=cleaned");
     }
 
     private static int touch(int x, int y) {
