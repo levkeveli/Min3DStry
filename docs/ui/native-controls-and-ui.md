@@ -275,6 +275,10 @@ From the title, open Custom Game under Play to list stock maps, SD maps and
 compatible saves on the lower screen. Open a map with A or a tap, choose a mode
 permitted by the stock map's spawn and team rules, then select Play. B or Back
 from mode selection restores focus to the chosen map.
+The [New 3DS replay](evidence/native-custom-game/readback.txt) exercised Caldera,
+returned to its focused map entry, and reopened the Sandbox save. Stock PC
+v160.8 confirmed infinite resources and the original non-campaign map.
+Use `tools/verify_upstream_custom_game.py --native-ui` with the ROM and stock server JAR.
 
 Session Settings opens the stock Game, Graphics and Sound preferences on the bottom screen while keeping the active world above. Use A or a tap to toggle a checkbox or open a slider. Adjust by one step with Left/Right or by ten with L/R. The stylus can set a value on the bar. B or Back returns one level and settings save on leaving the category. Pass `--verify-settings` to the Session Database replay to exercise an in-game volume change after the database workflow. Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 
