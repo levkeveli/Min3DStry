@@ -1,0 +1,4 @@
+UPSTREAM_LINKED_PERF mode=offline zoom=1.0 frames=120 fps_milli=19943 elapsed_us=6016925 p95_us=50141 max_us=50141 min_linear_free=4310016 camera=952,392 wave=1 enemies=0 units=1 buildings=10 turrets=0 loaded_belts=0
+UPSTREAM_LINKED_PERF mode=offline zoom=1.0 frames=120 fps_milli=19248 elapsed_us=6234202 p95_us=50141 max_us=267418 min_linear_free=4310016 camera=952,392 wave=1 enemies=0 units=1 buildings=10 turrets=0 loaded_belts=0
+UPSTREAM_LINKED_PERF mode=offline zoom=1.0 frames=120 fps_milli=19352 elapsed_us=6200775 p95_us=50141 max_us=233991 min_linear_free=4310016 camera=952,392 wave=1 enemies=0 units=1 buildings=10 turrets=0 loaded_belts=0
+UPSTREAM_LINKED_PERF mode=offline zoom=1.0 frames=120 fps_milli=19352 elapsed_us=6200775 p95_us=50141 max_us=233991 min_linear_free=4310016 camera=952,392 wave=1 enemies=0 units=1 buildings=10 turrets=0 loaded_belts=0

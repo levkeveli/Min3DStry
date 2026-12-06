@@ -132,6 +132,7 @@ def replay(args, model, azahar, config, log):
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
+    sp.az.stage_legacy_controls(sd)
     source = root / "editor-map.msav"
     shutil.copyfile(args.map, source)
     if args.trace_undo:
@@ -142,91 +143,90 @@ def replay(args, model, azahar, config, log):
         delay = 52 if args.native_tools else 0
         if args.native_overview:
             delay += 65
-        buttons = {0: (1 << 8) | (1 << 9), 44: 1 << 8, 53: sp.KEY_A, 69: sp.KEY_X, 83: sp.KEY_Y,
-                   95 + delay: sp.KEY_START, 128 + delay: sp.KEY_B, 143 + delay: sp.KEY_A}
-        durations = {0: 24}
+        buttons = {62: 1 << 8, 71: sp.KEY_A, 87: sp.KEY_X, 101: sp.KEY_Y,
+                   113 + delay: sp.KEY_START, 146 + delay: sp.KEY_B, 161 + delay: sp.KEY_A}
+        durations = {}
+        taps = {34: (160, 118), 119 + delay: (160, 86), 124 + delay: (160, 112),
+                132 + delay: (75, 80), 139 + delay: (260, 224), 154 + delay: (160, 190),
+                170 + delay: (160, 112), 182 + delay: (160, 190)}
         circle = {}
-        taps = {101 + delay: (160, 86), 106 + delay: (160, 112), 114 + delay: (75, 80),
-                121 + delay: (260, 224), 136 + delay: (160, 190), 152 + delay: (160, 112),
-                164 + delay: (160, 190)}
         if args.native_tools:
-            taps.update({96: (160, 226), 106: (160, 86), 116: (160, 112)})
-            buttons.update({123: sp.KEY_A, 128: 1 << 4, 133: 1 << 6, 139: sp.KEY_A})
-            durations.update({128: 0.8, 133: 0.34})
+            taps.update({114: (160, 226), 124: (160, 86), 134: (160, 112)})
+            buttons.update({141: sp.KEY_A, 146: 1 << 4, 151: 1 << 6, 157: sp.KEY_A})
+            durations.update({146: 0.8, 151: 0.34})
         if args.native_overview:
-            del buttons[139]  # Leave the controller line staged across both overview visits.
-            buttons.update({143: sp.KEY_SELECT | (1 << 9), 151: sp.KEY_SELECT, 158: 1 << 8,
-                            165: 1 << 4, 172: sp.KEY_A, 179: sp.KEY_SELECT,
-                            186: sp.KEY_B, 193: sp.KEY_A})
-            taps[199] = (280, 12)
+            del buttons[157]  # Keep the controller line staged across both overview visits.
+            buttons.update({161: sp.KEY_SELECT | (1 << 9), 169: sp.KEY_SELECT, 176: 1 << 8,
+                            183: 1 << 4, 190: sp.KEY_A, 197: sp.KEY_SELECT,
+                            204: sp.KEY_B, 211: sp.KEY_A})
+            taps[217] = (280, 12)
         if args.native_resize:
-            buttons[90] = sp.KEY_SELECT | (1 << 9)
-            buttons[128 + delay + 78] = buttons.pop(128 + delay)
-            buttons[143 + delay + 78] = buttons.pop(143 + delay)
-            for moment in (136, 152, 164):
+            buttons[108] = sp.KEY_SELECT | (1 << 9)
+            buttons[146 + delay + 78] = buttons.pop(146 + delay)
+            buttons[161 + delay + 78] = buttons.pop(161 + delay)
+            for moment in (154, 170, 182):
                 taps[moment + delay + 78] = taps.pop(moment + delay)
-            taps.update({127: (160, 138), 135: (160, 60), 141: (138, 224), 147: (138, 224),
-                         153: (176, 80), 159: (304, 80), 165: (260, 224),
-                         171: (160, 112), 177: (138, 224), 183: (304, 154),
-                         189: (48, 80), 195: (260, 224), 201: (160, 164)})
-            buttons[209] = sp.KEY_B
+            taps.update({145: (160, 138), 153: (160, 60), 159: (138, 224), 165: (138, 224),
+                         171: (176, 80), 177: (304, 80), 183: (260, 224),
+                         189: (160, 112), 195: (138, 224), 201: (304, 154),
+                         207: (48, 80), 213: (260, 224), 219: (160, 164)})
+            buttons[227] = sp.KEY_B
             delay += 78
         if args.native_playtest:
-            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
-            buttons.update({141: sp.KEY_A, 190: sp.KEY_START, 218: sp.KEY_START, 234: sp.KEY_B})
-            taps.update({128: (160, 165), 198: (160, 112), 207: (240, 125),
-                         226: (160, 190), 242: (160, 112), 254: (160, 190)})
-            circle = {second: (115, 0) for second in range(168, 173)}
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
+            taps.update({146: (160, 165), 216: (160, 112), 225: (240, 125),
+                         244: (160, 208), 260: (160, 112), 272: (160, 208)})
+            circle = {second: (115, 0) for second in range(186, 191)}
             delay += 92
         if args.native_waves:
             # A stock clipboard group with settings distinct from Glacier's stock default groups.
             (root / "waves-clipboard.json").write_text(
                 '[{"type":"dagger","spacing":2,"amount":4}]', encoding="utf-8")
-            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
-            buttons.update({142: 1 << 4, 197: sp.KEY_B, 211: 1 << 4, 225: sp.KEY_X,
-                            232: sp.KEY_B, 239: 1 << 4, 260: sp.KEY_B, 274: sp.KEY_B, 289: sp.KEY_A})
-            taps.update({128: (160, 188), 135: (160, 112), 149: (160, 112), 156: (240, 125),
-                         163: (160, 138), 170: (160, 86), 177: (138, 224), 184: (80, 80),
-                         190: (260, 224), 204: (160, 112), 218: (160, 86), 246: (160, 138),
-                         253: (240, 125), 267: (160, 58), 282: (160, 190), 298: (160, 112),
-                         310: (160, 190)})
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({160: 1 << 4, 215: sp.KEY_B, 229: 1 << 4, 243: sp.KEY_X,
+                            250: sp.KEY_B, 257: 1 << 4, 278: sp.KEY_B, 292: sp.KEY_B, 307: sp.KEY_A})
+            taps.update({146: (160, 188), 153: (160, 112), 167: (160, 112), 174: (240, 125),
+                         181: (160, 138), 188: (160, 86), 195: (138, 224), 202: (80, 80),
+                         208: (260, 224), 222: (160, 112), 236: (160, 86), 264: (160, 138),
+                         271: (240, 125), 285: (160, 58), 300: (160, 190), 316: (160, 112),
+                         328: (160, 190)})
             delay += 146
         if args.native_rules:
-            del buttons[128], buttons[143], taps[136], taps[152], taps[164]
-            buttons.update({128: 1 << 4, 135: sp.KEY_A, 156: sp.KEY_B, 163: 1 << 4,
-                            170: sp.KEY_A, 191: sp.KEY_B, 198: 1 << 5, 212: sp.KEY_B,
-                            219: sp.KEY_B, 233: sp.KEY_A})
-            taps.update({142: (160, 190), 149: (160, 58), 177: (160, 86), 184: (160, 138),
-                         205: (160, 58), 226: (160, 190), 242: (160, 112), 254: (160, 190)})
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 153: sp.KEY_A, 174: sp.KEY_B, 181: 1 << 4,
+                            188: sp.KEY_A, 209: sp.KEY_B, 216: 1 << 5, 230: sp.KEY_B,
+                            237: sp.KEY_B, 251: sp.KEY_A})
+            taps.update({160: (160, 190), 167: (160, 58), 195: (160, 86), 202: (160, 138),
+                         223: (160, 58), 244: (160, 190), 260: (160, 112), 272: (160, 190)})
             delay += 90
             if args.native_rule_search:
-                for moment in (156, 163, 170, 191, 198, 212, 219, 233):
+                for moment in (174, 181, 188, 209, 216, 230, 237, 251):
                     del buttons[moment]
-                for moment in (142, 149, 177, 184, 205, 226, 242, 254):
+                for moment in (160, 167, 195, 202, 223, 244, 260, 272):
                     del taps[moment]
-                buttons.update({142: sp.KEY_RIGHT, 201: sp.KEY_A, 208: sp.KEY_A, 215: sp.KEY_A,
-                                222: sp.KEY_UP, 229: sp.KEY_A, 236: sp.KEY_B, 243: sp.KEY_B,
-                                250: 1 << 5, 257: sp.KEY_A, 264: sp.KEY_B, 271: sp.KEY_B, 285: sp.KEY_A})
-                taps.update({149: (160, 86), 156: (160, 58), 162: (304, 116), 166: (272, 152),
-                             170: (16, 152), 174: (176, 190), 178: (80, 116), 182: (144, 116),
-                             187: (260, 224), 194: (160, 86), 278: (160, 190), 292: (160, 112),
-                             303: (160, 190)})
+                buttons.update({160: sp.KEY_RIGHT, 219: sp.KEY_A, 226: sp.KEY_A, 233: sp.KEY_A,
+                                240: sp.KEY_UP, 247: sp.KEY_A, 254: sp.KEY_B, 261: sp.KEY_B,
+                                268: 1 << 5, 275: sp.KEY_A, 282: sp.KEY_B, 289: sp.KEY_B, 303: sp.KEY_A})
+                taps.update({167: (160, 86), 174: (160, 58), 180: (304, 116), 184: (272, 152),
+                             188: (16, 152), 192: (176, 190), 196: (80, 116), 200: (144, 116),
+                             205: (260, 224), 212: (160, 86), 296: (160, 190), 310: (160, 112),
+                             321: (160, 190)})
                 delay += 50
             if args.native_rule_music:
-                for moment in (212, 219, 233):
+                for moment in (230, 237, 251):
                     del buttons[moment]
-                for moment in (205, 226, 242, 254):
+                for moment in (223, 244, 260, 272):
                     del taps[moment]
-                buttons.update({212: sp.KEY_RIGHT, 219: sp.KEY_RIGHT, 289: sp.KEY_B, 303: sp.KEY_B,
-                                310: sp.KEY_B, 324: sp.KEY_A})
-                taps.update({205: (160, 190), 226: (160, 112), 230: (144, 152), 234: (16, 152),
-                             238: (208, 190), 242: (80, 116), 246: (48, 80), 251: (260, 224),
-                             257: (160, 138), 261: (144, 152), 265: (16, 152), 269: (208, 190),
-                             273: (80, 116), 277: (80, 80), 282: (260, 224), 296: (160, 58),
-                             317: (160, 190), 333: (160, 112), 345: (160, 190)})
+                buttons.update({230: sp.KEY_RIGHT, 237: sp.KEY_RIGHT, 307: sp.KEY_B, 321: sp.KEY_B,
+                                328: sp.KEY_B, 342: sp.KEY_A})
+                taps.update({223: (160, 190), 244: (160, 112), 248: (144, 152), 252: (16, 152),
+                             256: (208, 190), 260: (80, 116), 264: (48, 80), 269: (260, 224),
+                             275: (160, 138), 279: (144, 152), 283: (16, 152), 287: (208, 190),
+                             291: (80, 116), 295: (80, 80), 300: (260, 224), 314: (160, 58),
+                             335: (160, 190), 351: (160, 112), 363: (160, 190)})
                 delay += 92
-        write_movie(movie, model, seconds=174 + delay, buttons=buttons, button_durations=durations, taps=taps,
-                    circle=circle)
+        write_movie(movie, model, seconds=196 + delay, buttons=buttons, button_durations=durations, taps=taps, circle=circle)
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -246,6 +246,8 @@ def replay(args, model, azahar, config, log):
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         line_end = None
         try:
+            if args.native_ui:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
@@ -361,6 +363,7 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
@@ -377,7 +380,6 @@ def main():
     parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
-    parser.add_argument("--portable-profile", type=Path, help="Use the specified Azahar user directory")
     args = parser.parse_args()
     if args.native_rule_music or args.native_rule_search:
         args.native_rules = True

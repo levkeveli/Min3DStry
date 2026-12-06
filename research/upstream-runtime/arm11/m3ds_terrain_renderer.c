@@ -98,7 +98,7 @@ static bool gpu_ready;
 static bool renderer_ready;
 static bool frame_open;
 static C2D_SpriteSheet sheet;
-static C2D_SpriteSheet weather_noise[2];
+static C2D_SpriteSheet weather_noise[3];
 static C3D_RenderTarget *target;
 static C3D_RenderTarget *palette;
 static C3D_RenderTarget *world_target;
@@ -121,6 +121,11 @@ static struct {
     int32_t id, catalog;
     bool requested;
 } menu_icons[12];
+
+// Shared by the two linked screens. Keep sheets alive until renderer shutdown.
+enum { resource_icon_slots = 128, resource_icon_reserve = 256 * 1024 };
+static C2D_SpriteSheet resource_icons[resource_icon_slots];
+static bool resource_icon_requested[resource_icon_slots];
 static float world_left, world_bottom, scale, screen_left, screen_bottom;
 static int clip_left, clip_top, clip_right, clip_bottom;
 static int32_t draws;
@@ -266,7 +271,7 @@ static void begin_world_scene(void) {
     C2D_SetTintMode(C2D_TintMult);
 }
 
-static int32_t begin_frame(int32_t left, int32_t bottom) {
+static int32_t begin_frame(int32_t perf_left, int32_t perf_bottom) {
     if (!sheet) {
         int32_t status = m3ds_terrain_initialize();
         if (status < 0) return status;
@@ -284,11 +289,11 @@ static int32_t begin_frame(int32_t left, int32_t bottom) {
     if (!frame_open) return -7;
     if (perf_enabled) {
         perf.begin_wait += svcGetSystemTick() - perf.start;
-        perf.left = left;
-        perf.bottom_tile = bottom;
+        perf.left = perf_left;
+        perf.bottom_tile = perf_bottom;
         if (!perf.frames) {
-            perf.first_left = left;
-            perf.first_bottom = bottom;
+            perf.first_left = perf_left;
+            perf.first_bottom = perf_bottom;
         }
         perf.bottom_start = 0;
     }
@@ -334,6 +339,7 @@ int32_t m3ds_terrain_begin_linked(float left, float bottom, float width, float h
     clip_left = clip_top = 0;
     clip_right = 400;
     clip_bottom = 240;
+    // Round telemetry to tile coordinates. Rendering retains the fractional camera origin.
     return begin_frame((int32_t)floorf(left / tile_size + 0.5f),
         (int32_t)floorf(bottom / tile_size + 0.5f));
 }
@@ -342,6 +348,7 @@ int32_t m3ds_terrain_linked_bottom(void) {
     if (!linked_world || !frame_open || linked_bottom) return 0;
     if (!palette) palette = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!palette) return 0;
+    // Citro2D flushes pending draws here but keeps the current frame's geometry buffers.
     C2D_Flush();
     if (perf_enabled) perf.bottom_start = svcGetSystemTick();
     C2D_TargetClear(palette, C2D_Color32(21, 25, 29, 255));
@@ -354,6 +361,10 @@ int32_t m3ds_terrain_linked_bottom(void) {
     linked_bottom = true;
     begin_world_scene();
     return 1;
+}
+
+int32_t m3ds_terrain_linear_free_bytes(void) {
+    return (int32_t)linearSpaceFree();
 }
 
 void m3ds_terrain_finish_terrain(void) {
@@ -377,7 +388,16 @@ static bool recycle_world_pass(void) {
         perf.recycles++;
         perf.recycle_wait += svcGetSystemTick() - start;
     }
-    if (!frame_open) return false;
+    if (!frame_open) {
+        // Both outputs are attached again. Keep the last complete image and resume on the next frame.
+        static bool reported;
+        if (!reported) {
+            static const char record[] = "UPSTREAM_WORLD_ATLAS_RECYCLE_FAILED\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported = true;
+        }
+        return false;
+    }
 
     // FrameBegin waited for the previous command queue. Clear Citro2D's saved texture
     // pointer before freeing any sheet, then continue without clearing the framebuffer.
@@ -394,14 +414,25 @@ static bool recycle_world_pass(void) {
 }
 
 static bool reserve_geometry(unsigned objects) {
+    if (!frame_open) return false;
     if (!linked_world) return true;
-    if (world_geometry + objects > world_geometry_limit) {
+    u32 command_words, used_words;
+    GPUCMD_GetBuffer(NULL, &command_words, &used_words);
+    // State changes and immediate quads can fill the command buffer before the vertex buffer.
+    // Leave room for the pending Citro2D batch, the next draw and the frame-end commands.
+    bool commands_full = used_words >= command_words - command_words / 4;
+    if (commands_full || world_geometry + objects > world_geometry_limit) {
         if (!recycle_world_pass()) return false;
-        static bool reported;
-        if (!reported) {
+        static bool reported_commands, reported_geometry;
+        if (commands_full && !reported_commands) {
+            static const char record[] = "UPSTREAM_LINKED_WORLD_COMMANDS buffer=retired\n";
+            svcOutputDebugString(record, sizeof(record) - 1);
+            reported_commands = true;
+        }
+        if (!commands_full && !reported_geometry) {
             static const char record[] = "UPSTREAM_LINKED_WORLD_BATCH buffer=retired\n";
             svcOutputDebugString(record, sizeof(record) - 1);
-            reported = true;
+            reported_geometry = true;
         }
     }
     world_geometry += objects;
@@ -439,7 +470,7 @@ static C2D_SpriteSheet get_world_texture(int page, int x, int y) {
     const size_t texture_bytes = WORLD_ATLAS_TILE * WORLD_ATLAS_TILE * 4;
     const size_t menu_rows = sizeof(menu_icons) / sizeof(menu_icons[0]);
     const size_t reserve = texture_bytes * menu_rows
-        + (display_texture_limit * display_texture_limit + 512 * 512) * 4;
+        + (display_texture_limit * display_texture_limit + 512 * 512) * 4 + resource_icon_reserve;
     if (vacant >= 0 && linearSpaceFree() >= texture_bytes + reserve) {
         victim = vacant;
     } else if (victim < 0) {
@@ -635,12 +666,12 @@ int32_t m3ds_terrain_draw_unit_build(int32_t page, int32_t left, int32_t top, in
                                      float progress, float r, float g, float b, float alpha, float phase,
                                      int32_t vertex_color) {
 #ifdef M3DS_WORLD_ATLAS
-    if (!reserve_geometry(8)) return 0;
     if (!frame_open || width <= 0 || height <= 0
             || width > M3DS_UNIT_BUILD_TEXTURE_LIMIT || height > M3DS_UNIT_BUILD_TEXTURE_LIMIT
             || page < 0 || (size_t)page >= sizeof(world_atlas_sizes) / sizeof(world_atlas_sizes[0])
             || left < 0 || top < 0 || width > world_atlas_sizes[page][0] - left
             || height > world_atlas_sizes[page][1] - top) return 0;
+    if (!reserve_geometry(8)) return 0;
     unsigned texture_width = 8, texture_height = 8;
     while (texture_width < (unsigned)width) texture_width *= 2;
     while (texture_height < (unsigned)height) texture_height *= 2;
@@ -815,9 +846,9 @@ int32_t m3ds_terrain_draw_canvas(int32_t id, int32_t revision, int32_t width, in
                                 float draw_width, float draw_height, float rotation,
                                 int32_t color, int32_t mix_color, int32_t blend_mode) {
 #ifdef M3DS_WORLD_ATLAS
-    if (!reserve_geometry(1)) return 0;
     if (!frame_open || id == 0 || width < 1 || width > canvas_texture_size
             || height < 1 || height > canvas_texture_size) return 0;
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -869,8 +900,9 @@ int32_t m3ds_terrain_draw_solid_quad(const float *vertices, int32_t offset, int3
 int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float width, float height,
                                        float u, float v, float u2, float v2,
                                        int32_t tint, int32_t mix, int32_t blend_mode) {
-    static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x"};
-    static const unsigned sizes[] = {128, 256};
+    static const char *const paths[] = {"romfs:/weather/noiseAlpha.t3x", "romfs:/weather/fog.t3x",
+                                        "romfs:/weather/clouds.t3x"};
+    static const unsigned sizes[] = {128, 256, 256};
     if (!frame_open || (uint32_t)index >= sizeof(weather_noise) / sizeof(weather_noise[0])) return 0;
 #ifdef M3DS_WORLD_ATLAS
     if (!reserve_geometry(1)) return 0;
@@ -889,6 +921,7 @@ int32_t m3ds_terrain_draw_weather_noise(int32_t index, float x, float y, float w
         static const char *const names[] = {
             "UPSTREAM_WEATHER_TEXTURE name=noiseAlpha\n",
             "UPSTREAM_WEATHER_TEXTURE name=fog\n",
+            "UPSTREAM_WEATHER_TEXTURE name=clouds\n",
         };
         svcOutputDebugString(names[index], strlen(names[index]));
     }
@@ -1022,8 +1055,6 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
     // The screen framebuffer stores the screen axes in reverse order.
     C3D_Mtx projection;
     Mtx_OrthoTilt(&projection, 0, world_target->frameBuf.height, world_target->frameBuf.width, 0, 1, -1, true);
-    set_world_blend(blend_mode);
-    set_world_mix(0, 0);
     static const int triangles[2][3] = {{0, 1, 2}, {2, 3, 0}};
     int pieces = 0;
     for (int i = 0; i < 2; i++) {
@@ -1038,8 +1069,11 @@ int32_t m3ds_terrain_draw_textured_quad(int32_t page, int32_t width, int32_t hei
                 M3DS_QuadVertex polygon[M3DS_QUAD_MAX_VERTICES];
                 int count = m3ds_quad_clip_triangle(tri, polygon, x, y, x + WORLD_ATLAS_TILE, y + WORLD_ATLAS_TILE);
                 if (count < 3) continue;
+                if (!reserve_geometry(1)) return 0;
                 C2D_SpriteSheet atlas = get_world_texture(page, tile_x, tile_y);
                 if (!atlas) return 0;
+                set_world_blend(blend_mode);
+                set_world_mix(0, 0);
                 draw_quad_piece(C2D_SpriteSheetGetImage(atlas, 0).tex, polygon, count, x, y, mix, &projection);
                 pieces++;
             }
@@ -1069,6 +1103,7 @@ int32_t m3ds_terrain_draw_canvas_quad(int32_t id, int32_t revision, int32_t widt
     int status = read_quad_vertices(vertices + offset, width, height, corners, &mix, true);
     if (status < 0) return 1;
     if (status == 0) return skip_unsupported_quad();
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -1102,6 +1137,7 @@ int32_t m3ds_terrain_draw_logic_display(int32_t id, int32_t revision, int32_t wi
     int status = read_quad_vertices(vertices + offset, width, height, corners, &mix, false);
     if (status < 0) return 1;
     if (status == 0) return skip_unsupported_quad();
+    if (!reserve_geometry(1)) return 0;
     C3D_Tex *tex = upload_raster(id, revision, width, height, pixels);
     if (!tex) return 0;
     set_world_blend(blend_mode);
@@ -1765,6 +1801,15 @@ void m3ds_terrain_linked_map_controls(float map_x, float map_y, const float *pin
     }
 }
 
+static bool draw_catalog_icon(C2D_SpriteSheet sheet, float x, float y, float size) {
+    if (!sheet) return false;
+    C2D_Image image = C2D_SpriteSheetGetImage(sheet, 0);
+    C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
+    float icon_scale = fminf(size / image.subtex->width, size / image.subtex->height);
+    return C2D_DrawImageAt(image, x - image.subtex->width * icon_scale / 2,
+        y - image.subtex->height * icon_scale / 2, 0.5f, NULL, icon_scale, icon_scale);
+}
+
 static bool draw_menu_icon_at(int row, int32_t id, int32_t catalog, float x, float y, float size) {
     if (id < 0) return false;
     if (!menu_icons[row].requested || menu_icons[row].id != id || menu_icons[row].catalog != catalog) {
@@ -1777,12 +1822,18 @@ static bool draw_menu_icon_at(int row, int32_t id, int32_t catalog, float x, flo
         snprintf(path, sizeof(path), "romfs:/catalog/%s-%ld.t3x", catalog_names[catalog], (long)id);
         menu_icons[row].sheet = C2D_SpriteSheetLoad(path);
     }
-    if (!menu_icons[row].sheet) return false;
-    C2D_Image image = C2D_SpriteSheetGetImage(menu_icons[row].sheet, 0);
-    C3D_TexSetFilter(image.tex, GPU_NEAREST, GPU_NEAREST);
-    float icon_scale = fminf(size / image.subtex->width, size / image.subtex->height);
-    return C2D_DrawImageAt(image, x - image.subtex->width * icon_scale / 2,
-        y - image.subtex->height * icon_scale / 2, 0.5f, NULL, icon_scale, icon_scale);
+    return draw_catalog_icon(menu_icons[row].sheet, x, y, size);
+}
+
+static void draw_resource_icon(int32_t id, float x, float y, float size) {
+    if (id < 0 || id >= resource_icon_slots) return;
+    if (!resource_icon_requested[id]) {
+        char path[48];
+        snprintf(path, sizeof(path), "romfs:/catalog/item-%ld.t3x", (long)id);
+        resource_icons[id] = C2D_SpriteSheetLoad(path);
+        resource_icon_requested[id] = true;
+    }
+    draw_catalog_icon(resource_icons[id], x, y, size);
 }
 
 static bool draw_menu_icon(int row, int32_t id, int32_t catalog, float y) {
@@ -1806,6 +1857,8 @@ static void linked_cell(float x, float y, float w, float h, const char *label, b
         : enabled ? C2D_Color32(233, 236, 238, 255) : C2D_Color32(170, 180, 188, 255);
     C2D_DrawRectSolid(x, y, 0.5f, w, h, edge);
     C2D_DrawRectSolid(x + 1, y + 1, 0.5f, w - 2, h - 2, fill);
+    // A bottom-only menu can finish the frame without submitting terrain.
+    draws += 2;
     if (label) catalog_label(label, x + w / 2, y + (h - 13) / 2, 0.43f, w - 6, text);
 }
 
@@ -1862,9 +1915,6 @@ void m3ds_terrain_linked_draft(const int32_t *quads, int32_t count) {
     const u32 valid = C2D_Color32(146, 210, 180, 110);
     const u32 remove = C2D_Color32(243, 171, 155, 230);
     for (int32_t i = 0; i < count; i++, quads += 4) {
-#ifdef M3DS_WORLD_ATLAS
-        if (!reserve_geometry(1)) return;
-#endif
         const float size = quads[2] * scale;
         const float x = screen_left + (quads[0] - world_left) * scale;
         const float y = screen_bottom - (quads[1] - world_bottom) * scale;
@@ -1915,6 +1965,7 @@ void m3ds_terrain_linked_world_footer(int32_t tool, int32_t staged, int32_t coun
             linked_cell(0, 92, 160, 40, copy_allowed ? "Copy area" : "Copy disabled", focus == 2, copy_allowed);
             linked_cell(160, 92, 160, 40, "Schematics", focus == 3, true);
             linked_cell(0, 132, 160, 40, "Command", focus == 4, true);
+            linked_cell(160, 132, 160, 40, "Inspect here", focus == 5, true);
         } else {
             for (int i = 0; i < 8; i++) {
                 bool available = i == 0 || i >= 5 || has_recipe;
@@ -1962,18 +2013,66 @@ static void linked_page_footer(int32_t page, int32_t pages, const char *mode, fl
     linked_cell(240, 216, 80, 24, "Next", false, page < pages);
 }
 
-void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t resources, int32_t page,
+static void resource_count_label(char *buffer, size_t capacity, int32_t count) {
+    if (count == -2) snprintf(buffer, capacity, "Free");
+    else if (count < 0) snprintf(buffer, capacity, "-");
+    else snprintf(buffer, capacity, "%ld", (long)count);
+}
+
+void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, const char *heading, float zoom) {
+    if (!linked_pane()) return;
+    linked_cell(8, 26, 304, 24, heading, false, true);
+    if (count > 0) {
+        const int columns = count <= 24 ? 6 : (count + 3) / 4;
+        const float width = 304.0f / columns, height = 40.0f;
+        const u32 text = C2D_Color32(233, 236, 238, 255);
+        for (int i = 0; i < count; i++) {
+            float x = 8 + (i % columns) * width, y = 53 + (i / columns) * height;
+            linked_cell(x, y, width - 2, height - 2, NULL, false, true);
+            draw_resource_icon(values[i * 2], x + width / 2 - 1, y + height * 0.32f,
+                fminf(22.0f, height * 0.55f));
+            char amount[16];
+            resource_count_label(amount, sizeof(amount), values[i * 2 + 1]);
+            catalog_label(amount, x + width / 2 - 1, y + height * 0.60f, 0.42f, width - 6, text);
+        }
+    }
+    linked_cell(80, 216, 108, 24, "Overview", false, true);
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    linked_cell(188, 216, 52, 24, factor, false, true);
+}
+
+void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t count) {
+    if (!linked_world || linked_bottom || !frame_open || !catalog_buffer || count <= 0) return;
+    C2D_Flush();
+    C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
+    set_world_blend(0);
+    set_world_mix(0, 0);
+    C2D_TextBufClear(catalog_buffer);
+    const int columns = count < 5 ? count : 5;
+    const int rows = (count + columns - 1) / columns;
+    const float top = 235.0f - rows * 25.0f;
+    for (int i = 0; i < count; i++) {
+        float x = 4 + (i % columns) * 72, y = top + (i / columns) * 25;
+        linked_cell(x, y, 70, 23, NULL, false, true);
+        draw_resource_icon(values[i * 2], x + 11, y + 11.5f, 17);
+        char amount[16];
+        resource_count_label(amount, sizeof(amount), values[i * 2 + 1]);
+        catalog_label(amount, x + 44, y + 6, 0.42f, 47, C2D_Color32(233, 236, 238, 255));
+    }
+}
+
+void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page,
                                     int32_t pages, float zoom) {
     if (!linked_pane()) return;
     char heading[36];
-    snprintf(heading, sizeof(heading), "%s  %ld/%ld", resources ? "Resources" : "Overview",
-        (long)page, (long)pages);
+    snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
     linked_cell(8, 28, 304, 24, heading, false, true);
     for (int32_t i = 0; i < count; i++) {
         linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
         rows += strlen(rows) + 1;
     }
-    linked_page_footer(page, pages, resources ? "Overview" : "Resources", zoom);
+    linked_page_footer(page, pages, "Resources", zoom);
 }
 
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
@@ -2000,6 +2099,17 @@ void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char 
     }
 }
 
+static void linked_session_rows(const char *rows, int32_t count, int32_t selected, int32_t previous,
+                                int32_t next, uint32_t enabled_rows) {
+    for (int32_t i = 0; i < count; i++) {
+        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
+        rows += strlen(rows) + 1;
+    }
+    linked_cell(0, 216, 80, 24, "Previous", false, previous);
+    linked_cell(80, 216, 160, 24, "Back", false, true);
+    linked_cell(240, 216, 80, 24, "Next", false, next);
+}
+
 void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *title, const char *notice,
                                  int32_t selected, int32_t previous, int32_t next,
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows) {
@@ -2011,13 +2121,21 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
         linked_cell(160, 110, 160, 40, "Confirm", confirm_focused, true);
         return;
     }
-    for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + 26 * i, 304, 24, rows, i == selected, ((enabled_rows >> i) & 1u) != 0);
-        rows += strlen(rows) + 1;
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
+}
+
+void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
+                                  int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser) {
+    if (!linked_pane()) return;
+    if (browser) {
+        linked_cell(8, 27, 40, 24, "L <", false, true);
+        linked_cell(48, 27, 152, 24, heading, false, true);
+        linked_cell(200, 27, 40, 24, "> R", false, true);
+        linked_cell(240, 27, 72, 24, "X Search", false, true);
+    } else {
+        linked_cell(8, 27, 304, 24, heading, false, true);
     }
-    linked_cell(0, 216, 80, 24, "Previous", false, previous);
-    linked_cell(80, 216, 160, 24, "Back", false, true);
-    linked_cell(240, 216, 80, 24, "Next", false, next);
+    linked_session_rows(rows, count, selected, previous, next, enabled_rows);
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
@@ -2206,6 +2324,9 @@ void m3ds_terrain_fini(void) {
 #endif
     for (size_t row = 0; row < sizeof(menu_icons) / sizeof(menu_icons[0]); row++) {
         if (menu_icons[row].sheet) C2D_SpriteSheetFree(menu_icons[row].sheet);
+    }
+    for (size_t i = 0; i < resource_icon_slots; i++) {
+        if (resource_icons[i]) C2D_SpriteSheetFree(resource_icons[i]);
     }
     if (palette_buffer) C2D_TextBufDelete(palette_buffer);
     if (catalog_buffer) C2D_TextBufDelete(catalog_buffer);

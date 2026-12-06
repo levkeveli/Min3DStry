@@ -132,6 +132,7 @@ final class UpstreamMapEditorApp {
         camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
         Arm11HidInput.poll();
         int held;
+        int focusEpoch = Arm11HidInput.focusEpoch();
         long lastFrame = System.nanoTime();
         boolean previousPanel = false, previousOverview = false;
         while ((held = Arm11HidInput.poll()) >= 0) {
@@ -140,8 +141,12 @@ final class UpstreamMapEditorApp {
             int pointer = Arm11HidInput.touch();
             int touch = (pressed & stylus) != 0 ? pointer : -1;
             boolean panel = session.open() || tools.open();
+            int currentFocusEpoch = Arm11HidInput.focusEpoch();
+            boolean focusChanged = currentFocusEpoch != focusEpoch;
+            focusEpoch = currentFocusEpoch;
+            if (focusChanged && stylusStroke) endNativeStroke(false);
             boolean overviewOpen = overview.open();
-            boolean changed = previousPanel != panel || previousOverview != overviewOpen;
+            boolean changed = focusChanged || previousPanel != panel || previousOverview != overviewOpen;
             var sample = select.update(held, pressed, Arm11HidInput.released(), !panel, changed, stylusStroke);
             previousPanel = panel;
             previousOverview = overviewOpen;
@@ -316,7 +321,7 @@ final class UpstreamMapEditorApp {
     private boolean cameraTouch(int touch) {
         if (touch < 0) return false;
         int tx = touch & 0xffff, ty = touch >>> 16;
-        if (ty < 24 && tx >= 248) {
+        if (ty < LinkedWorldCamera.BOTTOM_TOP && tx >= 248) {
             camera.restoreZoom(1f);
             reportEditorZoom();
             return true;
@@ -347,7 +352,7 @@ final class UpstreamMapEditorApp {
     private LinkedWorldCamera.TileTarget canvasTile(int touch) {
         if (drawn == null || touch < 0) return null;
         int tx = touch & 0xffff, ty = touch >>> 16;
-        if (ty >= 192 && (tx < 80 || tx >= 232)) return null;
+        if (ty < LinkedWorldCamera.BOTTOM_TOP || (ty >= 192 && (tx < 80 || tx >= 232))) return null;
         return drawn.touchTile(tx, ty, editor.width(), editor.height());
     }
 
@@ -403,7 +408,7 @@ final class UpstreamMapEditorApp {
             String detail = tools.caption() + " / " + palette.get(selected).localizedName;
             if (buttonLine) detail = "Line: set end / B cancels";
             target.linkedWorldControls(camera.zoom(), camera.following(), x * Vars.tilesize, y * Vars.tilesize,
-                Vars.tilesize);
+                Vars.tilesize, true);
             target.linkedEditorFooter(session.caption(detail));
         }
     }

@@ -186,6 +186,10 @@ public final class UpstreamStockMapEditorReference {
         camera.restoreZoom(0.5f);
         camera.followPlayer(15 * Vars.tilesize, 16 * Vars.tilesize);
         var before = camera.snapshot();
+        if (before.touchTile(280, LinkedWorldCamera.BOTTOM_TOP - 1, editor.width(), editor.height()) != null
+            || before.touchTile(280, LinkedWorldCamera.BOTTOM_TOP, editor.width(), editor.height()) == null) {
+            throw new AssertionError("Only the canvas side of the editor header boundary picks a tile");
+        }
         var overview = UpstreamLinkedMap.editorOverview();
         overview.open(15 * Vars.tilesize, 16 * Vars.tilesize);
 
@@ -332,7 +336,7 @@ public final class UpstreamStockMapEditorReference {
                     || !Vars.state.rules.infiniteResources || Vars.player == null || Vars.player.dead()) {
                     throw new AssertionError("Stock playtest starts an actual world with a player and rules");
                 }
-                var pause = new UpstreamNativeSessionMenu();
+                var pause = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
                 pause.show(false, false, true, false, true);
                 pause.input(0, touch(160, 111));
                 pause.input(1, -1);

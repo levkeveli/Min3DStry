@@ -16,9 +16,16 @@ public final class WorldDraftGestureReference {
         draft.extend(20, 18);
         draft.release();
         require(draft.endpoints().equals(new WorldDraftGesture.Endpoints(20, 15, 20, 18)), "Normal release stages a line");
+        draft.beginTouch(6, 8);
+        draft.extend(10, 8);
+        draft.interrupt(false); // HID masks the held touch on the focus-reset frame.
+        require(!draft.captured(), "Focus interrupts capture immediately");
+        draft.release(); // The next neutral frame does not submit or discard the draft.
+        require(!draft.blocked() && draft.endpoints().equals(new WorldDraftGesture.Endpoints(6, 8, 10, 8)),
+            "Focus reset and the following neutral frame preserve uncommitted endpoints");
         draft.cancel();
         require(draft.endpoints() == null, "Explicit cancel clears the preview");
-        System.out.println("UPSTREAM_WORLD_DRAFT capture=ok context=ok release=uncommitted cancel=ok");
+        System.out.println("UPSTREAM_WORLD_DRAFT capture=ok context=ok release=uncommitted cancel=ok focus=preserved");
     }
 
     private static void require(boolean condition, String message) {
