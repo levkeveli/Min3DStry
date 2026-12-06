@@ -1,0 +1,24 @@
+New 3DS Azahar, upstream ARM11 run 47593289362
+Runtime 0537b5e46bdc6e39c0adca03d6b9016f081ecf45
+ROM SHA-256 B632FB975B1A7570B62F5B36A3E374C6A4DB8C80CCBE213B34D7E2DD95411D16
+
+D-pad Down, Down, Right and A selected Pilot. Touch selected Camera from the first page.
+
+UPSTREAM_NATIVE_WORLD_TOOLS open=true page=primary
+UPSTREAM_NATIVE_TOOL name=PILOT
+UPSTREAM_LINKED_MAP open=true factor=1.0
+UPSTREAM_LINKED_MAP open=false factor=1.5
+UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+UPSTREAM_NATIVE_SESSION open=false live=false paused=false
+UPSTREAM_NATIVE_DRAFT capture=SINGLE
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_NATIVE_WORLD_TOOLS open=true page=primary
+UPSTREAM_NATIVE_CAMERA action=ZOOM_OUT factor=0.5 follow=true draft=132,55-132,55
+UPSTREAM_NATIVE_CAMERA action=ZOOM_OUT factor=0.25 follow=true draft=132,55-132,55
+UPSTREAM_NATIVE_CAMERA action=CORE factor=0.25 follow=false draft=132,55-132,55
+UPSTREAM_NATIVE_CAMERA action=RESET factor=1.0 follow=false draft=132,55-132,55
+UPSTREAM_NATIVE_CAMERA action=FOLLOW factor=1.0 follow=true draft=132,55-132,55
+UPSTREAM_NATIVE_CAMERA action=ZOOM_IN factor=2.0 follow=true draft=132,55-132,55
+UPSTREAM_NATIVE_CAMERA action=RESET factor=1.0 follow=true draft=132,55-132,55
+
+UPSTREAM_NATIVE_PILOT_CAMERA_REPLAY live=false fire=started_stopped panels=isolated zoom=0.25,0.5,1,2 draft=132,55-132,55
