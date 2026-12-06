@@ -318,6 +318,8 @@ public final class UpstreamNativeDraftReference {
         require(UpstreamLinkedWorldView.worldToolSelection(true, 0, 1, touch(240, 191)) == null
                 && UpstreamLinkedWorldView.worldToolSelection(false, 0, 1, touch(160, 216)) == null,
             "Empty palette space and the footer cannot select a tool through a simultaneous A");
+        require(UpstreamLinkedWorldView.worldToolSelection(true, 7, 1, -1) == null,
+            "A cannot activate a stale primary-page focus on the shorter More tools page");
     }
 
     private static void verifyCampaignRows() {

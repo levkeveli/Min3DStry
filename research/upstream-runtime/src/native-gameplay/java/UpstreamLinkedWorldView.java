@@ -740,7 +740,7 @@ final class UpstreamLinkedWorldView {
             }
             return null;
         }
-        return (pressed & 1) != 0 ? actions[focus] : null;
+        return (pressed & 1) != 0 && focus >= 0 && focus < actions.length ? actions[focus] : null;
     }
 
     private void selectRecipe(Block block) {
