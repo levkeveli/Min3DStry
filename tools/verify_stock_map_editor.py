@@ -77,6 +77,16 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             const initialFog = original.rules().fog;
             const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
         """ if args.native_rules else ""
+        check_objectives = """
+            const objectives = edited.rules().objectives;
+            const timer = objectives.get(0), item = objectives.get(1);
+            if (objectives.all.size !== 2 || !timer.hidden || timer.duration !== 1800
+                || timer.markers.length !== 1 || timer.markers[0].minimap !== 1
+                || String(timer.markers[0].getClass().getSimpleName()) !== 'PointMarker'
+                || String(item.getClass().getSimpleName()) !== 'CoreItemObjective'
+                || item.amount !== 2 || !item.parents.contains(timer, true))
+                throw 'Stock readback missed the objective fields, point marker, or dependency';
+        """ if args.native_objectives else ""
         if args.native_rule_clipboard:
             initial_rules += """
                 const JsonIO = Packages.mindustry.io.JsonIO;
@@ -138,6 +148,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             {new_floor}
             {check_waves}
             {check_rules}
+            {check_objectives}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -294,6 +305,16 @@ def replay(args, model, azahar, config, log):
                              291: (80, 116), 295: (80, 80), 300: (260, 224), 314: (160, 58),
                              335: (160, 190), 351: (160, 112), 363: (160, 190)})
                 delay += 92
+        if args.native_objectives:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 167: 1 << 4, 185: 1 << 4, 215: sp.KEY_B, 221: sp.KEY_B,
+                            227: sp.KEY_B, 245: 1 << 4, 257: sp.KEY_A, 263: sp.KEY_B, 269: sp.KEY_B,
+                            281: sp.KEY_B, 287: sp.KEY_B, 299: sp.KEY_A})
+            taps.update({153: (160, 86), 160: (160, 86), 173: (160, 86), 179: (160, 112),
+                         191: (160, 112), 197: (160, 58), 203: (160, 86), 209: (160, 86),
+                         233: (160, 86), 239: (160, 138), 251: (160, 86), 275: (160, 58),
+                         293: (160, 190), 306: (160, 112), 318: (160, 190)})
+            delay += 136
         write_movie(movie, model, seconds=196 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -399,6 +420,10 @@ def replay(args, model, azahar, config, log):
                     team = r"\w+" if args.native_rule_clipboard else "malis"
                     sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam={team}",
                                      125 if args.native_rule_search else 100)
+                if args.native_objectives:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_OPEN count=0", 45)
+                    capture(rpc, output / "map-objectives.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_APPLIED count=2", 155)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -462,6 +487,7 @@ def main():
     rule_mode.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
     rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
     rule_mode.add_argument("--native-rule-clipboard", action="store_true", help="Import and export stock rules JSON")
+    parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_rule_music or args.native_rule_search or args.native_rule_clipboard:
@@ -474,9 +500,13 @@ def main():
         parser.error("--native-waves uses a separate editor replay")
     if args.native_rules and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_waves):
         parser.error("--native-rules uses a separate editor replay")
+    if args.native_objectives and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                   or args.native_waves or args.native_rules):
+        parser.error("--native-objectives uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools or args.native_resize or args.native_playtest or args.native_waves or args.native_rules:
+    if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
+            or args.native_rules or args.native_objectives):
         args.native_ui = True
     if args.native_ui and args.native_picker:
         parser.error("Choose either the editor canvas replay or --native-picker")

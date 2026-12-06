@@ -46,6 +46,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
 | Map metadata → Map waves | Edit and apply stock enemy spawn groups |
 | Map metadata → Next → Map rules | Stage stock rules for waves, building, units, combat, environment, and teams |
+| Map metadata → Next → Map objectives | Author the stock objective graph |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -166,6 +167,29 @@ lists and confirmed the original spawn groups were preserved. Use
 `--native-rule-music` to reproduce.
 
 ![Bottom-screen keyboard editing the stock ambient music list](evidence/native-editor-tools/map-music-keyboard.png)
+
+Map objectives lists the authored objectives in stock execution order.
+Add objective opens the stock type list. Each objective has its own fields,
+visibility, details, completion logic text, flags, markers, and prerequisites.
+Markers can be added, edited, and removed. Their position fields use tile
+coordinates, and shape and texture markers expose their stock appearance
+fields.
+Choosing a prerequisite that would create a cycle leaves the graph intact.
+Apply objectives updates the map, and Back offers to discard changed
+drafts. Import and Export use the stock objective graph JSON at
+`/3ds/min3dstry/objectives-clipboard.json`. The host export fixture reopens
+a hidden timer and its dependent core-item objective through the stock
+reader, including the timer's point marker.
+
+The [New 3DS objective replay](https://github.com/levkeveli/Min3DStry/actions/runs/47513977466)
+used the integrated editor revision `8a574c1d` and ROM SHA-256
+`887C4C8AB1C84313D023BA84FF497542F104DFCCCB44880E28B173A8748C6C3E`.
+It added both objectives, enabled a point marker on the minimap, and
+linked the core-item objective to the timer. Unmodified Java v160.8
+reopened the exported Glacier map and verified the fields, marker, and
+prerequisite. Use `--native-objectives` to reproduce.
+
+![The Map objectives editor before adding the two goals](evidence/native-editor-tools/map-objectives.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
