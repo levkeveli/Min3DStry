@@ -112,6 +112,16 @@ No planet restrictions resets the environment flags and attributes to
 the stock unrestricted environment.
 Use `--native-rule-search` to replay that reset from the search results.
 
+Open **Import, export and reset** on the second page of Map rules to
+exchange `sd:/3ds/min3dstry/rules-clipboard.json` with the stock desktop
+rules clipboard. Export writes the stock JSON and omits wave groups.
+Import keeps the receiving map's wave groups and objectives. Reset
+restores the stock editor defaults, including empty waves and objectives.
+Import and reset update the draft after confirmation. Choose **Apply
+rules** to commit either change to the map. Export asks before replacing
+the existing SD file. Use `--native-rule-clipboard` to replay the
+import and export and reopen both outputs with stock Java.
+
 The [New 3DS rule-search replay](https://github.com/levkeveli/Min3DStry/actions/runs/47520745557)
 used revision `47b5308f0a818bbb98b523b3da5e454399f09c73` and ROM SHA-256
 `0FE516D5AC66D9761E9D518050F0C6B0FD06B0EA91B55A4508AAC7B7859911C0`.

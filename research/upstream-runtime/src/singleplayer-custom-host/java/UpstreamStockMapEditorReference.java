@@ -6,6 +6,8 @@ import mindustry.content.Blocks;
 import mindustry.content.Planets;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
+import mindustry.game.MapObjectives.TimerObjective;
+import mindustry.game.Rules;
 import mindustry.game.Team;
 import mindustry.io.JsonIO;
 import port.input.LinkedWorldCamera;
@@ -51,6 +53,7 @@ public final class UpstreamStockMapEditorReference {
             verifyRuleEditing(editor);
             verifyRuleMusic(editor);
             verifyRuleSearch(editor);
+            verifyRuleClipboard(editor, exported.sibling("rules-clipboard.json"));
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -530,6 +533,72 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("The stock reset must clear attributes and environment flags without changing teams");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_RULE_SEARCH route=stock reset=unrestricted teams=preserved");
+    }
+
+    private static void verifyRuleClipboard(Arm11MapEditor editor, Fi clipboard) {
+        var original = Vars.state.rules;
+        var seeded = original.copy();
+        seeded.objectives.all.add(new TimerObjective());
+        String initial = JsonIO.write(seeded);
+        String originalTag = editor.tags.get("rules");
+        Vars.state.rules = seeded;
+        editor.tags.put("rules", initial);
+        try {
+            int[] changes = {0};
+            var menu = new UpstreamNativeEditorRules(editor, () -> changes[0]++, clipboard);
+            if (!menu.show()) throw new AssertionError("Open rules clipboard from real map");
+            menu.input(1 << 4, -1);
+            menu.input(0, touch(160, 112)); // Import, export and reset.
+            menu.input(0, touch(160, 86)); // Export rules JSON.
+            var copied = JsonIO.read(Rules.class, clipboard.readString("UTF-8"));
+            if (!copied.spawns.isEmpty() || copied.objectives.all.size != 1 || !copied.fog
+                || !initial.equals(JsonIO.write(seeded))) {
+                throw new AssertionError("Stock clipboard export excludes waves without mutating the authored map");
+            }
+
+            clipboard.writeString("[]", false, "UTF-8");
+            menu.input(0, touch(160, 86)); // Prompt before replacing the SD file.
+            menu.input(2, -1);
+            if (!"[]".equals(clipboard.readString("UTF-8"))) {
+                throw new AssertionError("Cancel must keep the existing clipboard");
+            }
+            menu.input(0, touch(160, 58)); // Import invalid rules data.
+            var incoming = new Rules();
+            incoming.attackMode = true;
+            clipboard.writeString(JsonIO.write(incoming), false, "UTF-8");
+            menu.input(0, touch(160, 58)); // Import stock rules from SD.
+            menu.input(0, touch(240, 130)); // Confirm replacement of the draft.
+            menu.input(0, touch(160, 112)); // Reset.
+            menu.input(2, -1); // Cancel reset.
+            if (changes[0] != 0 || Vars.state.rules != seeded || !initial.equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Clipboard changes must remain staged until Apply");
+            }
+            menu.input(2, -1);
+            menu.input(1 << 5, -1);
+            menu.input(1, -1);
+            var imported = JsonIO.read(Rules.class, editor.tags.get("rules"));
+            if (changes[0] != 1 || !imported.attackMode || imported.fog
+                || !JsonIO.write(imported.spawns).equals(JsonIO.write(seeded.spawns))
+                || !JsonIO.write(imported.objectives).equals(JsonIO.write(seeded.objectives))) {
+                throw new AssertionError("Apply imports stock settings while retaining this map's waves and objectives");
+            }
+
+            if (!menu.show()) throw new AssertionError("Reopen imported rules");
+            menu.input(1 << 4, -1);
+            menu.input(0, touch(160, 112));
+            menu.input(0, touch(160, 112));
+            menu.input(0, touch(240, 130));
+            menu.input(2, -1);
+            menu.input(1 << 5, -1);
+            menu.input(1, -1);
+            if (changes[0] != 2 || !JsonIO.write(new Rules()).equals(editor.tags.get("rules"))) {
+                throw new AssertionError("Confirmed reset restores the stock editor defaults");
+            }
+            System.out.println("UPSTREAM_NATIVE_EDITOR_RULE_CLIPBOARD export=stock import=stock waves=preserved objectives=preserved reset=stock");
+        } finally {
+            Vars.state.rules = original;
+            editor.tags.put("rules", originalTag);
+        }
     }
 
     private static int touch(int x, int y) {

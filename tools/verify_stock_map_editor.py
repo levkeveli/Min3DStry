@@ -38,6 +38,8 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         shutil.copyfile(exported, directory / "edited.msav")
         if args.native_waves:
             shutil.copyfile(exported.parents[1] / "waves-clipboard.json", directory / "waves-clipboard.json")
+        if args.native_rule_clipboard:
+            shutil.copyfile(exported.parents[1] / "rules-clipboard.json", directory / "rules-clipboard.json")
         author = " + '3'" if args.native_ui else ""
         width_delta = 10 if args.native_resize else 0
         edited_x = x + 3 if args.native_resize else x
@@ -75,6 +77,21 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             const initialFog = original.rules().fog;
             const originalGroups = String(Vars.maps.writeWaves(original.rules().spawns));
         """ if args.native_rules else ""
+        if args.native_rule_clipboard:
+            initial_rules += """
+                const JsonIO = Packages.mindustry.io.JsonIO;
+                const originalObjectives = String(JsonIO.write(original.rules().objectives));
+            """
+            check_rules = """
+                const rules = edited.rules();
+                const copied = JsonIO.read(Packages.mindustry.game.Rules,
+                    Fi.get('rules-clipboard.json').readString('UTF-8'));
+                if (!rules.attackMode || rules.unitCap !== 321 || !copied.attackMode || copied.unitCap !== 321)
+                    throw 'Stock editor did not read the imported and exported rules';
+                if (String(Vars.maps.writeWaves(rules.spawns)) !== originalGroups || copied.spawns.size !== 0
+                    || String(JsonIO.write(rules.objectives)) !== originalObjectives)
+                    throw 'Rules clipboard changed the destination waves or objectives';
+            """
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -200,6 +217,18 @@ def replay(args, model, azahar, config, log):
             taps.update({160: (160, 190), 167: (160, 58), 195: (160, 86), 202: (160, 138),
                          223: (160, 58), 244: (160, 190), 260: (160, 112), 272: (160, 190)})
             delay += 90
+            if args.native_rule_clipboard:
+                (root / "rules-clipboard.json").write_text('{"attackMode":true,"unitCap":321}', encoding="utf-8")
+                for moment in (174, 181, 188, 209, 216, 230, 237, 251):
+                    del buttons[moment]
+                for moment in (160, 167, 195, 202, 223, 244, 260, 272):
+                    del taps[moment]
+                buttons.update({160: sp.KEY_RIGHT, 212: sp.KEY_B, 219: sp.KEY_B, 226: 1 << 5,
+                                233: sp.KEY_A, 240: sp.KEY_B, 247: sp.KEY_B, 261: sp.KEY_A})
+                taps.update({167: (160, 112), 174: (160, 58), 182: (240, 130),
+                             190: (160, 86), 198: (240, 130), 205: (160, 112),
+                             254: (160, 190), 270: (160, 112), 282: (160, 190)})
+                delay += 12
             if args.native_rule_search:
                 for moment in (174, 181, 188, 209, 216, 230, 237, 251):
                     del buttons[moment]
@@ -313,7 +342,11 @@ def replay(args, model, azahar, config, log):
                         capture_editor_keyboard(rpc, output / "map-music-keyboard.png", 110)
                     if args.native_rule_search:
                         capture_editor_keyboard(rpc, output / "map-rule-search-keyboard.png", 45)
-                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam=malis",
+                    if args.native_rule_clipboard:
+                        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_RULE_CLIPBOARD action=export", 75)
+                        capture(rpc, output / "map-rules-clipboard.png", (49, 271), 6)
+                    team = r"\w+" if args.native_rule_clipboard else "malis"
+                    sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_EDITOR_RULES_APPLIED fog=\w+ waveTeam={team}",
                                      125 if args.native_rule_search else 100)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
@@ -376,9 +409,10 @@ def main():
     rule_mode = parser.add_mutually_exclusive_group()
     rule_mode.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
     rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
+    rule_mode.add_argument("--native-rule-clipboard", action="store_true", help="Import and export stock rules JSON")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
-    if args.native_rule_music or args.native_rule_search:
+    if args.native_rule_music or args.native_rule_search or args.native_rule_clipboard:
         args.native_rules = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
