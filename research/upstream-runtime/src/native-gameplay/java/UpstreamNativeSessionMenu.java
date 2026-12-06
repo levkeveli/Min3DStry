@@ -20,6 +20,7 @@ final class UpstreamNativeSessionMenu {
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativeDatabase database;
+    private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private Action pending, confirming;
     private UpstreamLinkedFrameLog frameLog;
     private int selected, playerPage;
@@ -32,7 +33,7 @@ final class UpstreamNativeSessionMenu {
     }
 
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
-        database.close();
+        closeSubmenus();
         this.multiplayer = multiplayer;
         this.hosting = hosting;
         actions.clear();
@@ -89,12 +90,17 @@ final class UpstreamNativeSessionMenu {
         return action;
     }
 
-    void closeDatabase() {
+    boolean takeResearchChange() {
+        return research.takeChange();
+    }
+
+    void closeSubmenus() {
         database.close();
+        research.close();
     }
 
     void close() {
-        database.close();
+        closeSubmenus();
         confirming = pending = null;
         confirmFocus = showingPlayers = showingAdvanced = showingControls = false;
         opened = false;
@@ -103,6 +109,11 @@ final class UpstreamNativeSessionMenu {
     void input(int pressed, int touch) {
         if (database.open()) {
             database.input(pressed, touch);
+            return;
+        }
+        if (research.open()) {
+            research.input(pressed, touch);
+            if (research.takeDatabaseRequest()) database.show();
             return;
         }
         int x = touch & 0xffff, y = touch >>> 16;
@@ -183,6 +194,10 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case RESEARCH -> {
+                var sector = mindustry.Vars.state.rules.sector;
+                if (sector != null) research.show(sector.planet.techTree);
+            }
             case CONTROLS -> {
                 showingControls = true;
                 controlFocus = 0;
@@ -208,6 +223,10 @@ final class UpstreamNativeSessionMenu {
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
         if (database.open()) {
             database.draw(target);
+            return;
+        }
+        if (research.open()) {
+            research.draw(target);
             return;
         }
         if (showingAdvanced) {

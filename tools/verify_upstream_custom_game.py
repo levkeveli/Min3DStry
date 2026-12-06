@@ -110,7 +110,7 @@ def verify(model: str, rom: Path, azahar: str, config: Path, log: Path, output: 
 
 def verify_native(args, azahar: str, config: Path, log: Path) -> None:
     output = args.output_dir
-    sd = (output / "native-sd").resolve()
+    sd = Path(tempfile.mkdtemp(prefix="native-sd-", dir=output)).resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
     save = root / "custom-game-save.msav"

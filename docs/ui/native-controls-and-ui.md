@@ -149,7 +149,7 @@ At every zoom, D-pad still advances one tile. At 0.25x, a minimum-visible cursor
 
 STATUS: show actual wave/timer, current mission and progress, core resource totals, player HP, carried resource stack, payload state and alerts. Resources shows all stocked items at once. Keep payload separate from resource cargo. Open wave details with X or the Waves header control. The lower-screen panel shows the stock wave status and exposes Send next wave only when the original HUD permits it. An eligible network client sends the original admin request to the stock server. Links reach map, research, campaign, database/content information and team/player information. Allied core damage and guardian warnings use the stock notification sound and an amber cue on the bottom display. World also shows the message below the tabs. The cue has no touch action and leaves the active tool in control. Open Alerts from the STATUS overview with Y or the header control to read the latest 24 notices for the current world and team.
 
-WORLD: show the world with a subtle grid, shared tile cursor, tool label, relevant costs/validity, zoom controls, Follow and contextual actions. Initial tool is Inspect. Y opens a focusable two-column palette: Inspect, Place last, Remove, Copy area, Command, Pilot, Camera, Plan queue. Additional placement/selection options use reachable pages. Place footer is five equal 64 x 24 cells: Rotate left, Rotate right, Tools, Place, Back. Other tools use clearly labelled equivalent footers. Active tool meaning must always be visible.
+WORLD: show the world with a subtle grid, shared tile cursor, tool label, relevant costs/validity, zoom controls, Follow and contextual actions. Initial tool is Inspect. Y opens a focusable two-column palette: Inspect, Place last, Remove, Copy area, Command, Pilot, Camera, Plan queue. More tools opens Place line, Diagonal route, Place area, Schematics, Rebuild area and Inspect here. Use L/R or the labelled footer to change pages. Place footer is five equal 64 x 24 cells: Rotate left, Rotate right, Tools, Place, Back. Other tools use clearly labelled equivalent footers. Active tool meaning must always be visible.
 
 STATUS Resources shows every item currently stocked in the allied core in one
 bottom-screen grid, with its stock sprite and exact count. Entries disappear when
@@ -214,18 +214,23 @@ routes use the existing campaign, saves, server and editor actions.
 
 MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-pad moves map cursor; C-stick pans; L/R zoom this map; A/View moves the world camera to the selected location; X/Ping pings; Y opens map options. Touch selects a location then uses labelled actions. View enters Free camera; it never teleports or orders the player unit. Order targeting must have a distinct label from merely viewing.
 
-CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. Handle supported destructive sector operations with explicit confirmation.
+CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. In an active campaign, Session Research opens the stock tree as a focusable bottom-screen list. A or an entry tap shows prerequisites and costs. A second A press or the Research footer contributes through the stock sector-inventory rules and saves the campaign. X switches eligible trees and Y opens the Core Database. Use --native-session in the campaign research replay to capture the lower-screen panel and reopen its saved research and inventory with stock PC v160.8. Handle supported destructive sector operations with explicit confirmation.
 
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 
 From the title, open Custom Game under Play to list stock maps, SD maps and
 compatible saves on the lower screen. Open a map with A or a tap, choose a mode
 permitted by the stock map's spawn and team rules, then select Play. B or Back
-from mode selection restores focus to the chosen map.
+from mode selection restores focus to the chosen map. A map that cannot be
+loaded or has no eligible modes shows the stock invalid-map notice.
 The [New 3DS replay](evidence/native-custom-game/readback.txt) exercised Caldera,
 returned to its focused map entry, and reopened the Sandbox save. Stock PC
 v160.8 confirmed infinite resources and the original non-campaign map.
 Use `tools/verify_upstream_custom_game.py --native-ui` with the ROM and stock server JAR.
+
+A fresh SD card without stored preferences stays free of empty settings files.
+Stored preferences use the stock Arc settings format and backup handling.
+[Fresh SD replay and stock readback](evidence/native-default-startup/fresh-settings.txt).
 Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
