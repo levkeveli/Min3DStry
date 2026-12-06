@@ -45,7 +45,14 @@ public final class SelectGestureReference {
         expect(state.update(0, 0, SELECT | R | other, true, false, false), 0, 0, 0, false, false);
         expect(state.update(SELECT, SELECT, 0, false, false, false), 0, 0, 0, false, false);
         expect(state.update(0, 0, SELECT, true, false, false), 0, 0, 0, false, false);
-        System.out.println("UPSTREAM_SELECT_GESTURE release=ok zoom=ok suppression=ok drag=ok modal=ok context=ok");
+
+        // The shared HID sampler reports an empty frame after HOME or sleep.
+        expect(state.update(SELECT, SELECT, 0, true, false, false), 0, 0, 0, false, false);
+        expect(state.update(0, 0, 0, true, true, false), 0, 0, 0, false, false);
+        expect(state.update(0, 0, SELECT, true, false, false), 0, 0, 0, false, false);
+        expect(state.update(SELECT, SELECT, 0, true, false, false), 0, 0, 0, false, false);
+        expect(state.update(0, 0, SELECT, true, false, false), 0, 0, 0, true, false);
+        System.out.println("UPSTREAM_SELECT_GESTURE release=ok zoom=ok suppression=ok drag=ok modal=ok context=ok focus=ok");
     }
 
     private static void expect(SelectGesture.Sample actual, int held, int pressed, int direction,

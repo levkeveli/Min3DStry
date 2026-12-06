@@ -15,6 +15,7 @@ def verify(args):
     args.output.mkdir(parents=True)
     sd = (args.output / "sdmc").resolve()
     sd.mkdir()
+    sp.az.stage_legacy_controls(sd)
     cache = sd / "3ds/min3dstry/server_list.json"
     movie = args.output / "new3ds-community-tls.ctm"
     # Play, Join Game, then wrap from Address past Remote Servers to Community Servers.
