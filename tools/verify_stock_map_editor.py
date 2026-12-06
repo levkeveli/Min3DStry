@@ -37,6 +37,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         shutil.copyfile(args.map, directory / "original.msav")
         shutil.copyfile(exported, directory / "edited.msav")
         author = " + '3'" if args.native_ui else ""
+        width_delta = 10 if args.native_resize else 0
+        edited_x = x + 3 if args.native_resize else x
+        new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -69,7 +72,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected original floor';
             {line_before}
             const edited = load('edited.msav');
-            if (edited.width !== original.width || edited.height !== original.height)
+            if (edited.width !== original.width + {width_delta} || edited.height !== original.height)
                 throw 'Unexpected exported map dimensions';
             if (String(edited.name()) !== String(original.name()))
                 throw 'Unexpected exported name: ' + edited.name();
@@ -77,12 +80,39 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported author: ' + edited.tags.get("author", "");
             if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
                 throw 'Unexpected exported generation metadata';
-            if (floorAt({x}, {y}) !== '{replacement}')
-                throw 'Unexpected exported floor: ' + floorAt({x}, {y});
+            if (floorAt({edited_x}, {y}) !== '{replacement}')
+                throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
+            {new_floor}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
+
+
+def verify_picker(proc, rpc, log, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_EDITOR_PICKER bundled=[1-9]\d*", 95)
+    deadline = time.monotonic() + 8
+    header, first_choice = (50, 270), (50, 300)
+    while True:
+        png = rpc.screenshot(res_scale=1)
+        colors = sp.az.inspect_png(png, (header, first_choice))
+        if (colors["width"], colors["height"]) == (400, 480) and (
+            colors["samples"][header], colors["samples"][first_choice]
+        ) == ((38, 45, 52), (208, 170, 101)):
+            (output / "editor-picker.png").write_bytes(png)
+            break
+        if time.monotonic() >= deadline:
+            raise AssertionError("The bottom-screen editor chooser did not render")
+        time.sleep(0.15)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=(?!Glacier-SD\.msav )[^\r\n]+\.msav width=[1-9]\d*", 65)
+    sp._wait_for_log(log, proc, r"UPSTREAM_TITLE_RETURN\b", 75)
+    sp._wait_for_log(log, proc, r"(?s)UPSTREAM_TITLE_RETURN\b.*?UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 85)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_OPEN source=Glacier-SD\.msav width=150 height=250", 100)
+    paint = r"UPSTREAM_EDITOR_STROKE action=pencil x=75 y=125 floor=(?!ice\b)([\w-]+)"
+    report = sp._wait_for_log(log, proc, paint, 30)
+    sp._wait_for_log(log, proc, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 50)
+    sp._wait_for_log(log, proc, r"(?s)UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav.*?UPSTREAM_TITLE_RETURN", 30)
+    return re.search(paint, report).group(1)
 
 
 def replay(args, model, azahar, config, log):
@@ -90,23 +120,37 @@ def replay(args, model, azahar, config, log):
     sd = (output / "virtual-sd").resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
-    sp.az.stage_legacy_controls(sd)
-    source = root / "editor-map.msav"
+    if args.native_ui or args.native_picker:
+        source = root / "maps/imports/Glacier-SD.msav"
+        source.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        sp.az.stage_legacy_controls(sd)
+        source = root / "editor-map.msav"
     shutil.copyfile(args.map, source)
     if args.trace_undo:
         (root / "editor-undo-diagnostics.txt").touch()
     movie = output / "editor.ctm"
-    if args.native_ui:
+    if args.native_picker:
         (root / "native-view.txt").touch()
+        write_movie(movie, model, seconds=230,
+                    buttons={110: sp.KEY_START, 179: sp.KEY_A, 194: sp.KEY_START},
+                    taps={50: (160, 118), 80: (160, 112), 117: (160, 190), 139: (160, 118),
+                          148: (160, 86), 155: (160, 86), 162: (160, 86), 201: (160, 112),
+                          211: (160, 190)})
+    elif args.native_ui:
+        (root / "native-view.txt").touch()
+        import_delay = 32
+        import_taps = {34: (160, 118), 58: (160, 86), 65: (160, 86), 72: (160, 86)}
         delay = 52 if args.native_tools else 0
         if args.native_overview:
             delay += 65
         buttons = {62: 1 << 8, 71: sp.KEY_A, 87: sp.KEY_X, 101: sp.KEY_Y,
                    113 + delay: sp.KEY_START, 146 + delay: sp.KEY_B, 161 + delay: sp.KEY_A}
         durations = {}
-        taps = {34: (160, 118), 119 + delay: (160, 86), 124 + delay: (160, 112),
+        taps = {119 + delay: (160, 86), 124 + delay: (160, 112),
                 132 + delay: (75, 80), 139 + delay: (260, 224), 154 + delay: (160, 190),
                 170 + delay: (160, 112), 182 + delay: (160, 190)}
+        circle = {}
         if args.native_tools:
             taps.update({114: (160, 226), 124: (160, 86), 134: (160, 112)})
             buttons.update({141: sp.KEY_A, 146: 1 << 4, 151: 1 << 6, 157: sp.KEY_A})
@@ -117,7 +161,30 @@ def replay(args, model, azahar, config, log):
                             183: 1 << 4, 190: sp.KEY_A, 197: sp.KEY_SELECT,
                             204: sp.KEY_B, 211: sp.KEY_A})
             taps[217] = (280, 12)
-        write_movie(movie, model, seconds=196 + delay, buttons=buttons, button_durations=durations, taps=taps)
+        if args.native_resize:
+            buttons[108] = sp.KEY_SELECT | (1 << 9)
+            buttons[146 + delay + 78] = buttons.pop(146 + delay)
+            buttons[161 + delay + 78] = buttons.pop(161 + delay)
+            for moment in (154, 170, 182):
+                taps[moment + delay + 78] = taps.pop(moment + delay)
+            taps.update({145: (160, 138), 153: (160, 60), 159: (138, 224), 165: (138, 224),
+                         171: (176, 80), 177: (304, 80), 183: (260, 224),
+                         189: (160, 112), 195: (138, 224), 201: (304, 154),
+                         207: (48, 80), 213: (260, 224), 219: (160, 164)})
+            buttons[227] = sp.KEY_B
+            delay += 78
+        if args.native_playtest:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
+            taps.update({146: (160, 165), 216: (160, 112), 225: (240, 125),
+                         244: (160, 208), 260: (160, 112), 272: (160, 208)})
+            circle = {second: (115, 0) for second in range(186, 191)}
+            delay += 92
+        write_movie(movie, model, seconds=196 + delay + import_delay,
+                    buttons={when + import_delay: button for when, button in buttons.items()},
+                    button_durations={when + import_delay: length for when, length in durations.items()},
+                    taps={**import_taps, **{when + import_delay: point for when, point in taps.items()}},
+                    circle={when + import_delay: axes for when, axes in circle.items()})
     else:
         write_input_replay(movie, model, [
             (0, 24, (1 << 8) | (1 << 9)),
@@ -137,9 +204,17 @@ def replay(args, model, azahar, config, log):
         emulator, rpc = sp._launch_azahar(model, args.rom, azahar, config, log, movie)
         line_end = None
         try:
-            if args.native_ui:
+            if args.native_ui or args.native_picker:
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_TITLE_ACTION row=2 input=touch", 90)
-            sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_OPEN source=editor-map\.msav width=150 height=250", 150)
+            if args.native_picker:
+                replacement = verify_picker(emulator, rpc, log, output)
+                if source.read_bytes() != args.map.read_bytes():
+                    raise AssertionError("Export wrote over the nested SD source map")
+                compare_stock(args, root / "maps/Edited-1.msav", 75, 125, "ice", replacement)
+                print(f"[PASS] {model}: bundled map, nested SD map, title return and stock export", flush=True)
+                return
+            sp._wait_for_log(log, emulator,
+                             rf"UPSTREAM_EDITOR_OPEN source={re.escape(source.name)} width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
             undo = sp._wait_for_log(log, emulator,
@@ -174,7 +249,19 @@ def replay(args, model, azahar, config, log):
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
+                if args.native_resize:
+                    sp._wait_for_log(log, emulator,
+                                     r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
+                                     r"shift=-2,0 cursor=78,125 zoom=0\.5\b", 120)
+                    (output / "resized.png").write_bytes(rpc.screenshot())
+                if args.native_playtest:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_READY", 45)
+                    capture(rpc, output / "playtest-mode.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=sandbox\b", 80)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
             if args.native_ui:
@@ -189,7 +276,12 @@ def replay(args, model, azahar, config, log):
             raise AssertionError(f"Undo and Redo both left the Glacier centre floor as {replacement}")
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
+        if args.native_playtest and list(root.glob("editor-playtest-*.msav")):
+            raise AssertionError("Playtest left its private map on the SD card")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
+        if args.native_resize:
+            print(f"[PASS] {model}: stock export resized to 160 by 250 with the edit shifted to (78, 125)",
+                  flush=True)
         if line_end is not None:
             print(f"[PASS] {model}: stock export contains the orthogonal line from (75, 125) to "
                   f"({line_end[0]}, 125) and preserves the off-axis endpoint {line_end}", flush=True)
@@ -213,15 +305,24 @@ def main():
     parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--model", action="append", choices=("new3ds",))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--native-picker", action="store_true", help="Open bundled and SD maps through the title")
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
+    parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
+    parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_resize and (args.native_tools or args.native_overview):
+        parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
+    if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
+        parser.error("--native-playtest uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools:
+    if args.native_tools or args.native_resize or args.native_playtest:
         args.native_ui = True
+    if args.native_ui and args.native_picker:
+        parser.error("Choose either the editor canvas replay or --native-picker")
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
