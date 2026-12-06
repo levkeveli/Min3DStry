@@ -1,4 +1,5 @@
 import arc.Core;
+import arc.Settings;
 import arc.files.Fi;
 import arc.util.I18NBundle;
 import java.util.Arrays;
@@ -16,6 +17,7 @@ public final class UpstreamCustomGameReference {
     public static void main(String[] args) throws Exception {
         Fi bundled = new Fi(args[0]), user = new Fi(args[1]), save = new Fi(args[2]);
         Core.bundle = I18NBundle.createBundle(new Fi(args[3]), Locale.ENGLISH);
+        verifyFreshSettings(save.parent().child("new-sd"));
         var settings = UpstreamSinglePlayerSession.loadSettings(save.parent());
         var session = UpstreamSinglePlayerSession.create(save.parent(), "en", null, settings);
         try {
@@ -109,6 +111,24 @@ public final class UpstreamCustomGameReference {
             throw new AssertionError("The stock save reader must reopen both independent inventories");
         }
         System.out.println("UPSTREAM_STOCK_NAMED_SAVE_CREATION slots=0,1 settings=stock reload=ok source=unchanged");
+    }
+
+    private static void verifyFreshSettings(Fi directory) {
+        var settings = UpstreamSinglePlayerSession.loadSettings(directory);
+        settings.manualSave();
+        settings.forceSave();
+        if (settings.getSettingsFile().exists()) {
+            throw new AssertionError("An untouched settings session wrote an empty stock file");
+        }
+        settings.put("musicvol", 37);
+        settings.manualSave();
+        var stock = new Settings();
+        stock.setDataDirectory(directory);
+        stock.load();
+        if (stock.getInt("musicvol") != 37 || !stock.getBackupSettingsFile().exists()) {
+            throw new AssertionError("Stock Arc could not reload and back up the saved preference");
+        }
+        System.out.println("UPSTREAM_FRESH_SETTINGS empty=skipped stock=loaded backup=ok");
     }
 
     private static void verifyNamedSaves(UpstreamSinglePlayerSession session, mindustry.maps.Map glacier,
