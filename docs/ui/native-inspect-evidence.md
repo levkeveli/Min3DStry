@@ -70,3 +70,24 @@ submitting a plan.
 Reproduce with `tools/verify_native_linked_camera.py --inspect-draft-only`
 and the combined ROM. Add `--server <server-release.jar>` for the
 stock-server run.
+
+## Possession on a stock server
+
+The [World Tools ARM11 ROM](https://github.com/levkeveli/Min3DStry/actions/runs/47593289362)
+at revision `0537b5e46bdc6e39c0adca03d6b9016f081ecf45` had SHA-256
+`B632FB975B1A7570B62F5B36A3E374C6A4DB8C80CCBE213B34D7E2DD95411D16`.
+In New 3DS Azahar, X and the D-pad opened Control at the allied Dagger.
+A took and then released control. The touch route opened the same Control
+panel for the Duo. In Pilot, a stylus press aimed north and fired, and
+lifting it stopped fire. Tapping Leave possession returned the player
+to the original core-spawned Gamma.
+
+The unmodified Mindustry v160.8 Java server independently checked that
+the allied Dagger was uncontrolled, that the Duo had consumed copper
+ammo, and that the released turret faced north. It also checked that
+the connected player controlled the core-spawned Gamma again. The
+[replay trace](evidence/native-inspect/live-possession.txt) covers both
+handoffs. Run `tools/verify_stock_possession.py --native-live` with the
+matching ROM and stock server JAR.
+
+![The stock Duo available on the bottom-screen Control panel](evidence/native-inspect/live-possession-duo.png)
