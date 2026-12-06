@@ -43,7 +43,8 @@ active tool, current block, zoom and labelled editor actions.
 | Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
-| Map metadata → Map locales | Edit stock map translation bundles and transfer clipboard text through SD |
+| Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
+| Map metadata → Next → Map locales | Edit stock map translation bundles and transfer clipboard text through SD |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -73,10 +74,30 @@ It imported a desktop-format SD clipboard, edited the English greeting
 with the stylus keyboard, copied it to French, preserved the existing
 German text, and exported both the clipboard and edited Glacier map.
 Stock v160.8 loaded the exported map and verified all three translations.
+The grouped host test also started a stock Sandbox playtest with the
+authored translations and verified that they survived returning to the editor.
 Map SHA-256 `372E9B1A64E45F6E094E3F5DF757ECE6B079F93E54E5EDA6D217170D72DC6C83`.
 Clipboard SHA-256 `A4CDA0E2D07562379444F51EE62E78EDEA39201447653CABF051494C58B5A871`.
 
 ![Map locales on the lower screen before importing the SD clipboard](evidence/native-editor-tools/map-locales.png)
+
+Playtest uses a private stock map snapshot of the current editor draft. In
+play, START opens a session with Resume, Respawn and Return to editor.
+Returning restores the authored map and its metadata. The canvas keeps its
+zoom, and the editor reloads the map history using the stock editor
+lifecycle. Campaign and custom save slots are outside the playtest session.
+Use `--native-playtest` for the New 3DS replay and stock Java export readback.
+
+The [earlier New 3DS playtest replay](https://github.com/levkeveli/Min3DStry/actions/runs/47509365689)
+used revision `870be8e0` and ROM SHA-256
+`ED3A0D212911FFA0ACABF9D9211C1020AF384F96814E46CA51B7F62E5C7CA36F`.
+It launched a Sandbox playtest of Glacier, moved the stock player unit with
+the Circle Pad, returned to the 150×250 editor draft and exported it.
+Stock Java v160.8 reopened the export with the authored tile and metadata.
+The original map remained byte-identical and the temporary playtest map
+was removed. The reviewed follow-up still needs its exact ARM11 replay.
+
+![Select the stock Sandbox mode on the bottom screen](evidence/native-editor-tools/playtest-mode.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
