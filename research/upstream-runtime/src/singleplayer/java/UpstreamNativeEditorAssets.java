@@ -204,6 +204,8 @@ final class UpstreamNativeEditorAssets {
                 if (asset instanceof ImageAsset && asset.isCached()) {
                     try {
                         spritePreview = decodePreview(asset.getCacheFileNoNull());
+                        System.out.println("UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW width=" + spritePreview.width
+                            + " height=" + spritePreview.height);
                     } catch (RuntimeException invalid) {
                         notice = "Could not preview sprite";
                     }

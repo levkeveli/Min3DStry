@@ -79,6 +79,10 @@ exporting the replacement, and deleting after applying.
 The Windows MP3 decoder check verified EOF, rewind and invalid-file
 handling on mono and stereo test files at 22.05 and 44.1 kHz. Native
 decode and audible console playback still need verification.
+Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
+to replay ZIP import, sprite preview, both audio formats, and export.
+The replay checks the lower-screen sprite colors, native decode markers,
+and the embedded bytes in stock v160.8 Java.
 
 The editor host reference verified a patch changing Duct speed to 7.5
 and then removed it to restore the original speed. Stock Java v160.8
@@ -148,6 +152,26 @@ The export SHA-256 was
 Pass `--native-ui` to the replay script to exercise this path. Physical input
 verification and the remaining editor workflows are tracked separately.
 
+## Map chooser
+
+The title's native Editor opens a bottom-screen chooser. Use A or touch to create a blank map, choose a bundled
+map, or browse the SD card for an existing `.msav`. Import File opens the
+selected map for editing and Export writes a separate map file. Back returns
+from the file browser to the chooser, then from the chooser to the title.
+Use `--native-picker` with the editor replay to open a bundled map, import a
+nested SD map, and reopen its export in stock Java.
+
+The [combined New 3DS chooser replay](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+used runtime revision `88108ffd735eb63367880dcd16d8da42159fe120` and ROM SHA-256
+`d1a6330d1f81a5216f5063d62d69e1cb5cb6ca456224781c9cc7e9e90ca5376b`.
+Button navigation opened bundled Ancient Caldera and returned to the title.
+The SD browser opened `maps/imports/Glacier-SD.msav`. Export wrote
+`maps/Edited-1.msav`, and Exit editor returned to the title. Stock Java v160.8
+reopened the export with the changed floor and original metadata. The
+nested SD input remained byte-identical. Physical verification is pending.
+
+![Bundled maps and the Import File option on the New 3DS touch screen](evidence/native-editor-picker/map-list.png)
+
 ## Native tools and history
 
 Use `--native-tools` to choose the stock Line
@@ -168,6 +192,16 @@ A focused replay on the same ROM opened the overview with a controller
 line staged. View kept the canvas at 0.5×. The next overview visit restored
 the map's 1.5× zoom and Back left the staged line intact. It applied once
 when A was pressed on the canvas, and the Reset control returned to 1×.
+
+The [combined chooser and editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+also imported Glacier through the nested SD picker before entering the
+overview. View kept the canvas at 0.5× and centered it at (82, 128).
+The next visit retained 1.5× overview zoom. One A press applied the
+staged line, and Reset returned the canvas to 1×. Stock Java reopened
+the export and verified the orthogonal line from (75, 125) to (81, 125)
+and the unchanged off-axis tile at (81, 128).
+
+![The overview after importing Glacier from the SD card](evidence/native-editor-picker/imported-map-overview.png)
 
 ![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
 
