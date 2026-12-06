@@ -52,7 +52,15 @@ The client queued no builds and the stock server observed a clean disconnect.
 Reproduce with `tools/verify_stock_schematics.py --native-files` using the
 verified ARM11 ROM and stock v160.8 server JAR.
 
-The native Build clipboard path has a separate replay with
-`--native-clipboard`. It imports text produced by stock v160.8, cancels an
-overwrite, exports the schematic after confirmation, and re-imports it.
-Stock Java checks the exported text without requesting construction on the server.
+## Build clipboard round-trip
+
+On the same ARM11 ROM, New 3DS Azahar imported text produced by stock v160.8
+from the native Build library. Canceling kept the original text. Confirming
+export replaced it, and re-import produced a byte-identical .msch file.
+Unmodified v160.8 decoded the export and verified the relative bridge link,
+Lead sorter, name, description and tag. The client queued no construction
+and disconnected cleanly. [Replay and readback](evidence/native-schematics/clipboard-readback.txt).
+
+![The native Build clipboard overwrite prompt below the live world](evidence/native-schematics/clipboard-overwrite.png)
+
+Reproduce with `tools/verify_stock_schematics.py --native-clipboard`.
