@@ -260,6 +260,10 @@ public final class UpstreamSinglePlayerApp {
                     return;
                 }
                 if (editorRequested) {
+                    if (titleRequested && usesNativeUi()) {
+                        if (!runTitleEditor(atlas, mapDir.child("maps"))) return;
+                        continue;
+                    }
                     var source = !titleRequested && args.length >= 2 ? new Fi(args[1]) : mapDir.child("editor-map.msav");
                     var output = !titleRequested && args.length >= 3 ? new Fi(args[2]) : null;
                     var editor = new UpstreamMapEditorApp(target, source, output, mapDir.child("maps"), usesNativeUi(),
@@ -436,7 +440,7 @@ public final class UpstreamSinglePlayerApp {
             reportWeather();
             uploadMinimap();
             System.out.println("UPSTREAM_EDITOR_PLAYTEST_START mode=" + mode.name());
-            runMainLoop(map.file);
+            runMainLoop(null);
             return returnToEditorRequested;
         } finally {
             linkedView = editorView;
@@ -446,6 +450,7 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private void resetAfterWorld() {
+        // A map editor started directly from the title never creates a local player.
         if (Vars.player != null) Vars.player.clearUnit();
         resetWorldInput();
         pauseAxis = 0;
@@ -455,6 +460,54 @@ public final class UpstreamSinglePlayerApp {
         audio.leaveWorld();
         Vars.logic.reset();
         session.application().runPosted();
+    }
+
+    private boolean runTitleEditor(Fi atlas, Fi mapsDirectory) throws IOException {
+        var packagedMaps = UpstreamCustomGameMaps.discover(new Fi("/romfs/maps/default"), null);
+        var picker = new UpstreamNativeEditorPicker(new Fi("/"), mapsDirectory, packagedMaps);
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER bundled=" + packagedMaps.size());
+        while (true) {
+            port.input.Arm11HidInput.poll();
+            while (picker.open()) {
+                long nextFrame = System.nanoTime() + FRAME_NS;
+                if (port.input.Arm11HidInput.poll() < 0) return false;
+                int pressed = port.input.Arm11HidInput.pressed();
+                int touch = (pressed & (1 << 20)) != 0 ? port.input.Arm11HidInput.touch() : -1;
+                picker.input(pressed, touch);
+                if (!picker.open()) break;
+                target.beginLinked(TITLE_VIEW);
+                try {
+                    target.beginLinkedBottom();
+                    picker.draw(target);
+                } finally {
+                    target.end();
+                }
+                while (System.nanoTime() < nextFrame) Thread.yield();
+            }
+
+            var selected = picker.choice();
+            if (selected == null) return true;
+            var previousEditor = Vars.editor;
+            try {
+                var editor = new UpstreamMapEditorApp(target, selected.source(), null, mapsDirectory, true,
+                    this::runEditorPlaytest);
+                try {
+                    if (selected.source() != null && !selected.source().exists()) throw new IOException("Map no longer exists");
+                    editor.open();
+                } catch (IOException | RuntimeException failure) {
+                    System.out.println("UPSTREAM_NATIVE_EDITOR_OPEN_FAILED " + failure.getMessage());
+                    picker.failedToOpen();
+                    returnToTitle();
+                    continue;
+                }
+                loadInterfaceGraphics(atlas);
+                if (!editor.run(viewport)) return false;
+                returnToTitle();
+                return true;
+            } finally {
+                Vars.editor = previousEditor;
+            }
+        }
     }
 
     private void prepareSession(Fi mapDir, String bundleTag, Settings settings) {
@@ -2139,17 +2192,19 @@ public final class UpstreamSinglePlayerApp {
                 }
                 if (sessionWasOpen != linkedView.sessionOpen()) syncNativePause(linkedView.sessionOpen());
                 linkedOverlayOwnsFrame |= linkedView.blocksGameplay();
-                if (linkedView.takeResearchChange()) session.save(saveFile);
+                if (linkedView.takeResearchChange() && saveFile != null) session.save(saveFile);
                 var sessionAction = linkedView.sessionAction();
                 if (sessionAction != null) {
                     switch (sessionAction) {
                         case RESPAWN -> UpstreamPlayerControl.respawn();
                         case SAVE -> {
+                            if (saveFile == null) break;
                             session.save(saveFile);
                             linkedView.sessionNotice("Saved " + saveFile.name());
                             System.out.println("UPSTREAM_NATIVE_SESSION saved=true");
                         }
                         case LOAD -> {
+                            if (saveFile == null) break;
                             var choice = choosePauseSave(saveFile);
                             if (choice.exit()) return false;
                             if (choice.file() != null) {
@@ -2181,7 +2236,7 @@ public final class UpstreamSinglePlayerApp {
                             }
                         }
                         case QUIT -> {
-                            session.save(saveFile);
+                            if (saveFile != null) session.save(saveFile);
                             returnToTitleRequested = true;
                             return false;
                         }
@@ -2271,7 +2326,7 @@ public final class UpstreamSinglePlayerApp {
                         var action = pauseMenu.activate();
                         if (action == UpstreamPauseMenu.Action.RESUME) {
                             closePauseMenu();
-                        } else if (action == UpstreamPauseMenu.Action.LOAD) {
+                        } else if (action == UpstreamPauseMenu.Action.LOAD && saveFile != null) {
                             var choice = choosePauseSave(saveFile);
                             if (choice.exit()) return false;
                             if (choice.file() != null) {
@@ -2300,12 +2355,12 @@ public final class UpstreamSinglePlayerApp {
                             settingsOpen = true;
                             openHudSettings(Core.settings);
                             System.out.println("UPSTREAM_PAUSE_MENU settings=true");
-                        } else if (action == UpstreamPauseMenu.Action.SAVE) {
+                        } else if (action == UpstreamPauseMenu.Action.SAVE && saveFile != null) {
                             session.save(saveFile);
                             System.out.println("UPSTREAM_PAUSE_MENU save=true");
                         } else if (action == UpstreamPauseMenu.Action.QUIT) {
                             pauseOpen = false;
-                            session.save(saveFile);
+                            if (saveFile != null) session.save(saveFile);
                             returnToTitleRequested = true;
                             System.out.println("UPSTREAM_PAUSE_MENU quit=true");
                             return false;
@@ -2368,7 +2423,7 @@ public final class UpstreamSinglePlayerApp {
                         int enemies = Groups.unit.count(u -> u.team == Vars.state.rules.waveTeam && !u.dead);
                         System.out.println("UPSTREAM_SP_WAVE wave=" + wave + " enemies=" + enemies);
                     }
-                    if ((input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) {
+                    if (saveFile != null && (input & UpstreamSinglePlayerInput.SAVE_PRESSED) != 0) {
                         session.save(saveFile);
                         if (unit != null) {
                             int shots = UpstreamOfflineWeaponInput.totalShots(unit);

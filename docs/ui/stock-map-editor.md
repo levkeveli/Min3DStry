@@ -62,14 +62,14 @@ zoom, and the editor reloads the map history using the stock editor
 lifecycle. Campaign and custom save slots are outside the playtest session.
 Use `--native-playtest` for the New 3DS replay and stock Java export readback.
 
-The [New 3DS playtest replay](https://github.com/levkeveli/Min3DStry/actions/runs/47509365689)
+The [earlier New 3DS playtest replay](https://github.com/levkeveli/Min3DStry/actions/runs/47509365689)
 used revision `870be8e0` and ROM SHA-256
 `ED3A0D212911FFA0ACABF9D9211C1020AF384F96814E46CA51B7F62E5C7CA36F`.
 It launched a Sandbox playtest of Glacier, moved the stock player unit with
 the Circle Pad, returned to the 150×250 editor draft and exported it.
 Stock Java v160.8 reopened the export with the authored tile and metadata.
 The original map remained byte-identical and the temporary playtest map
-was removed.
+was removed. The reviewed follow-up still needs its exact ARM11 replay.
 
 ![Select the stock Sandbox mode on the bottom screen](evidence/native-editor-tools/playtest-mode.png)
 
@@ -113,6 +113,30 @@ team overrides. A matching result focuses its original editable row.
 No planet restrictions resets the environment flags and attributes to
 the stock unrestricted environment.
 Use `--native-rule-search` to replay that reset from the search results.
+
+Open **Import, export and reset** on the second page of Map rules to
+exchange `sd:/3ds/min3dstry/rules-clipboard.json` with the stock desktop
+rules clipboard. Export writes the stock JSON and omits wave groups.
+Import keeps the receiving map's wave groups and objectives. Reset
+restores the stock editor defaults, including empty waves and objectives.
+Import and reset update the draft after confirmation. Choose **Apply
+rules** to commit either change to the map. Export asks before replacing
+the existing SD file. Use `--native-rule-clipboard` to replay the
+import and export and reopen both outputs with stock Java.
+
+The [New 3DS clipboard replay](https://github.com/levkeveli/Min3DStry/actions/runs/47650404356)
+used revision `2334d1dfb0a2c7a60ee2ba883fc350706ed167a3` and ROM SHA-256
+`8858474F10DF9BDBD3763E259B5B8D86A260CA0C8195F042C6AD8F039C5FAD2C`.
+It imported Attack mode and unit cap 321, confirmed SD overwrite,
+canceled Reset, and exported Glacier after applying the draft. Stock
+v160.8 verified both settings in the map and clipboard, confirmed that the
+map kept its original waves and objectives, and found no waves in the
+clipboard. Map SHA-256
+`EDB0883E11753015C57DD6A73EE10A09B665CA0CBD4E1FFA1FE995BDC051249D`.
+Clipboard SHA-256
+`601D714C7BB6F40FB676DCAADCEB91AC2BED4282F25285608AD8380E2948CC03`.
+
+![The lower-screen rules clipboard confirming the SD export](evidence/native-editor-tools/map-rules-clipboard.png)
 
 The [New 3DS rule-search replay](https://github.com/levkeveli/Min3DStry/actions/runs/47520745557)
 used revision `47b5308f0a818bbb98b523b3da5e454399f09c73` and ROM SHA-256
@@ -246,6 +270,26 @@ The export SHA-256 was
 Pass `--native-ui` to the replay script to exercise this path. Physical input
 verification and the remaining editor workflows are tracked separately.
 
+## Map chooser
+
+The title's native Editor opens a bottom-screen chooser. Use A or touch to create a blank map, choose a bundled
+map, or browse the SD card for an existing `.msav`. Import File opens the
+selected map for editing and Export writes a separate map file. Back returns
+from the file browser to the chooser, then from the chooser to the title.
+Use `--native-picker` with the editor replay to open a bundled map, import a
+nested SD map, and reopen its export in stock Java.
+
+The [combined New 3DS chooser replay](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+used runtime revision `88108ffd735eb63367880dcd16d8da42159fe120` and ROM SHA-256
+`d1a6330d1f81a5216f5063d62d69e1cb5cb6ca456224781c9cc7e9e90ca5376b`.
+Button navigation opened bundled Ancient Caldera and returned to the title.
+The SD browser opened `maps/imports/Glacier-SD.msav`. Export wrote
+`maps/Edited-1.msav`, and Exit editor returned to the title. Stock Java v160.8
+reopened the export with the changed floor and original metadata. The
+nested SD input remained byte-identical. Physical verification is pending.
+
+![Bundled maps and the Import File option on the New 3DS touch screen](evidence/native-editor-picker/map-list.png)
+
 ## Native tools and history
 
 Use `--native-tools` to choose the stock Line
@@ -266,6 +310,16 @@ A focused replay on the same ROM opened the overview with a controller
 line staged. View kept the canvas at 0.5×. The next overview visit restored
 the map's 1.5× zoom and Back left the staged line intact. It applied once
 when A was pressed on the canvas, and the Reset control returned to 1×.
+
+The [combined chooser and editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47546000189)
+also imported Glacier through the nested SD picker before entering the
+overview. View kept the canvas at 0.5× and centered it at (82, 128).
+The next visit retained 1.5× overview zoom. One A press applied the
+staged line, and Reset returned the canvas to 1×. Stock Java reopened
+the export and verified the orthogonal line from (75, 125) to (81, 125)
+and the unchanged off-axis tile at (81, 128).
+
+![The overview after importing Glacier from the SD card](evidence/native-editor-picker/imported-map-overview.png)
 
 ![The edited Glacier world above and the independent map overview below](evidence/native-editor-tools/editor-overview.png)
 
