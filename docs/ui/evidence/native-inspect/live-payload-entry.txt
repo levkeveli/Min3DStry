@@ -1,0 +1,17 @@
+New 3DS Azahar 2126.2 and unmodified Mindustry v160.8 Java server
+ARM11 package from run 47594830222 at 6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45
+ROM SHA-256 899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76
+The unmodified server disabled the fixture conveyor and staged the Dagger with stock unit control and position calls.
+
+UPSTREAM_CONTROL_FOCUS target=gamma
+UPSTREAM_CONTROL_FOCUS target=dagger
+UPSTREAM_NATIVE_CAMERA action=CORE factor=1.0 follow=false draft=none
+UPSTREAM_NATIVE_INSPECT_ACTIONS x=74 y=24
+UPSTREAM_CONTROL_FOCUS target=gamma
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+Stock Java server
+STOCK_NATIVE_PAYLOAD_FIXTURE_PARKED
+STOCK_NATIVE_PAYLOAD_RIDER_READY
+STOCK_NATIVE_PAYLOAD_RIDER_POSITIONED
+STOCK_NATIVE_PAYLOAD_ENTRY rider=original

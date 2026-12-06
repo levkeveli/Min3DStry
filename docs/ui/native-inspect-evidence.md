@@ -104,3 +104,18 @@ Dagger at (75, 29), and the touch Drop footer placed it near (76, 25).
 Stock Java confirmed the original Sorter kept its Lead filter, the
 original marked Dagger was placed at the chosen destination, and the
 Mega carried no payload after the second drop. [Replay trace](evidence/native-inspect/live-payload-drops.txt).
+
+## Entering a stock payload conveyor
+
+A separate New 3DS Azahar session used the same ARM11 ROM. The stock Java
+server stopped the fixture conveyor at (74, 24) before joining so that its
+stock push would leave the staged Dagger in place during menu navigation.
+It assigned the original rider to the player and synchronized its position
+through the stock transport. The player opened Inspect, Actions, More
+and Payloads, then tapped Enter payload structure. The stock server found
+that exact Dagger inside the conveyor, and the player returned to Gamma
+and disconnected cleanly.
+
+Reproduce with `tools/verify_stock_native_payload.py --entry-only` and the
+matching ARM11 ROM and unmodified v160.8 server JAR.
+[Replay and stock readback](evidence/native-inspect/live-payload-entry.txt).
