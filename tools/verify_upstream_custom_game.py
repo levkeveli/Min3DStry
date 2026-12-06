@@ -9,6 +9,8 @@ import shutil
 import struct
 import tempfile
 import time
+import zipfile
+import zlib
 from pathlib import Path
 
 import verify_upstream_singleplayer as sp
@@ -18,6 +20,7 @@ from verify_upstream_factory_plans import write_movie
 
 
 MAPS = {"caldera": "Ancient_Caldera", "archipelago": "Archipelago"}
+INVALID_MAP = "000-preview-missing.msav"
 
 
 def write_replay(path: Path, model: str, resume: bool, map_file: str) -> None:
@@ -108,11 +111,30 @@ def verify(model: str, rom: Path, azahar: str, config: Path, log: Path, output: 
                 path.write_bytes(original)
 
 
+def stage_invalid_custom_map(app: Path, stock_jar: Path) -> None:
+    with zipfile.ZipFile(stock_jar) as archive:
+        source = zlib.decompress(archive.read("maps/default/caldera.msav"))
+    header, _, metadata_length = struct.unpack_from(">4sii", source)
+    end_of_metadata = 12 + metadata_length
+    if header != b"MSAV" or not 12 < end_of_metadata < len(source):
+        raise ValueError("Stock Caldera has an unexpected map header")
+    # Preserve enough of the stock map for discovery, but omit the world preview data.
+    metadata = source[:end_of_metadata].replace(
+        b"\x00\x04name\x00\x0fAncient Caldera", b"\x00\x04name\x00\x0fMissing Preview", 1
+    )
+    if metadata == source[:end_of_metadata]:
+        raise ValueError("Stock Caldera has an unexpected map title")
+    maps = app / "maps"
+    maps.mkdir()
+    (maps / INVALID_MAP).write_bytes(zlib.compress(metadata))
+
+
 def verify_native(args, azahar: str, config: Path, log: Path) -> None:
     output = args.output_dir
     sd = Path(tempfile.mkdtemp(prefix="native-sd-", dir=output)).resolve()
     root = sd / "3ds/min3dstry"
     root.mkdir(parents=True)
+    stage_invalid_custom_map(root, args.server)
     save = root / "custom-game-save.msav"
     original = config.read_bytes() if config.is_file() else None
     storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
@@ -126,26 +148,35 @@ def verify_native(args, azahar: str, config: Path, log: Path) -> None:
             buttons = {24: sp.KEY_A}
             taps = {36: (160, 119)}
             if stage == "play":
-                # Move away from Caldera, tap it, back out, and reopen the same map with A.
+                # Dismiss the rejected SD map, then open Caldera, back out, and reopen it with A.
                 # Leave room for stock map loading and first-world asset uploads before opening Session.
-                buttons.update({58: sp.KEY_DOWN, 79: sp.KEY_B, 91: sp.KEY_A, 122: sp.KEY_A,
-                                267: sp.KEY_START, 275: sp.KEY_UP, 283: sp.KEY_A,
-                                291: sp.KEY_RIGHT, 299: sp.KEY_A})
-                taps.update({66: (160, 64), 108: (160, 116)})
+                buttons.update({58: sp.KEY_A, 96: sp.KEY_B, 108: sp.KEY_A, 139: sp.KEY_A,
+                                284: sp.KEY_START, 292: sp.KEY_UP, 300: sp.KEY_A,
+                                308: sp.KEY_RIGHT, 316: sp.KEY_A})
+                taps.update({69: (160, 64), 83: (160, 90), 125: (160, 116)})
             else:
                 taps[66] = (160, 64)
-            write_movie(movie, "new3ds", seconds=320 if stage == "play" else 245, taps=taps, buttons=buttons)
+            write_movie(movie, "new3ds", seconds=338 if stage == "play" else 245, taps=taps, buttons=buttons)
             proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
             try:
                 sp._wait_for_log(log, proc, r"UPSTREAM_BOOT mode=title\b", 60)
                 count = 0 if stage == "play" else 1
-                sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=18 saves={count}\b", 60)
+                sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=19 saves={count}\b", 60)
                 if stage == "play":
                     capture(rpc, output / "native-map-picker.png", panel_pixel=(49, 271),
                             bottom_color_count=8, title_only=True)
+                    sp._wait_for_log(log, proc,
+                                     rf"(?s)UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=19 saves=0\b.*?"
+                                     rf"UPSTREAM_CUSTOM_GAME_REJECTED file={re.escape(INVALID_MAP)}\b", 35)
+                    capture(rpc, output / "native-invalid-map.png", panel_pixel=(49, 271),
+                            bottom_color_count=8, title_only=True)
                     mode = r"UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=caldera\.msav"
                     sp._wait_for_log(log, proc,
-                                     rf"(?s){mode}.*?{mode}.*?UPSTREAM_NATIVE_TITLE_MENU options=3 pages=1\b", 65)
+                                     rf"(?s)UPSTREAM_CUSTOM_GAME_REJECTED file={re.escape(INVALID_MAP)}\b"
+                                     rf".*?UPSTREAM_NATIVE_TITLE_ACTION row=0 input=touch\b"
+                                     rf".*?UPSTREAM_NATIVE_TITLE_MENU options=19 pages=4\b"
+                                     rf".*?UPSTREAM_NATIVE_TITLE_ACTION row=1 input=touch\b"
+                                     rf".*?{mode}.*?{mode}.*?UPSTREAM_NATIVE_TITLE_MENU options=3 pages=1\b", 65)
                     capture(rpc, output / "native-mode-picker.png", panel_pixel=(49, 271),
                             bottom_color_count=8, title_only=True)
                     sp._wait_for_log(log, proc, r"UPSTREAM_CUSTOM_GAME_STARTED map=caldera\.msav mode=sandbox\b", 180)

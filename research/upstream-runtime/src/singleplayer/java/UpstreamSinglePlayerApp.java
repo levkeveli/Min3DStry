@@ -632,7 +632,7 @@ public final class UpstreamSinglePlayerApp {
         }
         if (modes.isEmpty()) {
             System.out.println("UPSTREAM_CUSTOM_GAME_REJECTED file=" + map.file.name());
-            pickerExitRequested = chooseTitleRow(Core.bundle.get("map.invalid"), Core.bundle.get("back")) == -2;
+            pickerExitRequested = chooseTitleRow(Core.bundle.get("map.invalid"), "back") == -2;
             return null;
         }
         int play = modes.size();
