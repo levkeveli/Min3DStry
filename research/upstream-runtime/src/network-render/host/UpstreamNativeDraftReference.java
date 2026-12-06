@@ -1009,10 +1009,10 @@ public final class UpstreamNativeDraftReference {
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
         var unit = Vars.player.unit();
         int plans = unit.plans().size;
-        try {
-            Core.settings = new arc.Settings();
-            Core.settings.setDataDirectory(new Fi(temp.toFile()));
-            Core.settings.load();
+        try (var settings = new FixtureSettings()) {
+            settings.setDataDirectory(new Fi(temp.toFile()));
+            settings.load();
+            Core.settings = settings;
             var build = new UpstreamNativeBuildTab();
             require(build.input(buildButtons(1 << 10), -1, 0) == null && build.detailsOpen(),
                 "X opens the focused stock recipe details");
