@@ -34,6 +34,8 @@ final class UpstreamMapEditorApp {
     private final Fi mapDirectory;
     private final Arm11MapEditor editor = new Arm11MapEditor();
     private final UpstreamNativeEditorSession session;
+    private final UpstreamEditorPlaytest.Runner playtestRunner;
+    private UpstreamEditorPlaytest playtest;
     private final UpstreamNativeEditorTools tools = new UpstreamNativeEditorTools(editor);
     private final IntSeq linePreview = new IntSeq();
     private boolean stylusStroke, buttonLine;
@@ -53,25 +55,28 @@ final class UpstreamMapEditorApp {
     private long nextMove;
     private int exportNumber = 1;
 
-    UpstreamMapEditorApp(UpstreamTerrainRenderProbe target, Fi source, Fi export, Fi mapDirectory, boolean nativeUi) {
+    UpstreamMapEditorApp(UpstreamTerrainRenderProbe target, Fi source, Fi export, Fi mapDirectory, boolean nativeUi,
+                         UpstreamEditorPlaytest.Runner playtestRunner) {
         this.target = target;
         this.source = source;
         this.export = export;
         this.mapDirectory = mapDirectory;
-        session = nativeUi ? new UpstreamNativeEditorSession(editor) : null;
+        this.playtestRunner = playtestRunner;
+        session = nativeUi ? new UpstreamNativeEditorSession(editor, playtestRunner != null) : null;
     }
 
     void open() throws IOException {
-        if (source.exists()) editor.beginEdit(MapIO.createMap(source, true));
+        boolean existing = source != null && source.exists();
+        if (existing) editor.beginEdit(MapIO.createMap(source, true));
         else editor.beginEdit(200, 200);
         x = editor.width() / 2;
         y = editor.height() / 2;
         if (mapDirectory.parent().child("editor-undo-diagnostics.txt").exists()) editor.traceHistoryAt(x, y);
-        System.out.println("UPSTREAM_EDITOR_OPEN source=" + (source.exists() ? source.name() : "new")
+        System.out.println("UPSTREAM_EDITOR_OPEN source=" + (existing ? source.name() : "new")
             + " width=" + editor.width() + " height=" + editor.height());
     }
 
-    void run(UpstreamTerrainDrawProbe.Viewport viewport) {
+    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) throws IOException {
         this.viewport = viewport;
         for (Block block : Vars.content.blocks()) {
             if (block.inEditor && block.buildVisibility != BuildVisibility.debugOnly
@@ -89,8 +94,11 @@ final class UpstreamMapEditorApp {
         selected = Math.max(0, palette.indexOf(Blocks.stone, true));
         updateLabel(palette.get(selected).localizedName);
         if (session != null) {
-            runNative();
-            return;
+            try {
+                return runNative();
+            } finally {
+                clearPlaytest();
+            }
         }
         UpstreamSinglePlayerInput.poll();
         int input;
@@ -118,9 +126,10 @@ final class UpstreamMapEditorApp {
             viewport.draw(renderLegacyWorld);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
+        return false;
     }
 
-    private void runNative() {
+    private boolean runNative() throws IOException {
         camera.followPlayer(x * Vars.tilesize, y * Vars.tilesize);
         Arm11HidInput.poll();
         int held;
@@ -163,10 +172,14 @@ final class UpstreamMapEditorApp {
             } else if (session.open()) {
                 var action = session.input(pressed, touch);
                 switch (action) {
-                    case EXIT -> { return; }
+                    case EXIT -> { return true; }
                     case EXPORT -> { if (save()) session.exported(); else session.exportFailed(); }
                     case UNDO -> undoNative();
                     case REDO -> redoNative();
+                    case RESIZE -> resizeNative(session.resize());
+                    case PREPARE_PLAYTEST -> preparePlaytest();
+                    case CANCEL_PLAYTEST -> clearPlaytest();
+                    case PLAYTEST -> { if (!runPlaytest()) return false; }
                     case NONE -> { }
                 }
             } else if ((pressed & start) != 0 || touch >= 0 && touch >>> 16 >= 216 && (touch & 0xffff) >= 216) {
@@ -186,6 +199,68 @@ final class UpstreamMapEditorApp {
                 renderControls);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
+        return false;
+    }
+
+    private void preparePlaytest() {
+        try {
+            playtest = UpstreamEditorPlaytest.snapshot(editor, mapDirectory.parent());
+            if (!session.choosePlaytestMode(playtest.modes())) {
+                clearPlaytest();
+                return;
+            }
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_READY");
+        } catch (IOException | RuntimeException failed) {
+            clearPlaytest();
+            session.playtestFinished("Could not prepare playtest");
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_PREPARE_FAILED " + failed.getMessage());
+        }
+    }
+
+    private void clearPlaytest() {
+        if (playtest == null) return;
+        playtest.close();
+        playtest = null;
+    }
+
+    private boolean runPlaytest() throws IOException {
+        var snapshot = playtest;
+        playtest = null;
+        boolean returnToEditor = true;
+        String notice = "Returned from playtest";
+        try (snapshot) {
+            try {
+                returnToEditor = snapshot.play(playtestRunner, session.playtestMode());
+            } catch (IOException | RuntimeException failed) {
+                notice = "Could not start playtest";
+                System.out.println("UPSTREAM_EDITOR_PLAYTEST_FAILED " + failed.getMessage());
+            } finally {
+                if (returnToEditor) snapshot.restore(editor);
+            }
+        }
+        if (returnToEditor) {
+            session.playtestFinished(notice);
+            Arm11HidInput.poll();
+            System.out.println("UPSTREAM_EDITOR_PLAYTEST_RESTORED width=" + editor.width() + " height=" + editor.height());
+        }
+        return returnToEditor;
+    }
+
+    private void resizeNative(UpstreamNativeEditorSession.Resize resize) {
+        int dx = (resize.width() - editor.width()) / 2 + resize.shiftX();
+        int dy = (resize.height() - editor.height()) / 2 + resize.shiftY();
+        editor.resize(resize.width(), resize.height(), resize.shiftX(), resize.shiftY());
+        x = Mathf.clamp(x + dx, 0, resize.width() - 1);
+        y = Mathf.clamp(y + dy, 0, resize.height() - 1);
+        if (!camera.following()) {
+            float tilesize = Vars.tilesize;
+            float maxX = (resize.width() - 1) * tilesize, maxY = (resize.height() - 1) * tilesize;
+            camera.viewLocation(Mathf.clamp(drawn.left() + drawn.width() / 2f + dx * tilesize, 0f, maxX),
+                Mathf.clamp(drawn.bottom() + drawn.height() / 2f + dy * tilesize, 0f, maxY));
+        }
+        session.resized();
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RESIZED width=" + resize.width() + " height=" + resize.height()
+            + " shift=" + resize.shiftX() + "," + resize.shiftY() + " cursor=" + x + "," + y + " zoom=" + camera.zoom());
     }
 
     private void applyNativeWorldInput(SelectGesture.Sample sample, int touch, int pointer, long now, float seconds) {
