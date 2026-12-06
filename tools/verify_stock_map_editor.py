@@ -376,9 +376,6 @@ def main():
     rule_mode = parser.add_mutually_exclusive_group()
     rule_mode.add_argument("--native-rule-music", action="store_true", help="Also author the two stock music lists")
     rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
-    parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
-    parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
-    parser.add_argument("--native-bindings", action="store_true", help="Swap Undo and Redo on the editor canvas")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_rule_music or args.native_rule_search:
