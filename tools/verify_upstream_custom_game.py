@@ -127,13 +127,14 @@ def verify_native(args, azahar: str, config: Path, log: Path) -> None:
             taps = {36: (160, 119)}
             if stage == "play":
                 # Move away from Caldera, tap it, back out, and reopen the same map with A.
+                # Leave room for stock map loading and first-world asset uploads before opening Session.
                 buttons.update({58: sp.KEY_DOWN, 79: sp.KEY_B, 91: sp.KEY_A, 122: sp.KEY_A,
-                                174: sp.KEY_START, 182: sp.KEY_UP, 190: sp.KEY_A,
-                                198: sp.KEY_RIGHT, 206: sp.KEY_A})
+                                267: sp.KEY_START, 275: sp.KEY_UP, 283: sp.KEY_A,
+                                291: sp.KEY_RIGHT, 299: sp.KEY_A})
                 taps.update({66: (160, 64), 108: (160, 116)})
             else:
                 taps[66] = (160, 64)
-            write_movie(movie, "new3ds", seconds=225, taps=taps, buttons=buttons)
+            write_movie(movie, "new3ds", seconds=320 if stage == "play" else 245, taps=taps, buttons=buttons)
             proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
             try:
                 sp._wait_for_log(log, proc, r"UPSTREAM_BOOT mode=title\b", 60)
@@ -143,14 +144,15 @@ def verify_native(args, azahar: str, config: Path, log: Path) -> None:
                     capture(rpc, output / "native-map-picker.png", panel_pixel=(49, 271),
                             bottom_color_count=8, title_only=True)
                     mode = r"UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=caldera\.msav"
-                    sp._wait_for_log(log, proc, rf"(?s){mode}.*?{mode}", 65)
+                    sp._wait_for_log(log, proc,
+                                     rf"(?s){mode}.*?{mode}.*?UPSTREAM_NATIVE_TITLE_MENU options=3 pages=1\b", 65)
                     capture(rpc, output / "native-mode-picker.png", panel_pixel=(49, 271),
                             bottom_color_count=8, title_only=True)
-                    sp._wait_for_log(log, proc, r"UPSTREAM_CUSTOM_GAME_STARTED map=caldera\.msav mode=sandbox\b", 60)
-                    sp._wait_for_log(log, proc, r"UPSTREAM_SP_SAVED path=[^\r\n]*custom-game-save\.msav\b", 125)
+                    sp._wait_for_log(log, proc, r"UPSTREAM_CUSTOM_GAME_STARTED map=caldera\.msav mode=sandbox\b", 180)
+                    sp._wait_for_log(log, proc, r"UPSTREAM_SP_SAVED path=[^\r\n]*custom-game-save\.msav\b", 190)
                 else:
                     sp._wait_for_log(log, proc, r"UPSTREAM_CUSTOM_GAME_SELECTED source=save file=custom-game-save\.msav", 60)
-                    sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=customgame-save map=Ancient_Caldera\b", 60)
+                    sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=customgame-save map=Ancient_Caldera\b", 155)
                 sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_PRESENT factor=1\.0", 75)
             finally:
                 rpc.close()
