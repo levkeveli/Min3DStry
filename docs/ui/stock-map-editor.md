@@ -105,7 +105,15 @@ It launched a Sandbox playtest of Glacier, moved the stock player unit with
 the Circle Pad, returned to the 150×250 editor draft and exported it.
 Stock Java v160.8 reopened the export with the authored tile and metadata.
 The original map remained byte-identical and the temporary playtest map
-was removed. The reviewed follow-up still needs its exact ARM11 replay.
+was removed.
+
+The [combined editor replay](https://github.com/levkeveli/Min3DStry/actions/runs/47658656788)
+repeated that workflow with the newer playtest implementation on revision
+`18d35d448bf7d49f19b89bf0ed5ba70e9327be70`. ROM SHA-256
+`B1D0C3EBE14EC6F763EB01A5E74B0B66493C4828CD9F8908F2982C11B0B9ADE7`.
+It returned from Sandbox and confirmed a clean exit after export.
+Unmodified Java v160.8 reopened the edited map. Export SHA-256
+`1309CF9FDD184B50785DA336C7F751E643E72A2351B868F2C2C7ED163632A0D5`.
 
 ![Select the stock Sandbox mode on the bottom screen](evidence/native-editor-tools/playtest-mode.png)
 
