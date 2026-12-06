@@ -98,6 +98,8 @@ public final class UpstreamStockMapEditorReference {
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
             editor.stroke(x, y, replacement, false);
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
+            verifyLocaleTransfer(editor, exported.parent().child("locale-transfer"));
+            verifyLocales(editor);
             verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyWaveEditing(editor);
             verifyRuleEditing(editor);
@@ -108,8 +110,6 @@ public final class UpstreamStockMapEditorReference {
             verifyGenerationEditing(session, editor, exported.parent());
             verifyEditorBindings(editor, exported.parent().child("editor-bindings"));
             verifyNativeSession(editor, exported.sibling("logic-clipboard.mlog"));
-            verifyLocaleTransfer(editor, exported.parent().child("locale-transfer"));
-            verifyLocales(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
             if (!readback.name().equals("3DS edited " + map.name()) || !readback.tags.get("author", "").equals("3")) {
@@ -926,6 +926,9 @@ public final class UpstreamStockMapEditorReference {
                 if (session.startCustomGame(map, mode) != mindustry.game.Gamemode.sandbox
                     || !Vars.state.rules.infiniteResources || Vars.player == null || Vars.player.dead()) {
                     throw new AssertionError("Stock playtest starts an actual world with a player and rules");
+                }
+                if (!"Ready3".equals(Vars.state.mapLocales.get("fr").get("welcome"))) {
+                    throw new AssertionError("The stock playtest must load the authored translations");
                 }
                 var pause = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
                 pause.show(false, false, true, false, true);

@@ -166,11 +166,14 @@ public final class Arm11MapEditor extends MapEditor {
     }
     public void export(Fi file, String name) throws IOException {
         if (file.exists()) throw new IOException("Map already exists: " + file.name());
-        tags.put("name", name);
-        writeDraft(file);
+        writeDraft(file, name);
     }
 
     public void writeDraft(Fi file) throws IOException {
+        writeDraft(file, null);
+    }
+
+    private void writeDraft(Fi file, String exportName) throws IOException {
         MapLocales previousLocales = Vars.state.mapLocales;
         // SaveVersion writes the live locale object even when the map has a locales tag.
         MapLocales mapLocales;
@@ -179,6 +182,7 @@ public final class Arm11MapEditor extends MapEditor {
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid map locales", invalid);
         }
+        if (exportName != null) tags.put("name", exportName);
         var map = createMap(file);
         // The stock writer reads metadata from state.map, which is unset for a new standalone editor.
         var previousMap = Vars.state.map;
