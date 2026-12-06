@@ -253,6 +253,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--pilot-camera-only", action="store_true", help="Exercise Pilot and all native Camera stops")
     mode.add_argument("--inspect-only", action="store_true", help="Exercise both Inspect routes and read stock details")
+    mode.add_argument("--build-only", action="store_true", help="Exercise both Build Details routes and favourites")
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
     mode.add_argument("--small-map-only", action="store_true", help="Verify small-map edges using a stock Java fixture")
@@ -296,10 +297,13 @@ def main():
     buttons = {(when + 20 if when >= 112 else when): mask for when, mask in buttons.items()}
     buttons.update({102: sp.KEY_X, 109: sp.KEY_Y, 116: sp.KEY_B, 123: sp.KEY_B})
     taps = {(when + 20 if when >= 112 else when): point for when, point in taps.items()}
-    buttons = {(when + 20 if when >= 153 else when): mask for when, mask in buttons.items()}
-    taps = {(when + 20 if when >= 153 else when): point for when, point in taps.items()}
-    buttons.update({153: sp.KEY_Y, 161: sp.KEY_B})
-    seconds = 470
+    # Check Build details and the saved favourite before visiting the schematic search.
+    buttons = {(when + 72 if when >= 153 else when): mask for when, mask in buttons.items()}
+    taps = {(when + 72 if when >= 153 else when): point for when, point in taps.items()}
+    buttons.update({153: sp.KEY_X, 161: sp.KEY_A, 169: sp.KEY_B, 184: sp.KEY_B,
+                    191: sp.KEY_Y, 209: sp.KEY_B, 217: sp.KEY_B})
+    taps.update({176: (194, 226), 199: (160, 60)})
+    seconds = 522
     if args.pilot_camera_only:
         delay = 0
         seconds = 238
@@ -317,6 +321,11 @@ def main():
         buttons = {65: sp.KEY_X, 90: sp.KEY_B, 97: sp.KEY_B, 104: sp.KEY_RIGHT,
                    114: sp.KEY_B, 122: sp.KEY_B, 140: sp.KEY_B}
         taps = {56: (160, 120), 74: (160, 140), 82: (160, 62), 130: (60, 227)}
+        durations = {}
+    if args.build_only:
+        seconds = 133
+        buttons = {62: sp.KEY_X, 78: sp.KEY_B, 101: sp.KEY_B, 117: sp.KEY_B}
+        taps = {55: (278, 12), 70: (160, 60), 86: (194, 226), 94: (257, 226), 109: (126, 226)}
         durations = {}
     if args.pacing_only:
         (app_data / "linked-frame-perf.txt").touch()
@@ -377,6 +386,24 @@ def main():
             if args.inspect_only:
                 verify_inspect(proc, rpc, log, args.output, server is not None)
                 return
+            if args.build_only:
+                details = r"UPSTREAM_NATIVE_BUILD_DETAIL block=([a-z0-9-]+)"
+                started = sp._wait_for_log(log, proc, details, 85)
+                block = re.search(details, started).group(1)
+                capture(rpc, args.output / "build-recipe-details.png", (49, 271), 6)
+                favourite = rf"UPSTREAM_NATIVE_BUILD_FAVOURITE block={re.escape(block)} saved=true"
+                sp._wait_for_log(log, proc, favourite, 22)
+                checked = sp._wait_for_log(log, proc, rf"(?s){favourite}.*?{details}", 38)
+                if re.findall(details, checked) != [block, block]:
+                    raise AssertionError("The favourites page did not reopen the same stock recipe")
+                checked = sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=\d+", 28)
+                if checked.count("UPSTREAM_NATIVE_BUILD_FAVOURITE ") != 1:
+                    raise AssertionError("One held Details touch must change the favourite only once")
+                if re.search(r"UPSTREAM_NATIVE_RECIPE|UPSTREAM_LIVE_BUILD_PLAN|UPSTREAM_SP_BUILT", checked):
+                    raise AssertionError("Browsing details or the local selectors queued a build")
+                capture(rpc, args.output / "build-schematics.png", (49, 271), 6)
+                print(f"[PASS] Build button and touch Details reopened {block} from Favourites; library opened", flush=True)
+                return
             if args.pacing_only:
                 verify_frame_pacing(proc, rpc, log, args.output, server is not None)
                 return
@@ -417,6 +444,9 @@ def main():
             capture(rpc, args.output / "resources.png", (49, 274), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TAB tab=BUILD", 35)
             capture(rpc, args.output / "build.png", (49, 272), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_DETAIL block=[a-z0-9-]+", 25)
+            capture(rpc, args.output / "build-recipe-details.png", (49, 271), 6)
+            sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BUILD_FAVOURITE block=[a-z0-9-]+ saved=true", 20)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=\d+", 35)
             capture(rpc, args.output / "schematics-library.png", (49, 271), 6)
             sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_RECIPE name=[a-z0-9-]+ staged=false", 40)
