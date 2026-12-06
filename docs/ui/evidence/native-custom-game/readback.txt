@@ -23,3 +23,26 @@ UPSTREAM_LINKED_WORLD_PRESENT factor=1.0
 UPSTREAM_PC_NATIVE_CUSTOM_GAME_REOPENED
 Stock v160.8 verified Ancient Caldera, infinite resources, and no campaign sector.
 The clean restart logged the stock empty-settings fallback. No preferences had been edited.
+
+Corrupt SD map recovery, New 3DS Azahar, unified ARM11 run 47646868233
+Runtime ed016f04971f5114ac4de26bef58950d0320db94
+ROM SHA-256 A937F36E139BF6EE9716441C4FF9C5B9A53958F44905B631EB020B4176CE68D8
+Save SHA-256 7BF0C0417F7ACF41E8E44FEB1E9393A339747FDEDCDC6FF573447DC48403681E
+
+UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=19 saves=0
+UPSTREAM_CUSTOM_GAME_REJECTED file=000-preview-missing.msav
+UPSTREAM_NATIVE_TITLE_ACTION row=0 input=touch
+UPSTREAM_NATIVE_TITLE_MENU options=19 pages=4
+UPSTREAM_NATIVE_TITLE_ACTION row=1 input=touch
+UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=caldera.msav
+UPSTREAM_NATIVE_TITLE_ACTION row=1 input=button
+UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=caldera.msav
+UPSTREAM_CUSTOM_GAME_STARTED map=caldera.msav mode=sandbox
+UPSTREAM_SP_SAVED path=/3ds/min3dstry/custom-game-save.msav bytes=18158 wave=1 copper=200
+UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=19 saves=1
+UPSTREAM_CUSTOM_GAME_SELECTED source=save file=custom-game-save.msav
+UPSTREAM_SP_LOADED source=customgame-save map=Ancient_Caldera size=256x256 wave=1 copper=200
+UPSTREAM_PC_NATIVE_CUSTOM_GAME_REOPENED
+
+The error screenshot displayed ???Back??? on this ROM. The follow-up
+passes the stock bundle key to the title row and is building in run 47649190825.
