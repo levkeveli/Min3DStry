@@ -25,6 +25,8 @@ def soundSource = 'arc-core/src/arc/audio/Sound.java'
 def osSource = 'arc-core/src/arc/util/OS.java'
 def networkIoSource = 'core/src/mindustry/net/NetworkIO.java'
 def dataPatcherSource = 'core/src/mindustry/mod/DataPatcher.java'
+def dataManagerSource = 'core/src/mindustry/mod/DataManager.java'
+def dataImagePackerSource = 'core/src/mindustry/mod/DataImagePacker.java'
 def liveLogicSource = 'core/src/mindustry/core/Logic.java'
 def saveVersionSource = 'core/src/mindustry/io/SaveVersion.java'
 def netClientSource = 'core/src/mindustry/core/NetClient.java'
@@ -208,6 +210,8 @@ def arcPixmapFile = sourceDir.map { it.file('arc/graphics/Pixmap.java') }
 def arcJsonFile = sourceDir.map { it.file('arc/util/serialization/Json.java') }
 def networkIoFile = sourceDir.map { it.file('mindustry/net/NetworkIO.java') }
 def dataPatcherFile = sourceDir.map { it.file('mindustry/mod/DataPatcher.java') }
+def dataManagerFile = sourceDir.map { it.file('mindustry/mod/DataManager.java') }
+def dataImagePackerFile = sourceDir.map { it.file('mindustry/mod/DataImagePacker.java') }
 def liveLogicFile = sourceDir.map { it.file('mindustry/core/Logic.java') }
 def saveVersionFile = sourceDir.map { it.file('mindustry/io/SaveVersion.java') }
 def netClientFile = sourceDir.map { it.file('mindustry/core/NetClient.java') }
@@ -310,7 +314,8 @@ if (usesArcSources || usesExecutor) {
         stagedClasses.add('mindustry/net/NetworkIO.class')
     }
     if (usesSinglePlayer || usesLiveNetwork) {
-        stagedClasses.addAll(['mindustry/mod/DataPatcher.class', 'mindustry/mod/DataPatcher$*.class'])
+        stagedClasses.addAll(['mindustry/mod/DataPatcher.class', 'mindustry/mod/DataPatcher$*.class',
+                              'mindustry/mod/DataManager.class', 'mindustry/mod/DataImagePacker.class'])
     }
     if (usesBuildControls) {
         stagedClasses.addAll(['mindustry/game/Schematics.class', 'mindustry/game/Schematics$*.class'])
@@ -781,7 +786,7 @@ tasks.register('prepareUpstreamProbe') {
         outputs.file(networkIoFile)
     }
     if (usesSinglePlayer || usesLiveNetwork) {
-        outputs.file(dataPatcherFile)
+        outputs.files(dataPatcherFile, dataManagerFile, dataImagePackerFile)
     }
     if (usesBuildControls) {
         outputs.files(placementFile, itemChoicesFile, schematicsFile)
@@ -2535,14 +2540,63 @@ ${barOracle}""")
             def source = new String(readUpstream(dataPatcherSource), 'UTF-8')
             def filter = '''if(Vars.headless){
                         String[] planets ='''
-            if (source.count(filter) != 1) {
-                throw new GradleException('Pinned DataPatcher requiredPlanets filter changed')
+            def loadIcons = '''if(!Vars.headless){
+                for(var cont : all){'''
+            if (source.count(filter) != 1 || source.count(loadIcons) != 1) {
+                throw new GradleException('Pinned DataPatcher client loading hooks changed')
             }
             def staged = dataPatcherFile.get().asFile
             staged.parentFile.mkdirs()
             // The handheld frontend sets headless to bypass desktop graphics and still uses client patch rules.
-            staged.setText(source.replace(filter, filter.replace('Vars.headless', 'Vars.headless && Vars.net.server()')),
+            staged.setText(source.replace(filter, filter.replace('Vars.headless', 'Vars.headless && Vars.net.server()'))
+                .replace(loadIcons, loadIcons.replace('!Vars.headless',
+                    '!Vars.headless || (port.render.NativeMapAtlas.active() && arc.Core.atlas != null)')),
                 'UTF-8')
+
+            def manager = new String(readUpstream(dataManagerSource), 'UTF-8')
+            def originalLoad = '''            packer.pack(getImages());
+        }
+
+        patcher.apply(getPatches(), getContent());'''
+            def originalUnload = '''            packer.unload();
+        }
+        soundLoader.unload();'''
+            if (manager.count(originalLoad) != 1 || manager.count(originalUnload) != 1) {
+                throw new GradleException('Pinned DataManager embedded image lifecycle changed')
+            }
+            dataManagerFile.get().asFile.setText(manager.replace(originalLoad, '''            packer.pack(getImages());
+        }else if(port.render.NativeMapAtlas.active() && (!getImages().isEmpty() || !getContent().isEmpty())){
+            port.render.NativeMapAtlas.prepare();
+            packer.pack(getImages());
+        }
+
+        patcher.apply(getPatches(), getContent());''').replace(originalUnload, '''            packer.unload();
+        }else if(port.render.NativeMapAtlas.active()){
+            packer.unload();
+        }
+        soundLoader.unload();'''), 'UTF-8')
+
+            def imagePacker = new String(readUpstream(dataImagePackerSource), 'UTF-8')
+            def generateAtlas = 'patchAtlas = packer.generateTextureAtlas(filter, filter, false);'
+            def drawEnvironment = 'envReserveRegion.texture.draw(page.getPixmap(), envReserveRegion.getX(), envReserveRegion.getY());'
+            def publish = 'Core.atlas.getRegionMap().putAll(patchAtlas.getRegionMap());'
+            def unload = 'public void unload(){'
+            if (imagePacker.count(generateAtlas) != 1 || imagePacker.count(drawEnvironment) != 1
+                    || imagePacker.count(publish) != 1 || imagePacker.count(unload) != 1) {
+                throw new GradleException('Pinned DataImagePacker texture publication changed')
+            }
+            dataImagePackerFile.get().asFile.setText(imagePacker.replace(generateAtlas, '''if(port.render.NativeMapAtlas.active()){
+            port.render.NativeMapAtlas.backPages(packer);
+        }
+        patchAtlas = packer.generateTextureAtlas(filter, filter, false);''').replace(drawEnvironment,
+                '''if(port.render.NativeMapAtlas.active()){
+                envReserveRegion = port.render.NativeMapAtlas.environmentPage(page);
+                patchAtlas.getTextures().add(envReserveRegion.texture);
+            }else{
+                envReserveRegion.texture.draw(page.getPixmap(), envReserveRegion.getX(), envReserveRegion.getY());
+            }''').replace(publish, '''if(port.render.NativeMapAtlas.active()) port.render.NativeMapAtlas.beforePublish(patchAtlas);
+        Core.atlas.getRegionMap().putAll(patchAtlas.getRegionMap());''').replace(unload, '''public void unload(){
+        if(port.render.NativeMapAtlas.active()) port.render.NativeMapAtlas.clear();'''), 'UTF-8')
         }
         if (usesWorldStream) {
             def source = new String(readUpstream(networkIoSource), 'UTF-8')

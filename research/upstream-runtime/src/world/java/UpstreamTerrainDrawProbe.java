@@ -102,6 +102,12 @@ public final class UpstreamTerrainDrawProbe {
         return args.length == 0 ? args : new String[]{args[0]};
     }
 
+    static void ensureAtlas(Fi atlas, Runnable prepareLiveAtlas) {
+        if (Core.atlas == null || !(Core.atlas.white().texture instanceof AtlasPageTexture)) {
+            loadAtlas(atlas, prepareLiveAtlas);
+        }
+    }
+
     static void loadAtlas(Fi atlas, Runnable prepareLiveAtlas) {
         Core.atlas = readAtlas(atlas);
         if (prepareLiveAtlas != null) prepareLiveAtlas.run();
@@ -405,7 +411,7 @@ public final class UpstreamTerrainDrawProbe {
         return new int[]{read.s(), read.s(), read.s(), read.s()};
     }
 
-    private static final class AtlasPageTexture extends Texture {
+    static final class AtlasPageTexture extends Texture {
         final int index;
         final String pageName;
 

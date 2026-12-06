@@ -155,6 +155,10 @@ public final class UpstreamRenderedNetworkProbe {
         System.out.println("UPSTREAM_INTERFACE_LOCALE system=" + language + " bundle="
             + (locale.getLanguage().isEmpty() ? "en" : locale) + " router=" + Core.bundle.get("block.router.name")
             + " copper=" + Core.bundle.get("item.copper.name"));
+        boolean ownsMapAtlas = !port.render.NativeMapAtlas.active();
+        if (ownsMapAtlas) {
+            UpstreamTerrainRenderProbe.installMapAtlas(() -> UpstreamTerrainDrawProbe.ensureAtlas(atlas, UpstreamFluidAtlas::load));
+        }
         try {
             if (preparedApp == null) Arm11Audio.open();
             var kick = UpstreamLiveNetworkProbe.run(directory, address, view::prepareClient, () -> view.loadGraphics(atlasReady),
@@ -165,6 +169,7 @@ public final class UpstreamRenderedNetworkProbe {
                 view.linkedView == null ? null : view.linkedView::receiveTrace);
             if (kick != null) view.showServerKick(kick);
         } finally {
+            if (ownsMapAtlas) port.render.NativeMapAtlas.uninstall();
             if (preparedApp == null) Arm11Audio.close();
         }
     }
@@ -279,7 +284,7 @@ public final class UpstreamRenderedNetworkProbe {
     private void loadGraphics(boolean atlasReady) {
         var locale = Core.bundle.getLocale();
         System.out.println("UPSTREAM_INTERFACE_GRAPHICS atlas");
-        if (!atlasReady) UpstreamTerrainDrawProbe.loadAtlas(atlas, UpstreamFluidAtlas::load);
+        if (!atlasReady) UpstreamTerrainDrawProbe.ensureAtlas(atlas, UpstreamFluidAtlas::load);
         weatherLayers.load();
         UpstreamLogicGraphics.load(new Fi("/romfs"));
         Vars.content.loadColors(new Fi("/romfs/block_colors.png"));

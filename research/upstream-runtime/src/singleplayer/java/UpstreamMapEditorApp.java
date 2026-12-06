@@ -241,6 +241,7 @@ final class UpstreamMapEditorApp {
     private boolean runPlaytest() throws IOException {
         var snapshot = playtest;
         playtest = null;
+        String previousSelection = palette.get(selected).name;
         boolean returnToEditor = true;
         String notice = "Returned from playtest";
         try (snapshot) {
@@ -254,6 +255,7 @@ final class UpstreamMapEditorApp {
             }
         }
         if (returnToEditor) {
+            refreshPalette(previousSelection);
             session.playtestFinished(notice);
             Arm11HidInput.poll();
             System.out.println("UPSTREAM_EDITOR_PLAYTEST_RESTORED width=" + editor.width() + " height=" + editor.height());

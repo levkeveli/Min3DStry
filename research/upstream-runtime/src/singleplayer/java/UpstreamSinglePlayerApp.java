@@ -241,6 +241,7 @@ public final class UpstreamSinglePlayerApp {
         System.out.println("UPSTREAM_INTERFACE_LOCALE system=" + language + " bundle=" + bundleTag
             + " router=" + Core.bundle.get("block.router.name") + " copper=" + Core.bundle.get("item.copper.name"));
 
+        UpstreamTerrainRenderProbe.installMapAtlas(() -> UpstreamTerrainDrawProbe.ensureAtlas(atlas, UpstreamFluidAtlas::load));
         try {
             Fi customSave = mapDir.child("custom-game-save.msav");
             Fi defaultSave = saveFile;
@@ -336,7 +337,11 @@ public final class UpstreamSinglePlayerApp {
                         + failure.getClass().getName() + ": " + failure.getMessage());
                 }
             }
-            if (session != null) session.shutdown();
+            try {
+                if (session != null) session.shutdown();
+            } finally {
+                port.render.NativeMapAtlas.uninstall();
+            }
             System.out.println("UPSTREAM_SP_EXIT");
         }
     }
@@ -510,6 +515,7 @@ public final class UpstreamSinglePlayerApp {
                 return true;
             } finally {
                 Vars.editor = previousEditor;
+                Vars.state.data.unload();
             }
         }
     }
@@ -1178,7 +1184,7 @@ public final class UpstreamSinglePlayerApp {
     private void loadInterfaceGraphics(Fi atlas) {
         if (interfaceGraphicsReady) return;
         System.out.println("UPSTREAM_INTERFACE_GRAPHICS atlas");
-        UpstreamTerrainDrawProbe.loadAtlas(atlas, UpstreamFluidAtlas::load);
+        UpstreamTerrainDrawProbe.ensureAtlas(atlas, UpstreamFluidAtlas::load);
         UpstreamLogicGraphics.load(new Fi("/romfs"));
         Vars.content.loadColors(new Fi("/romfs/block_colors.png"));
         UpstreamCrackAtlas.load();
