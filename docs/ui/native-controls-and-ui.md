@@ -232,6 +232,9 @@ A fresh SD card without stored preferences stays free of empty settings files.
 Stored preferences use the stock Arc settings format and backup handling.
 [Fresh SD replay and stock readback](evidence/native-default-startup/fresh-settings.txt).
 Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
+
+Session Load Game lists valid regular saves newest first on the bottom screen and includes the current quick save. In a campaign it offers the current sector save. A or a row tap selects a save, then Confirm loads it with the stock loader. Back cancels and preserves the active world. Run the campaign research replay with --native-session --reload-sector to exercise cancellation and confirmed reload in the same test.
+Session confirmations accept input from the visible Back and Confirm buttons and the controller. Touches elsewhere in the confirmation leave it open.
 Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
 EDITOR, if included: retain every supported tool and operation: pencil, line, eraser, fill, spray, picker, alternate tool modes, brush size, team, block/floor/overlay palette, rotation, grid/layers, real editor Undo/Redo, map metadata/rules/waves/objectives, supported resizing/generation, save/import/export and playtest. Reuse tile cursor, pan, zoom, focusable forms and keyboard. Treat it as its own editing context with unsaved-change handling, not an escape route into gameplay. Its preview is world content; its UI stays below.
