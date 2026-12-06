@@ -32,3 +32,12 @@ SELECT+L. It then closed Azahar and reused the same virtual SD card in
 a fresh stock-server session. The first displayed frame was already
 at 0.25×. Both checks used ROM SHA-256
 `4e7dc911db63f4c4e1da12f30a7df992c902ad4940e398ac443ad70f18e41fad`.
+
+The [World Tools ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47593289362)
+ran the updated first page in New 3DS Azahar. D-pad and A selected Pilot.
+A tap selected Camera while a conveyor placement was staged. The replay
+exercised 0.25x, 0.5x, 1x and 2x and verified the staged tile remained
+(132, 55). Map and Session inputs produced no Pilot firing transitions.
+[Exact run and markers](evidence/native-camera/world-tools-readback.txt).
+
+![The eight primary World Tools below the running stock world](evidence/native-camera/world-tools-primary.png)
