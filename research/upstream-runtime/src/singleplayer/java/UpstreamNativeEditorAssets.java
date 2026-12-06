@@ -7,13 +7,15 @@ import arc.struct.Seq;
 import arc.util.serialization.Jval;
 import mindustry.Vars;
 import mindustry.mod.DataManager;
+import mindustry.mod.DataPatcher;
+import mindustry.mod.data.DataAsset;
 import mindustry.mod.data.DataAssetType;
 import mindustry.mod.data.PatchAsset;
 
-/** Bottom-screen authoring of the pinned map's stock data patches. */
+/** Bottom-screen authoring of the pinned map's assets and data patches. */
 final class UpstreamNativeEditorAssets {
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
-    private enum Page { PATCHES, PATCH, SOURCE, WARNINGS, IMPORT }
+    private enum Page { PATCHES, PATCH, SOURCE, WARNINGS, IMPORT, ARCHIVE }
     private record Row(String label, Runnable action) {}
 
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
@@ -23,6 +25,7 @@ final class UpstreamNativeEditorAssets {
     private final ArrayList<Row> rows = new ArrayList<>();
     private DataManager data;
     private Seq<PatchAsset> original, draft;
+    private Seq<DataAsset> originalAssets, otherAssets;
     private UpstreamNativeTitleMenu menu;
     private Page page;
     private Runnable confirmed;
@@ -48,6 +51,8 @@ final class UpstreamNativeEditorAssets {
         data = Vars.state.data;
         original = data.getPatches().copy();
         draft = original.copy();
+        originalAssets = data.getAllAssets().copy();
+        otherAssets = originalAssets.select(asset -> asset.getType() != DataAssetType.patch);
         confirmed = null;
         notice = query = "";
         show(Page.PATCHES, 0);
@@ -60,8 +65,8 @@ final class UpstreamNativeEditorAssets {
         String[] headings = new String[0];
         switch (next) {
             case PATCHES -> {
-                title = "Map data patches";
-                row("Apply patches", this::apply);
+                title = "Map assets and patches";
+                row("Apply map assets", this::apply);
                 row("Import patch", () -> chooseImport(-1));
                 row(query.isEmpty() ? "Search patches" : "Search  " + query, () ->
                     keyboard.request("Search patches", query, 64, false, text -> {
@@ -77,6 +82,7 @@ final class UpstreamNativeEditorAssets {
                         show(Page.PATCH, 0);
                     });
                 }
+                row("Assets ZIP", () -> show(Page.ARCHIVE, 0));
             }
             case PATCH -> {
                 PatchAsset patch = draft.get(patchIndex);
@@ -111,6 +117,20 @@ final class UpstreamNativeEditorAssets {
                         notice = "Could not read patch clipboard";
                     }
                 });
+            }
+            case ARCHIVE -> {
+                title = "Map assets ZIP";
+                row("Import assets ZIP", () -> files.show(root, "zip", null,
+                    (file, ignored) -> stageArchive(file)));
+                row("Export assets ZIP", () -> files.show(root, "zip", "assets.zip", (file, replace) -> {
+                    UpstreamEditorAssetArchive.write(file, allAssets(), replace);
+                    notice = "Wrote " + file.name();
+                }));
+                row("Clear staged assets", () -> ask("Clear all map assets?", () -> {
+                    draft.clear();
+                    otherAssets.clear();
+                    show(Page.PATCHES, 0);
+                }));
             }
         }
         menu = new UpstreamNativeTitleMenu(headings, rows.stream().map(Row::label).toArray(String[]::new), selected);
@@ -150,19 +170,52 @@ final class UpstreamNativeEditorAssets {
             (destination, ignored) -> destination.writeString(patch.patch, false, "UTF-8"));
     }
 
+    private void stageArchive(Fi file) throws IOException {
+        Seq<DataAsset> combined = allAssets();
+        UpstreamEditorAssetArchive.Imported imported = UpstreamEditorAssetArchive.read(file, combined);
+        if (!imported.assets().isEmpty()) {
+            combined.addAll(imported.assets());
+            // The stock editor sorts the combined set after ZIP import.
+            combined.sort();
+            draft.clear();
+            otherAssets.clear();
+            for (DataAsset asset : combined) {
+                if (asset instanceof PatchAsset patch) draft.add(patch);
+                else otherAssets.add(asset);
+            }
+        }
+        notice = "Staged " + imported.assets().size + " assets, skipped " + imported.skipped();
+    }
+
+    private Seq<DataAsset> allAssets() {
+        var result = new Seq<DataAsset>(draft.size + otherAssets.size);
+        result.addAll(draft);
+        result.addAll(otherAssets);
+        return result;
+    }
+
     private void apply() {
         if (!changed()) {
             close();
             return;
         }
-        if (data != Vars.state.data || !samePatches(data.getPatches(), original)) {
+        if (data != Vars.state.data || !sameAssets(data.getAllAssets(), originalAssets)) {
             notice = "Live map assets changed";
             return;
         }
+        boolean patchesOnly = sameAssets(otherAssets, originalAssets.select(asset -> asset.getType() != DataAssetType.patch));
         try {
-            data.reloadPatches(draft);
+            if (patchesOnly) data.reloadPatches(draft);
+            else {
+                data.load(allAssets());
+                DataPatcher.fixContentArrays();
+            }
         } catch (RuntimeException failure) {
-            data.reloadPatches(original);
+            if (patchesOnly) data.reloadPatches(original);
+            else {
+                data.load(originalAssets);
+                DataPatcher.fixContentArrays();
+            }
             notice = "Could not apply data patches";
             return;
         }
@@ -172,10 +225,10 @@ final class UpstreamNativeEditorAssets {
     }
 
     private boolean changed() {
-        return !samePatches(original, draft);
+        return !sameAssets(originalAssets, allAssets());
     }
 
-    private static boolean samePatches(Seq<PatchAsset> first, Seq<PatchAsset> second) {
+    private static boolean sameAssets(Seq<? extends DataAsset> first, Seq<? extends DataAsset> second) {
         if (first.size != second.size) return false;
         for (int i = 0; i < first.size; i++) if (first.get(i) != second.get(i)) return false;
         return true;
@@ -183,6 +236,7 @@ final class UpstreamNativeEditorAssets {
 
     private void close() {
         original = draft = null;
+        originalAssets = otherAssets = null;
         data = null;
         confirmed = null;
         menu = null;
@@ -222,12 +276,13 @@ final class UpstreamNativeEditorAssets {
             notice = "";
             switch (page) {
                 case PATCHES -> {
-                    if (changed()) ask("Discard staged patches?", this::close);
+                    if (changed()) ask("Discard staged map assets?", this::close);
                     else close();
                 }
                 case PATCH -> show(Page.PATCHES, 0);
                 case IMPORT -> show(replacement < 0 ? Page.PATCHES : Page.PATCH, 0);
                 case SOURCE, WARNINGS -> show(Page.PATCH, 0);
+                case ARCHIVE -> show(Page.PATCHES, 0);
             }
             return;
         }

@@ -1,4 +1,11 @@
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
 import arc.files.Fi;
+import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
@@ -7,6 +14,7 @@ import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.mod.data.DataAssetType;
 import mindustry.world.blocks.distribution.Duct;
 
 /** Exercise the original editor and the output of its stock map writer. */
@@ -51,12 +59,97 @@ public final class UpstreamStockMapEditorReference {
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
             verifyDataPatches(editor, exported.parent().child("patch-fixture"));
+            verifyAssetArchive(editor, exported.parent().child("assets-fixture"));
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
                 + " x=" + x + " y=" + y + " floor=" + replacement.name + " export=ok");
         } finally {
             session.shutdown();
         }
     }
+    private static void verifyAssetArchive(Arm11MapEditor editor, Fi directory) throws Exception {
+        directory.mkdirs();
+        String patch = "{\"name\":\"ZIP patch\",\"block\":{\"duct\":{\"speed\":7.5}}}";
+        Map<String, byte[]> files = Map.of(
+            "patches/duct.hjson", patch.getBytes(StandardCharsets.UTF_8),
+            "content/items/fixture.json", "{\"color\":\"ffcc88\"}".getBytes(StandardCharsets.UTF_8),
+            "bundles/bundle.properties", "name=Map fixture\n".getBytes(StandardCharsets.UTF_8),
+            "sprites/fixture.png", new byte[] {1, 2, 3},
+            "sounds/fixture.ogg", new byte[] {4, 5, 6},
+            "music/fixture.mp3", new byte[] {7, 8, 9}
+        );
+        Fi source = directory.child("assets-input.zip");
+        try (var zip = new ZipOutputStream(source.write(false))) {
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+            zip.putNextEntry(new ZipEntry("patches/../ignored.json"));
+            zip.write(patch.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        var imported = UpstreamEditorAssetArchive.read(source, new Seq<>());
+        if (imported.assets().size != files.size() || imported.skipped() != 1) {
+            throw new AssertionError("Read all six original asset folders and skip an invalid path");
+        }
+        var duplicate = UpstreamEditorAssetArchive.read(source, imported.assets());
+        if (!duplicate.assets().isEmpty() || duplicate.skipped() != files.size() + 1) {
+            throw new AssertionError("An import must preserve existing same-name and same-path assets");
+        }
+        Fi output = directory.child("assets-output.zip");
+        output.writeString("Existing export", false);
+        try {
+            UpstreamEditorAssetArchive.write(output, imported.assets(), false);
+            throw new AssertionError("Existing exports require explicit overwrite");
+        } catch (java.io.IOException expected) {
+            if (!"Existing export".equals(output.readString())) throw expected;
+        }
+        UpstreamEditorAssetArchive.write(output, imported.assets(), true);
+        var roundTrip = UpstreamEditorAssetArchive.read(output, new Seq<>());
+        if (roundTrip.assets().size != files.size() || roundTrip.skipped() != 0) {
+            throw new AssertionError("Read back the complete stock ZIP layout");
+        }
+        for (var asset : roundTrip.assets()) {
+            byte[] bytes = asset.isAlwaysEmbedded() ? asset.getData() : asset.getCacheFileNoNull().readBytes();
+            if (!Arrays.equals(files.get(asset.getFullPath()), bytes)) {
+                throw new AssertionError("Stock ZIP changed " + asset.getFullPath());
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_ASSET_ZIP types=6 bytes=exact duplicates=preserved overwrite=confirmed");
+
+        Fi interactive = directory.child("interactive");
+        interactive.mkdirs();
+        UpstreamEditorAssetArchive.write(interactive.child("assets.zip"),
+            imported.assets().select(asset -> asset.getType() == DataAssetType.patch
+                || asset.getType() == DataAssetType.bundle), false);
+        var duct = (Duct)Blocks.duct;
+        float speed = duct.speed;
+        var data = Vars.state.data;
+        var menu = new UpstreamNativeEditorAssets(() -> {}, interactive);
+        menu.show();
+        menu.input(0, touch(160, 138)); // Assets ZIP.
+        menu.input(0, touch(160, 58)); // Import.
+        menu.input(0, touch(160, 58)); // assets.zip.
+        if (duct.speed != speed || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("ZIP import must stay staged");
+        }
+        menu.input(2, -1);
+        menu.input(1, -1);
+        if (duct.speed != 7.5f || data.getPatches().size != 1 || data.getBundles().size != 1) {
+            throw new AssertionError("Apply ZIP assets through the stock map data manager");
+        }
+        editor.export(directory.child("zip-assets.msav"), "Glacier with ZIP assets");
+        menu.show();
+        menu.input(0, touch(160, 164)); // Assets ZIP after the imported patch.
+        menu.input(0, touch(160, 112)); // Clear.
+        menu.input(0, touch(240, 130));
+        menu.input(1, -1); // Apply the empty draft.
+        if (duct.speed != speed || !data.getAllAssets().isEmpty()) {
+            throw new AssertionError("Clear and Apply must unload the map assets");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_ASSET_ZIP_APPLY patch=stock bundle=stock clear=stock");
+    }
+
     private static void verifyDataPatches(Arm11MapEditor editor, Fi directory) throws Exception {
         var duct = (Duct)Blocks.duct;
         float speed = duct.speed;

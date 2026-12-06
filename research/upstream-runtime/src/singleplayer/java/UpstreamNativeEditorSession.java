@@ -206,7 +206,7 @@ final class UpstreamNativeEditorSession {
         var rows = switch (page) {
             case MENU -> List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
             case METADATA -> List.of(label("Name", "name"), label("Description", "description"),
-                label("Author", "author"), "Resize map", "Map data patches");
+                label("Author", "author"), "Resize map", "Map assets");
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
         };
         String heading = switch (page) {
