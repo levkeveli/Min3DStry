@@ -49,6 +49,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata → Next → Map objectives | Author the stock objective graph |
 | Map metadata → Next → Generation filters | Edit the stock generation filter pipeline |
 | Map metadata → Next → Editor controls | Change or restore the canvas face buttons |
+| Map metadata → Next → Map locales | Edit stock map translation bundles and transfer clipboard text through SD |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -56,6 +57,19 @@ Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
 
+**Map locales** lists the bundles stored in this map. Add a language,
+then select it to add or edit properties. Search by key or text, filter
+translations, append stock icons, or copy a property into bundles that
+lack it. **Edit all locales** applies property creation, rename and
+deletion across the map's bundles. **Apply map locales** commits the
+draft before the map is exported.
+
+**Transfer all locales** uses `sd:/3ds/min3dstry/map-locales.txt`.
+**Transfer this locale** uses `sd:/3ds/min3dstry/map-locale.txt`.
+Both use the pinned desktop editor's clipboard syntax, including its
+newline escapes. The host reference checks that editing and copying to a
+missing locale preserve an existing translation and that the stock map
+reader reopens all three values.
 Editor controls saves the Apply tool, Erase / cancel, Undo, and Redo bindings
 in the console settings. Choosing a button that's assigned to another editor
 action swaps the two assignments. The canvas shows the active buttons after a

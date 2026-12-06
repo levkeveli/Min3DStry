@@ -11,7 +11,9 @@ import mindustry.content.Blocks;
 import mindustry.core.GameState.State;
 import mindustry.game.Team;
 import mindustry.gen.TileOp;
+import mindustry.io.JsonIO;
 import mindustry.io.MapIO;
+import mindustry.type.MapLocales;
 import mindustry.world.Block;
 import mindustry.world.blocks.environment.StaticWall;
 import mindustry.world.blocks.logic.LogicBlock.LogicBuild;
@@ -165,14 +167,28 @@ public final class Arm11MapEditor extends MapEditor {
     public void export(Fi file, String name) throws IOException {
         if (file.exists()) throw new IOException("Map already exists: " + file.name());
         tags.put("name", name);
+        writeDraft(file);
+    }
+
+    public void writeDraft(Fi file) throws IOException {
+        MapLocales previousLocales = Vars.state.mapLocales;
+        // SaveVersion writes the live locale object even when the map has a locales tag.
+        MapLocales mapLocales;
+        try {
+            mapLocales = JsonIO.read(MapLocales.class, tags.get("locales", "{}"));
+        } catch (RuntimeException invalid) {
+            throw new IOException("Invalid map locales", invalid);
+        }
         var map = createMap(file);
         // The stock writer reads metadata from state.map, which is unset for a new standalone editor.
         var previousMap = Vars.state.map;
         Vars.state.map = map;
+        Vars.state.mapLocales = mapLocales;
         try {
             MapIO.writeMap(file, map);
         } finally {
             Vars.state.map = previousMap;
+            Vars.state.mapLocales = previousLocales;
         }
     }
 
