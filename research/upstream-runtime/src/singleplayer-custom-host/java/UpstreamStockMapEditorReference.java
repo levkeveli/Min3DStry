@@ -15,6 +15,8 @@ import mindustry.game.Rules;
 import mindustry.game.Team;
 import mindustry.io.JsonIO;
 import mindustry.io.MapIO;
+import mindustry.maps.filters.ClearFilter;
+import mindustry.maps.filters.MirrorFilter;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.world.meta.Attribute;
@@ -29,6 +31,14 @@ public final class UpstreamStockMapEditorReference {
             var editor = new Arm11MapEditor();
             editor.beginEdit(32, 32);
             if (editor.tile(10, 10).floor() != Blocks.stone) throw new AssertionError("New map floor");
+            var clearPreview = new ClearFilter();
+            clearPreview.target = Blocks.stone;
+            clearPreview.replace = Blocks.yellowStonePlates;
+            var preview = new UpstreamNativeGenerationPreview(editor, arc.struct.Seq.with(clearPreview));
+            int expected = MapIO.colorFor(Blocks.air, Blocks.yellowStonePlates, Blocks.air, Team.derelict);
+            if (preview.colorAt(10, 10) != expected || editor.tile(10, 10).floor() != Blocks.stone) {
+                throw new AssertionError("Generation preview must sample the stock filter without modifying the editor");
+            }
             editor.stroke(10, 10, Blocks.sand, false);
             if (editor.tile(10, 10).floor() != Blocks.sand || !editor.canUndo()) throw new AssertionError("Stock brush");
             editor.undo();
@@ -48,6 +58,15 @@ public final class UpstreamStockMapEditorReference {
             verifyNativePicker(source);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
+            String originalFilters = editor.tags.get("genfilters");
+            var legacyFilters = new UpstreamNativeEditorGeneration(editor, () -> {
+                throw new AssertionError("Opening the original Glacier filter list changed the map");
+            });
+            if (!legacyFilters.show()) throw new AssertionError("Open the legacy Glacier filters");
+            legacyFilters.input(2, -1);
+            if (legacyFilters.open() || !originalFilters.equals(editor.tags.get("genfilters"))) {
+                throw new AssertionError("Close the filter form without rewriting the legacy tag");
+            }
             String stockRules = editor.tags.get("rules");
             var stockObjectives = new UpstreamNativeEditorObjectives(editor, () -> {
                 throw new AssertionError("Opening the legacy Glacier objective panel changed the map");
@@ -69,6 +88,7 @@ public final class UpstreamStockMapEditorReference {
             verifyRuleSearch(editor);
             verifyRuleClipboard(editor, exported.sibling("rules-clipboard.json"));
             verifyObjectiveEditing(editor);
+            verifyGenerationEditing(session, editor, exported.parent());
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -87,6 +107,12 @@ public final class UpstreamStockMapEditorReference {
                 || item.amount != 2 || timer.duration != 1800f || timer.markers.length != 1
                 || !(timer.markers[0] instanceof PointMarker point) || point.minimap != 1) {
                 throw new AssertionError("Stock map readback must retain edited objectives and prerequisites");
+            }
+            var filters = Vars.maps.readFilters(readback.tags.get("genfilters"));
+            if (filters.size != 3 || !(filters.first() instanceof ClearFilter)
+                || !(filters.get(1) instanceof MirrorFilter mirror) || !mirror.rotate
+                || !((MirrorFilter)filters.get(2)).rotate || mirror.seed != 0) {
+                throw new AssertionError("Stock map readback must retain the ordered filter definitions");
             }
             if (!waveRules.ambientMusic.first().name.equals("game2") || waveRules.darkMusic != null) {
                 throw new AssertionError("Stock map readback must preserve the custom and default music lists");
@@ -571,7 +597,7 @@ public final class UpstreamStockMapEditorReference {
         form.input(0, touch(160, 58)); // Apply.
         String applied = editor.tags.get("rules");
         form.input(0, touch(160, 86)); // Reopen.
-        form.input(0, touch(160, 138)); // Transfer.
+        form.input(0, touch(160, 112)); // Transfer.
         form.input(0, touch(160, 112)); // Clear draft.
         form.input(0, touch(240, 125));
         form.input(2, -1);
@@ -580,6 +606,57 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Discard preserves authored objectives");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_OBJECTIVES timer=stock coreItem=stock prerequisite=stock marker=stock discard=preserved");
+    }
+
+    private static void verifyGenerationEditing(UpstreamSinglePlayerSession session, Arm11MapEditor editor, Fi directory)
+        throws Exception {
+        var clear = new ClearFilter();
+        clear.target = Blocks.ice;
+        clear.replace = Blocks.yellowStonePlates;
+        String initial = JsonIO.write(arc.struct.Seq.with(clear));
+        editor.tags.put("genfilters", initial);
+        var form = new UpstreamNativeEditorSession(editor, true);
+        form.show();
+        form.input(0, touch(160, 86));
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 112));
+        form.input(0, touch(160, 86)); // Add.
+        form.input(1 << 4, -1);
+        form.input(0, touch(160, 138)); // Mirror.
+        form.input(0, touch(160, 86)); // Toggle Rotate.
+        form.input(0, touch(160, 190)); // Duplicate.
+        form.input(0, touch(160, 164)); // Move earlier.
+        form.input(2, -1);
+        if (!editor.tags.get("genfilters").equals(initial)) throw new AssertionError("Filters must be staged");
+        form.input(0, touch(160, 58)); // Apply.
+        String written = editor.tags.get("genfilters");
+        var filters = Vars.maps.readFilters(written);
+        if (filters.size != 3 || !((MirrorFilter)filters.get(1)).rotate) {
+            throw new AssertionError("Apply must write stock filters");
+        }
+        form.input(0, touch(160, 112));
+        form.input(0, touch(160, 112)); // Transfer.
+        form.input(0, touch(160, 112)); // Clear.
+        form.input(0, touch(240, 125));
+        form.input(2, -1);
+        form.input(0, touch(240, 125)); // Discard.
+        if (!editor.tags.get("genfilters").equals(written)) throw new AssertionError("Discard preserves filters");
+        try (var scratch = UpstreamEditorPlaytest.snapshot(editor, directory)) {
+            scratch.play((map, mode) -> {
+                session.startCustomGame(map, mode);
+                for (var tile : Vars.world.tiles) if (tile.floor() == Blocks.yellowStonePlates) {
+                    Vars.player.clearUnit();
+                    Vars.logic.reset();
+                    return true;
+                }
+                throw new AssertionError("Stock playtest must apply the authored generation filters");
+            }, mindustry.game.Gamemode.sandbox);
+            scratch.restore(editor);
+        }
+        for (var tile : editor.tiles()) if (tile.floor() == Blocks.yellowStonePlates) {
+            throw new AssertionError("Stock generation must leave the authored tiles unchanged");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_GENERATION mirror=stock duplicate=ok reorder=ok discard=preserved playtest=stock");
     }
 
     private static void verifyRuleMusic(Arm11MapEditor editor) {

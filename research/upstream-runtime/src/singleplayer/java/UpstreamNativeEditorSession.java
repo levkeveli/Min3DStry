@@ -25,6 +25,7 @@ final class UpstreamNativeEditorSession {
     private final UpstreamNativeEditorWaves waves;
     private final UpstreamNativeEditorRules rules;
     private final UpstreamNativeEditorObjectives objectives;
+    private final UpstreamNativeEditorGeneration generation;
     private final boolean playtestingAvailable;
     private final int[] resizeValues = new int[resizeFields.length];
     private Page page = Page.MENU;
@@ -42,6 +43,7 @@ final class UpstreamNativeEditorSession {
         waves = new UpstreamNativeEditorWaves(editor, this::changed);
         rules = new UpstreamNativeEditorRules(editor, this::changed);
         objectives = new UpstreamNativeEditorObjectives(editor, this::changed);
+        generation = new UpstreamNativeEditorGeneration(editor, this::changed);
         this.playtestingAvailable = playtestingAvailable;
     }
 
@@ -89,6 +91,10 @@ final class UpstreamNativeEditorSession {
     }
 
     Action input(int pressed, int touch) {
+        if (generation.open()) {
+            generation.input(pressed, touch);
+            return Action.NONE;
+        }
         if (objectives.open()) {
             objectives.input(pressed, touch);
             return Action.NONE;
@@ -162,7 +168,7 @@ final class UpstreamNativeEditorSession {
         int count = switch (page) {
             case MENU -> 6;
             case METADATA -> 6;
-            case MAP_SETTINGS -> 2;
+            case MAP_SETTINGS -> 3;
             case RESIZE -> 5;
             case PLAYTEST -> playtestModes.size();
         };
@@ -176,6 +182,7 @@ final class UpstreamNativeEditorSession {
         if (page == Page.MAP_SETTINGS) {
             if (focus == 0 && !rules.show()) notice = "Could not read map rules";
             if (focus == 1 && !objectives.show()) notice = "Could not read map objectives";
+            if (focus == 2 && !generation.show()) notice = "Could not read map generation filters";
             return Action.NONE;
         }
         if (page == Page.RESIZE) {
@@ -273,6 +280,10 @@ final class UpstreamNativeEditorSession {
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (generation.open()) {
+            generation.draw(target);
+            return;
+        }
         if (objectives.open()) {
             objectives.draw(target);
             return;
@@ -293,7 +304,7 @@ final class UpstreamNativeEditorSession {
             case MENU -> List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
             case METADATA -> List.of(label("Name", "name"), label("Description", "description"), label("Author", "author"),
                 "Resize map", playtestingAvailable ? "Playtest" : "Playtest unavailable", "Map waves");
-            case MAP_SETTINGS -> List.of("Map rules", "Map objectives");
+            case MAP_SETTINGS -> List.of("Map rules", "Map objectives", "Generation filters");
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
             case PLAYTEST -> playtestModes.stream().map(mode -> "Play " + mode).toList();
         };
@@ -307,7 +318,7 @@ final class UpstreamNativeEditorSession {
         int enabled = switch (page) {
             case MENU -> 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
             case METADATA -> playtestingAvailable ? 63 : 47;
-            case MAP_SETTINGS -> 3;
+            case MAP_SETTINGS -> 7;
             case RESIZE -> resize().canApply(editor) ? 31 : 15;
             case PLAYTEST -> -1;
         };

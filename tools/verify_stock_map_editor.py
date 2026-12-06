@@ -87,6 +87,15 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 || item.amount !== 2 || !item.parents.contains(timer, true))
                 throw 'Stock readback missed the objective fields, point marker, or dependency';
         """ if args.native_objectives else ""
+        check_generation = """
+            const filters = Vars.maps.readFilters(edited.tags.get("genfilters", ""));
+            if (filters.size !== 1 || String(filters.first().getClass().getSimpleName()) !== 'MirrorFilter'
+                || !filters.first().rotate || filters.first().seed !== 0)
+                throw 'Stock readback missed the authored generation filter';
+        """ if args.native_generation else """
+            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
+                throw 'Unexpected exported generation metadata';
+        """
         if args.native_rule_clipboard:
             initial_rules += """
                 const JsonIO = Packages.mindustry.io.JsonIO;
@@ -141,8 +150,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported name: ' + edited.name();
             if (String(edited.tags.get("author", "")) !== String(original.tags.get("author", "")){author})
                 throw 'Unexpected exported author: ' + edited.tags.get("author", "");
-            if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
-                throw 'Unexpected exported generation metadata';
+            {check_generation}
             if (floorAt({edited_x}, {y}) !== '{replacement}')
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
@@ -315,6 +323,15 @@ def replay(args, model, azahar, config, log):
                          233: (160, 86), 239: (160, 138), 251: (160, 86), 275: (160, 58),
                          293: (160, 190), 306: (160, 112), 318: (160, 190)})
             delay += 136
+        if args.native_generation:
+            del buttons[146], buttons[161], taps[154], taps[170], taps[182]
+            buttons.update({146: 1 << 4, 188: 1 << 4, 209: sp.KEY_B, 230: sp.KEY_B, 237: sp.KEY_B,
+                            251: sp.KEY_B, 258: sp.KEY_B, 272: sp.KEY_A})
+            taps.update({153: (160, 112), 160: (160, 112), 167: (160, 112), 174: (240, 125),
+                         181: (160, 86), 195: (160, 138), 202: (160, 86), 216: (160, 112),
+                         223: (160, 164), 244: (160, 58), 265: (160, 190), 280: (160, 112),
+                         292: (160, 190)})
+            delay += 110
         write_movie(movie, model, seconds=196 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -424,6 +441,10 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_OPEN count=0", 45)
                     capture(rpc, output / "map-objectives.png", (49, 271), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_OBJECTIVES_APPLIED count=2", 155)
+                if args.native_generation:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_PREVIEW filters=1", 135)
+                    capture(rpc, output / "generation-preview.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_GENERATION_APPLIED count=1", 55)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -488,6 +509,7 @@ def main():
     rule_mode.add_argument("--native-rule-search", action="store_true", help="Find the planet rules and reset the environment")
     rule_mode.add_argument("--native-rule-clipboard", action="store_true", help="Import and export stock rules JSON")
     parser.add_argument("--native-objectives", action="store_true", help="Edit a stock objective graph before export")
+    parser.add_argument("--native-generation", action="store_true", help="Edit and preview a stock generator filter")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
     if args.native_rule_music or args.native_rule_search or args.native_rule_clipboard:
@@ -503,10 +525,13 @@ def main():
     if args.native_objectives and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
                                    or args.native_waves or args.native_rules):
         parser.error("--native-objectives uses a separate editor replay")
+    if args.native_generation and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest
+                                   or args.native_waves or args.native_rules or args.native_objectives):
+        parser.error("--native-generation uses a separate editor replay")
     if args.native_overview:
         args.native_tools = True
     if (args.native_tools or args.native_resize or args.native_playtest or args.native_waves
-            or args.native_rules or args.native_objectives):
+            or args.native_rules or args.native_objectives or args.native_generation):
         args.native_ui = True
     if args.native_ui and args.native_picker:
         parser.error("Choose either the editor canvas replay or --native-picker")
