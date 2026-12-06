@@ -77,12 +77,25 @@ The sound or music volume setting applies to the corresponding preview.
 The bundle test covered import, replacement, canceling overwrite,
 exporting the replacement, and deleting after applying.
 The Windows MP3 decoder check verified EOF, rewind and invalid-file
-handling on mono and stereo test files at 22.05 and 44.1 kHz. Native
-decode and audible console playback still need verification.
+handling on mono and stereo test files at 22.05 and 44.1 kHz.
 Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
 to replay ZIP import, sprite preview, both audio formats, and export.
-The replay checks the lower-screen sprite colors, native decode markers,
-and the embedded bytes in stock v160.8 Java.
+The replay checks the lower-screen sprite colors, both native decode markers,
+zero patch warnings, exit after export, and the embedded bytes in stock v160.8 Java.
+
+The [first ARM11 preview build](https://github.com/levkeveli/Min3DStry/actions/runs/47656381609)
+used revision `7fae403ce5b909e6eaf9e06d81fd14a33bc32b84` and ROM SHA-256
+`5F3E2E4BA967A6893FEE564DA85D8E020B5747A2925484C885E3C576AA82BA1C`.
+New 3DS Azahar rendered the 128×64 preview and decoded 4,096 frames at 44.1 kHz
+from each stereo audio file. Unmodified Java v160.8 reopened the exported map
+and matched all five asset files byte for byte. The export SHA-256 was
+`1C55589CD8779007711194F131ACB84A93E7E22680BEBC4C736CEF52B25F35A9`.
+That run reported an unretained Duct field on ARM11 and timed out waiting
+for the exit after export. The follow-up retains stock patch fields and gives
+the export more time before exit. Its native replay and audible console
+playback are still pending.
+
+![A stock-format sprite asset preview on the bottom editor screen](evidence/native-editor-tools/map-asset-sprite.png)
 
 The editor host reference verified a patch changing Duct speed to 7.5
 and then removed it to restore the original speed. Stock Java v160.8
