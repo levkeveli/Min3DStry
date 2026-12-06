@@ -1,4 +1,7 @@
 
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
 import arc.Core;
 import arc.files.Fi;
 import arc.math.Mathf;
@@ -53,6 +56,7 @@ final class UpstreamLinkedWorldView {
     }
     private final UpstreamNativeSchematics schematics;
     private final UpstreamNativeCommand command = new UpstreamNativeCommand();
+    private Supplier<String> worldControlGroups;
     private final UpstreamNativeLinkTarget link = new UpstreamNativeLinkTarget();
     private UpstreamNativePayloadMenu.DropTarget dropTarget;
     private final PilotContact pilotContact = new PilotContact();
@@ -817,6 +821,11 @@ final class UpstreamLinkedWorldView {
         System.out.println("UPSTREAM_LINKED_WORLD_CURSOR x=" + x + " y=" + y + " factor=" + camera.zoom());
     }
 
+    void controlGroupSave(Supplier<String> load, Consumer<String> save) {
+        worldControlGroups = load;
+        command.groupChanges(save);
+    }
+
     LinkedWorldCamera.View view(float x, float y) {
         restore();
         long now = System.nanoTime();
@@ -834,6 +843,7 @@ final class UpstreamLinkedWorldView {
             sessionMenu.closeDatabase();
             schematics.reset();
             command.reset();
+            if (worldControlGroups != null) command.restoreGroups(worldControlGroups.get());
             camera.follow();
             cursorX = cursorY = -1;
             selectTool(UpstreamNativeDraftPlanner.Tool.INSPECT);
