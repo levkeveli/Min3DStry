@@ -26,7 +26,7 @@ final class UpstreamEditorPlaytest implements AutoCloseable {
         directory.mkdirs();
         Fi scratch = new Fi(File.createTempFile("editor-playtest-", ".msav", directory.file()));
         try {
-            MapIO.writeMap(scratch, editor.createMap(scratch));
+            editor.writeDraft(scratch);
             return new UpstreamEditorPlaytest(MapIO.createMap(scratch, true));
         } catch (IOException | RuntimeException failure) {
             scratch.delete();

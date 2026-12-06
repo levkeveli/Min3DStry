@@ -44,12 +44,42 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
+| Map metadata → Next → Map locales | Edit stock map translation bundles and transfer clipboard text through SD |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+**Map locales** lists the bundles stored in this map. Add a language,
+then select it to add or edit properties. Search by key or text, filter
+translations, append stock icons, or copy a property into bundles that
+lack it. **Edit all locales** applies property creation, rename and
+deletion across the map's bundles. **Apply map locales** commits the
+draft before the map is exported.
+
+**Transfer all locales** uses `sd:/3ds/min3dstry/map-locales.txt`.
+**Transfer this locale** uses `sd:/3ds/min3dstry/map-locale.txt`.
+Both use the pinned desktop editor's clipboard syntax, including its
+newline escapes. The host reference checks that editing and copying to a
+missing locale preserve an existing translation and that the stock map
+reader reopens all three values. Use `--native-locales` to replay the
+lower-screen workflow and check the exported map with stock Java.
+
+The [New 3DS locales replay](https://github.com/levkeveli/Min3DStry/actions/runs/47651794849)
+used revision `8e3537da148cf8efb1bdc793866eb058d5b98ded` and ROM SHA-256
+`367BBD50E07BFB26B606FD62D071CD25076940C9180E22221D37D5DE3C9AFCD2`.
+It imported a desktop-format SD clipboard, edited the English greeting
+with the stylus keyboard, copied it to French, preserved the existing
+German text, and exported both the clipboard and edited Glacier map.
+Stock v160.8 loaded the exported map and verified all three translations.
+The grouped host test also started a stock Sandbox playtest with the
+authored translations and verified that they survived returning to the editor.
+Map SHA-256 `372E9B1A64E45F6E094E3F5DF757ECE6B079F93E54E5EDA6D217170D72DC6C83`.
+Clipboard SHA-256 `A4CDA0E2D07562379444F51EE62E78EDEA39201447653CABF051494C58B5A871`.
+
+![Map locales on the lower screen before importing the SD clipboard](evidence/native-editor-tools/map-locales.png)
 
 Playtest uses a private stock map snapshot of the current editor draft. In
 play, START opens a session with Resume, Respawn and Return to editor.

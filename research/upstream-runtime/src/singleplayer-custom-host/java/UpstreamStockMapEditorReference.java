@@ -1,6 +1,8 @@
-import arc.files.Fi;
 import java.nio.file.Files;
 import java.util.List;
+
+import arc.files.Fi;
+import arc.struct.StringMap;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
@@ -9,6 +11,8 @@ import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.io.JsonIO;
+import mindustry.type.MapLocales;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -44,12 +48,20 @@ public final class UpstreamStockMapEditorReference {
             var replacement = original == Blocks.sand ? Blocks.stone : Blocks.sand;
             editor.stroke(x, y, replacement, false);
             if (editor.tile(x, y).floor() != replacement) throw new AssertionError("Edit world");
-            verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             verifyNativeSession(editor);
+            verifyLocaleTransfer(editor, exported.parent().child("locale-transfer"));
+            verifyLocales(editor);
+            verifyPlaytest(session, editor, exported.parent(), x, y, replacement);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
             if (!readback.name().equals("3DS edited " + map.name()) || !readback.tags.get("author", "").equals("3")) {
                 throw new AssertionError("Save metadata");
+            }
+            var locales = JsonIO.read(MapLocales.class, readback.tags.get("locales", "{}"));
+            if (!"Ready3".equals(locales.get("en").get("welcome"))
+                || !"Bereit".equals(locales.get("de").get("welcome"))
+                || !"Ready3".equals(locales.get("fr").get("welcome"))) {
+                throw new AssertionError("Stock map readback must retain the authored translations");
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
@@ -59,6 +71,76 @@ public final class UpstreamStockMapEditorReference {
             session.shutdown();
         }
     }
+
+    private static void verifyLocaleTransfer(Arm11MapEditor editor, Fi directory) {
+        String previous = editor.tags.get("locales");
+        var initial = new MapLocales();
+        initial.put("en", new StringMap());
+        initial.get("en").put("message", "First\nSecond \\n");
+        String original = JsonIO.write(initial);
+        editor.tags.put("locales", original);
+        try {
+            var locales = new UpstreamNativeEditorLocales(editor, () -> {}, directory);
+            if (!locales.show()) throw new AssertionError("Open stock locales");
+            locales.input(0, touch(160, 138)); // Transfer all locales.
+            locales.input(0, touch(160, 86)); // Export map-locales.txt.
+            Fi all = directory.child("map-locales.txt");
+            if (!"en:\nmessage = First\\nSecond \\\\n\n".equals(all.readString("UTF-8"))) {
+                throw new AssertionError("Stock clipboard uses locale headers and escaped newlines");
+            }
+            all.writeString("en:\r\nmessage = First\\nSecond \\\\n\r\nde:\r\nmessage = Bereit\r\n",
+                false, "UTF-8");
+            locales.input(0, touch(160, 58)); // Import clipboard.
+            locales.input(0, touch(240, 130));
+            if (!original.equals(editor.tags.get("locales"))) {
+                throw new AssertionError("Imported locale bundles must remain staged");
+            }
+            locales.input(1, -1); // Apply from the map locales list.
+            var imported = JsonIO.read(MapLocales.class, editor.tags.get("locales"));
+            if (!"First\nSecond \\n".equals(imported.get("en").get("message"))
+                || !"Bereit".equals(imported.get("de").get("message"))) {
+                throw new AssertionError("Stock clipboard import must decode CRLF and both escape forms");
+            }
+            System.out.println("UPSTREAM_NATIVE_EDITOR_LOCALE_TRANSFER format=stock newlines=preserved");
+        } finally {
+            if (previous == null) editor.tags.remove("locales");
+            else editor.tags.put("locales", previous);
+        }
+    }
+
+    private static void verifyLocales(Arm11MapEditor editor) {
+        var seeded = new MapLocales();
+        seeded.put("en", new StringMap());
+        seeded.put("de", new StringMap());
+        seeded.put("fr", new StringMap());
+        seeded.get("en").put("welcome", "Ready");
+        seeded.get("de").put("welcome", "Bereit");
+        String original = JsonIO.write(seeded);
+        editor.tags.put("locales", original);
+        var liveLocales = Vars.state.mapLocales;
+        var session = new UpstreamNativeEditorSession(editor);
+        session.show();
+        session.input(0, touch(160, 86)); // Map metadata.
+        session.input(1 << 4, -1); // Map settings.
+        session.input(0, touch(160, 58)); // Map locales.
+        session.input(0, touch(160, 138)); // English.
+        session.input(0, touch(160, 190)); // Welcome.
+        session.input(0, touch(160, 58)); // Edit text.
+        session.input(0, touch(75, 80)); // Append 3.
+        session.input(0, touch(260, 224)); // Done.
+        session.input(0, touch(160, 138)); // Copy to missing locales.
+        if (!original.equals(editor.tags.get("locales")) || Vars.state.mapLocales != liveLocales) {
+            throw new AssertionError("Map locale forms must keep edits private until Apply");
+        }
+        session.input(2, -1);
+        session.input(2, -1);
+        session.input(0, touch(160, 58));
+        if (original.equals(editor.tags.get("locales")) || Vars.state.mapLocales != liveLocales) {
+            throw new AssertionError("Apply must commit only the stock map locale tag");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_LOCALES edit=stock copy=missing-only staged=ok");
+    }
+
 
     private static void verifyNativePicker(Fi source) throws Exception {
         var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
@@ -365,6 +447,9 @@ public final class UpstreamStockMapEditorReference {
                 if (session.startCustomGame(map, mode) != mindustry.game.Gamemode.sandbox
                     || !Vars.state.rules.infiniteResources || Vars.player == null || Vars.player.dead()) {
                     throw new AssertionError("Stock playtest starts an actual world with a player and rules");
+                }
+                if (!"Ready3".equals(Vars.state.mapLocales.get("fr").get("welcome"))) {
+                    throw new AssertionError("The stock playtest must load the authored translations");
                 }
                 var pause = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
                 pause.show(false, false, true, false, true);

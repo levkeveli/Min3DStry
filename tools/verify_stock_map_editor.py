@@ -40,6 +40,18 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         width_delta = 10 if args.native_resize else 0
         edited_x = x + 3 if args.native_resize else x
         new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
+        check_locales = """
+            const localized = Vars.state.mapLocales;
+            if (String(localized.get('en').get('welcome')) !== 'Ready3'
+                || String(localized.get('de').get('welcome')) !== 'Bereit'
+                || String(localized.get('fr').get('welcome')) !== 'Ready3')
+                throw 'Stock save loading missed the three map translations';
+        """ if args.native_locales else ""
+        if args.native_locales:
+            clipboard = (exported.parents[1] / "map-locales.txt").read_text(encoding="utf-8")
+            for code, value in (("en", "Ready3"), ("de", "Bereit"), ("fr", "Ready3")):
+                if f"{code}:\nwelcome = {value}\n" not in clipboard:
+                    raise AssertionError(f"Stock clipboard export missed {code}")
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -83,6 +95,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             if (floorAt({edited_x}, {y}) !== '{replacement}')
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
+            {check_locales}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -173,6 +186,20 @@ def replay(args, model, azahar, config, log):
                          207: (48, 80), 213: (260, 224), 219: (160, 164)})
             buttons[227] = sp.KEY_B
             delay += 78
+        if args.native_locales:
+            (root / "map-locales.txt").write_text("en:\nwelcome = Ready\nde:\nwelcome = Bereit\nfr:\n",
+                                                 encoding="utf-8")
+            del buttons[146], buttons[161]
+            for moment in (154, 170, 182):
+                del taps[moment]
+            buttons.update({223: sp.KEY_B, 230: sp.KEY_B, 237: sp.KEY_RIGHT, 244: sp.KEY_A,
+                            265: sp.KEY_B, 272: sp.KEY_A, 283: sp.KEY_B, 288: sp.KEY_B, 300: sp.KEY_A})
+            taps.update({146: (280, 224), 153: (160, 58), 160: (160, 112), 167: (160, 58),
+                         174: (240, 130), 181: (160, 164), 188: (160, 190),
+                         195: (160, 58), 202: (75, 80), 209: (260, 224),
+                         216: (160, 138), 251: (160, 86), 258: (240, 130),
+                         293: (160, 190), 308: (160, 112), 320: (160, 190)})
+            delay += 138
         if args.native_playtest:
             del buttons[146], buttons[161], taps[154], taps[170], taps[182]
             buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
@@ -249,6 +276,11 @@ def replay(args, model, azahar, config, log):
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
+                if args.native_locales:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_LOCALES open=0", 50)
+                    capture(rpc, output / "map-locales.png", (49, 271), 6)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_LOCALES export=map-locales\.txt", 140)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_LOCALES applied=3", 40)
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
@@ -310,9 +342,14 @@ def main():
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
+    parser.add_argument("--native-locales", action="store_true", help="Edit and exchange stock map translations")
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_locales and (args.native_tools or args.native_overview or args.native_resize or args.native_playtest):
+        parser.error("--native-locales uses a separate editor replay")
+    if args.native_locales:
+        args.native_ui = True
     if args.native_resize and (args.native_tools or args.native_overview):
         parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_playtest and (args.native_tools or args.native_overview or args.native_resize):
