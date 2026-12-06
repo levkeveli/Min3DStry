@@ -59,6 +59,7 @@ void m3ds_terrain_linked_session(const char *rows, int32_t count, const char *ti
                                  const char *confirmation, int32_t confirm_focused, uint32_t enabled_rows);
 void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *heading, int32_t selected,
                                   int32_t previous, int32_t next, uint32_t enabled_rows, int32_t browser);
+void m3ds_terrain_linked_settings_slider(const char *label, const char *display, int32_t amount, int32_t range);
 void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
                                   int32_t previous, int32_t next, int32_t tree, int32_t switchable,
                                   int32_t research);

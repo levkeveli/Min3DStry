@@ -21,6 +21,7 @@ final class UpstreamNativeSessionMenu {
     private final List<Action> actions = new ArrayList<>();
     private final UpstreamNativeControlSettings controls = new UpstreamNativeControlSettings();
     private final UpstreamNativeDatabase database;
+    private final UpstreamNativeSessionSettings preferences = new UpstreamNativeSessionSettings();
     private final UpstreamNativeResearch research = new UpstreamNativeResearch();
     private Action pending, confirming;
     private UpstreamLinkedFrameLog frameLog;
@@ -51,6 +52,7 @@ final class UpstreamNativeSessionMenu {
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
             actions.add(Action.DATABASE);
+            actions.add(Action.SETTINGS);
             actions.add(Action.CONTROLS);
             if (frameLog != null) actions.add(Action.ADVANCED);
             actions.add(Action.DISCONNECT);
@@ -105,6 +107,7 @@ final class UpstreamNativeSessionMenu {
     void closeSubmenus() {
         database.close();
         research.close();
+        preferences.close();
     }
 
     void close() {
@@ -117,6 +120,10 @@ final class UpstreamNativeSessionMenu {
     void input(int pressed, int touch) {
         if (database.open()) {
             database.input(pressed, touch);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.input(pressed, touch);
             return;
         }
         if (research.open()) {
@@ -202,6 +209,7 @@ final class UpstreamNativeSessionMenu {
                 confirming = action;
                 confirmFocus = false;
             }
+            case SETTINGS -> preferences.show(arc.Core.settings);
             case RESEARCH -> {
                 var sector = mindustry.Vars.state.rules.sector;
                 if (sector != null) research.show(sector.planet.techTree);
@@ -231,6 +239,10 @@ final class UpstreamNativeSessionMenu {
     void draw(UpstreamTerrainRenderProbe target, boolean paused) {
         if (database.open()) {
             database.draw(target);
+            return;
+        }
+        if (preferences.open()) {
+            preferences.draw(target);
             return;
         }
         if (research.open()) {
