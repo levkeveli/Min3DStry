@@ -67,6 +67,23 @@ public final class UpstreamCustomGameReference {
             System.out.println("UPSTREAM_CUSTOM_GAME_REFERENCE bundled=" + actual.size()
                 + " user=1 map=" + map.name() + " mode=" + mode.name() + " save=ok");
             verifyNamedSaves(session, map, stockMaps.get(0), save);
+            var ally = mindustry.content.UnitTypes.dagger.spawn(Vars.player.team(), session.core().x + 8, session.core().y);
+            var groups = new arc.struct.IntSeq[10];
+            groups[9] = arc.struct.IntSeq.with(ally.id);
+            session.controlGroups(mindustry.io.JsonIO.write(groups));
+            var commandSave = save.sibling("command-groups.msav");
+            session.save(commandSave);
+            var meta = mindustry.io.SaveIO.getMeta(commandSave);
+            var decoded = mindustry.io.JsonIO.read(arc.struct.IntSeq[].class, meta.tags.get("controlGroups"));
+            if (decoded.length != 10 || !groups[9].equals(decoded[9])) {
+                throw new AssertionError("The stock save reader lost Group 10");
+            }
+            session.start(null, commandSave, null);
+            if (!session.controlGroups().equals(meta.tags.get("controlGroups"))
+                    || mindustry.gen.Groups.unit.getByID(ally.id) == null) {
+                throw new AssertionError("Reload must restore the stock group tag and its unit identity");
+            }
+            System.out.println("UPSTREAM_STOCK_CONTROL_GROUP_SAVE stock=ok slot=10 unit=restored");
             verifyNamedSlotCreation(session);
         } finally {
             session.shutdown();
