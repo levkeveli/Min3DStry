@@ -21,7 +21,9 @@ after confirmation in this replay, with Azahar still running.
 A separate replay on the same ROM started in Glacier with 17 copper, opened
 Load Game, canceled the first prompt, and confirmed loading the newest save,
 Caldera Test. The list showed the two valid named PC saves and the current
-quick save. The selected world reopened with 41 copper, and Session Save
+quick save. The fixture staged a separate campaign sector file after offline
+boot to check its exclusion from this list. The selected world reopened with
+41 copper, and Session Save
 wrote back to Caldera Test. The original PC file became its backup. The other
 regular save, quick save and campaign file were unchanged. Stock v160.8
 reopened the new Caldera save and confirmed its survival rules and inventory.
