@@ -16,3 +16,10 @@ contribution across two Serpulo cores, a save request, an empty-stock retry,
 and preserved research focus when opening the Core Database.
 The fixture also verified that a stock client connection cannot spend the
 campaign inventory and that a stock host can contribute from the same panel.
+
+The legacy replay remains available through its explicit SD controls override.
+The [combined ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+at `b5f2669c` opened the original Serpulo research tree from the legacy
+pause menu and contributed three copper. Stock Java v160.8 reopened the
+save and settings and verified the inventory and research result. Normal
+native Session uses the bottom-screen panel above.
