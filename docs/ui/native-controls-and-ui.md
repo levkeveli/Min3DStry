@@ -243,8 +243,10 @@ MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. In an active campaign, Session Research opens the stock tree as a focusable bottom-screen list. A or an entry tap shows prerequisites and costs. A second A press or the Research footer contributes through the stock sector-inventory rules and saves the campaign. X switches eligible trees and Y opens the Core Database. Use --native-session in the campaign research replay to capture the lower-screen panel and reopen its saved research and inventory with stock PC v160.8. Handle supported destructive sector operations with explicit confirmation.
 
 The globe's Research action opens the same stock tree on the lower screen
-and keeps the planet visible above. The tree and its Core Database own
-input until Back closes them. Returning preserves the focused Research
+while the planet remains visible above. The D-pad moves focus in the menus
+and L/R pages through sector lists. The Circle Pad rotates the open globe.
+The tree and its Core Database own input until Back closes them. Returning
+preserves the focused Research
 action and any selected sector. Contributions update the active sector
 save when available, or the campaign settings from the title flow.
 Use `--native-globe` in the campaign research replay to exercise this route.
