@@ -565,7 +565,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         if (reportFrame) System.out.println("UPSTREAM_TERRAIN_FRAME draws=" + draws);
     }
 
-    @Include(value = "m3ds_terrain_renderer.h", isSystem = true)
     static void installMapAtlas(Runnable prepare) {
         port.render.NativeMapAtlas.install(prepare, UpstreamTerrainRenderProbe::uploadMapPage,
             NativeTerrain::clearMapPages);
@@ -579,6 +578,7 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         return new UpstreamTerrainDrawProbe.AtlasPageTexture(page, "map-page-" + page, pixmap.width, pixmap.height);
     }
 
+    @Include(value = "m3ds_terrain_renderer.h", isSystem = true)
     private static final class NativeTerrain {
         @Import(name = "m3ds_terrain_add_map_page")
         static native int addMapPage(int width, int height, Address rgba);
