@@ -1,6 +1,7 @@
 import java.util.ArrayList;
 import java.util.Locale;
 
+import arc.files.Fi;
 import arc.func.Boolc;
 import arc.func.Boolp;
 import arc.func.Cons;
@@ -32,7 +33,7 @@ final class UpstreamNativeEditorRules {
     private static final int pageSize = 6;
     private static final Boolp available = () -> true;
     private enum Section { INDEX, WAVES, BUILDING, UNITS, COMBAT, ENVIRONMENT, TEAMS, PLAYER_TEAM, ENEMY_TEAM,
-        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS, LOADOUT, WEATHER, WEATHER_ENTRY, WEATHER_ADD, PLANET, SEARCH }
+        TEAM_RULES, BANNED_BLOCKS, BANNED_UNITS, LOADOUT, WEATHER, WEATHER_ENTRY, WEATHER_ADD, PLANET, SEARCH, EDIT }
     private static final Section[] searchable = {
         Section.WAVES, Section.BUILDING, Section.UNITS, Section.COMBAT, Section.ENVIRONMENT, Section.TEAMS
     };
@@ -40,19 +41,26 @@ final class UpstreamNativeEditorRules {
 
     private final Arm11MapEditor editor;
     private final Runnable edited;
+    private final Fi clipboard;
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final ArrayList<Row> rows = new ArrayList<>();
     private Rules draft;
     private Section section, searchedSection;
     private Team team;
     private WeatherEntry weatherEntry;
-    private String baseline, title, notice, query;
+    private String baseline, title, notice, query, prompt;
+    private Runnable confirmed;
     private int focus, searchFocus;
-    private boolean changed, discard, discardFocused;
+    private boolean changed, confirmFocus;
 
     UpstreamNativeEditorRules(Arm11MapEditor editor, Runnable edited) {
+        this(editor, edited, new Fi("/3ds/min3dstry/rules-clipboard.json"));
+    }
+
+    UpstreamNativeEditorRules(Arm11MapEditor editor, Runnable edited, Fi clipboard) {
         this.editor = editor;
         this.edited = edited;
+        this.clipboard = clipboard;
     }
 
     boolean open() {
@@ -64,7 +72,8 @@ final class UpstreamNativeEditorRules {
             String stored = editor.tags.get("rules");
             draft = stored == null ? Vars.state.rules.copy() : JsonIO.read(Rules.class, stored);
             baseline = JsonIO.write(draft);
-            changed = discard = discardFocused = false;
+            changed = false;
+            confirmed = null;
             notice = "";
             query = "";
             searchedSection = null;
@@ -81,7 +90,7 @@ final class UpstreamNativeEditorRules {
         draft = null;
         baseline = null;
         rows.clear();
-        discard = false;
+        confirmed = null;
     }
 
     private void apply() {
@@ -124,6 +133,7 @@ final class UpstreamNativeEditorRules {
             case WEATHER_ADD -> "Add weather";
             case PLANET -> "Planet rules";
             case SEARCH -> "Find a rule";
+            case EDIT -> "Edit map rules";
         };
     }
 
@@ -138,6 +148,7 @@ final class UpstreamNativeEditorRules {
                 row("Environment", () -> show(Section.ENVIRONMENT, 0));
                 row("Teams", () -> show(Section.TEAMS, 0));
                 row("Search rules", () -> show(Section.SEARCH, 0));
+                row("Import, export and reset", () -> show(Section.EDIT, 0));
             }
             case WAVES -> waves();
             case BUILDING -> building();
@@ -155,7 +166,59 @@ final class UpstreamNativeEditorRules {
             case WEATHER_ADD -> weatherChoices();
             case PLANET -> planets();
             case SEARCH -> search();
+            case EDIT -> edit();
         }
+    }
+
+    private void edit() {
+        row("Import rules JSON", this::importRules);
+        row("Export rules JSON", () -> {
+            if (clipboard.exists()) ask("Overwrite rules clipboard?", this::exportRules);
+            else exportRules();
+        });
+        row("Reset all map rules",
+            () -> ask("Reset rules, waves, objectives?", () -> replaceRules(new Rules())));
+    }
+
+    private void importRules() {
+        try {
+            if (!clipboard.exists() || clipboard.isDirectory() || clipboard.length() > 4L * 1024 * 1024) {
+                throw new IllegalArgumentException();
+            }
+            String text = clipboard.readString("UTF-8").strip();
+            if (!text.startsWith("{")) throw new IllegalArgumentException();
+            Rules imported = JsonIO.read(Rules.class, text);
+            // Match CustomRulesDialog: these two fields belong to the destination map.
+            imported.spawns = draft.spawns;
+            imported.objectives = draft.objectives;
+            ask("Replace staged map rules?", () -> replaceRules(imported));
+        } catch (RuntimeException invalid) {
+            notice = "Could not read rules clipboard";
+        }
+    }
+
+    private void exportRules() {
+        try {
+            Rules exported = draft.copy();
+            exported.spawns = new Seq<>();
+            clipboard.writeString(JsonIO.write(exported), false, "UTF-8");
+            notice = "Wrote rules-clipboard.json";
+            System.out.println("UPSTREAM_NATIVE_EDITOR_RULE_CLIPBOARD action=export");
+        } catch (RuntimeException failure) {
+            notice = "Could not write rules clipboard";
+        }
+    }
+
+    private void replaceRules(Rules replacement) {
+        draft = replacement;
+        changed = true;
+        show(Section.EDIT, focus);
+    }
+
+    private void ask(String message, Runnable action) {
+        prompt = message;
+        confirmed = action;
+        confirmFocus = false;
     }
 
     private void search() {
@@ -555,14 +618,15 @@ final class UpstreamNativeEditorRules {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
         boolean back = (pressed & b) != 0 || footer && x >= 80 && x < 240;
-        if (discard) {
-            if ((pressed & left) != 0) discardFocused = false;
-            if ((pressed & right) != 0) discardFocused = true;
+        if (confirmed != null) {
+            if ((pressed & left) != 0) confirmFocus = false;
+            if ((pressed & right) != 0) confirmFocus = true;
             boolean hit = touch >= 0 && y >= 110 && y < 150;
-            if (hit) discardFocused = x >= 160;
+            if (hit) confirmFocus = x >= 160;
             if (back || hit || (pressed & a) != 0) {
-                discard = false;
-                if (!back && discardFocused) close();
+                Runnable action = confirmed;
+                confirmed = null;
+                if (!back && confirmFocus) action.run();
             }
             return;
         }
@@ -582,11 +646,11 @@ final class UpstreamNativeEditorRules {
                     case WEATHER, PLANET -> show(Section.ENVIRONMENT, section == Section.WEATHER ? 11 : 12);
                     case WEATHER_ENTRY, WEATHER_ADD -> show(Section.WEATHER, 0);
                     case SEARCH -> show(Section.INDEX, 7);
+                    case EDIT -> show(Section.INDEX, 8);
                     default -> show(Section.INDEX, section.ordinal());
                 }
             } else if (changed && !baseline.equals(JsonIO.write(draft))) {
-                discard = true;
-                discardFocused = false;
+                ask("Discard map rule edits?", this::close);
             } else close();
             return;
         }
@@ -624,6 +688,6 @@ final class UpstreamNativeEditorRules {
             if (row.condition().get()) enabled |= 1 << (i - start);
         }
         target.linkedSession(labels, title, notice, focus - start, start > 0, start + pageSize < rows.size(),
-            discard ? "Discard map rule edits?" : "", discardFocused, enabled);
+            confirmed == null ? "" : prompt, confirmFocus, enabled);
     }
 }
