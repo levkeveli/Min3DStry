@@ -37,6 +37,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         shutil.copyfile(args.map, directory / "original.msav")
         shutil.copyfile(exported, directory / "edited.msav")
         author = " + '3'" if args.native_ui else ""
+        width_delta = 10 if args.native_resize else 0
+        edited_x = x + 3 if args.native_resize else x
+        new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -69,7 +72,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected original floor';
             {line_before}
             const edited = load('edited.msav');
-            if (edited.width !== original.width || edited.height !== original.height)
+            if (edited.width !== original.width + {width_delta} || edited.height !== original.height)
                 throw 'Unexpected exported map dimensions';
             if (String(edited.name()) !== String(original.name()))
                 throw 'Unexpected exported name: ' + edited.name();
@@ -77,8 +80,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported author: ' + edited.tags.get("author", "");
             if (String(edited.tags.get("genfilters", "")) !== String(original.tags.get("genfilters", "")))
                 throw 'Unexpected exported generation metadata';
-            if (floorAt({x}, {y}) !== '{replacement}')
-                throw 'Unexpected exported floor: ' + floorAt({x}, {y});
+            if (floorAt({edited_x}, {y}) !== '{replacement}')
+                throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
+            {new_floor}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -156,6 +160,18 @@ def replay(args, model, azahar, config, log):
                             183: 1 << 4, 190: sp.KEY_A, 197: sp.KEY_SELECT,
                             204: sp.KEY_B, 211: sp.KEY_A})
             taps[217] = (280, 12)
+        if args.native_resize:
+            buttons[108] = sp.KEY_SELECT | (1 << 9)
+            buttons[146 + delay + 78] = buttons.pop(146 + delay)
+            buttons[161 + delay + 78] = buttons.pop(161 + delay)
+            for moment in (154, 170, 182):
+                taps[moment + delay + 78] = taps.pop(moment + delay)
+            taps.update({145: (160, 138), 153: (160, 60), 159: (138, 224), 165: (138, 224),
+                         171: (176, 80), 177: (304, 80), 183: (260, 224),
+                         189: (160, 112), 195: (138, 224), 201: (304, 154),
+                         207: (48, 80), 213: (260, 224), 219: (160, 164)})
+            buttons[227] = sp.KEY_B
+            delay += 78
         write_movie(movie, model, seconds=196 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -224,6 +240,11 @@ def replay(args, model, azahar, config, log):
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
+                if args.native_resize:
+                    sp._wait_for_log(log, emulator,
+                                     r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
+                                     r"shift=-2,0 cursor=78,125 zoom=0\.5\b", 120)
+                    (output / "resized.png").write_bytes(rpc.screenshot())
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -240,6 +261,9 @@ def replay(args, model, azahar, config, log):
         if source.read_bytes() != args.map.read_bytes():
             raise AssertionError("Export wrote over the input map")
         compare_stock(args, root / "maps/Edited-1.msav", 75, 125, original, replacement, line_end)
+        if args.native_resize:
+            print(f"[PASS] {model}: stock export resized to 160 by 250 with the edit shifted to (78, 125)",
+                  flush=True)
         if line_end is not None:
             print(f"[PASS] {model}: stock export contains the orthogonal line from (75, 125) to "
                   f"({line_end[0]}, 125) and preserves the off-axis endpoint {line_end}", flush=True)
@@ -267,11 +291,14 @@ def main():
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
+    parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_resize and (args.native_tools or args.native_overview):
+        parser.error("--native-resize uses a different replay from --native-tools and --native-overview")
     if args.native_overview:
         args.native_tools = True
-    if args.native_tools:
+    if args.native_tools or args.native_resize:
         args.native_ui = True
     if args.native_ui and args.native_picker:
         parser.error("Choose either the editor canvas replay or --native-picker")
