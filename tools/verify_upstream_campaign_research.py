@@ -16,11 +16,14 @@ from verify_upstream_factory_plans import write_movie
 
 
 def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: Path,
-           fixtures: Path, output: Path, *, globe: bool = False, native_session: bool = False) -> tuple[Path, Path]:
+           fixtures: Path, output: Path, *, globe: bool = False, native_session: bool = False,
+           native_globe: bool = False) -> tuple[Path, Path]:
     _, name, _, _, block, _, _, unlocked = CASES[planet]
     prefix = f"{model}-{planet}"
     if native_session:
         prefix += "-session"
+    elif native_globe:
+        prefix += "-native-globe"
     elif globe:
         prefix += "-globe"
     sd = (output / "virtual-sd" / prefix).resolve()
@@ -42,6 +45,12 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
         write_movie(replay, model, seconds=145, taps={73: (160, 191), 101: (204, 226)},
                     buttons={65: sp.KEY_START, 80: sp.KEY_DOWN, 87: sp.KEY_A,
                              113: sp.KEY_B, 120: sp.KEY_B, 127: sp.KEY_B})
+    elif native_globe:
+        write_movie(replay, model, seconds=225,
+                    taps={94: (160, 86), 120: (160, 138), 147: (204, 226)},
+                    buttons={65: sp.KEY_START, 73: sp.KEY_RIGHT, 81: sp.KEY_A, 108: sp.KEY_A,
+                             130: sp.KEY_DOWN, 137: sp.KEY_A, 159: sp.KEY_B, 168: sp.KEY_Y,
+                             178: sp.KEY_B, 188: sp.KEY_B})
     elif globe:
         window = [
             (0, 24, 1 << 8),
@@ -66,8 +75,9 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
     config_snapshot = config.read_bytes() if config.is_file() else None
     saves.mkdir(parents=True)
     # The legacy fixture uses UpstreamPauseMenu, whose Research action still opens the legacy tree.
-    sp.stage_direct_startup(sd, legacy_controls=not native_session)
-    if native_session:
+    native_research = native_session or native_globe
+    sp.stage_direct_startup(sd, legacy_controls=not native_research)
+    if native_research:
         (root / "native-view.txt").touch()
     try:
         shutil.copyfile(fixtures / name, slot)
@@ -81,6 +91,9 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
         try:
             if native_session:
                 verify_session_frames(model, planet, block, unlocked, name, output, prefix, proc, rpc, log)
+                return slot, settings
+            if native_globe:
+                verify_native_globe_frames(planet, block, unlocked, name, output, prefix, proc, rpc, log)
                 return slot, settings
             if globe:
                 sp._wait_for_log(log, proc, r"UPSTREAM_CAMPAIGN_GLOBE_RESEARCH planet=serpulo\b", 200)
@@ -153,6 +166,25 @@ def verify_session_frames(model, planet, block, unlocked, name, output, prefix, 
     print(f"[PASS] {model} {planet} native Session research returned to gameplay", flush=True)
 
 
+def verify_native_globe_frames(planet, block, unlocked, name, output, prefix, proc, rpc, log):
+    sector = 170 if planet == "serpulo" else 10
+    sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_GLOBE_FRAME planet={planet} sector={sector} selection=-1\b", 150)
+    sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_GLOBE_PREVIEW planet={planet} sector={sector}\b", 30)
+    sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_RESEARCH open=true root={planet}\b", 30)
+    sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_RESEARCH detail={block}\b", 35)
+    capture(rpc, output / f"{prefix}-research.png", (49, 271), 8)
+    sp._wait_for_log(log, proc,
+        rf"(?s)UPSTREAM_NATIVE_RESEARCH node={block} unlocked={str(unlocked).lower()}\b.*?"
+        rf"UPSTREAM_SP_SAVED path=[^\r\n]*{name}\b", 35)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=true", 30)
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=false", 25)
+    restored = rf"UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet={planet} focus=3 selection={sector}\b"
+    trace = sp._wait_for_log(log, proc, restored, 30)
+    if "UPSTREAM_CAMPAIGN_RESEARCH_OPEN" in trace or "UPSTREAM_CAMPAIGN_SELECTED " in trace:
+        raise AssertionError("Native Research opened the legacy graph or consumed a sector selection")
+    print(f"[PASS] New 3DS {planet} globe research saved and restored sector preview {sector}", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -161,7 +193,9 @@ def main() -> None:
     parser.add_argument("--java", default="java")
     parser.add_argument("--azahar")
     parser.add_argument("--portable-profile", type=Path)
-    parser.add_argument("--native-session", action="store_true", help="Exercise research inside the bottom Session UI")
+    route = parser.add_mutually_exclusive_group()
+    route.add_argument("--native-session", action="store_true", help="Exercise the bottom Session research panel")
+    route.add_argument("--native-globe", action="store_true", help="Exercise the bottom research panel over the campaign globe")
     parser.add_argument("--model", choices=("new3ds",))
     parser.add_argument("--planet", choices=CASES)
     parser.add_argument("--output-dir", type=Path, default=Path("build/campaign-research-emu"))
@@ -177,10 +211,10 @@ def main() -> None:
     for model in (args.model,) if args.model else ("new3ds",):
         for planet in (args.planet,) if args.planet else CASES:
             world, settings = verify(model, planet, args.rom, azahar, config, log, args.fixtures, args.output_dir,
-                                     native_session=args.native_session)
+                                     native_session=args.native_session, native_globe=args.native_globe)
             check(args.java, args.server, planet, world, settings)
             print(f"[PASS] {model} {planet} controller research", flush=True)
-        if args.planet is None and not args.native_session:
+        if args.planet is None and not (args.native_session or args.native_globe):
             world, settings = verify(model, "serpulo", args.rom, azahar, config, log, args.fixtures,
                                      args.output_dir, globe=True)
             check(args.java, args.server, "serpulo", world, settings, globe=True)
