@@ -1,5 +1,6 @@
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.IntSupplier;
 
 import arc.Core;
 import arc.math.Mathf;
@@ -15,6 +16,7 @@ final class UpstreamLinkedMap {
     private int x, y;
     private final FloatSeq pingMarkers = new FloatSeq();
     private final UpstreamNativeTextEntry.Editor editor;
+    private final boolean editorOverview;
     private int refresh, optionFocus;
     private boolean options;
 
@@ -23,7 +25,20 @@ final class UpstreamLinkedMap {
     }
 
     UpstreamLinkedMap(UpstreamNativeTextEntry.Editor editor) {
+        this(editor, false);
+    }
+
+    private UpstreamLinkedMap(UpstreamNativeTextEntry.Editor editor, boolean editorOverview) {
         this.editor = editor;
+        this.editorOverview = editorOverview;
+    }
+
+    static UpstreamLinkedMap editorOverview() {
+        return new UpstreamLinkedMap(null, true);
+    }
+
+    float zoomFactor() {
+        return map.zoom();
     }
 
     boolean open() {
@@ -37,6 +52,7 @@ final class UpstreamLinkedMap {
     void open(float playerX, float playerY) {
         options = false;
         centre(playerX, playerY);
+        // The editor overview uploads once per visit, including after map edits.
         refresh = 0;
         System.out.println("UPSTREAM_LINKED_MAP open=true factor=" + map.zoom());
     }
@@ -54,35 +70,40 @@ final class UpstreamLinkedMap {
     }
 
     void input(SelectGesture.Sample result, int touch, float seconds, LinkedWorldCamera camera) {
+        input(result, touch, seconds, camera, Arm11HidInput::axes);
+    }
+
+    LinkedWorldCamera.TileTarget input(SelectGesture.Sample result, int touch, float seconds,
+                                       LinkedWorldCamera camera, IntSupplier readAxes) {
         int pressed = result.pressed();
         if (options) {
             optionsInput(pressed, touch);
-            return;
+            return null;
         }
         if ((pressed & (1 << 1)) != 0) {
             close();
-            return;
+            return null;
         }
         int px = touch < 0 ? -1 : touch & 0xffff;
         int py = touch < 0 ? -1 : touch >>> 16;
         if ((pressed & 1) != 0 || (py >= 216 && px >= 0 && px < 80)) {
             camera.viewLocation(x * Vars.tilesize, y * Vars.tilesize);
             close();
-            return;
+            return new LinkedWorldCamera.TileTarget(x, y);
         }
         if (py >= 216 && px >= 240) {
             close();
-            return;
+            return null;
         }
-        if ((pressed & (1 << 10)) != 0 || (py >= 216 && px >= 80 && px < 160)) {
+        if (!editorOverview && ((pressed & (1 << 10)) != 0 || (py >= 216 && px >= 80 && px < 160))) {
             UpstreamNativePing.send(Vars.world.tile(x, y), null);
-            return;
+            return null;
         }
-        if ((pressed & (1 << 11)) != 0 || (py >= 216 && px >= 160 && px < 240)) {
+        if (!editorOverview && ((pressed & (1 << 11)) != 0 || (py >= 216 && px >= 160 && px < 240))) {
             options = true;
             optionFocus = 0;
             System.out.println("UPSTREAM_LINKED_MAP_OPTIONS open=true");
-            return;
+            return null;
         }
         int zoom = result.zoomStep();
         if ((pressed & SelectGesture.L) != 0) zoom--;
@@ -99,10 +120,11 @@ final class UpstreamLinkedMap {
         }
         x = Mathf.clamp(x + bit(pressed, 4) - bit(pressed, 5), 0, Vars.world.width() - 1);
         y = Mathf.clamp(y + bit(pressed, 6) - bit(pressed, 7), 0, Vars.world.height() - 1);
-        int axes = Arm11HidInput.axes();
+        int axes = readAxes.getAsInt();
         float panX = (byte)(axes >> 16) / 127f;
         float panY = (byte)(axes >> 24) / 127f;
         if (panX * panX + panY * panY > 0.04f) map.move(-panX * 180f * seconds, panY * 180f * seconds);
+        return null;
     }
 
     private void zoom(int direction) {
@@ -146,14 +168,19 @@ final class UpstreamLinkedMap {
             target.linkedTabs(-1);
             return;
         }
-        if (refresh++ % 60 == 0) {
-            var pixels = UpstreamMinimap.sample(128);
+        int frame = refresh++;
+        if (frame == 0 || !editorOverview && frame % 60 == 0) {
+            var pixels = editorOverview ? UpstreamMinimap.sampleTerrain(128) : UpstreamMinimap.sample(128);
             if (pixels != null) target.uploadFullscreenMinimap(pixels, 128);
         }
         float markX = map.x() + (x + 0.5f) * map.width() / Vars.world.width();
         float markY = map.y() + (1f - (y + 0.5f) / Vars.world.height()) * map.height();
         target.drawMinimapAt(map.x(), map.y(), map.width(), map.height());
         pingMarkers.clear();
+        if (editorOverview) {
+            target.linkedMapControls(markX, markY, pingMarkers.items, 0, false, true);
+            return;
+        }
         UpstreamWorldPings.forEachVisible(player -> {
             pingMarkers.add(UpstreamMinimapView.screenX(player.pingX / Vars.tilesize + 0.5f,
                 Vars.world.width(), map.x(), map.width()));
@@ -161,7 +188,7 @@ final class UpstreamLinkedMap {
                 Vars.world.height(), map.y(), map.height()));
         });
         target.linkedMapControls(markX, markY, pingMarkers.items, pingMarkers.size / 2,
-            UpstreamNativePing.available(Vars.world.tile(x, y)));
+            UpstreamNativePing.available(Vars.world.tile(x, y)), false);
     }
 
     private static int bit(int mask, int bit) {
