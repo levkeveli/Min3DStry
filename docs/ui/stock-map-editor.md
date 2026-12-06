@@ -571,3 +571,11 @@ checks that the original region returns. Stock Java reopens its saved
 map and checks the original image bytes. The New 3DS drawing and
 stock-server world rotation replay are tracked in
 [#1095](https://github.com/levkeveli/Min3DStry/issues/1095).
+
+Create the visual fixture with `tools/stock_embedded_map_assets.py
+--sprite-block` and the official v160.8 server JAR. Pass the generated
+`embedded.msav` to `verify_stock_map_editor.py --native-map-sprite` to
+compare the sprite's colors and orientation in the editor and playtest.
+Pass the same file as `--sprite-map` to `verify_stock_live_rotation.py`
+to view it on a stock-hosted map and check that it disappears when the
+same connection moves to Ancient Caldera.
