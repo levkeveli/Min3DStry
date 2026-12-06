@@ -7,7 +7,8 @@ final class UpstreamNativeSessionMenu {
         RESUME("Resume"), SAVE("Save game"), LOAD("Load game"), RESEARCH("Research"),
         CAMPAIGN("Planet map"), SETTINGS("Settings"), DATABASE("Core database"),
         HOST("Host game"), STOP_HOST("Stop hosting"), CHAT("Chat"), PLAYERS("Players"),
-        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect");
+        RESPAWN("Respawn"), ADVANCED("Advanced"), CONTROLS("Controls"), QUIT("Save and quit"), DISCONNECT("Disconnect"),
+        RETURN_EDITOR("Return to editor");
 
         final String label;
 
@@ -33,12 +34,19 @@ final class UpstreamNativeSessionMenu {
     }
 
     void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting) {
+        show(multiplayer, campaign, canHost, hosting, false);
+    }
+
+    void show(boolean multiplayer, boolean campaign, boolean canHost, boolean hosting, boolean editorPlaytest) {
         closeSubmenus();
         this.multiplayer = multiplayer;
         this.hosting = hosting;
         actions.clear();
         actions.add(Action.RESUME);
-        if (multiplayer) {
+        if (editorPlaytest) {
+            actions.add(Action.RESPAWN);
+            actions.add(Action.RETURN_EDITOR);
+        } else if (multiplayer) {
             actions.add(Action.CHAT);
             actions.add(Action.PLAYERS);
             actions.add(Action.RESPAWN);
@@ -186,7 +194,7 @@ final class UpstreamNativeSessionMenu {
     private void activate() {
         var action = actions.get(selected);
         switch (action) {
-            case QUIT, DISCONNECT, RESPAWN -> {
+            case QUIT, DISCONNECT, RESPAWN, RETURN_EDITOR -> {
                 if (action == Action.RESPAWN && !UpstreamPlayerControl.canRespawn()) {
                     notice = "No eligible core or dock";
                     return;
