@@ -1,6 +1,8 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.struct.IntSeq;
+import java.util.ArrayList;
 import arc.Settings;
 import arc.assets.AssetManager;
 import arc.files.Fi;
@@ -30,6 +32,7 @@ import mindustry.gen.PickedBuildPayloadCallPacket;
 import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
+import mindustry.gen.Unit;
 import mindustry.io.JsonIO;
 import mindustry.net.Net;
 import mindustry.logic.LStatements.JumpStatement;
@@ -416,6 +419,8 @@ public final class UpstreamNativeDraftReference {
     }
 
     private static void verifyBuildDetails() throws java.io.IOException {
+        int stylus = 1 << 20;
+        var heldStylus = new SelectGesture.Sample(stylus, 0, 0, false, false);
         var priorSettings = Core.settings;
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
         var unit = Vars.player.unit();
@@ -427,23 +432,27 @@ public final class UpstreamNativeDraftReference {
             var build = new UpstreamNativeBuildTab();
             require(build.input(buildButtons(1 << 10), -1, 0) == null && build.detailsOpen(),
                 "X opens the focused stock recipe details");
-            build.input(buildButtons(1), -1, 0);
+            build.input(buildButtons(stylus), touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 86), 0);
+            require(build.detailsOpen(), "Dragging a held contact onto Place keeps Details open");
             require(unit.plans().size == plans, "Adding a favourite cannot submit a plan");
             build.input(buildButtons(2), -1, 0);
             require(!build.detailsOpen(), "B returns from details to Build");
             var reload = new UpstreamNativeBuildTab();
-            reload.input(buildButtons(0), touch(195, 227), 0);
+            reload.input(buildButtons(stylus), touch(195, 227), 0);
             reload.input(buildButtons(1 << 6), -1, 0);
             require(reload.input(buildButtons(1), -1, 0) == Blocks.conveyor,
                 "Favourites resolves the saved stock block by name");
             require(unit.plans().size == plans, "Choosing a saved recipe only returns the preview selection");
-            reload.input(buildButtons(0), touch(250, 226), 0);
+            reload.input(buildButtons(stylus), touch(250, 226), 0);
             require(reload.detailsOpen(), "Touch Details opens the same editor");
-            reload.input(buildButtons(0), touch(160, 60), 0);
+            reload.input(buildButtons(stylus), touch(160, 60), 0);
+            reload.input(heldStylus, touch(160, 60), 0);
             reload.input(buildButtons(2), -1, 0);
             reload.input(buildButtons(1 << 6), -1, 0);
-            require(reload.input(buildButtons(1), -1, 0) == null, "Removing a favourite clears the shelf entry");
-            reload.input(buildButtons(0), touch(124, 228), 0);
+            require(reload.input(buildButtons(1), -1, 0) == null, "A held tap removes a favourite only once");
+            reload.input(buildButtons(stylus), touch(124, 228), 0);
             require(reload.takeSchematicRequest() && !reload.takeSchematicRequest(),
                 "Schematics selector routes once to the shared library");
         } finally {
@@ -1822,6 +1831,59 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_CHAT channels=stock cancel=ok history=reachable");
     }
 
+    private static void verifyNativeControlGroups(Unit unit) {
+        var command = new UpstreamNativeCommand();
+        var saves = new ArrayList<String>();
+        command.groupChanges(saves::add);
+        var view = new LinkedWorldCamera(Vars.tilesize).snapshot();
+        command.enter();
+        command.primary(unit.tileX(), unit.tileY());
+        command.showMenu();
+        command.input(0, touch(160, 112), view); // Groups.
+        command.input(0, touch(160, 60), view); // Save mode.
+        command.input(0, touch(160, 86), view); // Group 1.
+        command.input(1 << 4, -1, view);        // Group page 2.
+        command.input(0, touch(160, 164), view); // Group 10.
+        var contents = JsonIO.read(IntSeq[].class, saves.get(1));
+        require(contents.length == 10 && contents[0] == null && contents[9].equals(IntSeq.with(unit.id)),
+            "Saving Group 10 uses the stock unit array and moves membership with distinct groups enabled");
+
+        command.reset();
+        command.restoreGroups(saves.get(1));
+        command.enter();
+        command.showMenu();
+        command.input(0, touch(160, 112), view);
+        command.input(1 << 4, -1, view);
+        command.input(0, touch(160, 164), view); // Recall the restored Group 10.
+        command.input(1 << 5, -1, view);
+        command.input(0, touch(160, 60), view);
+        command.input(0, touch(160, 86), view); // Persist the recalled selection into Group 1.
+        contents = JsonIO.read(IntSeq[].class, saves.get(2));
+        require(contents[0].equals(IntSeq.with(unit.id)) && contents[9] == null,
+            "Recalling the restored group selects the original live unit");
+
+        var distinct = UpstreamStockSettings.entries("game").find(entry -> entry.key().equals("distinctcontrolgroups"));
+        require(distinct != null && UpstreamStockSettings.value(Core.settings, distinct),
+            "Stock Game settings expose the enabled distinct group preference");
+        UpstreamStockSettings.toggle(Core.settings, distinct);
+        command.input(1 << 4, -1, view);
+        command.input(0, touch(160, 164), view);
+        contents = JsonIO.read(IntSeq[].class, saves.get(3));
+        require(contents[0].equals(IntSeq.with(unit.id)) && contents[9].equals(contents[0]),
+            "With the stock distinct groups option off, both groups retain the selected unit");
+        UpstreamStockSettings.toggle(Core.settings, distinct);
+
+        command.reset();
+        command.restoreGroups("null");
+        command.enter();
+        command.showMenu();
+        command.input(0, touch(160, 112), view);
+        command.input(0, touch(160, 60), view);
+        command.input(0, touch(160, 86), view);
+        require(saves.size() == 4, "A new world without saved groups cannot reuse a previous selection");
+        System.out.println("UPSTREAM_NATIVE_COMMAND_GROUPS slots=10 stock=ok distinct=ok recall=ok new-world=empty");
+    }
+
     private static void verifyCommandSelectionBackend() {
         var team = Vars.player.team();
         var first = mindustry.content.UnitTypes.dagger.create(team);
@@ -1834,6 +1896,7 @@ public final class UpstreamNativeDraftReference {
         second.add();
         enemy.add();
         try {
+            verifyNativeControlGroups(first);
             var command = new UpstreamCommandOrders();
             require(command.selectEntity(75, 27, UpstreamCommandOrders.Selection.REPLACE)
                 && command.unitCount() == 1, "Select an individual real commandable unit");
