@@ -26,7 +26,7 @@ final class UpstreamNativeEditorAssets {
     private static final String assetClipboard = "asset-clipboard.txt";
     private static final Pattern unsafeContentName = Pattern.compile("[\\s\\[\\]{}`!@#$%^&*();:,]");
     private enum Page { PATCHES, PATCH, SOURCE, WARNINGS, IMPORT, ARCHIVE, TYPES, ASSETS, ASSET,
-        CONTENT_TYPES, ASSET_IMPORT, ASSET_INSPECT }
+        CONTENT_TYPES, ASSET_IMPORT, ASSET_INSPECT, SPRITE_ARCHIVE }
     private record Row(String label, Runnable action) {}
 
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
@@ -177,6 +177,7 @@ final class UpstreamNativeEditorAssets {
                         query = text.toLowerCase(Locale.ROOT);
                         show(Page.ASSETS, 1);
                     }));
+                if (assetType == DataAssetType.image) row("Sprites ZIP", () -> show(Page.SPRITE_ARCHIVE, 0));
                 for (int i = 0; i < otherAssets.size; i++) {
                     DataAsset asset = otherAssets.get(i);
                     if (asset.getType() != assetType || !asset.path.toLowerCase(Locale.ROOT).contains(query)) continue;
@@ -188,6 +189,19 @@ final class UpstreamNativeEditorAssets {
                 }
             }
             case ASSET -> assetActions();
+            case SPRITE_ARCHIVE -> {
+                title = "Sprites ZIP";
+                row("Import sprite ZIP", () -> files.show(root, "zip", null,
+                    (file, ignored) -> stageSpriteArchive(file)));
+                row("Export sprite ZIP", () -> files.show(root, "zip", "images.zip", (file, replace) -> {
+                    UpstreamEditorAssetArchive.writeSprites(file, otherAssets, replace);
+                    notice = "Wrote " + file.name();
+                }));
+                row("Clear sprites", () -> ask("Clear all map sprites?", () -> {
+                    otherAssets.removeAll(asset -> asset instanceof ImageAsset);
+                    notice = "Sprite removal staged";
+                }));
+            }
             case CONTENT_TYPES -> {
                 title = "Choose content type";
                 for (ContentType type : ContentAsset.loadableContent) row(type.folderName, () -> {
@@ -471,6 +485,19 @@ final class UpstreamNativeEditorAssets {
         notice = "Staged " + imported.assets().size + " assets, skipped " + imported.skipped();
     }
 
+    private void stageSpriteArchive(Fi file) throws IOException {
+        var imported = UpstreamEditorAssetArchive.readSprites(file, otherAssets);
+        if (!imported.assets().isEmpty()) {
+            var sprites = otherAssets.select(asset -> asset instanceof ImageAsset image
+                && (!image.isGenerated() || !imported.assets().contains(replacement -> replacement.name.equals(image.name))));
+            sprites.addAll(imported.assets());
+            sprites.sort();
+            otherAssets.removeAll(asset -> asset instanceof ImageAsset);
+            otherAssets.addAll(sprites);
+        }
+        notice = "Staged " + imported.assets().size + " sprites, skipped " + imported.skipped();
+    }
+
     private Seq<DataAsset> allAssets() {
         var result = new Seq<DataAsset>(draft.size + otherAssets.size);
         result.addAll(draft);
@@ -572,7 +599,7 @@ final class UpstreamNativeEditorAssets {
                 case SOURCE, WARNINGS -> show(Page.PATCH, 0);
                 case ARCHIVE, TYPES -> show(Page.PATCHES, 0);
                 case ASSETS -> show(Page.TYPES, 0);
-                case ASSET, CONTENT_TYPES -> show(Page.ASSETS, 0);
+                case ASSET, CONTENT_TYPES, SPRITE_ARCHIVE -> show(Page.ASSETS, 0);
                 case ASSET_IMPORT -> show(replacingAsset ? Page.ASSET
                     : assetType == DataAssetType.content ? Page.CONTENT_TYPES : Page.ASSETS, 0);
                 case ASSET_INSPECT -> show(Page.ASSET, 0);

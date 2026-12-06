@@ -160,6 +160,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 clipboard = exported.parents[1] / "asset-clipboard.txt"
                 if clipboard.read_bytes() != archive.read("bundles/bundle.properties"):
                     raise AssertionError("Native asset clipboard changed the stock bundle bytes")
+                with zipfile.ZipFile(exported.parents[1] / "images.zip") as sprites:
+                    if sprites.namelist() != ["preview.png"] or sprites.read("preview.png") != archive.read("sprites/preview.png"):
+                        raise AssertionError("Native sprite ZIP must retain only the original PNG")
                 archive.extractall(directory / "original-assets")
             check_assets = """
                 const assets = Vars.state.data.getAllAssets();
@@ -513,19 +516,20 @@ def replay(args, model, azahar, config, log):
             stage_map_assets(args, root)
             del buttons[128], buttons[143], taps[136], taps[152], taps[164]
             buttons.update({163: 1 << 6, 170: sp.KEY_A, 178: sp.KEY_B,
-                            218: sp.KEY_B, 225: sp.KEY_B, 232: sp.KEY_B,
-                            266: sp.KEY_B, 273: sp.KEY_B, 307: sp.KEY_B, 314: sp.KEY_B,
-                            356: sp.KEY_B, 363: sp.KEY_B, 370: sp.KEY_B, 377: sp.KEY_A,
-                            384: sp.KEY_B, 391: sp.KEY_B, 398: sp.KEY_B, 412: sp.KEY_A})
+                            218: sp.KEY_B, 225: sp.KEY_B, 260: sp.KEY_B, 267: sp.KEY_B,
+                            301: sp.KEY_B, 308: sp.KEY_B, 342: sp.KEY_B, 349: sp.KEY_B,
+                            391: sp.KEY_B, 398: sp.KEY_B, 405: sp.KEY_B, 412: sp.KEY_A,
+                            419: sp.KEY_B, 426: sp.KEY_B, 433: sp.KEY_B, 447: sp.KEY_A})
             taps.update({128: (280, 226), 135: (280, 226), 142: (160, 58),
                          149: (160, 138), 156: (160, 58),
-                         185: (160, 190), 192: (160, 112), 199: (160, 112), 206: (160, 58),
-                         239: (160, 138), 246: (160, 112), 253: (160, 164),
-                         280: (160, 164), 287: (160, 112), 294: (160, 164),
-                         321: (160, 86), 328: (160, 112), 335: (160, 164),
-                         342: (160, 86), 349: (160, 112),
-                         405: (160, 190), 419: (160, 112), 449: (160, 190)})
-            delay += 286
+                         185: (160, 190), 192: (160, 112), 199: (160, 138), 206: (160, 58),
+                         232: (160, 112), 239: (160, 86), 246: (160, 58), 253: (260, 224),
+                         274: (160, 138), 281: (160, 112), 288: (160, 164),
+                         315: (160, 164), 322: (160, 112), 329: (160, 164),
+                         356: (160, 86), 363: (160, 112), 370: (160, 164),
+                         377: (160, 86), 384: (160, 112),
+                         440: (160, 190), 454: (160, 112), 484: (160, 190)})
+            delay += 321
         write_movie(movie, model, seconds=174 + delay + import_delay,
                     buttons={when + import_delay: button for when, button in buttons.items()},
                     button_durations={when + import_delay: length for when, length in durations.items()},
@@ -632,7 +636,7 @@ def replay(args, model, azahar, config, log):
                     samples = sp.az.inspect_png(preview.read_bytes(), ((150, 400), (250, 400)))["samples"]
                     if samples[(150, 400)][0] <= samples[(150, 400)][2] or samples[(250, 400)][0] >= samples[(250, 400)][2]:
                         raise AssertionError("Sprite preview did not draw the brown and blue halves")
-                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 100)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
                     patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 100)
                     only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)

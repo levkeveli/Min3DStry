@@ -83,6 +83,12 @@ Stock v160.8 loaded the exported map and verified all three translations.
 Map SHA-256 `372E9B1A64E45F6E094E3F5DF757ECE6B079F93E54E5EDA6D217170D72DC6C83`.
 Clipboard SHA-256 `A4CDA0E2D07562379444F51EE62E78EDEA39201447653CABF051494C58B5A871`.
 
+The [combined editor build](https://github.com/levkeveli/Min3DStry/actions/runs/47658656788)
+repeated the locale transfer on revision `18d35d448bf7d49f19b89bf0ed5ba70e9327be70`.
+It reproduced the clipboard bytes, applied all three translations, and
+exited cleanly after export. Stock Java verified the three translations
+in map SHA-256 `F84AA519DB6373FF1DED2AE1A0EB88977C8607923CDE8BF8E977179742835536`.
+
 ![Map locales on the lower screen before importing the SD clipboard](evidence/native-editor-tools/map-locales.png)
 Editor controls saves the Apply tool, Erase / cancel, Undo, and Redo bindings
 in the console settings. Choosing a button that's assigned to another editor
@@ -244,6 +250,11 @@ music separately. Choose a stock content type before importing a
 definition. The asset menu can inspect text, replace from SD, export the
 original bytes, and delete with confirmation. Sprite details show a
 scaled preview and the sprite menu can change its relative path.
+**Sprites ZIP** imports and exports the original sprite-only ZIP layout
+with relative PNG paths. The import uses the stock image size limit and
+edge bleed. Clear sprites stages removal of just the image entries.
+The host test checked nested paths, duplicate names, unchanged pixels and
+preservation of the original map bundle when sprites are cleared.
 **Preview audio** streams map Ogg Vorbis and MP3 assets from the SD asset
 cache. Leaving the asset, editor, or application focus stops the preview.
 The sound or music volume setting applies to the corresponding preview.
@@ -255,7 +266,8 @@ replacement, an exact clipboard round trip and a newly named stock item.
 The Windows MP3 decoder check verified EOF, rewind and invalid-file
 handling on mono and stereo test files at 22.05 and 44.1 kHz.
 Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
-to replay ZIP import, sprite preview, both audio formats, clipboard transfer, and export.
+to replay ZIP import, sprite preview and ZIP export, both audio formats,
+clipboard transfer, and map export.
 The replay checks the lower-screen sprite colors, both native decode markers,
 and exit after export. It expects only the stock warning for the protected
 Duct field, and stock v160.8 Java checks the valid speed edit and embedded bytes.
