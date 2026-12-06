@@ -53,7 +53,7 @@ def record_movie(args, movie):
 def create_status_save(args):
     """Use the stock server to seed a manual-wave match with a future guardian."""
     work = args.output / "status-fixture"
-    work.mkdir()
+    work.mkdir(exist_ok=True)
     args_for_server = argparse.Namespace(server=args.status_server, java=args.java, port=args.port)
     log = work / "server.log"
     server = start_server(args_for_server, work, log)
@@ -63,6 +63,8 @@ def create_status_save(args):
                       rf"Opened a server on port {args.port}\.")
         script = (
             "js (() => { const rules = Vars.state.rules; Vars.state.wave = 1; "
+            # It is possible for a server to inherit a zero countdown from the hosted sector.
+            "Vars.state.wavetime = Math.max(rules.waveSpacing, 3600); "
             "rules.waves = true; rules.waveSending = true; rules.waveTimer = false; rules.spawns.clear(); "
             "const guardian = new Packages.mindustry.game.SpawnGroup(UnitTypes.dagger); "
             "guardian.begin = 5; guardian.end = 5; guardian.unitAmount = 1; guardian.effect = StatusEffects.boss; "
@@ -70,15 +72,25 @@ def create_status_save(args):
         )
         stock_command(server, log, script, "NATIVE_STATUS_FIXTURE_READY")
         stock_command(server, log, "save native-status", r"Saved to .*native-status\.msav")
+        stock_command(server, log, "stop", r"Stopped server")
+        stock_command(server, log, "load native-status", r"Save loaded\.")
+        stock_command(server, log,
+                      "js (() => { if (Vars.state.wave !== 1 || Vars.state.wavetime <= 0 "
+                      "|| Vars.state.rules.waveTimer || Vars.state.enemies !== 0) "
+                      "throw 'Manual-wave fixture drifted before the test'; "
+                      "return 'NATIVE_STATUS_FIXTURE_STABLE'; })()",
+                      "NATIVE_STATUS_FIXTURE_STABLE")
     finally:
         stop(server)
     return work / "config/saves/native-status.msav"
 
 
 def verify_status_panels(rpc, proc, log, output):
+    sp._wait_for_log(log, proc, r"UPSTREAM_SP_LOADED source=save map=Glacier .*wave=1\b", 10)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WAVES open=true", 36)
     capture(rpc, output / "status-waves.png", (49, 271), 6)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WAVES sent=true live=false", 25)
+    # One manual send advances to wave 2. The zero-based guardian begin index is 5.
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_ALERT Guardian approaching in 5 waves\.", 15)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WAVES open=false", 22)
     # The fixture yields just one alert. The first history row is filled and the next is absent.

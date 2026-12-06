@@ -7,7 +7,7 @@ import mindustry.net.Packets.AdminAction;
 
 /** Bottom-screen details and the pinned HudFragment wave action. */
 final class UpstreamNativeWaveMenu {
-    private static final int a = 1, backButtons = 2 | (1 << 3);
+    private static final int a = 1, b = 2;
     private boolean open;
 
     void show() {
@@ -26,7 +26,7 @@ final class UpstreamNativeWaveMenu {
 
     void input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
-        if ((pressed & backButtons) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240)) {
+        if ((pressed & b) != 0 || (touch >= 0 && y >= 216 && x >= 80 && x < 240)) {
             close();
             return;
         }
