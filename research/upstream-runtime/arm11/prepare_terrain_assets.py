@@ -168,16 +168,20 @@ def pack_live_audio(args, staged: Path, scratch: Path) -> None:
     (staged / "sound-index.h").write_text("\n".join(lines), encoding="ascii")
 
 
+def pack_repeating_texture(asset: bytes, output: Path, scratch: Path, tex3ds: str, size: int) -> None:
+    source = scratch / f"{output.stem}.png"
+    if asset[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", asset[16:24]) != (size, size):
+        raise ValueError(f"Unexpected original dimensions for {source.name}")
+    source.write_bytes(asset)
+    subprocess.run([tex3ds, "--atlas", "--format", "rgba8", "--border", "none",
+                    "--compress", "auto", "--output", str(output), str(source)], check=True)
+
+
 def pack_weather_noise(archive: zipfile.ZipFile, output: Path, scratch: Path, tex3ds: str) -> None:
     output.mkdir()
     for name, size in (("noiseAlpha", 128), ("fog", 256)):
-        asset = archive.read(f"assets/sprites/{name}.png")
-        if asset[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", asset[16:24]) != (size, size):
-            raise ValueError(f"Unexpected original dimensions for {name}.png")
-        source = scratch / f"{name}.png"
-        source.write_bytes(asset)
-        subprocess.run([tex3ds, "--atlas", "--format", "rgba8", "--border", "none",
-                        "--compress", "auto", "--output", str(output / f"{name}.t3x"), str(source)], check=True)
+        pack_repeating_texture(archive.read(f"assets/sprites/{name}.png"), output / f"{name}.t3x",
+                               scratch, tex3ds, size)
 
 
 def pack_campaign_skybox(desktop: zipfile.ZipFile, output: Path) -> None:
@@ -267,6 +271,8 @@ def main() -> None:
             if args.singleplayer:
                 with zipfile.ZipFile(args.desktop) as desktop:
                     pack_campaign_skybox(desktop, staged / "cubemaps" / "stars")
+                    pack_repeating_texture(desktop.read("sprites/clouds.png"), staged / "weather/clouds.t3x",
+                                           Path(tmp), args.tex3ds, 256)
                 subprocess.run([args.java, "-Dfile.encoding=UTF-8", "-cp", str(args.desktop.resolve()),
                                 str(CONVERTER.with_name("UpstreamCampaignPlanetMeshes.java")),
                                 str(staged / "planet-meshes")], check=True)

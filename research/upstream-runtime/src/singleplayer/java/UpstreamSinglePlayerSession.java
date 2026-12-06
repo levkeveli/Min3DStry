@@ -55,6 +55,8 @@ import mindustry.io.SaveIO;
 import mindustry.io.SaveMeta;
 import mindustry.io.SaveOptions;
 import mindustry.maps.Map;
+import mindustry.net.WorldReloader;
+import mindustry.type.ItemSeq;
 import mindustry.type.Planet;
 import mindustry.type.Sector;
 import mindustry.type.UnitType;
@@ -64,6 +66,7 @@ import mindustry.mod.Mods;
 import mindustry.world.Tile;
 import mindustry.world.WorldParams;
 import mindustry.world.blocks.ControlBlock;
+import mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild;
 import mindustry.world.blocks.storage.CoreBlock;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
 
@@ -251,7 +254,7 @@ public final class UpstreamSinglePlayerSession {
         if (saveFile.exists()) {
             throw new IOException("Campaign slot already exists: " + saveFile.path());
         }
-        launchSector(origin, sector, saveFile, loadout, new WorldParams(), null);
+        launchSector(origin, sector, saveFile, loadout, new WorldParams(), null, false);
     }
 
     void retryCampaignSector(SectorSlot slot, UpstreamCampaignLoadout loadout) throws IOException {
@@ -259,12 +262,36 @@ public final class UpstreamSinglePlayerSession {
         if (!needsCampaignRetry(slot) || slot.origin == null || !slot.file.equals(sector.save.file)) {
             throw new IOException("Campaign slot is not eligible for retry: " + slot.file.name());
         }
+        retryCampaignSector(slot.origin, sector, slot.file, loadout, false);
+    }
+
+    /** Stock Accelerator landing uses the destination as its own origin and the prepared global cargo. */
+    Fi landAccelerator(AcceleratorBuild source, Sector destination, ItemSeq cargo) throws IOException {
+        if (destination.hasBase()) throw new IOException("Accelerator destination already has a base");
+        Fi slot = destination.save == null ? sectorFile(destination) : destination.save.file;
+        if (destination.save == null && slot.exists()) {
+            throw new IOException("Unable to identify existing campaign slot: " + slot.name());
+        }
+        source.prepareLaunchDestination(destination, cargo);
+        WorldReloader reloader = new WorldReloader();
+        if (Vars.net.server()) reloader.begin();
+        if (destination.save == null) {
+            launchSector(destination, destination, slot, null, new WorldParams(), null, true);
+        } else {
+            retryCampaignSector(destination, destination, slot, null, true);
+        }
+        reloader.end();
+        return slot;
+    }
+
+    private void retryCampaignSector(Sector origin, Sector sector, Fi file, UpstreamCampaignLoadout loadout,
+                                     boolean preparedAccelerator) throws IOException {
         var params = new WorldParams();
         UpstreamCampaignRecovery recovery = null;
         if (!sector.planet.clearSectorOnLose && !sector.planet.campaignRules.clearSectorOnLose) {
             Vars.logic.reset();
             try {
-                loadCampaignSave(slot.file, sector, null);
+                loadCampaignSave(file, sector, null);
                 app.runPosted();
                 recovery = UpstreamCampaignRecovery.prepare(sector, params);
             } finally {
@@ -274,16 +301,17 @@ public final class UpstreamSinglePlayerSession {
                 sector.saveInfo();
             }
         }
-        launchSector(slot.origin, sector, slot.file, loadout, params, recovery);
+        launchSector(origin, sector, file, loadout, params, recovery, preparedAccelerator);
     }
 
     private void launchSector(Sector origin, Sector sector, Fi saveFile, UpstreamCampaignLoadout loadout,
-                              WorldParams params, UpstreamCampaignRecovery recovery) throws IOException {
+                              WorldParams params, UpstreamCampaignRecovery recovery,
+                              boolean preparedAccelerator) throws IOException {
         if (loadout != null && !origin.items().has(loadout.cost())) {
             throw new IOException("Insufficient launch resources in " + origin.name());
         }
         // Offline portion of v160.8 Control.playSector and Control.playNewSector.
-        if (origin == sector) Vars.universe.clearLoadoutInfo();
+        if (origin == sector && !preparedAccelerator) Vars.universe.clearLoadoutInfo();
         Vars.logic.reset(); // WorldReloader.begin() when neither a server nor a multiplayer client.
         if (loadout != null) {
             if (sector.allowLaunchLoadout()) Core.settings.put("maxresources", loadout.maximumCargo());
@@ -434,6 +462,24 @@ public final class UpstreamSinglePlayerSession {
             && Core.settings.has(sector.planet.name + "-s-" + sector.id + "-info");
     }
 
+    /** Apply the pinned PlanetDialog abandonment action after an explicit confirmation. */
+    static boolean abandonCampaignSector(Sector sector) {
+        if (sector == null || !sector.hasBase() || Vars.net != null && Vars.net.client()) return false;
+        if (sector.isBeingPlayed()) {
+            Team team = Vars.player.team();
+            Time.run(7f, () -> {
+                if (!sector.isBeingPlayed() || Vars.state.gameOver) return;
+                for (var core : team.cores().copy()) core.kill();
+            });
+        } else {
+            sector.info.items.clear();
+            sector.info.hasCore = false;
+            sector.info.production.clear();
+            sector.saveInfo();
+        }
+        return true;
+    }
+
     private void addLaunchSlot(List<SectorSlot> slots, Sector sector, Sector selectedOrigin) {
         if (sector.save != null) return;
         Sector origin = landingOrigin(sector, selectedOrigin);
@@ -569,6 +615,9 @@ public final class UpstreamSinglePlayerSession {
             Vars.player.add();
         }
     }
+
+    String controlGroups() { return savedControlGroups; }
+    void controlGroups(String groups) { savedControlGroups = groups; }
 
     private void restorePlayerMetadata(StringMap tags) {
         ensurePlayerObject();

@@ -37,6 +37,7 @@ public final class UpstreamStockSettings {
         check("game", "hints", true),
         check("game", "doubletapmine", false),
         check("game", "commandmodehold", true),
+        check("game", "distinctcontrolgroups", true),
         // graphics
         slider("graphics", "screenshake", 4, 0, 8, 1, Format.SHAKE),
         slider("graphics", "chatopacity", 100, 0, 100, 5, Format.PERCENT),

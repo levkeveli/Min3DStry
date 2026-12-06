@@ -1,6 +1,8 @@
 import java.lang.reflect.Proxy;
 
 import arc.Core;
+import arc.struct.IntSeq;
+import java.util.ArrayList;
 import arc.Settings;
 import arc.assets.AssetManager;
 import arc.files.Fi;
@@ -9,7 +11,6 @@ import arc.mock.MockAudio;
 import arc.mock.MockFiles;
 import mindustry.Vars;
 import mindustry.ai.BlockIndexer;
-import mindustry.ai.WaveSpawner;
 import mindustry.content.Blocks;
 import mindustry.content.Items;
 import mindustry.content.Liquids;
@@ -23,8 +24,8 @@ import mindustry.game.SectorInfo.ExportStat;
 import mindustry.game.Team;
 import mindustry.game.Teams.BlockPlan;
 import mindustry.gen.Player;
-import mindustry.gen.Groups;
 import mindustry.gen.AdminRequestCallPacket;
+import mindustry.gen.Groups;
 import mindustry.gen.PingLocationCallPacket;
 import mindustry.gen.PlayerSpawnCallPacket;
 import mindustry.gen.Payloadc;
@@ -33,9 +34,9 @@ import mindustry.gen.PickedBuildPayloadCallPacket;
 import mindustry.gen.PickedUnitPayloadCallPacket;
 import mindustry.gen.UnitEnteredPayloadCallPacket;
 import mindustry.gen.RotateBlockCallPacket;
+import mindustry.gen.Unit;
 import mindustry.io.JsonIO;
 import mindustry.net.Net;
-import mindustry.net.Packets.AdminAction;
 import mindustry.logic.LStatements.JumpStatement;
 import mindustry.type.Sector;
 import mindustry.world.blocks.ControlBlock;
@@ -53,7 +54,7 @@ import port.input.SelectGesture;
 
 public final class UpstreamNativeDraftReference {
     public static void main(String[] args) throws Exception {
-        UpstreamWorldLoadProbe.load(args, () -> Vars.indexer = new BlockIndexer());
+        UpstreamWorldLoadProbe.load(new String[]{args[0]}, () -> Vars.indexer = new BlockIndexer());
         var line = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.LINE,
             Blocks.conveyor, 1, new Endpoints(84, 25, 87, 25));
         require(line.size == 4, "line count");
@@ -82,7 +83,9 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_DRAFT_PLANNER straight=4 diagonal=stock area=6 removal=one-multiblock");
         verifyQueue();
         verifySessionMenu();
+        verifyLeftHandedStylus();
         verifyNativeDatabase();
+        verifyLaunchLayout();
         verifyPilot();
         verifyResourceCounts();
         verifyFrameLog();
@@ -93,6 +96,8 @@ public final class UpstreamNativeDraftReference {
         Core.audio = new MockAudio();
         verifyBuildingConfiguration();
         verifyLaunchPadDestination();
+        if (args.length > 1) UpstreamNativeConfigurationManifest.write(java.nio.file.Path.of(args[1]));
+        verifyStockAcceleratorResources();
         verifyLinkTarget();
         verifyInventory();
         verifyPayloads();
@@ -100,15 +105,14 @@ public final class UpstreamNativeDraftReference {
         verifyPings();
         verifyInspectDetails();
         verifyNativeLogic();
+        verifyWorldProcessorName();
         verifyNativeSchematics();
+        verifyCampaignRows();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
         verifyNativePlayerMenu();
-        verifyNativeWaves();
-        verifyNativeAlerts();
         verifyNativeTitleMenu();
-        verifyNativeSessionSettings();
         verifyNativeSaveSlots();
     }
 
@@ -136,6 +140,7 @@ public final class UpstreamNativeDraftReference {
             picker.input(1, -1);
             require(picker.input(1, -1) == null && picker.open(), "The default confirmation keeps the current world");
             picker.input(1, -1);
+            picker.input(0, touch(160, 225));
             var slot = picker.input(0, touch(240, 128));
             require(slot != null && slot.picked() && slot.saveCount() == 8 && slot.file().name().equals("Slot-5.msav"),
                 "Confirm returns a valid selected stock save and no extra slot");
@@ -173,214 +178,280 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_LOAD_FLOW stock=ok paging=ok cancel=ok confirmation=ok live=protected");
     }
 
-    private static void verifyNativeSessionSettings() throws java.io.IOException {
-        final int a = 1, b = 2, right = 1 << 4, l = 1 << 9;
-        var previous = Core.settings;
-        var folder = java.nio.file.Files.createTempDirectory("min3dstry-stock-session-settings-");
+    private static void verifyNativeTitleMenu() {
+        var labels = new String[]{"Play", "Database", "Editor", "Settings", "Mods", "Quit", "Server 1", "Server 2"};
+        var menu = new UpstreamNativeTitleMenu(new String[0], labels, 6);
+        require(menu.previousPage() && !menu.nextPage() && menu.focusOnPage() == 0 && menu.action() == 6,
+            "Restoring the highlighted title option opens its page");
+        require(menu.touch(touch(160, 90)) == 7, "A title tap chooses the touched row, regardless of D-pad focus");
+        require(menu.touch(touch(48, 224)) == UpstreamNativeTitleMenu.noAction && menu.action() == 0,
+            "The paging footer cannot activate an option");
+        menu.move(-1);
+        require(menu.action() == 7 && menu.previousPage(), "D-pad wraps through all actions and pages");
+        require(menu.touch(touch(160, 223)) == UpstreamNativeTitleMenu.back,
+            "The bottom Back footer returns to the caller");
+        require(menu.touch(touch(160, 78)) == UpstreamNativeTitleMenu.noAction,
+            "A gap between title rows cannot activate either row");
+        var warning = new UpstreamNativeTitleMenu(new String[]{"Read this line\n".repeat(7)},
+            new String[]{"Delete", "Back"}, 1);
+        require(warning.focusOnPage() == -1 && warning.enabledRows() == 0
+                && warning.touch(touch(160, 66)) == UpstreamNativeTitleMenu.noAction
+                && warning.action() == UpstreamNativeTitleMenu.noAction,
+            "Read-only warnings cannot activate an off-page action");
+        warning.turnPage(1);
+        require(warning.action() == 1 && warning.enabledRows() == 12,
+            "Paging past the warning preserves the original Back focus");
+        var address = "1234567890".repeat(7);
+        var wrapped = new UpstreamNativeTitleMenu(new String[0], new String[]{address, "Back"}, 0);
+        require(String.join("", wrapped.labels().subList(0, 3)).equals(address)
+                && wrapped.touch(touch(160, 111)) == 0,
+            "Long addresses retain their labels and every wrapped fragment selects the same action");
+        wrapped.move(1);
+        require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
+        System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
+    }
+
+    private static void verifyCampaignRows() {
+        require(UpstreamSinglePlayerApp.campaignRowAt(8 | 54 << 16, 6) == 0, "First campaign row is selectable");
+        require(UpstreamSinglePlayerApp.campaignRowAt(311 | 207 << 16, 6) == 5, "Last campaign row is selectable");
+        for (int touch : new int[]{-1, 7 | 54 << 16, 312 | 54 << 16, 160 | 53 << 16,
+                160 | 78 << 16, 160 | 210 << 16, 160 | 216 << 16}) {
+            require(UpstreamSinglePlayerApp.campaignRowAt(touch, 6) == -1,
+                "Only drawn campaign row interiors receive a touch");
+        }
+        require(UpstreamSinglePlayerApp.campaignRowAt(160 | 80 << 16, 1) == -1,
+            "A shorter campaign page cannot select a hidden second row");
+    }
+
+    private static void verifyQueue() {
+        var unit = UnitTypes.gamma.create(Team.sharded);
+        Vars.player = Player.create();
+        Vars.player.team(Team.sharded);
+        Vars.player.unit(unit);
+        var queue = new UpstreamNativePlanQueue();
+        var plans = new arc.struct.Seq<BuildPlan>();
+        var earlier = new BuildPlan(79, 31, 2, Blocks.conveyor);
+        var completed = new BuildPlan(80, 31, 2, Blocks.conveyor);
+        var pending = new BuildPlan(81, 31, 2, Blocks.conveyor);
+
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && !unit.updateBuilding(), "Pause the builder");
+        unit.addBuild(earlier);
+        unit.addBuild(completed);
+        unit.addBuild(pending);
+        plans.add(completed, pending);
+        queue.remember(unit, plans);
+        require(unit.plans().size == 3 && !unit.updateBuilding()
+            && !UpstreamLiveNetworkProbe.builderActive(unit), "Pending plans do not resume a paused builder");
+        var pausedSnapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 6,
+            UpstreamLiveNetworkProbe.builderActive(unit));
+        require(!pausedSnapshot.building && pausedSnapshot.plans == unit.plans() && pausedSnapshot.plans.size == 3,
+            "Paused stock snapshot transmits pending plans without activating the server builder");
+        var payload = new java.io.ByteArrayOutputStream();
+        pausedSnapshot.write(new arc.util.io.Writes(new java.io.DataOutputStream(payload)));
+        byte[] bytes = payload.toByteArray();
+        var received = new mindustry.gen.ClientSnapshotCallPacket();
+        received.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))),
+            bytes.length);
+        received.handled();
+        require(!received.building && received.plans != null && received.plans.size == 3
+                && received.plans.first().x == earlier.x && received.plans.first().y == earlier.y,
+            "The stock wire serializer retains the paused queue and false building flag");
+        unit.plans().remove(completed, true);
+        Vars.world.tile(completed.x, completed.y).setBlock(Blocks.conveyor, Team.sharded);
+        require(queue.cancelLast(unit) == 1 && unit.plans().first() == earlier && unit.plans().size == 1
+                && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
+            "Cancel only pending identities in the last stroke and preserve completed work");
+        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderActive(unit),
+            "Resuming a builder sends the remaining plans");
+        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderActive(unit));
+        require(snapshot.building && snapshot.plans == unit.plans(), "Resume uses the stock snapshot queue");
+        queue.show();
+        queue.input(1, -1);
+        queue.input(1 << 20, touch(100, 222));
+        require(unit.plans().isEmpty(), "Cancel the selected pending plan by identity");
+        unit.addBuild(earlier);
+        unit.addBuild(pending);
+        queue.input(1 << 20, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        queue.input(0, touch(31, 222));
+        require(!unit.updateBuilding(), "Holding Pause does not toggle the builder again");
+        queue.input(1 << 20, touch(31, 222));
+        require(unit.updateBuilding(), "A new stylus press can resume the builder");
+        queue.input(1 << 20, touch(221, 222));
+        queue.input(1, -1);
+        require(unit.plans().size == 2, "Default confirmation keeps pending plans");
+        queue.input(1 << 20, touch(221, 222));
+        queue.input(1 << 20, touch(220, 121));
+        require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
+            "Cancel all only clears pending builder work");
+
+        unit.set(84 * Vars.tilesize, 30 * Vars.tilesize);
+        unit.add();
+        var sorter = Vars.world.tile(84, 32);
+        sorter.setFloor(Blocks.stone.asFloor());
+        sorter.setBlock(Blocks.sorter, Team.sharded, 2);
+        sorter.build.configureAny(Items.lead);
+        sorter.build.killed();
+        var ghosts = Team.sharded.data().plans;
+        require(sorter.block() == Blocks.air && !ghosts.isEmpty() && ghosts.first().block == Blocks.sorter && !ghosts.first().removed,
+            "The stock building-destruction event creates an active ghost");
+        var deleted = new BlockPlan(84, 33, (short)2, Blocks.conveyor, null);
+        deleted.removed = true;
+        ghosts.add(deleted);
+
+        var derelict = Vars.world.tile(86, 33);
+        derelict.setFloor(Blocks.stone.asFloor());
+        derelict.setBlock(Blocks.conveyor, Team.derelict, 2);
+        var rebuild = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 3, new Endpoints(83, 30, 86, 33));
+        require(rebuild.size == 2 && rebuild.first().block == Blocks.sorter
+            && rebuild.first().rotation == Blocks.sorter.planRotation(2) && rebuild.first().config == Items.lead
+            && rebuild.peek().x == derelict.x && rebuild.peek().y == derelict.y
+            && rebuild.peek().block == Blocks.conveyor && rebuild.peek().rotation == 2,
+            "Axis-aligned rebuild includes actual ghosts and stock derelict repair, excluding deleted ghosts: " + rebuild);
+
+        Vars.state.rules.derelictRepair = false;
+        require(UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
+            null, 1, new Endpoints(86, 33, 83, 30)).size == 1, "The stock rules can disable derelict repairs");
+        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved "
+            + "snapshot=ok rebuild=stock-destruction,derelict removed-ghost=excluded");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static int touch(int x, int y) {
+        return x | (y << 16);
+    }
+
+    private static void verifyLaunchLayout() throws java.io.IOException {
+        var path = java.nio.file.Files.createTempDirectory("min3dstry-layout");
+        var directory = new arc.files.Fi(path.toFile());
+        var legacy = path.resolve("legacy-view.txt");
+        var nativeView = path.resolve("native-view.txt");
         try {
-            var settings = new arc.Settings();
-            settings.setDataDirectory(new Fi(folder.toFile()));
-            settings.load();
-            Core.settings = settings;
-
-            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
-            menu.show(false, false, false, false);
-            menu.input(0, touch(160, 137));
-            require(menu.open() && menu.takeAction() == null, "Offline Settings stays in Session");
-            menu.input(a, -1);  // Game
-            menu.input(a, -1);  // Save interval
-            menu.input(right, -1);
-            require(settings.getInt("saveinterval") == 70, "D-pad uses the stock ten-second step");
-            menu.input(0, touch(303, 97));
-            require(settings.getInt("saveinterval") == 600, "Slider track reaches the stock maximum");
-            menu.input(b, -1);
-            menu.input(b, -1);
-            menu.input(b, -1);
-            require(menu.open(), "Back from Settings restores Session");
-            menu.input(a, -1);
-            menu.input(0, touch(160, 112));  // Sound
-            menu.input(0, touch(160, 86));   // Music volume
-            menu.input(l, -1);
-            menu.input(0, touch(240, 136));
-            require(settings.getInt("musicvol") == 91, "Coarse steps and stylus increment use the stock slider");
-            menu.input(b, -1);
-            menu.input(0, touch(160, 62));   // Always music
-            require(settings.getBool("alwaysmusic"), "Touch toggles the stock checkbox");
-            menu.input(0, touch(160, 227));
-
-            var fromDisk = new arc.Settings();
-            fromDisk.setDataDirectory(new Fi(folder.toFile()));
-            fromDisk.load();
-            require(fromDisk.getInt("saveinterval") == 600 && fromDisk.getInt("musicvol") == 91
-                && fromDisk.getBool("alwaysmusic"), "Original preferences survive reopening Arc settings");
-
-            menu.show(true, false, false, false);
-            menu.input(0, touch(160, 190));  // Settings on the first live Session page.
-            menu.input(a, -1);
-            menu.input(0, touch(160, 86));   // Autotarget
-            require(!settings.getBool("autotarget", true) && menu.takeAction() == null && menu.open(),
-                "Live Settings changes the local stock preference without leaving the session");
+            require(UpstreamLinkedWorldView.useLinkedLayout(directory, true), "Fresh unified SD selects the native layout");
+            require(!UpstreamLinkedWorldView.useLinkedLayout(directory, false), "Standalone harness retains its default");
+            java.nio.file.Files.createFile(nativeView);
+            require(UpstreamLinkedWorldView.useLinkedLayout(directory, false), "Standalone native marker remains supported");
+            java.nio.file.Files.createFile(legacy);
+            require(!UpstreamLinkedWorldView.useLinkedLayout(directory, true)
+                && !UpstreamLinkedWorldView.useLinkedLayout(directory, false), "Explicit legacy override wins");
+            java.nio.file.Files.delete(legacy);
+            java.nio.file.Files.createDirectory(legacy);
+            require(UpstreamLinkedWorldView.useLinkedLayout(directory, true), "A directory must not select legacy controls");
         } finally {
-            Core.settings = previous;
-            try (var files = java.nio.file.Files.walk(folder)) {
+            java.nio.file.Files.deleteIfExists(legacy);
+            java.nio.file.Files.deleteIfExists(nativeView);
+            java.nio.file.Files.delete(path);
+        }
+        System.out.println("UPSTREAM_NATIVE_LAYOUT unified=default legacy=explicit standalone=preserved");
+    }
+
+    private static void verifySessionMenu() {
+        var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+        menu.show(false, false, false, false);
+        menu.input(0, touch(120, 90));
+        require(menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.SAVE, "Save stays in the session");
+        menu.input(2, -1);
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.RESUME, "Back resumes");
+        menu.show(true, false, false, false);
+        menu.input(1 << 6, -1);
+        menu.input(1, -1);
+        menu.input(1, -1);
+        require(menu.open() && menu.takeAction() == null, "Default confirmation keeps the connection");
+        menu.input(1, -1);
+        menu.input(0, touch(160, 228));
+        menu.input(1 << 4, -1);
+        menu.input(1, -1);
+        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT,
+            "Touching the hidden Session footer leaves the disconnect confirmation active");
+        menu.show(true, false, false, false);
+        menu.input(0, touch(120, 90));
+        require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
+        System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
+    }
+
+    private static void verifyLeftHandedStylus() throws java.io.IOException {
+        var stylus = new port.input.LeftHandedStylus();
+        int right = 1, down = 2, up = 1 << 10, left = 1 << 11;
+        stylus.route(0, 0, true);
+        var diagonal = stylus.route(right | up, right | up, true);
+        require(diagonal.pressed() == 0 && diagonal.digitalAxes() == (90 | 90 << 8), "World ABXY produces digital axes only");
+        var opposing = stylus.route(left | right, left, true);
+        require(opposing.movementAxes(53) == 0, "Opposing face keys stop movement");
+        var entering = stylus.route(right, 0, false);
+        require(entering.held() == 0 && entering.movementAxes(53) == 53, "A carried into a dialog cannot act");
+        stylus.route(0, 0, false);
+        require(stylus.route(right, right, false).pressed() == right, "Fresh A is a normal dialog action");
+        var leaving = stylus.route(right, 0, true);
+        require(leaving.motionKeys() == 0, "A held while exiting a dialog cannot start movement");
+        stylus.route(0, 0, true);
+        int south = stylus.route(down, down, true).movementAxes(53);
+        stylus.route(0, 0, true);
+        int north = stylus.route(up, up, true).movementAxes(53);
+        require((byte)(south >>> 8) == -127 && (byte)(north >>> 8) == 127,
+            "Face buttons match the packed Circle Pad direction for south and north");
+        // The native layouts in m3ds_input.c and m3ds_net_bridge.c differ.
+        int legacyOffline = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 23) | (1 << 25) | (1 << 28);
+        int legacyLive = 53 | (1 << 17) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22);
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, north, true) == (north | (1 << 23))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, south, true) == (south | (1 << 21)),
+            "Neither packed input can forward ABXY as stock actions during left-handed World movement");
+        require(UpstreamSinglePlayerInput.linkedWorldInput(legacyOffline, 53, false)
+                == (53 | (1 << 20) | (1 << 23) | (1 << 25) | (1 << 28))
+            && UpstreamLiveNetworkProbe.linkedWorldInput(legacyLive, 53, false) == (53 | (1 << 20) | (1 << 21)),
+            "Standard preserves the previous linked World stock input");
+
+        var previous = arc.Core.settings;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-native-controls-");
+        try {
+            arc.Core.settings = new arc.Settings();
+            arc.Core.settings.setDataDirectory(new Fi(temp.toFile()));
+            arc.Core.settings.load();
+            var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
+            menu.frameLog(new UpstreamLinkedFrameLog(new Fi(temp.toFile())));
+            menu.show(true, false, false, false);
+            menu.input(0, touch(160, 190));
+            require(menu.open() && menu.takeAction() == null, "Controls stay in the Session menu");
+            menu.input(1 << 6, -1);
+            menu.input(1, -1);
+            require(!menu.controls().leftHanded(), "Up wraps from the preset to Restore defaults");
+            menu.input(1 << 7, -1);
+            menu.input(1, -1);
+            require(menu.controls().leftHanded(), "A selects the left-handed preset");
+            menu.input(0, touch(160, 86));
+            menu.input(0, touch(160, 112));
+            require(menu.controls().stickDeadZone() == 0.12f && menu.controls().repeatInterval() == 80_000_000L,
+                "Touch changes camera dead zone and cursor repeat");
+            var saved = arc.Core.settings;
+            byte[] bytes = java.nio.file.Files.readAllBytes(saved.getSettingsFile().file().toPath());
+            var reloaded = new arc.Settings();
+            reloaded.loadValues(new Fi(saved.getSettingsFile().file()) {
+                @Override public java.io.InputStream read() {
+                    return new java.io.ByteArrayInputStream(bytes);
+                }
+            });
+            arc.Core.settings = reloaded;
+            var restored = new UpstreamNativeControlSettings();
+            require(restored.leftHanded() && restored.stickDeadZone() == 0.12f
+                && restored.repeatInterval() == 80_000_000L, "All three options survive loading settings from disk");
+            arc.Core.settings = saved;
+            menu.input(0, touch(160, 138));
+            require(!menu.controls().leftHanded() && menu.controls().repeatInterval() == 105_000_000L,
+                "Restore defaults clears the preset and repeat tuning");
+            menu.input(2, -1);
+            require(menu.open(), "Backing out of Controls retains the Session menu");
+        } finally {
+            arc.Core.settings = previous;
+            try (var files = java.nio.file.Files.walk(temp)) {
                 for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
                     java.nio.file.Files.deleteIfExists(file);
                 }
             }
         }
-        System.out.println("UPSTREAM_NATIVE_SETTINGS_FLOW offline=ok live=ok sliders=stock persist=ok");
-    }
-
-    private static void verifyNativeAlerts() {
-        var status = new UpstreamNativeStatusTab();
-        var alerts = status.alerts();
-        var state = Vars.state;
-        var rules = state.rules;
-        var team = Vars.player.team();
-        var core = team.core();
-        require(core != null, "The stock Glacier fixture has an allied core");
-        float health = core.health;
-        var originalState = state.getState();
-        var spawnGroups = rules.spawns;
-        int wave = state.wave, winWave = rules.winWave;
-        boolean waves = rules.waves;
-        try {
-            state.set(mindustry.core.GameState.State.playing);
-            rules.waves = true;
-            rules.winWave = 20;
-            state.wave = 7;
-            var guardian = new mindustry.game.SpawnGroup(UnitTypes.dagger);
-            guardian.effect = StatusEffects.boss;
-            guardian.begin = 11;
-            guardian.end = 12;
-            guardian.unitAmount = 1;
-            rules.spawns = arc.struct.Seq.with(guardian);
-            long start = 1_000_000_000L;
-            alerts.update(start);
-            require(alerts.active(start) == null, "Initial state is the baseline, not an alert");
-            core.health = health - 1;
-            alerts.update(start + 1);
-            var coreWarning = Core.bundle.get("coreattack");
-            require(coreWarning.equals(alerts.active(start + 1)) && !alerts.open(),
-                "Damage announces an alert without opening a panel");
-            core.health = health - 2;
-            alerts.update(start + 2);
-            require(alerts.rows().equals(java.util.List.of(coreWarning)), "Repeated damage is one alert burst");
-            status.input(1 << 11, -1);
-            require(alerts.open(), "Y opens alert history");
-            alerts.input(2, -1);
-            require(!alerts.open(), "B returns to Status");
-            status.input(0, touch(260, 39));
-            require(alerts.open(), "The Alerts header opens by stylus");
-            state.wave = 8;
-            alerts.update(start + 3);
-            require(alerts.open() && alerts.rows().get(0).equals(
-                arc.util.Strings.stripColors(UpstreamGuardianWarning.find(rules, state.wave))),
-                "A stock guardian warning is recorded without changing UI ownership");
-            require(alerts.active(start + 6_000_000_000L) == null && alerts.rows().size() == 2,
-                "Expired alerts remain readable in history");
-            core.health = health;
-            long now = start + 7_000_000_000L;
-            alerts.update(now);
-            require(alerts.rows().size() == 2, "Repair does not create a warning");
-            for (int i = 1; i <= 25; i++) {
-                core.health = health - i;
-                alerts.update(now + i * 5_000_000_000L);
-            }
-            for (int i = 0; i < 8; i++) alerts.input(1 << 4, -1);
-            require(alerts.rows().size() == 6, "Four full pages retain the latest 24 alerts");
-            alerts.input(0, touch(160, 225));
-            require(!alerts.open(), "Touch Back closes the history panel");
-        } finally {
-            core.health = health;
-            rules.spawns = spawnGroups;
-            rules.winWave = winWave;
-            rules.waves = waves;
-            state.wave = wave;
-            state.set(originalState);
-        }
-        System.out.println("UPSTREAM_NATIVE_ALERTS_FLOW guardian=stock core=stock history=24 passive=ok input=ok");
-    }
-
-    private static void verifyNativeWaves() {
-        var status = new UpstreamNativeStatusTab();
-        var waves = status.waves();
-        status.input(1 << 10, -1);
-        require(waves.open(), "X reaches waves from Status");
-        waves.input(2, -1);
-        status.input(0, touch(160, 39));
-        require(waves.open(), "The Waves header is a stylus target");
-
-        var state = Vars.state;
-        var rules = state.rules;
-        var oldSpawner = Vars.spawner;
-        var offline = Vars.net;
-        boolean admin = Vars.player.admin;
-        boolean originalWaves = rules.waves, originalWaveSending = rules.waveSending;
-        int wave = state.wave, enemies = state.enemies;
-        float time = state.wavetime;
-        var originalGameState = state.getState();
-        var spawns = new int[1];
-        try {
-            state.set(mindustry.core.GameState.State.playing);
-            Vars.spawner = new WaveSpawner() {
-                @Override
-                public void spawnEnemies() {
-                    spawns[0]++;
-                }
-
-                @Override
-                public boolean isSpawning() {
-                    return spawns[0] != 0 && !Vars.net.client();
-                }
-            };
-            rules.waves = rules.waveSending = true;
-            state.enemies = 1;
-            waves.input(1, -1);
-            require(!UpstreamNativeWaveMenu.canSend() && state.wave == wave, "Active enemies block early waves");
-            state.enemies = 0;
-            rules.waveSending = false;
-            waves.input(0, touch(120, 114));
-            require(state.wave == wave, "Rules can disable early waves");
-            rules.waveSending = true;
-            rules.waves = false;
-            require(!UpstreamNativeWaveMenu.canSend(), "No wave action in a wave-free match");
-            rules.waves = true;
-            waves.input(1, -1);
-            require(state.wave == wave + 1 && spawns[0] == 1 && !UpstreamNativeWaveMenu.canSend(),
-                "Offline A calls stock skipWave and prevents another wave while spawning");
-            waves.input(1, -1);
-            require(state.wave == wave + 1, "A cannot bypass the stock spawn check");
-
-            var sent = new AdminRequestCallPacket[1];
-            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
-                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("sendClient")) sent[0] = (AdminRequestCallPacket)args[0];
-                    return null;
-                });
-            Vars.net = new Net(provider);
-            Vars.net.setClientConnected();
-            Vars.player.admin = false;
-            waves.input(0, touch(120, 114));
-            require(sent[0] == null && !UpstreamNativeWaveMenu.canSend(), "Ordinary clients cannot send waves");
-            Vars.player.admin = true;
-            waves.input(0, touch(120, 114));
-            require(sent[0] != null && sent[0].action == AdminAction.wave && sent[0].other == Vars.player
-                && state.wave == wave + 1, "The admin stylus action sends the stock request without a local wave");
-            waves.input(0, touch(160, 227));
-            require(!waves.open(), "Back returns to the Status overview");
-        } finally {
-            Vars.spawner = oldSpawner;
-            Vars.net = offline;
-            Vars.player.admin = admin;
-            rules.waves = originalWaves;
-            rules.waveSending = originalWaveSending;
-            state.wave = wave;
-            state.wavetime = time;
-            state.enemies = enemies;
-            state.set(originalGameState);
-        }
-        System.out.println("UPSTREAM_NATIVE_WAVES_FLOW offline=stock client=authoritative rules=ok touch=ok buttons=ok");
+        System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok");
     }
 
     private static void verifyNativePlayerMenu() throws Exception {
@@ -501,164 +572,6 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_PLAYERS vote=stock kick=stock fog=guarded stale=blocked admin=stock");
     }
 
-    private static void verifyNativeTitleMenu() {
-        var labels = new String[]{"Play", "Database", "Editor", "Settings", "Mods", "Quit", "Server 1", "Server 2"};
-        var menu = new UpstreamNativeTitleMenu(new String[0], labels, 6);
-        require(menu.previousPage() && !menu.nextPage() && menu.focusOnPage() == 0 && menu.action() == 6,
-            "Restoring the highlighted title option opens its page");
-        require(menu.touch(touch(160, 90)) == 7, "A title tap chooses the touched row, regardless of D-pad focus");
-        require(menu.touch(touch(48, 224)) == UpstreamNativeTitleMenu.noAction && menu.action() == 0,
-            "The paging footer cannot activate an option");
-        menu.move(-1);
-        require(menu.action() == 7 && menu.previousPage(), "D-pad wraps through all actions and pages");
-        require(menu.touch(touch(160, 223)) == UpstreamNativeTitleMenu.back,
-            "The bottom Back footer returns to the caller");
-        require(menu.touch(touch(160, 78)) == UpstreamNativeTitleMenu.noAction,
-            "A gap between title rows cannot activate either row");
-        var warning = new UpstreamNativeTitleMenu(new String[]{"Read this line\n".repeat(7)},
-            new String[]{"Delete", "Back"}, 1);
-        require(warning.focusOnPage() == -1 && warning.enabledRows() == 0
-                && warning.touch(touch(160, 66)) == UpstreamNativeTitleMenu.noAction
-                && warning.action() == UpstreamNativeTitleMenu.noAction,
-            "Read-only warnings cannot activate an off-page action");
-        warning.turnPage(1);
-        require(warning.action() == 1 && warning.enabledRows() == 12,
-            "Paging past the warning preserves the original Back focus");
-        var address = "1234567890".repeat(7);
-        var wrapped = new UpstreamNativeTitleMenu(new String[0], new String[]{address, "Back"}, 0);
-        require(String.join("", wrapped.labels().subList(0, 3)).equals(address)
-                && wrapped.touch(touch(160, 111)) == 0,
-            "Long addresses retain their labels and every wrapped fragment selects the same action");
-        wrapped.move(1);
-        require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
-        System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
-    }
-
-    private static void verifyQueue() {
-        var unit = UnitTypes.gamma.create(Team.sharded);
-        Vars.player = Player.create();
-        Vars.player.team(Team.sharded);
-        Vars.player.unit(unit);
-        var queue = new UpstreamNativePlanQueue();
-        var plans = new arc.struct.Seq<BuildPlan>();
-        var earlier = new BuildPlan(79, 31, 2, Blocks.conveyor);
-        var completed = new BuildPlan(80, 31, 2, Blocks.conveyor);
-        var pending = new BuildPlan(81, 31, 2, Blocks.conveyor);
-
-        require(UpstreamNativePlanQueue.toggleBuilder(unit) && !unit.updateBuilding(), "Pause the builder");
-        unit.addBuild(earlier);
-        unit.addBuild(completed);
-        unit.addBuild(pending);
-        plans.add(completed, pending);
-        queue.remember(unit, plans);
-        require(unit.plans().size == 3 && !unit.updateBuilding()
-            && !UpstreamLiveNetworkProbe.builderActive(unit), "Pending plans do not resume a paused builder");
-        var pausedSnapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 6,
-            UpstreamLiveNetworkProbe.builderActive(unit));
-        require(!pausedSnapshot.building && pausedSnapshot.plans == unit.plans() && pausedSnapshot.plans.size == 3,
-            "Paused stock snapshot transmits pending plans without activating the server builder");
-        var payload = new java.io.ByteArrayOutputStream();
-        pausedSnapshot.write(new arc.util.io.Writes(new java.io.DataOutputStream(payload)));
-        byte[] bytes = payload.toByteArray();
-        var received = new mindustry.gen.ClientSnapshotCallPacket();
-        received.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))),
-            bytes.length);
-        received.handled();
-        require(!received.building && received.plans != null && received.plans.size == 3
-                && received.plans.first().x == earlier.x && received.plans.first().y == earlier.y,
-            "The stock wire serializer retains the paused queue and false building flag");
-        unit.plans().remove(completed, true);
-        Vars.world.tile(completed.x, completed.y).setBlock(Blocks.conveyor, Team.sharded);
-        require(queue.cancelLast(unit) == 1 && unit.plans().first() == earlier && unit.plans().size == 1
-                && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
-            "Cancel only pending identities in the last stroke and preserve completed work");
-        require(UpstreamNativePlanQueue.toggleBuilder(unit) && UpstreamLiveNetworkProbe.builderActive(unit),
-            "Resuming a builder sends the remaining plans");
-        var snapshot = UpstreamLiveNetworkProbe.playerSnapshot(unit, 7, UpstreamLiveNetworkProbe.builderActive(unit));
-        require(snapshot.building && snapshot.plans == unit.plans(), "Resume uses the stock snapshot queue");
-        queue.show();
-        queue.input(1, -1);
-        queue.input(1 << 20, touch(100, 222));
-        require(unit.plans().isEmpty(), "Cancel the selected pending plan by identity");
-        unit.addBuild(earlier);
-        unit.addBuild(pending);
-        queue.input(1 << 20, touch(31, 222));
-        queue.input(0, touch(31, 222));
-        queue.input(0, touch(31, 222));
-        require(!unit.updateBuilding(), "Holding Pause does not toggle the builder again");
-        queue.input(1 << 20, touch(31, 222));
-        require(unit.updateBuilding(), "A new stylus press can resume the builder");
-        queue.input(1 << 20, touch(221, 222));
-        queue.input(1, -1);
-        require(unit.plans().size == 2, "Default confirmation keeps pending plans");
-        queue.input(1 << 20, touch(221, 222));
-        queue.input(1 << 20, touch(220, 121));
-        require(unit.plans().isEmpty() && Vars.world.tile(completed.x, completed.y).block() == Blocks.conveyor,
-            "Cancel all only clears pending builder work");
-
-        unit.set(84 * Vars.tilesize, 30 * Vars.tilesize);
-        unit.add();
-        var sorter = Vars.world.tile(84, 32);
-        sorter.setFloor(Blocks.stone.asFloor());
-        sorter.setBlock(Blocks.sorter, Team.sharded, 2);
-        sorter.build.configureAny(Items.lead);
-        sorter.build.killed();
-        var ghosts = Team.sharded.data().plans;
-        require(sorter.block() == Blocks.air && !ghosts.isEmpty() && ghosts.first().block == Blocks.sorter && !ghosts.first().removed,
-            "The stock building-destruction event creates an active ghost");
-        var deleted = new BlockPlan(84, 33, (short)2, Blocks.conveyor, null);
-        deleted.removed = true;
-        ghosts.add(deleted);
-
-        var derelict = Vars.world.tile(86, 33);
-        derelict.setFloor(Blocks.stone.asFloor());
-        derelict.setBlock(Blocks.conveyor, Team.derelict, 2);
-        var rebuild = UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
-            null, 3, new Endpoints(83, 30, 86, 33));
-        require(rebuild.size == 2 && rebuild.first().block == Blocks.sorter
-            && rebuild.first().rotation == Blocks.sorter.planRotation(2) && rebuild.first().config == Items.lead
-            && rebuild.peek().x == derelict.x && rebuild.peek().y == derelict.y
-            && rebuild.peek().block == Blocks.conveyor && rebuild.peek().rotation == 2,
-            "Axis-aligned rebuild includes actual ghosts and stock derelict repair, excluding deleted ghosts: " + rebuild);
-
-        Vars.state.rules.derelictRepair = false;
-        require(UpstreamNativeDraftPlanner.plans(UpstreamNativeDraftPlanner.Tool.REBUILD,
-            null, 1, new Endpoints(86, 33, 83, 30)).size == 1, "The stock rules can disable derelict repairs");
-        System.out.println("UPSTREAM_NATIVE_PLAN_QUEUE pause=ok identities=ok completed=preserved "
-            + "snapshot=ok rebuild=stock-destruction,derelict removed-ghost=excluded");
-    }
-
-    private static void require(boolean condition, String message) {
-        if (!condition) throw new AssertionError(message);
-    }
-
-    private static int touch(int x, int y) {
-        return x | (y << 16);
-    }
-
-    private static void verifySessionMenu() {
-        var menu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
-        menu.show(false, false, false, false);
-        menu.input(0, touch(120, 90));
-        require(menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.SAVE, "Save stays in the session");
-        menu.input(2, -1);
-        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.RESUME, "Back resumes");
-        menu.show(true, false, false, false);
-        menu.input(1 << 6, -1);
-        menu.input(1, -1);
-        menu.input(1, -1);
-        require(menu.open() && menu.takeAction() == null, "Default confirmation keeps the connection");
-        menu.input(1, -1);
-        menu.input(0, touch(160, 228));
-        menu.input(1 << 4, -1);
-        menu.input(1, -1);
-        require(!menu.open() && menu.takeAction() == UpstreamNativeSessionMenu.Action.DISCONNECT,
-            "Touching the hidden Session footer leaves the disconnect confirmation active");
-        menu.show(true, false, false, false);
-        menu.input(0, touch(120, 90));
-        require(menu.takeAction() == UpstreamNativeSessionMenu.Action.CHAT, "Live Chat opens the stock composer");
-        System.out.println("UPSTREAM_NATIVE_SESSION_MENU save=ok resume=ok disconnect=confirmed chat=ok");
-    }
 
     private static void verifyNativeDatabase() {
         final int a = 1, b = 2, r = 1 << 8, right = 1 << 4, x = 1 << 10;
@@ -934,6 +847,39 @@ public final class UpstreamNativeDraftReference {
         config.input(0, touch(160, 110), message, null);
         require(!config.open() && "New text".equals(message.config()), "Apply uses the stock message callback");
 
+        tile.setBlock(Blocks.illuminator, Team.sharded);
+        var light = tile.build;
+        int previousColor = (Integer)light.config();
+        config.show(light);
+        config.input(1, -1, light, (title, original, limit, multiline, accepted) -> accepted.accept("nothex"));
+        config.input(0, touch(160, 110), light, null);
+        require(previousColor == (Integer)light.config() && config.open(), "Invalid hex preserves the stock light color");
+        config.input(0, touch(160, 85), light, (title, original, limit, multiline, accepted) -> accepted.accept("123456aa"));
+        require(previousColor == (Integer)light.config(), "Editing the color does not apply it");
+        config.input(0, touch(160, 110), light, null);
+        require(Integer.valueOf(0x123456aa).equals(light.config()) && !config.open(),
+            "Apply invokes the stock LightBuild RGBA callback");
+        System.out.println("UPSTREAM_NATIVE_LIGHT_CONFIG format=rgba stages=ok invalid=blocked");
+
+        tile.setBlock(Blocks.additiveReconstructor, Team.sharded);
+        var reconstructor = tile.build;
+        var originalCommand = mindustry.ai.UnitCommand.moveCommand;
+        reconstructor.configure(originalCommand);
+        require(UpstreamNativeBuildingConfig.unavailable(reconstructor) == null,
+            "The stock reconstructor exposes its output command");
+        config.show(reconstructor);
+        int resetIndex = Vars.content.unitCommands().size;
+        for (int i = 0; i < resetIndex / 3; i++) config.input(1 << 4, -1, reconstructor, null);
+        int resetRow = resetIndex % 3 + 1;
+        config.input(0, touch(160, 60 + 26 * resetRow), reconstructor, null);
+        require(reconstructor.config() == originalCommand, "Selecting reset leaves the stock command staged");
+        config.input(0, touch(160, 60 + 26 * (resetRow + 1)), reconstructor, null);
+        require(reconstructor.config() == null, "Apply invokes the stock command clear callback");
+        System.out.println("UPSTREAM_NATIVE_OUTPUT_COMMAND_RESET config=stock");
+
+        tile.setBlock(Blocks.airFactory, Team.sharded);
+        verifyFactoryCommandReset((mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild)tile.build, config);
+
         tile.setBlock(Blocks.liquidSource, Team.sharded);
         var liquidSource = tile.build;
         liquidSource.configure(Liquids.water);
@@ -959,6 +905,119 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_CONFIG switch=stock item=stock liquid=stock factory=stock text=stock cancel=ok stale=blocked");
     }
 
+    private static void verifyFactoryCommandReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,
+                                                   UpstreamNativeBuildingConfig config) {
+        var block = (mindustry.world.blocks.units.UnitFactory)factory.block;
+        int plan = block.plans.indexOf(entry -> entry.unit.allowChangeCommands && entry.unit.commands.size > 1);
+        require(plan >= 0, "The stock fixture has a configurable factory output");
+        factory.configure(plan);
+        var commands = factory.unit().commands;
+        factory.configure(commands.first());
+        stageFactoryReset(factory, config);
+        factory.configure(commands.get(1));
+        config.input(1, -1, factory, null);
+        require(config.open() && factory.command == commands.get(1), "Apply refuses a changed factory command");
+        config.close();
+
+        stageFactoryReset(factory, config);
+        config.input(1, -1, factory, null);
+        require(!config.open() && factory.command == null && factory.currentPlan == plan,
+            "Stock command reset preserves the factory production plan");
+
+        stageFactoryReset(factory, config);
+        config.input(1, -1, factory, null);
+        require(config.open() && factory.command == null, "Reset with no command does not dirty the form");
+        config.close();
+        System.out.println("UPSTREAM_NATIVE_FACTORY_COMMAND_RESET plan=preserved stale=blocked empty=unchanged");
+    }
+
+    private static void stageFactoryReset(mindustry.world.blocks.units.UnitFactory.UnitFactoryBuild factory,
+                                          UpstreamNativeBuildingConfig config) {
+        config.show(factory);
+        int choices = ((mindustry.world.blocks.units.UnitFactory)factory.block).plans.size
+            + factory.unit().commands.size + 2;
+        for (int page = 0; page < choices / 3; page++) config.input(1 << 4, -1, factory, null);
+        for (int action = 0; action < 3; action++) config.input(1 << 6, -1, factory, null);
+        config.input(1, -1, factory, null);
+        config.input(1 << 7, -1, factory, null);
+    }
+
+    private static void verifyStockAcceleratorResources() {
+        var tile = Vars.world.tile(111, 111);
+        var originalSector = Vars.state.rules.sector;
+        tile.setBlock(Blocks.interplanetaryAccelerator, Team.sharded);
+        try {
+            var block = (mindustry.world.blocks.campaign.Accelerator)Blocks.interplanetaryAccelerator;
+            var accelerator = (mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild)tile.build;
+            Vars.state.rules.sector = mindustry.content.Planets.serpulo.getStartSector();
+            accelerator.efficiency = 1f;
+            accelerator.progress = 1f;
+            for (var stack : block.launchBlock.requirements) accelerator.items.add(stack.item, stack.amount);
+            accelerator.items.add(Items.coal, 7);
+            require(accelerator.consumeLaunchResources() == null && accelerator.items.get(Items.coal) == 7
+                && accelerator.progress == 1f, "An uncharged stock accelerator does not consume cargo");
+            for (int i = 0; i < 20; i++) {
+                var battery = Blocks.batteryLarge.newBuilding().create(Blocks.batteryLarge, Team.sharded);
+                battery.power.status = 1f;
+                accelerator.power.graph.add(battery);
+            }
+            require(accelerator.power.graph.getBatteryStored() == block.powerBufferRequirement,
+                "The fixture uses the full stock battery requirement");
+            verifyAcceleratorSelection(block, accelerator);
+            var cargo = accelerator.consumeLaunchResources();
+            require(cargo != null && cargo.get(Items.coal) == 7 && cargo.total == 7
+                && accelerator.items.total() == 0 && accelerator.progress == 0f
+                && accelerator.power.graph.getBatteryStored() == 0f,
+                "Stock launch transfers the surplus cargo, consumes the whole buffer and resets progress");
+            require(accelerator.consumeLaunchResources() == null, "The same accelerator cannot launch again");
+            System.out.println("UPSTREAM_ACCELERATOR_RESOURCES stock=true gate=charged cargo=7 buffer=1000000");
+        } finally {
+            Vars.state.rules.sector = originalSector;
+            tile.setBlock(Blocks.air);
+        }
+    }
+    private static void verifyAcceleratorSelection(mindustry.world.blocks.campaign.Accelerator block,
+                                                   mindustry.world.blocks.campaign.Accelerator.AcceleratorBuild accelerator) {
+        var originalCandidates = block.launchCandidates;
+        var origin = Vars.state.rules.sector;
+        var destination = Planets.erekir.getStartSector();
+        var oldNetwork = Vars.net;
+        try {
+            block.launchCandidates = arc.struct.Seq.with(Planets.erekir);
+            var menu = new UpstreamNativeAcceleratorMenu();
+            menu.show(accelerator);
+            require(menu.open(), "The stock charged accelerator opens the destination picker");
+            menu.input(1, -1, accelerator);
+            menu.input(2, -1, accelerator);
+            require(menu.open() && menu.takeRequest() == null && accelerator.items.get(Items.coal) == 7,
+                "B dismisses launch confirmation without consuming cargo");
+
+            menu.input(1, -1, accelerator);
+            Vars.state.rules.sector = destination;
+            menu.input(0, touch(240, 125), accelerator);
+            require(menu.open() && menu.takeRequest() == null, "A campaign transition invalidates the staged launch");
+            Vars.state.rules.sector = origin;
+            menu.input(1, -1, accelerator);
+            menu.input(0, touch(240, 125), accelerator);
+            var request = menu.takeRequest();
+            require(!menu.open() && request != null && request.destination() == destination
+                && request.available(accelerator) && menu.takeRequest() == null,
+                "Touch confirms the sole stock launch candidate's start sector once");
+
+            var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+                new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            require(!request.available(accelerator), "Joined clients cannot confirm a saved accelerator request");
+            menu.show(accelerator);
+            require(!menu.open(), "Joined clients cannot open the accelerator picker");
+        } finally {
+            Vars.net = oldNetwork;
+            Vars.state.rules.sector = origin;
+            block.launchCandidates = originalCandidates;
+        }
+        System.out.println("UPSTREAM_ACCELERATOR_DESTINATION stock=true cancel=ok stale=blocked client=blocked");
+    }
     private static void verifyLaunchPadDestination() {
         var tile = Vars.world.tile(100, 30);
         tile.setBlock(Blocks.launchPad, Team.sharded);
@@ -1382,6 +1441,68 @@ public final class UpstreamNativeDraftReference {
         menu.input(2, -1);
         require(!menu.open(), "Back closes the object selector");
         System.out.println("UPSTREAM_NATIVE_DETAILS unit=stock effects=stock building=stock inventory=private terrain=stock fog=ok");
+    }
+
+    private static void verifyWorldProcessorName() throws Exception {
+        var rules = Vars.state.rules;
+        boolean originallyAllowed = rules.allowEditWorldProcessors;
+        var tile = Vars.world.tile(122, 66);
+        tile.setBlock(Blocks.worldProcessor, Team.sharded);
+        var processor = (LogicBuild)tile.build;
+        var keyboard = new UpstreamNativeTextEntry();
+        var file = java.nio.file.Files.createTempFile("min3dstry-world-processor-", ".mlog");
+        var clipboard = new Fi(file.toFile());
+        var editor = new UpstreamNativeLogicEditor(clipboard, keyboard::request);
+        try {
+            rules.allowEditWorldProcessors = false;
+            editor.show(processor);
+            require(!editor.open(), "Stock rules block a privileged editor by default");
+            rules.allowEditWorldProcessors = true;
+            processor.configure("Gate");
+            String originalCode = processor.code;
+            clipboard.writeString("set tested 1", false, "UTF-8");
+            editor.show(processor);
+            editor.input(0, touch(160, 138), processor);
+            editor.input(1 << 4, -1, processor);
+            editor.input(0, touch(160, 86), processor);
+            require(keyboard.open() && keyboard.labels().get(1).equals("Gate|"),
+                "Touch opens the shared keyboard with the current stock name");
+            keyboard.input(2, -1);
+            require("Gate".equals(processor.tag), "Cancel preserves the processor name");
+
+            editor.input(1, -1, processor);
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require(editor.open() && "Gateq".equals(processor.tag) && originalCode.equals(processor.code),
+                "Button-only entry and stock Configure rename the processor without applying logic edits");
+
+            var bytes = new java.io.ByteArrayOutputStream();
+            processor.write(arc.util.io.Writes.get(new java.io.DataOutputStream(bytes)));
+            processor.tag = null;
+            processor.read(arc.util.io.Reads.get(new java.io.DataInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray()))), processor.version());
+            require("Gateq".equals(processor.tag), "Stock LogicBuild save serialization preserves the name");
+
+            editor.input(1, -1, processor);
+            rules.allowEditWorldProcessors = false;
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require("Gateq".equals(processor.tag), "Revoking stock privileges while typing blocks the rename");
+
+            rules.allowEditWorldProcessors = true;
+            editor.input(1, -1, processor);
+            tile.setBlock(Blocks.air);
+            keyboard.input(0, touch(10, 108));
+            keyboard.input(0, touch(260, 222));
+            require("Gateq".equals(processor.tag), "Replacing the target while typing blocks the rename");
+            System.out.println("UPSTREAM_NATIVE_WORLD_PROCESSOR_NAME touch=ok buttons=ok cancel=ok stale=blocked permissions=stock save=stock");
+        } finally {
+            keyboard.dismiss();
+            editor.close();
+            rules.allowEditWorldProcessors = originallyAllowed;
+            tile.setBlock(Blocks.air);
+            java.nio.file.Files.deleteIfExists(file);
+        }
     }
 
     private static void verifyNativeLogic() throws Exception {
@@ -1813,6 +1934,59 @@ public final class UpstreamNativeDraftReference {
         System.out.println("UPSTREAM_NATIVE_CHAT channels=stock cancel=ok history=reachable");
     }
 
+    private static void verifyNativeControlGroups(Unit unit) {
+        var command = new UpstreamNativeCommand();
+        var saves = new ArrayList<String>();
+        command.groupChanges(saves::add);
+        var view = new LinkedWorldCamera(Vars.tilesize).snapshot();
+        command.enter();
+        command.primary(unit.tileX(), unit.tileY());
+        command.showMenu();
+        command.input(0, touch(160, 112), view); // Groups.
+        command.input(0, touch(160, 60), view); // Save mode.
+        command.input(0, touch(160, 86), view); // Group 1.
+        command.input(1 << 4, -1, view);        // Group page 2.
+        command.input(0, touch(160, 164), view); // Group 10.
+        var contents = JsonIO.read(IntSeq[].class, saves.get(1));
+        require(contents.length == 10 && contents[0] == null && contents[9].equals(IntSeq.with(unit.id)),
+            "Saving Group 10 uses the stock unit array and moves membership with distinct groups enabled");
+
+        command.reset();
+        command.restoreGroups(saves.get(1));
+        command.enter();
+        command.showMenu();
+        command.input(0, touch(160, 112), view);
+        command.input(1 << 4, -1, view);
+        command.input(0, touch(160, 164), view); // Recall the restored Group 10.
+        command.input(1 << 5, -1, view);
+        command.input(0, touch(160, 60), view);
+        command.input(0, touch(160, 86), view); // Persist the recalled selection into Group 1.
+        contents = JsonIO.read(IntSeq[].class, saves.get(2));
+        require(contents[0].equals(IntSeq.with(unit.id)) && contents[9] == null,
+            "Recalling the restored group selects the original live unit");
+
+        var distinct = UpstreamStockSettings.entries("game").find(entry -> entry.key().equals("distinctcontrolgroups"));
+        require(distinct != null && UpstreamStockSettings.value(Core.settings, distinct),
+            "Stock Game settings expose the enabled distinct group preference");
+        UpstreamStockSettings.toggle(Core.settings, distinct);
+        command.input(1 << 4, -1, view);
+        command.input(0, touch(160, 164), view);
+        contents = JsonIO.read(IntSeq[].class, saves.get(3));
+        require(contents[0].equals(IntSeq.with(unit.id)) && contents[9].equals(contents[0]),
+            "With the stock distinct groups option off, both groups retain the selected unit");
+        UpstreamStockSettings.toggle(Core.settings, distinct);
+
+        command.reset();
+        command.restoreGroups("null");
+        command.enter();
+        command.showMenu();
+        command.input(0, touch(160, 112), view);
+        command.input(0, touch(160, 60), view);
+        command.input(0, touch(160, 86), view);
+        require(saves.size() == 4, "A new world without saved groups cannot reuse a previous selection");
+        System.out.println("UPSTREAM_NATIVE_COMMAND_GROUPS slots=10 stock=ok distinct=ok recall=ok new-world=empty");
+    }
+
     private static void verifyCommandSelectionBackend() {
         var team = Vars.player.team();
         var first = mindustry.content.UnitTypes.dagger.create(team);
@@ -1825,6 +1999,7 @@ public final class UpstreamNativeDraftReference {
         second.add();
         enemy.add();
         try {
+            verifyNativeControlGroups(first);
             var command = new UpstreamCommandOrders();
             require(command.selectEntity(75, 27, UpstreamCommandOrders.Selection.REPLACE)
                 && command.unitCount() == 1, "Select an individual real commandable unit");

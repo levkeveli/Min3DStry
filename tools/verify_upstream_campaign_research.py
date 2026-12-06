@@ -72,7 +72,8 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
 
     config_snapshot = config.read_bytes() if config.is_file() else None
     saves.mkdir(parents=True)
-    sp.stage_direct_startup(sd)
+    # The legacy fixture uses UpstreamPauseMenu, whose Research action still opens the legacy tree.
+    sp.stage_direct_startup(sd, legacy_controls=not native_session)
     if native_session:
         (root / "native-view.txt").touch()
     try:
@@ -132,9 +133,12 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             shutil.copyfile(settings, result_settings)
             return result, result_settings
         finally:
-            rpc.close()
-            sp._stop_proc(proc, azahar)
-            (output / f"{prefix}.log").write_bytes(log.read_bytes())
+            try:
+                rpc.close()
+            finally:
+                sp._stop_proc(proc, azahar)
+                if log.is_file():
+                    (output / f"{prefix}.log").write_bytes(log.read_bytes())
     finally:
         if config_snapshot is None:
             config.unlink(missing_ok=True)

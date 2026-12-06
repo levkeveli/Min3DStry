@@ -360,6 +360,7 @@
         "docs/gameplay/offline-singleplayer.md",
         "research/upstream-runtime/src/content/java/UpstreamStatusRows.java",
         "research/upstream-runtime/src/status-hud/java/UpstreamStatusRowsProbe.java",
+        "docs/ui/native-control-settings.md",
         "docs/hardware/evidence/new3ds-xl-a328c70.md"
       ]
     },
@@ -454,6 +455,7 @@
         "research/upstream-runtime/README.md",
         "research/upstream-runtime/src/campaign-saves-load/java/UpstreamCampaignSavesLoadProbe.java",
         "tools/verify_upstream_campaign_research.py",
+        "docs/ui/native-session-research-evidence.md",
         "tools/campaign_research_fixture.py",
         "tools/verify_upstream_campaign_globe.py",
         "research/upstream-runtime/src/singleplayer/verification/UpstreamCampaignResearchTreeReference.java",

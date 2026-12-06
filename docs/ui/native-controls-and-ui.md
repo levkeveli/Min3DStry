@@ -147,7 +147,7 @@ At every zoom, D-pad still advances one tile. At 0.25x, a minimum-visible cursor
 
 ## 8. The three primary screens
 
-STATUS: show actual wave/timer, current mission and progress, core resource totals, player HP, carried resource stack, payload state and alerts. Resources shows all stocked items at once. Keep payload separate from resource cargo. Open wave details with X or the Waves header control. The lower-screen panel shows the stock wave status and exposes Send next wave only when the original HUD permits it. An eligible network client sends the original admin request to the stock server. Links reach map, research, campaign, database/content information and team/player information. Allied core damage and guardian warnings use the stock notification sound and an amber cue on the bottom display. World also shows the message below the tabs. The cue has no touch action and leaves the active tool in control. Open Alerts from the STATUS overview with Y or the header control to read the latest 24 notices for the current world and team.
+STATUS: show actual wave/timer, current mission and progress, core resource totals, player HP, carried resource stack, payload state and alerts. Resources shows all stocked items at once. Keep payload separate from resource cargo. Wave details expose Send next wave only when permitted. Links reach map, research, campaign, database/content information and team/player information. Urgent events use bottom alerts plus audio without changing tabs, stealing focus or destroying a gesture. Keep an alert history.
 
 WORLD: show the world with a subtle grid, shared tile cursor, tool label, relevant costs/validity, zoom controls, Follow and contextual actions. Initial tool is Inspect. Y opens a focusable two-column palette: Inspect, Place last, Remove, Copy area, Command, Pilot, Camera, Plan queue. Additional placement/selection options use reachable pages. Place footer is five equal 64 x 24 cells: Rotate left, Rotate right, Tools, Place, Back. Other tools use clearly labelled equivalent footers. Active tool meaning must always be visible.
 
@@ -191,6 +191,20 @@ TEXT: provide a shared bottom-screen keyboard for chat, search, names/tags, serv
 
 FILES: provide a focusable SD-card file picker with directory navigation, names, extensions, paging, overwrite confirmation and useful errors. Preserve the existing port's file compatibility and save semantics.
 
+The Logic editor offers **Edit world processor name** on its second page for
+privileged processors that the current stock rules allow you to edit. Open the
+row by touch or D-pad and A. Done submits the name through the stock Configure
+callback and preserves any staged program edits. B cancels the name edit.
+
+The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47539275404)
+used runtime revision `f625b24c4276ed1e2b92b8b2a4c229d48f11840b` and ROM
+SHA-256 `d653bc458c879062c8d47edab673479ecb28997b71ebe014f9493f4ce47425bf`.
+The unmodified v160.8 Java server read back `Gateq` and an unchanged
+program after one configuration packet. Canceling the first edit left it
+local. The processor's existing name appeared in the shared bottom keyboard.
+
+![Stock world processor name on the bottom-screen keyboard](evidence/native-world-processor-name/name-keyboard.png)
+
 ## 12. Map, campaign, session and editor
 
 In the native title menus, tap a visible row or choose it with the D-pad
@@ -213,10 +227,21 @@ CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector inform
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 Session Load Game lists valid regular saves newest first on the bottom screen and includes the current quick save. In a campaign it offers the current sector save. A or a row tap selects a save, then Confirm loads it with the stock loader. Back cancels and preserves the active world. Run the campaign research replay with --native-session --reload-sector to exercise cancellation and confirmed reload in the same test.
 Session confirmations accept input from the visible Back and Confirm buttons and the controller. Touches elsewhere in the confirmation leave it open.
-Session Settings opens the stock Game, Graphics and Sound preferences on the bottom screen while keeping the active world above. Use A or a tap to toggle a checkbox or open a slider. Adjust by one step with Left/Right or by ten with L/R. The stylus can set a value on the bar. B or Back returns one level and settings save on leaving the category. Pass `--verify-settings` to the Session Database replay to exercise an in-game volume change after the database workflow. Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
 EDITOR, if included: retain every supported tool and operation: pencil, line, eraser, fill, spray, picker, alternate tool modes, brush size, team, block/floor/overlay palette, rotation, grid/layers, real editor Undo/Redo, map metadata/rules/waves/objectives, supported resizing/generation, save/import/export and playtest. Reuse tile cursor, pan, zoom, focusable forms and keyboard. Treat it as its own editing context with unsaved-change handling, not an escape route into gameplay. Its preview is world content; its UI stays below.
+
+Open the editor tool selector with **Tools** or ZL. Choose a stock tool and its
+alternate mode using touch or the D-pad and A. The active tool, mode and block
+are named above the canvas. Draw with the stylus or apply the tool at the shared
+cursor with A or **Apply tool**. Pencil, Eraser and Spray interpolate between
+stylus samples and group each stroke into one undo step. Line previews its
+stock path while dragging, then applies on lift. For a controller line, press
+A to anchor, move the cursor, and press A again to apply. B cancels an anchored
+line. Within the tool selector, R or **Next** opens the paint options for
+the stock team and rotation. On the canvas, L/R select a block, X/Y undo and
+redo, and B otherwise uses the normal
+Eraser. Picker selects the stock block, floor or overlay under the cursor.
 
 ## 13. Input ownership, accessibility and state safety
 
@@ -224,9 +249,31 @@ Use one authoritative input/state model with main tab, active tool, modal stack,
 
 Touch and buttons manipulate the same world cursor and selection. Do not maintain two competing targets. A held A that selected a recipe cannot place it in the new context. Changed meanings require release/neutral, including R fire -> rotate and C-stick aim -> pan. Preserve Circle Pad movement across main tabs where its meaning is unchanged; require fresh gameplay input after exiting a modal. Suspend/focus-loss paths clear held actions and pending map/chord gestures safely.
 
+After the New 3DS HOME menu or lid sleep, the shared input sampler discards
+the first frame and waits for held buttons, stylus contact and deflected
+sticks to return to neutral. World drops touch capture and cancels any
+pending SELECT gesture. Staged construction remains available for explicit
+confirmation. The editor clears the pending SELECT gesture, retains edits
+already applied, and discards an interrupted stylus line preview. On
+physical New 3DS, hold SELECT when suspending and release
+it after resuming. The map should stay closed until the next fresh press
+and release. Repeat while aiming or dragging and check that resumed input
+cannot fire or extend the previous gesture.
+
+The [ARM11 smoke build](https://github.com/levkeveli/Min3DStry/actions/runs/47558182252)
+passed with the focus reset at revision `b3b85bd0`. The host fixture
+exercised canceling a pending SELECT gesture and accepting a fresh press
+after focus loss. The host suite also compiles the shared ARM11 sampler with
+mocked APT and HID to verify suppressed held keys, stale releases, a fresh
+stylus press, independent stick neutrality and exit. The draft fixture
+checks that an interrupted drag keeps its endpoints through the following
+neutral frame. The physical HOME and lid sleep checks remain pending.
+
 Every essential action has a sequential touch route and a button-only route. Right-handed stylus users can rely on Circle Pad/L plus touch; no essential editing action requires ABXY/R/ZR while dragging. Add a documented left-handed stylus preset, with ABXY digital movement in live interaction and touch actions, restoring ordinary face-button menu roles in modal panels. Explain that this is not analog Circle Pad parity. Keep remapping context-aware with consistent displayed hints, conflict handling and restore defaults. Sensitivity/dead-zone/repeat tuning can use existing settings facilities.
 
 ## 14. Action audit, performance and implementation process
+
+The [native action audit](native-action-audit.md) records the button and touch routes, availability rules, and verification evidence. The [stock configuration inventory](native-stock-configuration-inventory.md) lists the v160.8 block callbacks by route.
 
 Build an action matrix for the exact port revision: action, native dispatch path, button route, touch route, availability/disabled reason and validation status. Enumerate all enabled action families and every block-specific configuration field. A menu entry alone is insufficient if its dialog contains unreachable controls. Existing platform-specific features need their supported native route or an accurate existing availability restriction; do not fabricate backend support.
 

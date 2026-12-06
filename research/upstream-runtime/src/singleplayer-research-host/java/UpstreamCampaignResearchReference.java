@@ -3,6 +3,7 @@ import arc.Events;
 import arc.Settings;
 import arc.files.Fi;
 import arc.util.I18NBundle;
+import java.lang.reflect.Proxy;
 import java.util.Locale;
 import mindustry.Vars;
 import mindustry.content.Blocks;
@@ -12,6 +13,7 @@ import mindustry.content.TechTree.TechNode;
 import mindustry.content.SectorPresets;
 import mindustry.game.EventType.ResearchEvent;
 import mindustry.game.Saves;
+import mindustry.net.Net;
 import mindustry.type.Sector;
 
 /** Exercises stock research requirements against a real loaded campaign world. */
@@ -109,7 +111,7 @@ public final class UpstreamCampaignResearchReference {
         System.out.println("UPSTREAM_NATIVE_LOAD_CAMPAIGN slots=1 confirmed=campaign");
     }
 
-    private static void verifyNativePartialResearch(TechNode conveyor) {
+    private static void verifyNativePartialResearch(TechNode conveyor) throws Exception {
         var sessionMenu = new UpstreamNativeSessionMenu(new UpstreamNativeTextEntry()::request);
         sessionMenu.show(false, true, false, false);
         sessionMenu.input(0, 160 | (191 << 16));
@@ -118,6 +120,18 @@ public final class UpstreamCampaignResearchReference {
         }
         sessionMenu.input(2, -1);
         if (!sessionMenu.open()) throw new AssertionError("Back must restore Session");
+        sessionMenu.input(1 << 4, -1);
+        sessionMenu.input(0, 160 | (112 << 16));
+        var controls = sessionMenu.controls();
+        boolean oldLeftHanded = controls.leftHanded();
+        try {
+            sessionMenu.input(1, -1);
+            if (controls.leftHanded() == oldLeftHanded || sessionMenu.takeAction() != null) {
+                throw new AssertionError("Controls must remain reachable after closing Research");
+            }
+        } finally {
+            if (controls.leftHanded() != oldLeftHanded) controls.activate(0);
+        }
 
         var panel = new UpstreamNativeResearch();
         panel.show(Planets.serpulo.techTree);
@@ -138,7 +152,25 @@ public final class UpstreamCampaignResearchReference {
                 || detail.rows().stream().noneMatch(line -> line.contains("(+3)"))) {
             throw new AssertionError("Native research omitted the actual three available copper");
         }
-        panel.input(1, -1);
+        var offline = Vars.net;
+        var provider = (Net.NetProvider)Proxy.newProxyInstance(Net.NetProvider.class.getClassLoader(),
+            new Class<?>[]{Net.NetProvider.class}, (proxy, method, args) -> null);
+        try {
+            Vars.net = new Net(provider);
+            Vars.net.setClientConnected();
+            panel.input(1, -1);
+            if (panel.page().research() || panel.takeChange() || Core.settings.getInt("req-conveyor-copper") != 0) {
+                throw new AssertionError("A joined client cannot spend the host's campaign inventory");
+            }
+            Vars.net = new Net(provider);
+            Vars.net.host(6567);
+            if (!Vars.net.server() || Vars.net.client() || !panel.page().research()) {
+                throw new AssertionError("A campaign host must retain its stock research authority");
+            }
+            panel.input(1, -1);
+        } finally {
+            Vars.net = offline;
+        }
         if (!panel.takeChange()) throw new AssertionError("Native research did not request a campaign save");
         panel.input(0, 200 | (226 << 16));
         if (panel.takeChange()) throw new AssertionError("Empty material stocks should not report another contribution");

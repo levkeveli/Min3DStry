@@ -52,14 +52,14 @@ final class UpstreamNativeSaveSlots {
     Load input(int pressed, int touch) {
         int x = touch & 0xffff, y = touch >>> 16;
         boolean footer = touch >= 0 && y >= 216;
-        boolean cancel = (pressed & back) != 0 || (footer && x >= 80 && x < 240);
+        boolean cancelButton = (pressed & back) != 0;
         if (confirming) {
             if ((pressed & left) != 0) confirmFocus = false;
             if ((pressed & right) != 0) confirmFocus = true;
             boolean tapped = touch >= 0 && y >= 110 && y < 150;
-            if (cancel || tapped || (pressed & a) != 0) {
+            if (cancelButton || tapped || (pressed & a) != 0) {
                 confirming = false;
-                if (cancel || (tapped ? x < 160 : !confirmFocus)) {
+                if (cancelButton || (tapped ? x < 160 : !confirmFocus)) {
                     System.out.println("UPSTREAM_NATIVE_LOAD confirm=cancelled");
                     return null;
                 }
@@ -73,7 +73,7 @@ final class UpstreamNativeSaveSlots {
             return null;
         }
 
-        if (cancel) {
+        if (cancelButton || (footer && x >= 80 && x < 240)) {
             close();
             return null;
         }

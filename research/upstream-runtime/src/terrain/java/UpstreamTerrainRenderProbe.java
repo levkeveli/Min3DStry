@@ -347,6 +347,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedMapControls(x, y, Address.ofData(pings), count, canPing ? 1 : 0);
     }
 
+    void linkedEditorFooter(String caption, float zoom) {
+        byte[] text = text(caption);
+        NativeTerrain.linkedEditorFooter(Address.ofData(text), zoom);
+    }
+
     void linkedKeyboard(java.util.List<String> rows, int selected, boolean fits) {
         byte[] labels = text(String.join("\0", rows));
         NativeTerrain.linkedKeyboard(Address.ofData(labels), selected, fits ? 1 : 0);
@@ -385,11 +390,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         NativeTerrain.linkedStatusTab(Address.ofData(labels), rows.size(), page, pages, zoom);
     }
 
-    void linkedAlert(String label, boolean showText) {
-        byte[] message = text(label);
-        NativeTerrain.linkedAlert(Address.ofData(message), showText ? 1 : 0);
-    }
-
     void linkedPlanQueue(java.util.List<String> rows, String title, String notice, int rowFocus, int actionFocus,
                          boolean paused, boolean builder, boolean confirming, boolean confirmFocused) {
         byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
@@ -417,11 +417,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         byte[] labels = text(String.join("\0", rows)), title = text(heading);
         NativeTerrain.linkedDatabase(Address.ofData(labels), rows.size(), Address.ofData(title), selected,
             previous ? 1 : 0, next ? 1 : 0, enabledRows, browser ? 1 : 0);
-    }
-
-    void linkedSettingsSlider(String label, String display, int amount, int range) {
-        byte[] title = text(label), value = text(display);
-        NativeTerrain.linkedSettingsSlider(Address.ofData(title), Address.ofData(value), amount, range);
     }
 
     void linkedResearch(java.util.List<String> rows, String title, int selected, boolean previous,
@@ -602,6 +597,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_map_controls")
         static native void linkedMapControls(float x, float y, Address pings, int count, int canPing);
 
+        @Import(name = "m3ds_terrain_linked_editor_footer")
+        static native void linkedEditorFooter(Address caption, float zoom);
+
         @Import(name = "m3ds_terrain_linked_keyboard")
         static native void linkedKeyboard(Address labels, int selected, int fits);
 
@@ -627,9 +625,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_status_tab")
         static native void linkedStatusTab(Address rows, int count, int page, int pages, float zoom);
 
-        @Import(name = "m3ds_terrain_linked_alert")
-        static native void linkedAlert(Address message, int showText);
-
         @Import(name = "m3ds_terrain_linked_plan_queue")
         static native void linkedPlanQueue(Address rows, int count, Address title, Address notice, int rowFocus,
                                             int actionFocus, int paused, int builder, int confirming, int confirmFocused);
@@ -641,9 +636,6 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_database")
         static native void linkedDatabase(Address rows, int count, Address heading, int selected, int previous,
                                           int next, int enabledRows, int browser);
-
-        @Import(name = "m3ds_terrain_linked_settings_slider")
-        static native void linkedSettingsSlider(Address label, Address display, int amount, int range);
 
         @Import(name = "m3ds_terrain_linked_research")
         static native void linkedResearch(Address rows, int count, Address title, int selected, int previous,

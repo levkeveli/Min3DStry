@@ -209,8 +209,15 @@ public final class UpstreamSnapshotDispatchReference {
         if (decoded.id != begin.id || decoded.total != next.length() || (decoded.type & 0xff) != Net.packetIdWorldStream) {
             throw new AssertionError("The rotation should use the stock stream declaration");
         }
-        try (var stream = next.read()) {
+        try (var stream = new ByteArrayInputStream(next.readBytes()) {
+            @Override
+            public synchronized int read(byte[] out, int offset, int length) {
+                int beforeChecksum = available() - 4;
+                return super.read(out, offset, beforeChecksum > 0 ? Math.min(length, beforeChecksum) : length);
+            }
+        }) {
             UpstreamLiveNetworkProbe.loadSessionWorld(app, stream, new DataBundleLoader());
+            if (stream.available() != 0) throw new AssertionError("The split zlib checksum was not consumed");
         }
         Vars.netClient.finishSnapshotWorld();
         if (Vars.state.map.name().equals(previousMap) || Vars.net != net || Vars.player != player
@@ -220,7 +227,7 @@ public final class UpstreamSnapshotDispatchReference {
             throw new AssertionError("The second WorldStream must replace the map without replacing the connected client");
         }
         System.out.println("UPSTREAM_WORLD_ROTATION from=" + previousMap + " to=" + Vars.state.map.name()
-            + " player=" + player.id + " oldEntities=cleared");
+            + " player=" + player.id + " oldEntities=cleared splitChecksum=consumed");
     }
 
     private static void verifyRoundResults() {

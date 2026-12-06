@@ -1,0 +1,7 @@
+[12-05-2026 21:18:18] [I] NATIVE_FORM_STOCK_READBACK color=0x12345678 plan=0 changed=false
+[  85.829317] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_CONFIG_OPEN x=86 y=26
+[ 131.896403] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_CONFIG_APPLY x=86 y=26
+[ 187.873075] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_CONFIG_OPEN x=90 y=26
+[ 215.918007] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_CONFIG_APPLY x=90 y=26
+[ 246.622853] Debug.Emulated <Debug> core\hle\kernel\svc.cpp:Kernel::SVC::OutputDebugString:1190: UPSTREAM_NATIVE_SESSION saved=true
+[12-05-2026 21:22:26] [I] NATIVE_FORM_STOCK_READBACK color=0x123456aa plan=0 changed=true

@@ -12,15 +12,18 @@ their legacy packed input adapters while the new screen and camera routing
 is being implemented. The raw binding exposes the physical button masks,
 separate analog axes, and stylus position on press, drag and release.
 
-The experimental linked-world rendering path can be enabled with
-`/3ds/min3dstry/native-view.txt` on the SD card. The 1× baseline is 20 by 12 tiles,
+The unified playable build opens the linked layout on a fresh SD card.
+The standalone verification harness can opt into the linked layout with
+`/3ds/min3dstry/native-view.txt`. Replays of the legacy controls explicitly
+stage `/3ds/min3dstry/legacy-view.txt` on their virtual SD card.
+The 1× baseline is 20 by 12 tiles,
 retaining the former top-screen scale of 20 pixels per tile. 0.25× spans 80 by
 48 tiles at that same camera centre. Citro2D/Citro3D draw both views from that
 projection at their native viewport sizes.
 The renderer submits bounded Citro2D batches inside a linked frame so both
 views can finish low-zoom terrain drawing before display.
 SELECT+L/R and the bottom zoom
-buttons use one settings-backed magnification. The opt-in covers following
+buttons use one settings-backed magnification. The linked layout supports following
 the player, entering Free camera with the C-stick, restoring Follow, and
 moving the world cursor with the D-pad or a viewport tap, offline and on a
 stock Java server. The cursor

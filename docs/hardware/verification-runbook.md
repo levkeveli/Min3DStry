@@ -40,11 +40,30 @@ Previous Original 3DS results are historical evidence.
 
 Emulator output is **not** hardware evidence. `./dev.sh emu-test` stays the fast pre-flight.
 
-## Linked gameplay frame cadence
+## Playable native controls acceptance
 
-Use the playable ARM11 ROM from the verified main revision. Enable the linked
-view with an empty `sd:/3ds/min3dstry/native-view.txt` file. In gameplay,
-press START, open **Advanced**, and set **Frame cadence** to **On**.
+Use the unified ARM11 `upstream-probe.3dsx` from the verified release
+revision. Record the artifact URL, full commit SHA, ROM SHA-256 and physical
+console model. Use an SD setup with the default launch path. Temporarily
+move any `startup.txt`, `server-endpoint.txt`, `legacy-view.txt` and
+`native-view.txt` overrides out of `sd:/3ds/min3dstry/`. Launch to the
+title and use the normal menus in the
+[native controls checklist](../hardware-test-queue.md#native-controls-acceptance).
+
+Deploy the playable ROM over NetLoader or copy it onto the SD card.
+
+```sh
+./dev.sh device deploy --rom upstream-probe.3dsx --ip <3DS_IP>
+```
+
+Collect the two screen captures, operator observations and the raw SD
+cadence log for this run. The [platform harness procedure](#platform-harness-procedure)
+uses its own executable, controls and strict log parser.
+
+### Linked gameplay frame cadence
+
+In gameplay, press START, open **Advanced**, and set **Frame cadence**
+to **On**.
 An empty `sd:/3ds/min3dstry/linked-frame-perf.txt` file enables the same
 sampler at startup for automated runs. Complete windows append to
 `sd:/3ds/min3dstry/linked-frame-perf.log`. Start with a fresh log for
@@ -87,11 +106,20 @@ python3 tools/prepare_linked_load_fixture.py \
 ```
 
 The generator lays out stocked conveyor lanes, copper-fed Duos and recurring
-Dagger waves around the core. It uses stock rules to limit damage and the
-spawn drop-zone radius so the workload remains active across measurements.
-The stock server reopens the save and checks concurrent combat and moving
-items after two more waves. The observed readback had 113 enemies, 539
-loaded conveyors, 15 Duos and four active Duo projectiles on wave 3.
+Dagger waves around the core. The fixture uses a 25-second stock wave interval
+and reduced enemy damage. The stock server reopens the save and checks it
+every five seconds for five minutes. Each minute requires a sample with at
+least 20 enemies and active turret projectiles together. Every sample requires
+the core, all 15 Duos and at least 400 loaded conveyors. The generator prints
+the save checksum after these stock-server checks pass.
+
+The archived v160.8 stock-server run reached wave 13 and peaked at
+50 enemies. All 60 samples retained 15 Duos and 539 loaded conveyors.
+The five minutes had 8, 6, 7, 6, and 6 qualifying
+combat samples out of 12 per minute. The save SHA-256 is
+`f20375875de5436d706e22bdd7635debd487e9b2fc5e67f9554cd4a480f1dc05`.
+[Exact Glacier save](evidence/linked-world-load/linked-load.msav) ·
+[Stock server workload log](evidence/linked-world-load/stock-server.txt)
 
 Use the generated `linked-load.msav` as a separate test save. Start following
 the core area from the same fixture for each zoom and record the save hash
@@ -135,7 +163,9 @@ The [raw SD capture](evidence/linked-frame-pacing/emulator-sd-records.txt)
 contains 24.65 seconds of completed windows. Its slowest emulator window
 was 19.25 FPS. Physical high-load measurements remain pending.
 
-## 1. Build and record provenance
+## Platform harness procedure
+
+### 1. Build and record provenance
 
 Use a build from a merged `main` commit (CI `3DS full build` artifact, or a local `./dev.sh build`).
 Record the full SHA and the `.3dsx` SHA-256; the ingest tool hashes the ROM for you:
@@ -156,7 +186,7 @@ For audio coverage build with the upstream assets:
 UPSTREAM_MINDUSTRY=/path/to/Mindustry ./dev.sh build
 ```
 
-## 2. Prepare the SD card
+### 2. Prepare the SD card
 
 ```text
 sd:/3ds/min3dstry/min3dstry.3dsx      (optional if deploying over NetLoader)
@@ -168,7 +198,7 @@ sd:/3ds/min3dstry/sector-serpulo-170.msav   (required for the canonical scenario
 a real v160.8 save. Without it the loader logs `loaded=0` and the canonical checks cannot pass.
 Keep `sd:/3ds/dspfirm.cdc` present if you want NDSP audio rather than the fallback backend.
 
-## 3. Deploy and capture
+### 3. Deploy and capture
 
 1. Homebrew Launcher → **Y** (NetLoader) and note the console IP.
 2. From the repo:
@@ -186,7 +216,7 @@ records. Add devkitPro to `PATH` (or set `THREESLINK_BIN`) if `3dslink` is not f
 
 SD-only launches do not stream; they only give screenshots. Prefer NetLoader for evidence runs.
 
-## 4. Exercise the app
+### 4. Exercise the app
 
 - Boot: both screens render; bottom screen shows the console/HUD.
 - Camera: D-pad pan, L/R zoom, Y reset, touch arrows and ±.
@@ -198,7 +228,7 @@ SD-only launches do not stream; they only give screenshots. Prefer NetLoader for
 
 Note anything that crashes, hangs, glitches, or lags; the log's last line is the useful clue.
 
-## 5. Ingest the log
+### 5. Ingest the log
 
 ```bash
 python3 tools/hw_evidence.py \
@@ -222,7 +252,7 @@ fails: evidence has to come from a clean checkout of the commit you name. Builds
 provenance change have no `BUILD` record and need to be rebuilt. The record also carries the ROM
 SHA-256 and every raw captured line, so a reviewer can re-run the tool on the same file.
 
-## 6. Expected canonical values
+### 6. Expected canonical values
 
 | Record | New 3DS | Original 3DS |
 | --- | --- | --- |
@@ -244,7 +274,7 @@ exact on purpose: Azahar reports `96 MiB` for both profiles, so an emulator capt
 hardware evidence. A physical console reporting a different value is a finding to investigate, not
 something to relabel.
 
-## 7. Attach and promote
+### 7. Attach and promote
 
 Open a PR (or comment on #43) with:
 
