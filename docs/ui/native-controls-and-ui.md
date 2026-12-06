@@ -220,6 +220,7 @@ SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/h
 
 A fresh SD card without stored preferences stays free of empty settings files.
 Stored preferences use the stock Arc settings format and backup handling.
+[Fresh SD replay and stock readback](evidence/native-default-startup/fresh-settings.txt).
 Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
 Bottom display options include power connections, ranges/status and other supported overlays. Retained screenshot, debug/performance or console functions belong in a reachable Advanced page.
 
