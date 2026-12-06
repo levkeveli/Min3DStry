@@ -135,6 +135,20 @@ rules** to commit either change to the map. Export asks before replacing
 the existing SD file. Use `--native-rule-clipboard` to replay the
 import and export and reopen both outputs with stock Java.
 
+The [New 3DS clipboard replay](https://github.com/levkeveli/Min3DStry/actions/runs/47650404356)
+used revision `2334d1dfb0a2c7a60ee2ba883fc350706ed167a3` and ROM SHA-256
+`8858474F10DF9BDBD3763E259B5B8D86A260CA0C8195F042C6AD8F039C5FAD2C`.
+It imported Attack mode and unit cap 321, confirmed SD overwrite,
+canceled Reset, and exported Glacier after applying the draft. Stock
+v160.8 verified both settings in the map and clipboard, confirmed that the
+map kept its original waves and objectives, and found no waves in the
+clipboard. Map SHA-256
+`EDB0883E11753015C57DD6A73EE10A09B665CA0CBD4E1FFA1FE995BDC051249D`.
+Clipboard SHA-256
+`601D714C7BB6F40FB676DCAADCEB91AC2BED4282F25285608AD8380E2948CC03`.
+
+![The lower-screen rules clipboard confirming the SD export](evidence/native-editor-tools/map-rules-clipboard.png)
+
 The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
