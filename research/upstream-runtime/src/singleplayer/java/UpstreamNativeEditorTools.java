@@ -134,7 +134,15 @@ final class UpstreamNativeEditorTools {
     }
 
     private static String displayOption(String label, boolean enabled) {
-        return label + "  /  " + Core.bundle.get(enabled ? "on" : "off");
+        return label + "  /  " + (enabled ? Core.bundle.get("on", "On") : Core.bundle.get("off", "Off"));
+    }
+
+    List<String> optionsRows() {
+        return List.of("Team  /  " + editor.drawTeam.localized(),
+            "Rotation  /  " + rotations.get(editor.rotation), displayOption("Grid", grid),
+            displayOption(Core.bundle.get("editor.showfloor", "Show Floor"), editor.showFloor),
+            displayOption(Core.bundle.get("editor.showterrain", "Show Terrain"), editor.showTerrain),
+            displayOption(Core.bundle.get("editor.showblocks", "Show Blocks"), editor.showBuildings));
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
@@ -146,11 +154,7 @@ final class UpstreamNativeEditorTools {
                 for (int i = -1; i < tool.altModes.length; i++) modes.add(modeLabel(tool, i));
                 yield modes;
             }
-            case OPTIONS -> List.of("Team  /  " + editor.drawTeam.localized(),
-                "Rotation  /  " + rotations.get(editor.rotation), displayOption("Grid", grid),
-                displayOption(Core.bundle.get("editor.showfloor"), editor.showFloor),
-                displayOption(Core.bundle.get("editor.showterrain"), editor.showTerrain),
-                displayOption(Core.bundle.get("editor.showblocks"), editor.showBuildings));
+            case OPTIONS -> optionsRows();
             case TEAM -> {
                 var teams = new ArrayList<String>(Team.baseTeams.length);
                 for (var team : Team.baseTeams) teams.add(team.localized());

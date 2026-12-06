@@ -210,6 +210,11 @@ public final class UpstreamStockMapEditorReference {
         if (!menu.grid() || !editor.showFloor || !editor.showTerrain || !editor.showBuildings) {
             throw new AssertionError("A on the Grid row enables only the grid");
         }
+        var display = menu.optionsRows();
+        if (!display.get(3).startsWith("Show Floor  /  ") || !display.get(4).startsWith("Show Terrain  /  ")
+            || !display.get(5).startsWith("Show Blocks  /  ")) {
+            throw new AssertionError("The stock layer options must show resolved English labels");
+        }
         menu.input(0, touch(150, 136));
         menu.input(0, touch(150, 162));
         menu.input(0, touch(150, 188));

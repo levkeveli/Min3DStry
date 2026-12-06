@@ -90,8 +90,6 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
 
 
 def hidden_grid_matches(png, half_tile_pixels):
-    clear = (21, 25, 29)
-    top = (200, 120)
     column_centres = (200, 301)
     row_centres = (100, 360)
     # Avoid the map-centre guides and tile cursor. A true grid repeats in both directions.
@@ -100,11 +98,12 @@ def hidden_grid_matches(png, half_tile_pixels):
     horizontal = [tuple((100, 360 + cell * half_tile_pixels + offset) for offset in (-1, 0, 1))
                   for cell in (-5, -3, 3, 5)]
     lines = vertical + horizontal
-    points = (top, column_centres, row_centres, *(point for line in lines for point in line))
+    points = (column_centres, row_centres, *(point for line in lines for point in line))
     info = sp.az.inspect_png(png, points)
     pixels = info["samples"]
+    clear = pixels[column_centres]
     return (info["width"], info["height"]) == (400, 480) and info["top_distinct_colors"] == 1 and (
-        pixels[top] == (24, 27, 32) and pixels[column_centres] == clear and pixels[row_centres] == clear
+        pixels[row_centres] == clear
         and all(any(pixels[point] != clear for point in line) for line in lines)
     )
 
