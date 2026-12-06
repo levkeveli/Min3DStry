@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from campaign_settings_fixture import stock_console
+from stock_embedded_map_assets import capture_map_sprite
 from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
@@ -41,6 +42,16 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         edited_x = x + 3 if args.native_resize else x
         new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
         line_before = line_after = ""
+        sprite_before = sprite_after = ""
+        if args.native_map_sprite:
+            sprite_before = "const originalImage = Vars.state.data.getImages().first().getCacheFile().readBytes();"
+            sprite_after = """
+                const tile = Vars.world.tile(76, 125);
+                const image = Vars.state.data.getImages().first();
+                if (String(tile.block().name) !== 'dp-fixture' || String(image.path) !== 'fixture.png'
+                    || !Packages.java.util.Arrays.equals(image.getCacheFile().readBytes(), originalImage))
+                    throw 'Embedded Router or PNG bytes changed';
+            """
         if line_end is not None:
             end_x, end_y = line_end
             line_before = f"""
@@ -71,6 +82,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             if (String(Vars.world.tile({x},{y}).floor().name) !== '{original}')
                 throw 'Unexpected original floor';
             {line_before}
+            {sprite_before}
             const edited = load('edited.msav');
             if (edited.width !== original.width + {width_delta} || edited.height !== original.height)
                 throw 'Unexpected exported map dimensions';
@@ -84,6 +96,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
             {line_after}
+            {sprite_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
         stock_console(args.java, args.server, directory, " ".join(script.splitlines()), "STOCK_EDITOR_EXPORT_REOPENED")
@@ -266,6 +279,8 @@ def replay(args, model, azahar, config, log):
                              rf"UPSTREAM_EDITOR_OPEN source={re.escape(source.name)} width=150 height=250", 150)
             sp._wait_for_log(log, emulator, r"UPSTREAM_INTERFACE_GRAPHICS ready", 150)
             (output / "before.png").write_bytes(rpc.screenshot())
+            if args.native_map_sprite:
+                capture_map_sprite(rpc, output / "map-sprite-editor.png")
             if args.native_display:
                 verify_editor_display(emulator, rpc, log, output)
                 if source.read_bytes() != args.map.read_bytes():
@@ -314,8 +329,12 @@ def replay(args, model, azahar, config, log):
                     capture(rpc, output / "playtest-mode.png", (49, 271), 6)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=sandbox\b", 80)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
+                    if args.native_map_sprite:
+                        capture_map_sprite(rpc, output / "map-sprite-playtest.png")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
+                    if args.native_map_sprite:
+                        capture_map_sprite(rpc, output / "map-sprite-restored.png")
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
@@ -367,8 +386,12 @@ def main():
     parser.add_argument("--native-display", action="store_true", help="Verify the editor grid and layers in a focused replay")
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
+    parser.add_argument("--native-map-sprite", action="store_true",
+                        help="Check an embedded Router sprite in the editor and playtest")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_map_sprite:
+        args.native_playtest = True
     if args.native_display and (args.native_tools or args.native_overview or args.native_resize):
         parser.error("--native-display uses a separate editor replay")
     if args.native_resize and (args.native_tools or args.native_overview):

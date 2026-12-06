@@ -14,7 +14,8 @@ import zipfile
 from contextlib import contextmanager
 
 from capture_stock_rotating_server import ROTATE
-from verify_azahar import patch_qt_config_text
+from stock_embedded_map_assets import capture_map_sprite
+from verify_azahar import AzaharRpcClient, patch_qt_config_text
 from verify_upstream_live_net import SERVER_SHA256, stop, wait_for, write_controls_replay
 
 
@@ -48,10 +49,11 @@ def prepare_emulator(root, port, atlas, portable_profile):
         config.write_text(patch_qt_config_text(initial, {
             "Data Storage": {"use_custom_storage": "true", "use_virtual_sd": "true", "sdmc_directory": sd.as_posix() + "/"},
             "Miscellaneous": {"log_filter": "*:Info Debug.Emulated:Debug", "check_for_update_on_start": "false"},
-            "Debugging": {"instant_debug_log": "true"},
+            "Debugging": {"instant_debug_log": "true", "enable_rpc_server": "true"},
             "UI": {"firstStart": "false", "confirmClose": "false", "pause_when_in_background": "false"},
             "Renderer": {"graphics_api": "2"},
             "System": {"is_new_3ds": "true"},
+            "Layout": {"layout_option": "0", "swap_screen": "false", "upright_screen": "false"},
         }), encoding="utf-8")
         log.write_text("", encoding="utf-8")
         env = dict(os.environ, XDG_CONFIG_HOME=str(root / "config-home"),
@@ -77,6 +79,10 @@ def verify_rotation(args, output):
         root = Path(work)
         with zipfile.ZipFile(args.server) as release:
             (root / "next.msav").write_bytes(release.read("maps/default/caldera.msav"))
+        if args.sprite_map is not None:
+            maps = root / "config/maps"
+            maps.mkdir(parents=True)
+            shutil.copyfile(args.sprite_map, maps / "Glacier.msav")
         movie = root / "join.ctm"
         write_controls_replay(movie, model=model, unified_boot=True, stationary=True)
         server = subprocess.Popen([args.java, "-jar", str(args.server)], cwd=root, stdin=subprocess.PIPE,
@@ -88,9 +94,12 @@ def verify_rotation(args, output):
             with prepare_emulator(root, port, args.terrain_atlas, args.portable_profile) as (log, env):
                 client = subprocess.Popen([str(emulator), "-p", str(movie), str(args.rom)],
                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                rpc = AzaharRpcClient() if args.sprite_map is not None else None
                 try:
                     wait_for(log, client, INITIAL, args.timeout)
                     wait_for(log, client, r"UPSTREAM_NETWORK_FRAME unit=\d+", args.timeout)
+                    if rpc is not None:
+                        capture_map_sprite(rpc, output / "map-sprite-live.png")
                     wait_for(server_log, server, r"Rotation ARM11.*has connected", 20)
                     server_command(server,
                         'js var rotationPlayer = Groups.player.first(), rotationConnection = rotationPlayer.con; '
@@ -116,7 +125,11 @@ def verify_rotation(args, output):
                         'throw "The player, transport, or continuing input snapshots were lost"; '
                         '"ROTATION_CONTINUED player=" + rotated.id;')
                     wait_for(server_log, server, rf"ROTATION_CONTINUED player={player}\b", 10)
+                    if rpc is not None:
+                        capture_map_sprite(rpc, output / "map-sprite-rotated.png", present=False)
                 finally:
+                    if rpc is not None:
+                        rpc.close()
                     stop(client, str(emulator))
                     shutil.copyfile(log, client_log)
         finally:
@@ -129,6 +142,7 @@ def main():
     for name in ("rom", "server", "terrain-atlas", "azahar", "output"):
         parser.add_argument("--" + name, type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
+    parser.add_argument("--sprite-map", type=Path, help="Glacier fixture containing the embedded Router sprite")
     parser.add_argument("--java", default="java")
     parser.add_argument("--timeout", type=float, default=160)
     args = parser.parse_args()
