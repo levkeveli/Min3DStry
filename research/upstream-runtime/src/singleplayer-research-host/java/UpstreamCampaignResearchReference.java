@@ -98,6 +98,9 @@ public final class UpstreamCampaignResearchReference {
     }
 
     private static void verifyNativeCampaignReload(Fi world) {
+        if (!mindustry.io.SaveIO.isSaveValid(world)) {
+            throw new AssertionError("The campaign fixture must be a valid stock sector save");
+        }
         var panel = new UpstreamNativeSaveSlots();
         panel.show(Vars.saveDirectory, world, true);
         if (!panel.labels().equals(java.util.List.of("Reload current sector"))) {

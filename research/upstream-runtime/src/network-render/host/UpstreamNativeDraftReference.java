@@ -136,15 +136,17 @@ public final class UpstreamNativeDraftReference {
 
             var picker = new UpstreamNativeSaveSlots();
             picker.show(saves, quick, false);
-            var first = picker.labels();
-            require(first.size() == 6 && first.contains("Slot-0"), "Stock save list paginates and skips corrupt saves");
+            // Copies preserve the stock metadata timestamp, so paths break the tie.
+            require(picker.labels().equals(java.util.List.of("Quick", "Slot-0", "Slot-1", "Slot-2", "Slot-3", "Slot-4")),
+                "The first page includes the quick save and excludes the corrupt file");
             require(picker.input(0, touch(280, 225)) == null
                 && picker.labels().equals(java.util.List.of("Slot-5", "Slot-6")),
                 "Stylus paging keeps the named saves and current quick save in deterministic order");
             picker.input(1, -1);
             require(picker.input(1, -1) == null && picker.open(), "The default confirmation keeps the current world");
             picker.input(1, -1);
-            picker.input(0, touch(160, 225));
+            require(picker.input(0, touch(160, 225)) == null && picker.open(),
+                "The hidden footer leaves the modal open and does not load a save");
             var slot = picker.input(0, touch(240, 128));
             require(slot != null && slot.picked() && slot.saveCount() == 8 && slot.file().name().equals("Slot-5.msav"),
                 "Confirm returns a valid selected stock save and no extra slot");
