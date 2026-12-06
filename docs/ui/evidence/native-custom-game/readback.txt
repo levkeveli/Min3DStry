@@ -1,0 +1,25 @@
+New 3DS Azahar, unified ARM11 run 47591183527
+Runtime 5209211d8c6463b580050dd07dea3d473289dd71
+ROM SHA-256 622AF8A01243C61357A6425D75374C742D13B3B7057148E71B1B6E3F63B09A76
+Save SHA-256 A0BB7F71A8FA77AC4A0F702470E3E16294FE8D3C78A74BFD4B38ADCBEDC34AE9
+
+Play and save
+UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=18 saves=0
+UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=caldera.msav
+UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=caldera.msav
+UPSTREAM_CUSTOM_GAME_SELECTED map=caldera.msav mode=sandbox
+UPSTREAM_SP_LOADED source=customgame map=Ancient_Caldera size=256x256 wave=1 copper=200
+UPSTREAM_CUSTOM_GAME_STARTED map=caldera.msav mode=sandbox
+UPSTREAM_LINKED_WORLD_PRESENT factor=1.0
+UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+UPSTREAM_SP_SAVED path=/3ds/min3dstry/custom-game-save.msav bytes=18160 wave=1 copper=200
+
+Restart and resume
+UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=18 saves=1
+UPSTREAM_CUSTOM_GAME_SELECTED source=save file=custom-game-save.msav
+UPSTREAM_SP_LOADED source=customgame-save map=Ancient_Caldera size=256x256 wave=1 copper=200
+UPSTREAM_LINKED_WORLD_PRESENT factor=1.0
+
+UPSTREAM_PC_NATIVE_CUSTOM_GAME_REOPENED
+Stock v160.8 verified Ancient Caldera, infinite resources, and no campaign sector.
+The clean restart logged the stock empty-settings fallback. No preferences had been edited.
