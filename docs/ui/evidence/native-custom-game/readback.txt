@@ -44,5 +44,13 @@ UPSTREAM_CUSTOM_GAME_SELECTED source=save file=custom-game-save.msav
 UPSTREAM_SP_LOADED source=customgame-save map=Ancient_Caldera size=256x256 wave=1 copper=200
 UPSTREAM_PC_NATIVE_CUSTOM_GAME_REOPENED
 
-The error screenshot displayed ???Back??? on this ROM. The follow-up
-passes the stock bundle key to the title row and is building in run 47649190825.
+The error screenshot displayed ???Back??? on that ROM.
+
+Follow-up run 47649190825, revision 55437c1be5dde939706820074445b440faa24b60
+ROM SHA-256 F0CAD933F29BCB39D2F4A3BFBA40874D71C28A1EE3EFC0BC78AB4BAC37B396F4
+Save SHA-256 F7587AD9D8A34C1B44E192EE292E27806CF8CB2E8F0B9BF9E99C2A87A2D2C851
+
+The lower-screen screenshot invalid-map-back.png shows the stock Back label.
+Touch dismissed the error and opened Caldera's mode picker. The Azahar
+replay launched Caldera Sandbox, saved, resumed in a second emulator session,
+and stock Java v160.8 reopened the resulting save. The ARM11 smoke run passed.
