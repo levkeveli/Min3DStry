@@ -76,6 +76,65 @@ def verify_native_commands(log, proc, rpc, output):
     sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_RALLY buildings=1 x=688\.0 y=192\.0", 80)
 
 
+def read_stock_group(server, log):
+    script = (
+        'const save = Vars.saveDirectory.child("inventory.msav"); '
+        'const meta = Packages.mindustry.io.SaveIO.getMeta(save); '
+        'const type = Packages.java.lang.Class.forName("[Larc.struct.IntSeq;"); '
+        'const groups = Packages.mindustry.io.JsonIO.read(type, meta.tags.get("controlGroups")); '
+        'if (groups == null || groups.length !== 10 || groups[9] == null || groups[9].size !== 2 '
+        '|| groups[9].get(0) === groups[9].get(1)) '
+        'throw "Expected two distinct units in Group 10"; '
+        'Packages.mindustry.io.SaveIO.load(save); '
+        'for (let i = 0; i < groups[9].size; i++) { '
+        'const unit = Groups.unit.getByID(groups[9].get(i)); '
+        'if (unit == null || unit.type !== UnitTypes.dagger || unit.team !== Vars.state.rules.defaultTeam) '
+        'throw "Saved group ID did not resolve to a stock allied Dagger"; } '
+        'return "STOCK_COMMAND_GROUP_READBACK";'
+    )
+    stock_command(server, log, "js (() => { " + script + " })()", "STOCK_COMMAND_GROUP_READBACK")
+
+
+def replay_control_groups(args, fixture):
+    # Use the same World Tools route as the live Command replay.
+    open_command = {55: sp.KEY_Y, 76: sp.KEY_X}
+    tool_taps = {62: (280, 228), 69: (80, 146)}
+
+    def verify_group_menu(log, proc):
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_COMMAND open=true", 110)
+
+    def verify_group_save(log, proc, rpc, evidence):
+        verify_group_menu(log, proc)
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SESSION open=true live=false", 115)
+
+    saved_run = argparse.Namespace(**{**vars(args), "output": args.output / "save"})
+    # Select the allied Daggers, switch Groups to Save, page to Group 10, then save and quit.
+    replay(saved_run, "new3ds", fixture, False, native_layout=True,
+           taps={**tool_taps, 104: (160, 110), 111: (160, 64), 125: (160, 168)},
+           buttons={**open_command, 83: sp.KEY_RIGHT, 90: sp.KEY_DOWN, 97: sp.KEY_A,
+                    100: sp.KEY_LEFT, 118: sp.KEY_RIGHT, 132: sp.KEY_B, 139: sp.KEY_B, 146: sp.KEY_B,
+                    153: sp.KEY_START, 160: sp.KEY_UP, 167: sp.KEY_A, 174: sp.KEY_RIGHT, 181: sp.KEY_A},
+           movie_seconds=195, offline_ready=r"UPSTREAM_LINKED_WORLD_READY",
+           verify_input=verify_group_save, read_stock=read_stock_group)
+
+    def verify_recall(log, proc, rpc, evidence):
+        verify_group_menu(log, proc)
+        sp._wait_for_log(log, proc, r"UPSTREAM_COMMAND_ORDER kind=move units=2 queued=false\b", 105)
+
+    # After reboot, issue a move order using only the recalled group.
+    saved = saved_run.output / "new3ds/offline/sdmc/3ds/min3dstry/singleplayer-save.msav"
+    reload_run = argparse.Namespace(**{**vars(args), "output": args.output / "reload"})
+    replay(reload_run, "new3ds", saved, False, native_layout=True,
+           taps={**tool_taps, 83: (160, 110), 97: (160, 168), 111: (160, 64),
+                 118: (160, 64), 125: (64, 72)},
+           buttons={**open_command, 90: sp.KEY_RIGHT, 104: sp.KEY_B, 132: sp.KEY_A,
+                    139: sp.KEY_B, 146: sp.KEY_START, 153: sp.KEY_UP, 160: sp.KEY_A,
+                    167: sp.KEY_RIGHT, 174: sp.KEY_A},
+           movie_seconds=188, offline_ready=r"UPSTREAM_LINKED_WORLD_READY",
+           verify_input=verify_recall, read_stock=read_stock_group)
+    print("[PASS] New 3DS saved Group 10, stock Java reopened its unit IDs, and New 3DS recalled both units", flush=True)
+
+
 def replay(args, model, fixture, live, *, taps=TAPS, buttons=None,
            verify_input=verify_commands, read_stock=read_stock_orders, prepare_server=None, prepare_sd=None,
            button_durations=None, circle=None, offline_ready=r"UPSTREAM_SP_READY .*x=648\.0 y=208\.0",
@@ -171,9 +230,13 @@ def main():
     parser.add_argument("--port", type=int, default=16628)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--native-live", action="store_true", help="Use the native World Command workflow on stock Java")
+    parser.add_argument("--native-groups", action="store_true", help="Reopen a native Command group save and recall its units")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     fixture = args.fixture or create_fixture(args, args.output / "stock-fixture")
+    if args.native_groups:
+        replay_control_groups(args, fixture)
+        return
     for model in args.model or ("new3ds",):
         if args.native_live:
             replay(args, model, fixture, True, taps=NATIVE_TAPS, buttons=NATIVE_BUTTONS,
