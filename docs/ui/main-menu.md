@@ -125,6 +125,29 @@ core snapshot, and received its chat echo.
 | --- | --- | --- |
 | ![Build on default offline startup](evidence/native-default-startup/default-build.png) | ![Session on the lower screen](evidence/native-default-startup/default-session.png) | ![Linked World after marker-free stock server join](evidence/native-default-startup/default-live.png) |
 
+### Both cross-play directions on the same integration ROM
+
+The [instrumented ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47601679315)
+at revision `79835569f1c3d44b5877fa57b9dd442a9c87bb86` has ROM SHA-256
+`8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f`.
+In Linux New 3DS Azahar the ROM joined Glacier on the unmodified
+v160.8 Java server. Both movement inputs released cleanly, the client
+received wave two, and the server recorded disconnection.
+[Linux LAN trace](evidence/native-default-startup/integration-lan-linux.txt).
+
+In Windows New 3DS Azahar the same ROM opened a Ground Zero host from
+the normal title and Session menus. The stock Java client joined and
+rejoined, decoded the original world, and checked the live snapshot,
+chat echo and core synchronization. The unmodified graphical desktop
+client mined copper and placed a Conveyor at (125, 50). The host
+recorded the same placement and drew it in both views. The replay
+stopped hosting, canceled one Respawn, confirmed a second, and restarted
+the host. Stock Java joined the restarted world and checked its snapshot,
+chat echo and core state again.
+[Hosted replay trace](evidence/native-default-startup/integration-hosted-stock.txt).
+
+![New 3DS Azahar host showing the stock desktop client's Conveyor in both views](evidence/native-default-startup/integration-hosted-world.png)
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock
