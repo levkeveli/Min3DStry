@@ -516,3 +516,29 @@ The unified-build smoke job greps this next to the live menu-icon replay
 (`UPSTREAM_MENU_ICONS type=block drawn=6`), so the palette pages and their stock
 icons are covered without a handheld run. Physical touch/frame-time residue is
 tracked in [hardware-test-queue.md](../hardware-test-queue.md).
+
+
+## Native Build catalogue
+
+The linked UI keeps a twelve-cell stock catalogue and gives the footer
+separate Blocks, Schematics and Favourites selectors. D-pad navigation
+reaches the category arrows above the grid and the local selectors below.
+Use L/R for categories and the C-stick or footer arrows to page.
+
+In the grid, A opens the stock placement preview and X opens recipe
+details. Tap a different cell to focus it, then tap the focused cell to
+open the preview or tap Details to see its stock stats and requirements.
+The details panel lists materials individually and shows shortages using
+the allied core. Place preview stays disabled where the block is locked
+or the current rules prevent it.
+
+Add or remove a favourite in Details. The Favourites shelf stores original
+block names and returns to the previous Blocks focus when closed. The
+Schematics selector opens the existing stock library. Opening details,
+editing favourites and entering a preview never submit construction.
+
+The unified host fixture exercises the button and touch details routes,
+saved favourites, the library selector and the uncommitted queue. New 3DS
+Azahar reopened Conveyor Details from Favourites during a stock v160.8
+match and opened Schematics with no build submitted. Physical input
+verification is pending. [Exact Build replay](../ui/native-build-details-evidence.md).
