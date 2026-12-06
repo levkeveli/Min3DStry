@@ -193,6 +193,11 @@ case "${1:-}" in
     done
 
     mkdir -p build/host
+    "$host_cc" -std=c11 -Wall -Wextra -Werror -Itests/platform/hid_mock -Iresearch/upstream-runtime/arm11 \
+      research/upstream-runtime/arm11/m3ds_hid.c tests/platform/test_arm11_hid_focus.c \
+      -o build/host/test_arm11_hid_focus
+    ./build/host/test_arm11_hid_focus
+
     "$host_cc" -std=c11 -Wall -Wextra -Werror -Iinclude \
       src/render/scene_2d.c src/render/factory_demo.c src/sim/parity_scenario.c \
       tests/render/test_scene_2d.c -lm -o build/host/test_scene_2d

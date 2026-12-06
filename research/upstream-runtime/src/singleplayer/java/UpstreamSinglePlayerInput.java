@@ -19,6 +19,12 @@ final class UpstreamSinglePlayerInput {
     private UpstreamSinglePlayerInput() {
     }
 
+    static int linkedWorldInput(int input, int axes, boolean leftHanded) {
+        int linkedControls = 0xffff | DPAD_ACTIVE | A_PRESSED | R_PRESSED | B_PRESSED | WAVE_PRESSED;
+        if (leftHanded) linkedControls |= X_PRESSED | X_HELD | Y_HELD;
+        return (input & ~linkedControls) | axes;
+    }
+
     @Import(name = "m3ds_input_poll")
     static native int poll();
 

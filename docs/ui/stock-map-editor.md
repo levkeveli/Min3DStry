@@ -87,6 +87,17 @@ are available by touch. Import and Export transfer stock wave JSON through
 the authored map keeps its current waves until Apply. Export asks before
 overwriting the transfer file.
 
+The [New 3DS wave replay](https://github.com/levkeveli/Min3DStry/actions/runs/47514962605)
+used revision `cbc9c1a81b435ef7157237c9c603ceba2477c801` and ROM SHA-256
+`8B58D76190F2FD51ACFAA764BE5B274E513E8E1E6C4C5011465B5D089466BABA`.
+It opened Glacier's 27 original groups, imported a stock Dagger group,
+set its first spawn to wave 3, graphed it, and exported both the edited
+map and the clipboard. Unmodified Mindustry v160.8 read the same group
+from both exports, with four Dagger units every other wave. Use
+`--native-waves` to reproduce.
+
+![Stock Dagger spawn counts in the editor wave graph](evidence/native-editor-tools/wave-graph.png)
+
 Map rules opens the stock settings in sections. A or a touch toggles a
 switch or opens a numeric field in the shared keyboard. Disabled rules
 follow the prerequisites shown by the stock rules dialog. Apply rules
@@ -97,6 +108,21 @@ and per-team settings. Environment includes weather, ambient light,
 planet rules, map bounds, and the stock ambient and dark music lists.
 Enter comma-separated track names, or clear a list to restore its default
 music. Apply rules saves the music lists with the other map rules.
+Use Search rules to find settings by name across the rules sections and
+team overrides. A matching result focuses its original editable row.
+No planet restrictions resets the environment flags and attributes to
+the stock unrestricted environment.
+Use `--native-rule-search` to replay that reset from the search results.
+
+The [New 3DS rule-search replay](https://github.com/levkeveli/Min3DStry/actions/runs/47520745557)
+used revision `47b5308f0a818bbb98b523b3da5e454399f09c73` and ROM SHA-256
+`0FE516D5AC66D9761E9D518050F0C6B0FD06B0EA91B55A4508AAC7B7859911C0`.
+The replay found the Planet rule by name, chose Erekir, and then selected
+No planet restrictions. Unmodified Mindustry v160.8 verified the default
+environment flags and cleared heat attribute in the export. The selected
+Erekir settings and original wave groups were preserved.
+
+![Searching stock editor rules through the lower-screen keyboard](evidence/native-editor-tools/map-rule-search-keyboard.png)
 The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
@@ -108,6 +134,16 @@ Mindustry v160.8 reopened the edited Glacier map and verified those rules
 and the original spawn groups. Use `--native-rules` to reproduce.
 
 ![Map rules open on the New 3DS bottom screen](evidence/native-editor-tools/map-rules.png)
+
+The [New 3DS map music replay](https://github.com/levkeveli/Min3DStry/actions/runs/47518516732)
+used revision `bc9af1634a851e4d974f0df5dcfc391a2f12b828` and ROM SHA-256
+`42431E18DE5FD772E3D2CAEA0124F01963B390922CF132C136F50F56B1D1093F`.
+The bottom-screen keyboard authored `game2` for ambient music and `game3`
+for dark music. Stock Mindustry v160.8 reopened the export, verified both
+lists and confirmed the original spawn groups were preserved. Use
+`--native-rule-music` to reproduce.
+
+![Bottom-screen keyboard editing the stock ambient music list](evidence/native-editor-tools/map-music-keyboard.png)
 
 Map objectives lists the authored objectives in stock execution order.
 Add objective opens the stock type list. Each objective has its own fields,
@@ -192,12 +228,31 @@ map, stock server JAR and Azahar to reproduce the result.
 
 The native session host fixture verifies metadata acceptance and cancellation,
 the default safe choice when exiting with unsaved edits, and stock export.
-The replay script's --native-ui option tests the bottom-screen author editor
-and stock Java readback. The editor overview retains its own zoom between
-visits. View changes the canvas centre and preserves its magnification and
-any staged controller line. Use `--native-tools` to also choose the stock Line
+
+The New 3DS Azahar replay used
+[ARM11 build 47542917426](https://github.com/levkeveli/Min3DStry/actions/runs/47542917426),
+revision `7a2d6af66cc959cd7a25cfe2a7eb79ca5ed15711` and ROM SHA-256
+`b91beae24a7c55812afe5875cd40ef7feA3ac90779c38d7864832c4147bf3175`.
+The replay opened Editor by touch from the title, painted Glacier tile
+(75, 125), then exercised Undo and Redo. It appended `3` to the map's
+author with the bottom-screen keyboard, canceled the discard prompt,
+and exported `Edited-1.msav`. Stock Java v160.8 reopened the export and
+verified the edited tile, author, map name and generator metadata.
+The export SHA-256 was
+`6976d82463e421db06b6701a042d109db5341570579399c1f629c9b4b8afb746`.
+
+![The New 3DS editor shows the stock Glacier map above the Author keyboard](evidence/native-editor-session/author-keyboard.png)
+
+Pass `--native-ui` to the replay script to exercise this path. Physical input
+verification and the remaining editor workflows are tracked separately.
+
+## Native tools and history
+
+Use `--native-tools` to choose the stock Line
 tool and Orthogonal mode by touch, set the line endpoints with buttons, and
 check that the stock Java reader finds the orthogonal line in the export.
+The host fixture checks that the Reset 1x header sits outside the editable
+canvas and that the first pixel row below the header still picks a tile.
 Use `--native-overview` to replay independent zoom, View and Reset 1x in the
 same run. The [New 3DS overview build](https://github.com/levkeveli/Min3DStry/actions/runs/47430352856)
 logged opening the overview at its independent 1× zoom while the canvas was
@@ -224,10 +279,6 @@ canceling the discard prompt before exporting and then exiting.
 
 ![The bottom screen shows the staged orthogonal editor line above the editor controls](evidence/native-editor-tools/orthogonal-line-preview.png)
 
-The earlier grouped native replay revealed that the painted tile (75, 125)
-remained Crater Stone after Undo, although the grouped JVM test restored the
-original floor.
-
 The [editor history diagnostic build](https://github.com/levkeveli/Min3DStry/actions/runs/47430677031)
 confirmed that ARM11 records the original Ice floor at (75, 125) with stock
 content ID 74. The first Undo and Redo still reported Crater Stone and the
@@ -253,3 +304,9 @@ discard prompt before exporting. Stock Java v160.8 reopened `Edited-1.msav`
 and confirmed the author, the horizontal line from (75, 125) to (80, 125),
 and the original floor at the off-axis endpoint (80, 128). The input map
 remained unchanged. Physical verification remains pending.
+
+The grouped JVM editor reference also passed on main at `d73a0171`
+with these changes applied. It exercised the stock modes, pencil drag
+and undo, independent overview zoom, and a staged line surviving overview
+navigation. It reopened the exported Glacier map at its original 150×250
+dimensions.
