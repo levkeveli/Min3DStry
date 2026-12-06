@@ -85,6 +85,7 @@ public final class UpstreamNativeDraftReference {
         verifyQueue();
         verifySessionMenu();
         verifyLeftHandedStylus();
+        verifyBuildDetails();
         verifyNativeDatabase();
         verifyLaunchLayout();
         verifyPilot();
@@ -601,6 +602,58 @@ public final class UpstreamNativeDraftReference {
             }
         }
         System.out.println("UPSTREAM_NATIVE_CONTROL_SETTINGS handedness=world modal=neutral persistence=ok defaults=ok");
+    }
+
+    private static void verifyBuildDetails() throws java.io.IOException {
+        int stylus = 1 << 20;
+        var heldStylus = new SelectGesture.Sample(stylus, 0, 0, false, false);
+        var priorSettings = Core.settings;
+        var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
+        var unit = Vars.player.unit();
+        int plans = unit.plans().size;
+        try {
+            Core.settings = new arc.Settings();
+            Core.settings.setDataDirectory(new Fi(temp.toFile()));
+            Core.settings.load();
+            var build = new UpstreamNativeBuildTab();
+            require(build.input(buildButtons(1 << 10), -1, 0) == null && build.detailsOpen(),
+                "X opens the focused stock recipe details");
+            build.input(buildButtons(stylus), touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 86), 0);
+            require(build.detailsOpen(), "Dragging a held contact onto Place keeps Details open");
+            require(unit.plans().size == plans, "Adding a favourite cannot submit a plan");
+            build.input(buildButtons(2), -1, 0);
+            require(!build.detailsOpen(), "B returns from details to Build");
+            var reload = new UpstreamNativeBuildTab();
+            reload.input(buildButtons(stylus), touch(195, 227), 0);
+            reload.input(buildButtons(1 << 6), -1, 0);
+            require(reload.input(buildButtons(1), -1, 0) == Blocks.conveyor,
+                "Favourites resolves the saved stock block by name");
+            require(unit.plans().size == plans, "Choosing a saved recipe only returns the preview selection");
+            reload.input(buildButtons(stylus), touch(250, 226), 0);
+            require(reload.detailsOpen(), "Touch Details opens the same editor");
+            reload.input(buildButtons(stylus), touch(160, 60), 0);
+            reload.input(heldStylus, touch(160, 60), 0);
+            reload.input(buildButtons(2), -1, 0);
+            reload.input(buildButtons(1 << 6), -1, 0);
+            require(reload.input(buildButtons(1), -1, 0) == null, "A held tap removes a favourite only once");
+            reload.input(buildButtons(stylus), touch(124, 228), 0);
+            require(reload.takeSchematicRequest() && !reload.takeSchematicRequest(),
+                "Schematics selector routes once to the shared library");
+        } finally {
+            Core.settings = priorSettings;
+            try (var files = java.nio.file.Files.walk(temp)) {
+                for (var path : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.deleteIfExists(path);
+                }
+            }
+        }
+        System.out.println("UPSTREAM_NATIVE_BUILD_DETAILS recipe=stock favourites=saved touch=ok schematics=shared staged=explicit");
+    }
+
+    private static SelectGesture.Sample buildButtons(int pressed) {
+        return new SelectGesture.Sample(pressed, pressed, 0, false, false);
     }
 
     private static void verifyNativeDatabase() {
