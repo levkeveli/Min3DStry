@@ -105,8 +105,10 @@ reopened the exported map, matched the original text, applied the same
 value, and restored the original setting when the patch was unloaded.
 The ZIP host test checked all six folder types, confirmed that duplicate
 entries and unconfirmed overwrite preserve existing data, and compared the
-exact bytes in both archives. The stock v160.8 process reopened the
-ZIP-authored map with both the applied patch and the embedded bundle.
+exact bytes in both archives. The editor then entered stock Sandbox with
+the Duct patch and bundle, returned to the draft, and verified their order
+and bytes in both states. Clearing the assets restored the Duct's original
+speed. The stock v160.8 process also reopened the ZIP-authored map.
 
 Playtest uses a private stock map snapshot of the current editor draft. In
 play, START opens a session with Resume, Respawn and Return to editor.
