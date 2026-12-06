@@ -107,7 +107,14 @@ public final class UpstreamSinglePlayerSession {
     }
 
     static Settings loadSettings(Fi directory) {
-        var settings = new Settings();
+        var settings = new Settings() {
+            @Override
+            public synchronized void saveValues() {
+                // Stock Logic.reset saves even on a fresh SD card. Arc rejects a zero-entry file on reload.
+                if (keySize() == 0 && !getSettingsFile().exists()) return;
+                super.saveValues();
+            }
+        };
         settings.setDataDirectory(directory);
         settings.setJson(JsonIO.json);
         settings.load();

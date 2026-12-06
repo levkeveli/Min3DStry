@@ -68,6 +68,9 @@ def replay_default_offline(args):
     replay_stock_client(args, "new3ds", fixture, False, taps=taps, buttons=buttons, movie_seconds=196,
                         native_layout=True, title_startup=True, verify_input=verify_input,
                         offline_ready=r"UPSTREAM_LINKED_WORLD_READY", read_stock=verify_default_stock_save)
+    settings = args.output / "new3ds/offline/sdmc/3ds/min3dstry/settings.bin"
+    if settings.is_file() and settings.read_bytes() == b"\x00" * 4:
+        raise AssertionError("A fresh offline save wrote the zero-entry settings file that stock Arc rejects")
     print("[PASS] New 3DS default offline title, linked tabs, Session, save and exit", flush=True)
 
 
