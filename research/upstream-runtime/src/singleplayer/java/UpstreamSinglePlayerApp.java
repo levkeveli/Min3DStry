@@ -74,6 +74,9 @@ public final class UpstreamSinglePlayerApp {
     private static final float DEAD_ZONE = 20f / 127f;
     private static final float STOP_SPEED = 0.03f;
     private static final int CAMPAIGN_ROWS = 6;
+    private static final Gamemode[] CUSTOM_MODES = {
+        Gamemode.survival, Gamemode.sandbox, Gamemode.attack, Gamemode.pvp
+    };
     private static final LinkedWorldCamera.View CAMPAIGN_MENU_VIEW = new LinkedWorldCamera.View(
         0, 0, 20 * Vars.tilesize, 12 * Vars.tilesize, Vars.tilesize);
     private static final LinkedWorldCamera.View TITLE_VIEW = new LinkedWorldCamera.View(
@@ -561,7 +564,8 @@ public final class UpstreamSinglePlayerApp {
     private record MenuRows(byte[][] labels, int[][] characters) {}
 
     private CustomGame chooseCustomGame(List<Map> maps, List<UpstreamCustomGameSaves.Slot> saves) {
-        Gamemode[] modes = {Gamemode.survival, Gamemode.sandbox, Gamemode.attack, Gamemode.pvp};
+        if (usesNativeUi()) return chooseNativeCustomGame(maps, saves);
+        var modes = CUSTOM_MODES;
         int firstMap = saves.size();
         int count = firstMap + maps.size();
         int selected = 0, mode = 0, lastX = 0, lastY = 0, renderedRow = -1, renderedMode = -1;
@@ -597,6 +601,47 @@ public final class UpstreamSinglePlayerApp {
             }
             drawMenuRows(rows);
             while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
+    private CustomGame chooseNativeCustomGame(List<Map> maps, List<UpstreamCustomGameSaves.Slot> saves) {
+        int firstMap = saves.size(), selected = 0;
+        System.out.println("UPSTREAM_NATIVE_CUSTOM_GAME_MENU maps=" + maps.size() + " saves=" + firstMap);
+        while (!pickerExitRequested) {
+            selected = chooseTitlePagedRow(Core.bundle.get("customgame"), firstMap + maps.size(), selected,
+                index -> index < firstMap ? saves.get(index).title() : maps.get(index - firstMap).name());
+            if (selected < 0) {
+                pickerExitRequested = selected == -2;
+                return null;
+            }
+            if (selected < firstMap) return new CustomGame(null, Gamemode.survival, saves.get(selected).file());
+
+            Map map = maps.get(selected - firstMap);
+            Gamemode mode = chooseNativeCustomMode(map);
+            if (mode != null) return new CustomGame(map, mode, null);
+        }
+        return null;
+    }
+
+    private Gamemode chooseNativeCustomMode(Map map) {
+        int play = CUSTOM_MODES.length;
+        var options = new String[play + 1];
+        for (int i = 0; i < play; i++) {
+            options[i] = Core.bundle.get("mode." + CUSTOM_MODES[i].name() + ".name");
+        }
+        options[play] = Core.bundle.get("play");
+        int mode = 0, focus = 0;
+        System.out.println("UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=" + map.file.name());
+        while (true) {
+            String title = Core.bundle.get("customgame") + " / " + options[mode];
+            int action = chooseTitleRow(title, focus, options, map.name());
+            if (action < 0) {
+                pickerExitRequested = action == -2;
+                return null;
+            }
+            if (action == play) return CUSTOM_MODES[mode];
+            mode = action;
+            focus = play;
         }
     }
 
