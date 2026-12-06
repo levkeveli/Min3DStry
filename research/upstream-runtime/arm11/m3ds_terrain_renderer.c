@@ -2146,11 +2146,12 @@ void m3ds_terrain_linked_database(const char *rows, int32_t count, const char *h
 }
 
 void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char *category, const char *name,
-                                   const char *requirements, int32_t page, int32_t pages, float zoom) {
+                                   const char *requirements, int32_t page, int32_t pages, float zoom,
+                                   int32_t category_focus, int32_t footer_focus, int32_t favourites) {
     if (!linked_pane()) return;
-    linked_cell(8, 26, 40, 26, "<", false, true);
+    linked_cell(8, 26, 40, 26, "<", category_focus == 0, !favourites);
     linked_cell(48, 26, 224, 26, category, false, true);
-    linked_cell(272, 26, 40, 26, ">", false, true);
+    linked_cell(272, 26, 40, 26, ">", category_focus == 1, !favourites);
     for (int i = 0; i < 12; i++) {
         int x = 8 + 76 * (i % 4), y = 56 + 36 * (i / 4);
         linked_cell(x, y, 73, 33, NULL, i == focus, ids[i] >= 0);
@@ -2158,7 +2159,15 @@ void m3ds_terrain_linked_build_tab(const int32_t *ids, int32_t focus, const char
     }
     catalog_label(name, 160, 169, 0.47f, 302, C2D_Color32(233, 236, 238, 255));
     catalog_label(requirements, 160, 188, 0.43f, 302, C2D_Color32(170, 180, 188, 255));
-    linked_page_footer(page, pages, "Schematics", zoom);
+    char factor[24];
+    snprintf(factor, sizeof(factor), "%gx", (double)zoom);
+    catalog_label(factor, 286, 203, 0.38f, 52, C2D_Color32(170, 180, 188, 255));
+    static const int32_t edges[] = {0, 38, 88, 163, 234, 284, 320};
+    static const char *const labels[] = {"<", "Blocks", "Schematics", "Favourites", "Details", ">"};
+    for (int i = 0; i < 6; i++) {
+        bool enabled = i == 0 ? page > 1 : i == 4 ? ids[0] >= 0 : i == 5 ? page < pages : true;
+        linked_cell(edges[i], 216, edges[i + 1] - edges[i], 24, labels[i], i == footer_focus && enabled, enabled);
+    }
 }
 
 static void draw_chat_key(const char *label, float x, float y, float width, u32 color) {
