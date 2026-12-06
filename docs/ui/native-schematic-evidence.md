@@ -51,3 +51,8 @@ The client queued no builds and the stock server observed a clean disconnect.
 
 Reproduce with `tools/verify_stock_schematics.py --native-files` using the
 verified ARM11 ROM and stock v160.8 server JAR.
+
+The native Build clipboard path has a separate replay with
+`--native-clipboard`. It imports text produced by stock v160.8, cancels an
+overwrite, exports the schematic after confirmation, and re-imports it.
+Stock Java checks the exported text without requesting construction on the server.
