@@ -2,6 +2,7 @@
 #include "m3ds_quad_shbin.h"
 
 #include <3ds.h>
+#include <citro2d.h>
 #include <citro3d.h>
 #include <tex3ds.h>
 #include <stdbool.h>
@@ -49,7 +50,7 @@ static bool read_icon(MarkerTexture *entry, const char *path) {
     return valid;
 }
 
-static void retain_visible_icons(const int32_t *ids, int32_t count) {
+void m3ds_planet_retain_icons(const int32_t *ids, int32_t count) {
     for (size_t i = 0; i < marker_limit; i++) {
         MarkerTexture *entry = markers.assets + i;
         if (!entry->assigned) continue;
@@ -92,6 +93,15 @@ static MarkerTexture *icon(int32_t kind, int32_t id) {
     return free_entry->loaded ? free_entry : NULL;
 }
 
+int32_t m3ds_planet_draw_icon_2d(int32_t kind, int32_t id, float x, float y, float size) {
+    MarkerTexture *asset = icon(kind, id);
+    if (!asset) return 0;
+    const float width = asset->area.width, height = asset->area.height;
+    const float scale = size / (width > height ? width : height);
+    return C2D_DrawImageAt((C2D_Image){&asset->tex, &asset->area}, x - width * scale / 2,
+                           y - height * scale / 2, 0.5f, NULL, scale, scale);
+}
+
 static bool setup_markers(void) {
     if (!markers.vertices) markers.vertices = linearAlloc(marker_limit * 6 * sizeof(MarkerVertex));
     if (!markers.vertices) return false;
@@ -121,7 +131,7 @@ int32_t m3ds_planet_draw_markers(const C3D_Mtx *projection, const int32_t *ids, 
     int32_t count) {
     if (!ids || !planes || count < 0 || count > marker_limit) return 0;
     // FrameBegin synchronized the previous frame, so textures absent from this batch can retire.
-    retain_visible_icons(ids, count);
+    m3ds_planet_retain_icons(ids, count);
     if (!count || !setup_markers()) return 0;
     MarkerTexture *visible[marker_limit];
     int32_t drawn = 0;

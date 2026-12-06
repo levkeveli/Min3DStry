@@ -184,3 +184,40 @@ with these changes applied. It exercised the stock modes, pencil drag
 and undo, independent overview zoom, and a staged line surviving overview
 navigation. It reopened the exported Glacier map at its original 150×250
 dimensions.
+
+## World Processors
+
+Use Map metadata → World processors to search or add a processor and open
+its actions. A or a row tap selects a processor. Rename opens the shared
+keyboard. Choose icon shows the stock UI icon art and visible content
+sprites. Choose None to clear the icon. Edit program opens the stock logic
+editor with the current program and links. Delete requires confirmation, and B
+or Back cancels. D-pad and the footer move through pages.
+
+The grouped JVM fixture verifies button and touch selection, rename cancel
+and acceptance, icon selection and clearing, and canceled and confirmed
+deletion. It exports a new map through the stock map writer and reopens it
+with the name, icon code, edited program, and original links. Unmodified
+PC Java v160.8 independently reopened the new 16×16 fixture and verified
+the name, stock icon code 59475, and program. Pass a third output filename
+to the stock editor JVM task to preserve this processor fixture for readback.
+The fixture also checks placement on the first available tile and rejects
+a full map.
+
+The [ARM11 replay](https://github.com/levkeveli/Min3DStry/actions/runs/47548606288)
+used revision `56f90fa697ca6b5c857a828cc8e103de76200079` and ROM SHA-256
+`2ca9be82b9a4bc5c56fa717a0b58e5d018383dbfafb05f6bc4125ce8872e7a09`.
+New 3DS Azahar opened a blank 200×200 map, added and renamed a World
+Processor, rendered the original icons and selected stock icon 59475.
+It applied a program through the shared logic editor, canceled deletion,
+and exported the map. Unmodified Java v160.8 reopened the export and
+verified the name, icon code, and exact program bytes.
+
+![The stock glyphs in the World Processor icon picker on the lower screen](evidence/native-editor-world-processors/processor-icons.png)
+
+Run the editor verifier with `--native-world-processors` to reproduce the
+native icon and export checks.
+
+The grouped JVM reference passed again on the updated editor chooser
+and overview stack. It verified stock tile placement, icon selection,
+program edits with preserved links, confirmed deletion and map export.
