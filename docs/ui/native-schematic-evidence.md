@@ -28,3 +28,26 @@ The host fixture also tests staged metadata, cancellation, directory traversal, 
 The native SD import creates the schematic library on the first successful
 import. The stock JVM fixture starts with the library directory absent and
 reopens the first imported file with the original schematic reader.
+
+## First import from a fresh SD card
+
+The [unified ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47584427483)
+used revision `31d72c14b3c655763b07b05ca6f64638417e559f` and ROM SHA-256
+`18527b477e69085be6e04baee083c820a5df32456400ef32c7ee748b66dc5f07`.
+New 3DS Azahar joined unmodified Mindustry v160.8, opened the empty Build
+schematic library and imported `00-exchange/nested/factory.msch`. The source
+file stayed byte-identical. The first import created `schematics/Schematic-1.msch`
+and removed the source Workshop identifier as stock import does.
+
+Back preserved the existing `delivery.msch` at the overwrite prompt.
+Confirm replaced it, and re-import wrote `schematics/Schematic-2.msch`.
+Stock Java reopened the first import, export and re-import and checked
+all three tiles, the relative bridge link, the Lead sorter, the name,
+description and label. All three files had SHA-256
+`f26ae9ceb46aa9711461dd7a159b0917de3da5c8567002391681df799d1686a3`.
+The client queued no builds and the stock server observed a clean disconnect.
+
+![The lower-screen overwrite prompt with Back selected](evidence/native-schematics/sd-overwrite-prompt.png)
+
+Reproduce with `tools/verify_stock_schematics.py --native-files` using the
+verified ARM11 ROM and stock v160.8 server JAR.
