@@ -15,6 +15,7 @@ import java.util.List;
 final class UpstreamNativeBuildTab {
     private static final int cells = 12, detailPageSize = 4;
     private static final int a = 1, b = 2, right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7, xButton = 1 << 10;
+    private static final int stylus = 1 << 20;
     private static final int[] slots = {0, 38, 88, 163, 234, 284, 320};
     private static final String favouritesKey = "native-build-favourites";
     private final UpstreamPlacementCatalog catalog = new UpstreamPlacementCatalog();
@@ -45,6 +46,7 @@ final class UpstreamNativeBuildTab {
 
     Block input(SelectGesture.Sample input, int touch, int nextStick) {
         int buttons = input.pressed();
+        if ((buttons & stylus) == 0) touch = -1;
         if (detailsOpen()) return detailInput(buttons, touch);
         if ((buttons & SelectGesture.L) != 0) changeCategory(-1);
         if ((buttons & SelectGesture.R) != 0) changeCategory(1);

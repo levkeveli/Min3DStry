@@ -980,34 +980,40 @@ public final class UpstreamNativeDraftReference {
     }
 
     private static void verifyBuildDetails() throws java.io.IOException {
+        int stylus = 1 << 20;
+        var heldStylus = new SelectGesture.Sample(stylus, 0, 0, false, false);
         var priorSettings = Core.settings;
         var temp = java.nio.file.Files.createTempDirectory("min3dstry-build-favourites-");
         var unit = Vars.player.unit();
         int plans = unit.plans().size;
-        try (var settings = new FixtureSettings()) {
-            Core.settings = settings;
+        try {
+            Core.settings = new arc.Settings();
             Core.settings.setDataDirectory(new Fi(temp.toFile()));
             Core.settings.load();
             var build = new UpstreamNativeBuildTab();
             require(build.input(buildButtons(1 << 10), -1, 0) == null && build.detailsOpen(),
                 "X opens the focused stock recipe details");
-            build.input(buildButtons(1), -1, 0);
+            build.input(buildButtons(stylus), touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 60), 0);
+            build.input(heldStylus, touch(160, 86), 0);
+            require(build.detailsOpen(), "Dragging a held contact onto Place keeps Details open");
             require(unit.plans().size == plans, "Adding a favourite cannot submit a plan");
             build.input(buildButtons(2), -1, 0);
             require(!build.detailsOpen(), "B returns from details to Build");
             var reload = new UpstreamNativeBuildTab();
-            reload.input(buildButtons(0), touch(195, 227), 0);
+            reload.input(buildButtons(stylus), touch(195, 227), 0);
             reload.input(buildButtons(1 << 6), -1, 0);
             require(reload.input(buildButtons(1), -1, 0) == Blocks.conveyor,
                 "Favourites resolves the saved stock block by name");
             require(unit.plans().size == plans, "Choosing a saved recipe only returns the preview selection");
-            reload.input(buildButtons(0), touch(250, 226), 0);
+            reload.input(buildButtons(stylus), touch(250, 226), 0);
             require(reload.detailsOpen(), "Touch Details opens the same editor");
-            reload.input(buildButtons(0), touch(160, 60), 0);
+            reload.input(buildButtons(stylus), touch(160, 60), 0);
+            reload.input(heldStylus, touch(160, 60), 0);
             reload.input(buildButtons(2), -1, 0);
             reload.input(buildButtons(1 << 6), -1, 0);
-            require(reload.input(buildButtons(1), -1, 0) == null, "Removing a favourite clears the shelf entry");
-            reload.input(buildButtons(0), touch(124, 228), 0);
+            require(reload.input(buildButtons(1), -1, 0) == null, "A held tap removes a favourite only once");
+            reload.input(buildButtons(stylus), touch(124, 228), 0);
             require(reload.takeSchematicRequest() && !reload.takeSchematicRequest(),
                 "Schematics selector routes once to the shared library");
         } finally {

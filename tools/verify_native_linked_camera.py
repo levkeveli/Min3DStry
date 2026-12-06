@@ -381,8 +381,8 @@ def main():
         durations = {}
     if args.build_only:
         seconds = 133
-        buttons = {62: sp.KEY_X, 70: sp.KEY_A, 78: sp.KEY_B, 101: sp.KEY_B, 117: sp.KEY_B}
-        taps = {55: (278, 12), 86: (194, 226), 94: (257, 226), 109: (126, 226)}
+        buttons = {62: sp.KEY_X, 78: sp.KEY_B, 101: sp.KEY_B, 117: sp.KEY_B}
+        taps = {55: (278, 12), 70: (160, 60), 86: (194, 226), 94: (257, 226), 109: (126, 226)}
         durations = {}
     if args.bindings_only:
         seconds = 170
@@ -472,6 +472,8 @@ def main():
                 if re.findall(details, checked) != [block, block]:
                     raise AssertionError("The favourites page did not reopen the same stock recipe")
                 checked = sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=\d+", 28)
+                if checked.count("UPSTREAM_NATIVE_BUILD_FAVOURITE ") != 1:
+                    raise AssertionError("One held Details touch must change the favourite only once")
                 if re.search(r"UPSTREAM_NATIVE_RECIPE|UPSTREAM_LIVE_BUILD_PLAN|UPSTREAM_SP_BUILT", checked):
                     raise AssertionError("Browsing details or the local selectors queued a build")
                 capture(rpc, args.output / "build-schematics.png", (49, 271), 6)
