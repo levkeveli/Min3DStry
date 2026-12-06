@@ -82,7 +82,7 @@ def replay_native_possession(args, model, fixture):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=75 y=27\b", 110)
         sp._wait_for_log(log, proc, r"UPSTREAM_CONTROL_FOCUS target=dagger\b", 45)
         sp._wait_for_log(log, proc,
-                         r"(?s)UPSTREAM_CONTROL_FOCUS target=dagger.*?UPSTREAM_CONTROL_RELEASE\b"
+                         r"(?s)UPSTREAM_CONTROL_FOCUS target=dagger.*?UPSTREAM_NATIVE_POSSESSION_RELEASE\b"
                          r".*?UPSTREAM_CONTROL_FOCUS target=gamma\b", 40)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_INSPECT_ACTIONS x=78 y=22\b", 55)
         sp._wait_for_log(log, proc, r"UPSTREAM_CONTROL_FOCUS target=duo\b", 40)
@@ -90,7 +90,7 @@ def replay_native_possession(args, model, fixture):
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TOOL name=PILOT\b", 50)
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_PILOT_FIRE live=true\b", 30)
         sp._wait_for_log(log, proc,
-                         r"(?s)UPSTREAM_CONTROL_FOCUS target=duo.*?UPSTREAM_CONTROL_RELEASE\b"
+                         r"(?s)UPSTREAM_CONTROL_FOCUS target=duo.*?UPSTREAM_NATIVE_POSSESSION_RELEASE\b"
                          r".*?UPSTREAM_CONTROL_FOCUS target=gamma\b", 60)
 
     replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=292,
