@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from campaign_settings_fixture import stock_console
+from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
@@ -98,6 +99,8 @@ def replay(args, model, azahar, config, log):
     if args.native_ui:
         (root / "native-view.txt").touch()
         delay = 52 if args.native_tools else 0
+        if args.native_overview:
+            delay += 65
         buttons = {62: 1 << 8, 71: sp.KEY_A, 87: sp.KEY_X, 101: sp.KEY_Y,
                    113 + delay: sp.KEY_START, 146 + delay: sp.KEY_B, 161 + delay: sp.KEY_A}
         durations = {}
@@ -108,6 +111,12 @@ def replay(args, model, azahar, config, log):
             taps.update({114: (160, 226), 124: (160, 86), 134: (160, 112)})
             buttons.update({141: sp.KEY_A, 146: 1 << 4, 151: 1 << 6, 157: sp.KEY_A})
             durations.update({146: 0.8, 151: 0.34})
+        if args.native_overview:
+            del buttons[157]  # Keep the controller line staged across both overview visits.
+            buttons.update({161: sp.KEY_SELECT | (1 << 9), 169: sp.KEY_SELECT, 176: 1 << 8,
+                            183: 1 << 4, 190: sp.KEY_A, 197: sp.KEY_SELECT,
+                            204: sp.KEY_B, 211: sp.KEY_A})
+            taps[217] = (280, 12)
         write_movie(movie, model, seconds=196 + delay, buttons=buttons, button_durations=durations, taps=taps)
     else:
         write_input_replay(movie, model, [
@@ -138,6 +147,21 @@ def replay(args, model, azahar, config, log):
             redo = sp._wait_for_log(log, emulator,
                                    r"UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor=([\w-]+)", 110)
             (output / "edited.png").write_bytes(rpc.screenshot())
+            if args.native_overview:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=0\.5\b", 85)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP open=true factor=1\.0\b", 25)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_MAP_ZOOM factor=1\.5\b", 25)
+                overview_image = output / "editor-overview.png"
+                capture(rpc, overview_image, (45, 460), 12, top_color_count=8)
+                unused_footer = (200, 460)
+                colors = sp.az.inspect_png(overview_image.read_bytes(), (unused_footer,))
+                if colors["samples"][unused_footer] != (21, 25, 29):
+                    raise AssertionError("Expected the editor overview's empty middle footer")
+                reopen = (r"(?s)UPSTREAM_NATIVE_EDITOR_OVERVIEW view=\d+,\d+ canvasZoom=0\.5\b.*?"
+                          r"UPSTREAM_LINKED_MAP open=true factor=1\.5\b.*?UPSTREAM_LINKED_MAP open=false factor=1\.5\b")
+                visit = sp._wait_for_log(log, emulator, reopen, 50)
+                if "UPSTREAM_EDITOR_STROKE action=line" in visit[:re.search(reopen, visit).end()]:
+                    raise AssertionError("The editor overview committed the staged line")
             if args.native_tools:
                 edited_line = r"UPSTREAM_EDITOR_STROKE action=line x=(\d+) y=(\d+) "
                 line_log = sp._wait_for_log(log, emulator, edited_line, 140)
@@ -146,6 +170,8 @@ def replay(args, model, azahar, config, log):
                 if not 0 < line_end[1] - 125 < line_end[0] - 75:
                     raise AssertionError(f"Expected a right-dominant diagonal gesture, cursor finished at {line_end}")
                 capture(rpc, output / "orthogonal-line.png", (50, 460))
+            if args.native_overview:
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 30)
@@ -189,8 +215,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--native-ui", action="store_true", help="Use the native dual-screen editor session")
     parser.add_argument("--native-tools", action="store_true", help="Also select and draw an orthogonal line")
+    parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_overview:
+        args.native_tools = True
     if args.native_tools:
         args.native_ui = True
     azahar = sp.az.resolve_azahar_bin(args.azahar)
