@@ -139,3 +139,25 @@ Reproduce with `tools/verify_stock_native_inspect_actions.py --rom <rom>
 [Replay trace and package hashes](evidence/native-inspect/live-rotation-and-pings.txt).
 
 ![Ping with text focused on the bottom-screen Map options](evidence/native-inspect/map-ping-options.png)
+
+## Native building links on a stock server
+
+The [instrumented ARM11 integration build](https://github.com/levkeveli/Min3DStry/actions/runs/47601679315)
+at revision `79835569f1c3d44b5877fa57b9dd442a9c87bb86` ran in New 3DS mode
+on Azahar. The replay opened **Inspect → Actions → Link** and selected
+the target on the bottom world view. It linked the Power Node to the
+Battery with A, unlinked the Bridge Conveyor with the touch footer,
+and linked the two Bridge Conduits. The stock v160.8 Java server verified
+the original shared power graph and the exact item and liquid endpoints.
+
+The replay opened the Micro Processor's link target twice. B canceled
+the first attempt. A confirmed the second. The server recorded exactly
+one configuration for each of the four confirmed sources and verified
+that the original program was unchanged and the executor linked to
+the selected Memory Cell.
+
+Reproduce with `tools/verify_stock_building_links.py --native-live
+--rom <rom> --server <server-release.jar> --output <fresh-directory>`.
+[Stock readback and exact package hashes](evidence/native-inspect/live-building-links.txt).
+
+![Bottom-screen prompt for selecting the second building](evidence/native-inspect/power-link-target.png)
