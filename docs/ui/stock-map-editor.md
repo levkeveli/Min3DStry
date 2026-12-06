@@ -109,6 +109,17 @@ Use Search rules to find settings by name across the rules sections and
 team overrides. A matching result focuses its original editable row.
 No planet restrictions resets the environment flags and attributes to
 the stock unrestricted environment.
+
+Open **Import, export and reset** on the second page of Map rules to
+exchange `sd:/3ds/min3dstry/rules-clipboard.json` with the stock desktop
+rules clipboard. Export writes the stock JSON and omits wave groups.
+Import keeps the receiving map's wave groups and objectives. Reset
+restores the stock editor defaults, including empty waves and objectives.
+Import and reset update the draft after confirmation. Choose **Apply
+rules** to commit either change to the map. Export asks before replacing
+the existing SD file. Use `--native-rule-clipboard` to replay the
+import and export and reopen both outputs with stock Java.
+
 The remaining stock selectors are tracked in
 [#1006](https://github.com/levkeveli/Min3DStry/issues/1006).
 
