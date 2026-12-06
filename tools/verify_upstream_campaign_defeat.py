@@ -12,7 +12,9 @@ from pathlib import Path
 
 import verify_upstream_singleplayer as sp
 from campaign_settings_fixture import stock_console
+from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
+from verify_upstream_factory_plans import write_movie
 
 CASES = {
     "serpulo": ("groundZero", "sector-serpulo-170.msav", "copperWall"),
@@ -58,7 +60,7 @@ def check(java: str, server: Path, planet: str, world: Path, settings: Path,
 
 
 def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: Path,
-           reference: Path, output: Path) -> Path:
+           reference: Path, output: Path, *, native_ui: bool = False) -> Path:
     _, name, _ = CASES[planet]
     sector_id = Path(name).stem.rsplit("-", 1)[1]
     result = output / f"{model}-{planet}"
@@ -69,10 +71,20 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
     settings = root / "settings.bin"
     initial_config = config.read_bytes() if config.is_file() else None
     saves.mkdir(parents=True)
-    sp.stage_direct_startup(sd, legacy_controls=True)
+    sp.stage_direct_startup(sd, legacy_controls=not native_ui)
     movie = result / "controls.ctm"
-    write_input_replay(movie, model, [(88, 90, 1), (108, 110, 1), (220, 222, sp.KEY_START)], 220,
-                       b"Min3DStry Campaign Defeat")
+    route = "touch" if planet == "serpulo" else "button"
+    if native_ui:
+        taps = {78: (160, 72), 133: (160, 64)}
+        buttons = {115: sp.KEY_A}
+        if route == "touch":
+            taps[95] = (160, 228)
+        else:
+            buttons[95] = sp.KEY_A
+        write_movie(movie, model, seconds=285, taps=taps, buttons=buttons)
+    else:
+        write_input_replay(movie, model, [(88, 90, 1), (108, 110, 1), (220, 222, sp.KEY_START)], 220,
+                           b"Min3DStry Campaign Defeat")
     threatened = reference / "threatened" / planet
     try:
         shutil.copyfile(threatened / name, slot)
@@ -90,15 +102,22 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
             shutil.copyfile(slot, lost / name)
             shutil.copyfile(settings, lost / "settings.bin")
 
-            time.sleep(1)
-            screenshot = rpc.screenshot()
-            if sp.az.inspect_png(screenshot)["top_distinct_colors"] < 8:
-                raise AssertionError(f"{model} {planet}: the defeat screen did not render")
-            (result / "defeat.png").write_bytes(screenshot)
+            if native_ui:
+                sp._wait_for_log(log, proc, rf"UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_OPEN sector={sector_id}\b", 30)
+                capture(rpc, result / "defeat.png", panel_pixel=(312, 468), panel_color=(208, 170, 101))
+                sp._wait_for_log(log, proc,
+                                 rf"UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector={sector_id} via={route}\b", 100)
+            else:
+                time.sleep(1)
+                screenshot = rpc.screenshot()
+                if sp.az.inspect_png(screenshot)["top_distinct_colors"] < 8:
+                    raise AssertionError(f"{model} {planet}: the defeat screen did not render")
+                (result / "defeat.png").write_bytes(screenshot)
             sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_WORLD_MENU sector={sector_id}\b", 100)
             sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_GENERATION_DONE planet={planet} sector={sector_id}\b", 190)
-            sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_SAVED slot={re.escape(name)}\b", 200)
-            sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 30)
+            if not native_ui:
+                sp._wait_for_log(log, proc, rf"UPSTREAM_CAMPAIGN_SAVED slot={re.escape(name)}\b", 200)
+                sp._wait_for_log(log, proc, r"UPSTREAM_SP_EXIT\b", 30)
             shutil.copyfile(slot, result / name)
             shutil.copyfile(settings, result / "settings.bin")
             return result
@@ -121,6 +140,7 @@ def main() -> None:
     parser.add_argument("--azahar")
     parser.add_argument("--model", choices=("new3ds",))
     parser.add_argument("--planet", choices=CASES)
+    parser.add_argument("--native-ui", action="store_true", help="Replay the lower-screen defeat prompt")
     parser.add_argument("--output-dir", type=Path, default=Path("build/campaign-defeat-emu"))
     args = parser.parse_args()
 
@@ -144,7 +164,8 @@ def main() -> None:
     for model in (args.model,) if args.model else ("new3ds",):
         for planet in planets:
             _, name, _ = CASES[planet]
-            result = verify(model, planet, args.rom, azahar, config, log, args.reference, args.output_dir)
+            result = verify(model, planet, args.rom, azahar, config, log, args.reference,
+                            args.output_dir, native_ui=args.native_ui)
             readback(planet, result / "lost", result / name, result / "settings.bin")
             print(f"[PASS] {model} {planet} campaign defeat and retry", flush=True)
 

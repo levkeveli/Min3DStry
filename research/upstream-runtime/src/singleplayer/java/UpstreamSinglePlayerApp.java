@@ -1895,10 +1895,10 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private boolean showCampaignDefeat(Sector sector) {
-        MenuRows rows = encodeMenuRows(new String[]{
-            Strings.stripColors(Core.bundle.format("sector.lost", sector.name())),
-            "A " + Core.bundle.get("continue")
-        });
+        String loss = Strings.stripColors(Core.bundle.format("sector.lost", sector.name()));
+        String proceed = Core.bundle.get("continue");
+        if (linkedView != null) return showNativeCampaignDefeat(sector, loss, proceed);
+        MenuRows rows = encodeMenuRows(new String[]{loss, "A " + proceed});
         while (true) {
             long nextFrame = System.nanoTime() + FRAME_NS;
             int input = pollCampaignInput();
@@ -1907,6 +1907,38 @@ public final class UpstreamSinglePlayerApp {
             drawMenuRows(rows);
             while (System.nanoTime() < nextFrame) Thread.yield();
         }
+    }
+
+    private boolean showNativeCampaignDefeat(Sector sector, String loss, String proceed) {
+        String title = Core.bundle.get("campaign");
+        var camera = Core.camera;
+        var view = new LinkedWorldCamera.View(camera.position.x - camera.width / 2f,
+            camera.position.y - camera.height / 2f, camera.width, camera.height, Vars.tilesize);
+        Runnable panel = () -> target.linkedCampaignDefeat(title, loss, proceed);
+        boolean displayed = false;
+        while (true) {
+            long nextFrame = System.nanoTime() + FRAME_NS;
+            int input = pollCampaignInput();
+            if (input == -1) return false;
+            if (displayed && campaignDefeatAccepted(input, UpstreamSinglePlayerInput.touch())) {
+                String route = (input & UpstreamSinglePlayerInput.A_PRESSED) != 0 ? "button" : "touch";
+                System.out.println("UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector=" + sector.id + " via=" + route);
+                return true;
+            }
+            draws = 0;
+            viewport.drawLinked(view, drawWeatherUnder, drawLinkedWorld, false, panel);
+            if (!displayed) {
+                displayed = true;
+                System.out.println("UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_OPEN sector=" + sector.id);
+            }
+            while (System.nanoTime() < nextFrame) Thread.yield();
+        }
+    }
+
+    static boolean campaignDefeatAccepted(int input, int touch) {
+        int y = touch >>> 16;
+        return (input & UpstreamSinglePlayerInput.A_PRESSED) != 0
+            || (touch & 0xffff) < 320 && y >= 216 && y < 240;
     }
 
     private boolean openResearch(TechNode root, Fi saveFile) throws IOException {

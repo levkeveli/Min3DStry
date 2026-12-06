@@ -424,6 +424,11 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
             previous ? 1 : 0, next ? 1 : 0, enabledRows, browser ? 1 : 0);
     }
 
+    void linkedCampaignDefeat(String title, String loss, String proceed) {
+        NativeTerrain.linkedCampaignDefeat(Address.ofData(text(title)), Address.ofData(text(loss)),
+            Address.ofData(text(proceed)));
+    }
+
     void linkedResearch(java.util.List<String> rows, String title, int selected, boolean previous,
                         boolean next, boolean tree, boolean switchable, boolean research) {
         byte[] labels = text(String.join("\0", rows)), heading = text(title);
@@ -644,6 +649,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_database")
         static native void linkedDatabase(Address rows, int count, Address heading, int selected, int previous,
                                           int next, int enabledRows, int browser);
+
+        @Import(name = "m3ds_terrain_linked_campaign_defeat")
+        static native void linkedCampaignDefeat(Address title, Address loss, Address proceed);
 
         @Import(name = "m3ds_terrain_linked_research")
         static native void linkedResearch(Address rows, int count, Address title, int selected, int previous,
