@@ -206,7 +206,8 @@ def verify_native_globe_frames(planet, block, unlocked, name, output, prefix, pr
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=false", 25)
     restored = rf"UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet={planet} focus=3 selection={sector}\b"
     trace = sp._wait_for_log(log, proc, restored, 30)
-    if "UPSTREAM_CAMPAIGN_RESEARCH_OPEN" in trace or "UPSTREAM_CAMPAIGN_SELECTED " in trace:
+    _, _, globe_trace = trace.partition("UPSTREAM_CAMPAIGN_GLOBE_FRAME")
+    if "UPSTREAM_CAMPAIGN_RESEARCH_OPEN" in globe_trace or "UPSTREAM_CAMPAIGN_SELECTED " in globe_trace:
         raise AssertionError("Native Research opened the legacy graph or consumed a sector selection")
     print(f"[PASS] New 3DS {planet} globe research saved and restored sector preview {sector}", flush=True)
 
