@@ -151,6 +151,29 @@ high-load session.
 | --- | --- |
 | ![Linked World on both screens at 1×](evidence/linked-frame-pacing/world-1x.png) | ![Linked World on both screens at 0.25×](evidence/linked-frame-pacing/world-quarter.png) |
 
+### Glacier high-load emulator pre-flight
+
+The archived Glacier fixture completed a 120-frame SD window at each zoom
+in New 3DS Azahar. The [1x build](https://github.com/levkeveli/Min3DStry/actions/runs/47575657280)
+used revision `b5f2669c`. The [0.25x ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47594830222)
+used revision `6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45` and ROM SHA-256
+`899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76`.
+The native shoulder chord rendered the shared 80 by 48 tile view before
+sampling. The test compared the recorded counters against the fixture's
+enemy, turret and loaded-belt thresholds.
+
+| World zoom | Enemies | Turrets | Loaded belts | Azahar FPS | p95 (ms) | Lowest free linear MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1x | 45 | 15 | 539 | 1.583 | 801.69 | 3.05 |
+| 0.25x | 38 | 15 | 539 | 0.619 | 1621.48 | 3.05 |
+
+[1x SD record](evidence/linked-world-load/emulator-sd-cadence.txt) and
+[0.25x SD record](evidence/linked-world-load/emulator-quarter-sd-cadence.txt).
+These timings are from Azahar. The physical New Nintendo 3DS 24 FPS
+acceptance test is pending.
+
+![Linked World at 0.25x during the loaded Glacier run](evidence/linked-world-load/emulator-quarter-world.png)
+
 ### SD cadence capture
 
 The [New 3DS Azahar menu replay](https://github.com/levkeveli/Min3DStry/actions/runs/47530694427)
