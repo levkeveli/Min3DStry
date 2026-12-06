@@ -167,6 +167,7 @@ final class UpstreamMapEditorApp {
                     case EXPORT -> { if (save()) session.exported(); else session.exportFailed(); }
                     case UNDO -> undoNative();
                     case REDO -> redoNative();
+                    case RESIZE -> resizeNative(session.resize());
                     case NONE -> { }
                 }
             } else if ((pressed & start) != 0 || touch >= 0 && touch >>> 16 >= 216 && (touch & 0xffff) >= 216) {
@@ -186,6 +187,23 @@ final class UpstreamMapEditorApp {
                 renderControls);
             while (System.nanoTime() - now < FRAME_NS) Thread.yield();
         }
+    }
+
+    private void resizeNative(UpstreamNativeEditorSession.Resize resize) {
+        int dx = (resize.width() - editor.width()) / 2 + resize.shiftX();
+        int dy = (resize.height() - editor.height()) / 2 + resize.shiftY();
+        editor.resize(resize.width(), resize.height(), resize.shiftX(), resize.shiftY());
+        x = Mathf.clamp(x + dx, 0, resize.width() - 1);
+        y = Mathf.clamp(y + dy, 0, resize.height() - 1);
+        if (!camera.following()) {
+            float tilesize = Vars.tilesize;
+            float maxX = (resize.width() - 1) * tilesize, maxY = (resize.height() - 1) * tilesize;
+            camera.viewLocation(Mathf.clamp(drawn.left() + drawn.width() / 2f + dx * tilesize, 0f, maxX),
+                Mathf.clamp(drawn.bottom() + drawn.height() / 2f + dy * tilesize, 0f, maxY));
+        }
+        session.resized();
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RESIZED width=" + resize.width() + " height=" + resize.height()
+            + " shift=" + resize.shiftX() + "," + resize.shiftY() + " cursor=" + x + "," + y + " zoom=" + camera.zoom());
     }
 
     private void applyNativeWorldInput(SelectGesture.Sample sample, int touch, int pointer, long now, float seconds) {

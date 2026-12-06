@@ -42,12 +42,31 @@ active tool, current block, zoom and labelled editor actions.
 | START / Editor menu | Open the bottom-screen session |
 | Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
+| Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
+open each field in the bottom-screen keyboard. Back discards the proposed
+values. Applying runs the upstream tile and building shift, fills new space
+with stone, and clears the stock undo and redo history. The editor clamps the
+cursor and preserves canvas zoom. Use `--native-resize` in the editor replay
+to resize Glacier and check the shifted edit with the stock Java map reader.
+Physical memory and performance at the upper size limit remain unverified.
+
+The [New 3DS resize replay](https://github.com/levkeveli/Min3DStry/actions/runs/47445247993)
+used revision `675e9c8f` and ROM SHA-256
+`475DAD547D03D0F0742763C4FB31DF03D69C57400A11DA8E2A89E511F9655FB4`.
+It grew Glacier from 150×250 to 160×250, applied a −2 tile X shift, and
+kept the canvas at 0.5×. Stock Java v160.8 reopened the export and found
+the edited Crater Stone at (78, 125), stone in newly added space, and the
+entered author. The input map remained byte-identical.
+
+![Glacier resized while the bottom screen shows its new dimensions](evidence/native-editor-tools/resized-glacier.png)
 
 The JVM reference creates a new stock map, tests pencil, eraser, undo and
 redo, then opens the original Glacier, edits a tile and reopens the export.
