@@ -65,7 +65,7 @@ COPY_SETUP = """
     return "STOCK_SCHEMATIC_CAPTURE_READY";
 """
 # The stock pads are two tiles apart at 16 bottom-screen pixels per tile.
-COPY_TAPS = {62: (280, 228), 69: (80, 110), 78: (208, 152), 80: (240, 152),
+COPY_TAPS = {69: (240, 110), 78: (208, 152), 80: (240, 152),
              96: (160, 86), 110: (160, 112), 117: (16, 152), 124: (260, 224),
              173: (240, 125)}
 COPY_BUTTONS = {0: sp.KEY_X, 55: sp.KEY_Y, 89: sp.KEY_A, 103: sp.KEY_B, 131: sp.KEY_B,

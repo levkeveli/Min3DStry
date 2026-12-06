@@ -110,6 +110,7 @@ public final class UpstreamNativeDraftReference {
         verifyWorldProcessorName();
         verifyNativeSchematics();
         verifyCampaignRows();
+        verifyWorldToolSelection();
         verifyNativeKeyboard();
         verifyNativeChat();
         verifyCommandSelectionBackend();
@@ -301,6 +302,22 @@ public final class UpstreamNativeDraftReference {
         wrapped.move(1);
         require(wrapped.action() == 1, "Button navigation skips the wrapped fragments of the same action");
         System.out.println("UPSTREAM_NATIVE_TITLE_REFERENCE touch=direct focus=wrapped pages=ok context=read-only");
+    }
+
+    private static void verifyWorldToolSelection() {
+        var button = UpstreamLinkedWorldView.worldToolSelection(false, 5, 1, -1);
+        var stylus = UpstreamLinkedWorldView.worldToolSelection(false, 0, 0, touch(240, 151));
+        require(button == UpstreamLinkedWorldView.WorldAction.PILOT && stylus == button,
+            "A and a primary-page tap select the same Pilot tool");
+        require(UpstreamLinkedWorldView.worldToolSelection(false, 7, 0, touch(240, 111))
+                == UpstreamLinkedWorldView.WorldAction.COPY,
+            "A tap selects Copy area even when Plan queue has focus");
+        require(UpstreamLinkedWorldView.worldToolSelection(true, 0, 0, touch(80, 151))
+                == UpstreamLinkedWorldView.WorldAction.REBUILD,
+            "The extra page exposes the stock rebuild action");
+        require(UpstreamLinkedWorldView.worldToolSelection(true, 0, 1, touch(240, 191)) == null
+                && UpstreamLinkedWorldView.worldToolSelection(false, 0, 1, touch(160, 216)) == null,
+            "Empty palette space and the footer cannot select a tool through a simultaneous A");
     }
 
     private static void verifyCampaignRows() {
