@@ -1,0 +1,27 @@
+New 3DS Azahar 2126.2, Windows, unmodified Mindustry v160.8 Java server
+ARM11 package from run 47594830222, revision 6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45
+ROM SHA-256 899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76
+Same legacy title LAN replay and German locale as the Linux ARM11 smoke job. The normal native title replay is documented separately in the main menu guide.
+
+UPSTREAM_INTERFACE_LOCALE system=1 bundle=de router=Verteiler copper=Kupfer
+UPSTREAM_LAN_SCAN hosts=1
+UPSTREAM_BOOT mode=join
+UPSTREAM_INTERFACE_LOCALE system=1 bundle=de router=Verteiler copper=Kupfer
+UPSTREAM_WORLD_DECODED beforeGraphics=true
+UPSTREAM_LIVE_NET_WORLD join=1 map=Glacier bytes=12787 team=1 fingerprint=fa2ebb266c962b43
+UPSTREAM_LIVE_CONTROLS_STATE wave=1
+UPSTREAM_LIVE_CONTROLS_READY unit=632 x=648.0 y=208.0
+UPSTREAM_LIVE_MAP_AREA x=4 y=4 width=142 height=242 limited=true
+UPSTREAM_LIVE_MAP_AREA x=0 y=0 width=150 height=250 limited=false
+UPSTREAM_LIVE_CONTROLS_MOVING unit=632 input=dpad
+UPSTREAM_LIVE_CONTROLS_STOPPED unit=632 input=dpad x=1055.8469 y=208.09317
+UPSTREAM_LIVE_CONTROLS_MOVING unit=632 input=circle
+UPSTREAM_LIVE_CONTROLS_STOPPED unit=632 input=circle x=1055.8469 y=583.78613
+UPSTREAM_LIVE_CONTROLS_STATE wave=2
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+Stock server movement and release checks
+UPSTREAM_SERVER_CONTROLS_STOP input=dpad unit=632 snapshot=340 x=1055.846923828125 y=208.09317016601562
+UPSTREAM_SERVER_CONTROLS_IDLE input=dpad sample=0 unit=632 snapshot=343 x=1055.846923828125 y=208.09317016601562
+UPSTREAM_SERVER_CONTROLS_STOP input=circle unit=632 snapshot=552 x=1055.846923828125 y=583.7861328125
+UPSTREAM_SERVER_CONTROLS_IDLE input=circle sample=0 unit=632 snapshot=555 x=1055.846923828125 y=583.7861328125
