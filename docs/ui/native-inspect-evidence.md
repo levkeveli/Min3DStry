@@ -91,3 +91,16 @@ handoffs. Run `tools/verify_stock_possession.py --native-live` with the
 matching ROM and stock server JAR.
 
 ![The stock Duo available on the bottom-screen Control panel](evidence/native-inspect/live-possession-duo.png)
+
+## Payload drops on a stock server
+
+The [combined ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47594830222)
+ran on New 3DS Azahar against the unmodified Mindustry v160.8 server.
+The world camera centred on the allied core before selecting targets.
+Inspect Payloads picked up the Sorter at (77, 26) by touch and confirmed
+its placement at (78, 26) with A. The D-pad and A selected the allied
+Dagger at (75, 29), and the touch Drop footer placed it near (76, 25).
+
+Stock Java confirmed the original Sorter kept its Lead filter, the
+original marked Dagger was placed at the chosen destination, and the
+Mega carried no payload after the second drop. [Replay trace](evidence/native-inspect/live-payload-drops.txt).
