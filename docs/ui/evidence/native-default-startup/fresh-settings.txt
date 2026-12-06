@@ -1,0 +1,22 @@
+Fresh SD replay on New 3DS Azahar
+Compiled ARM11 revision 6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45, packaging job in run 47594830222
+ROM SHA-256 899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76
+
+UPSTREAM_BOOT mode=title
+UPSTREAM_LINKED_WORLD_READY top=400x240 bottom=320x192 factor=1.0
+UPSTREAM_NATIVE_TAB tab=STATUS
+UPSTREAM_NATIVE_TAB tab=BUILD
+UPSTREAM_NATIVE_TAB tab=WORLD
+UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+UPSTREAM_NATIVE_SESSION open=false live=false paused=false
+UPSTREAM_NATIVE_SESSION open=true live=false paused=true
+UPSTREAM_NATIVE_SESSION open=false live=false paused=false
+UPSTREAM_SP_SAVED path=/3ds/min3dstry/singleplayer-save.msav bytes=14411 wave=1 copper=200
+UPSTREAM_SP_EXIT
+
+SD output includes a stock world save and backup. settings.bin and settings_backup.bin are absent.
+Stock Java reopened the saved world.
+STOCK_DEFAULT_STARTUP_SAVE_READBACK
+
+Host preference regression check
+UPSTREAM_FRESH_SETTINGS empty=skipped stock=loaded backup=ok

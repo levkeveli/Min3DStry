@@ -65,7 +65,7 @@ COPY_SETUP = """
     return "STOCK_SCHEMATIC_CAPTURE_READY";
 """
 # The stock pads are two tiles apart at 16 bottom-screen pixels per tile.
-COPY_TAPS = {62: (280, 228), 69: (80, 110), 78: (208, 152), 80: (240, 152),
+COPY_TAPS = {69: (240, 110), 78: (208, 152), 80: (240, 152),
              96: (160, 86), 110: (160, 112), 117: (16, 152), 124: (260, 224),
              173: (240, 125)}
 COPY_BUTTONS = {0: sp.KEY_X, 55: sp.KEY_Y, 89: sp.KEY_A, 103: sp.KEY_B, 131: sp.KEY_B,
@@ -121,20 +121,26 @@ def verify_native_schematic(log, proc, rpc, output):
         sp._wait_for_log(log, proc, rf"UPSTREAM_LIVE_BUILD block={name} x=84 y={y}\b", 45)
 
 
-def read_stock_clipboard(server, log, clipboard):
-    path = json.dumps(clipboard.resolve().as_posix())
-    code = (
-        f'const file=new Packages.arc.files.Fi({path}); '
-        'const s=Packages.mindustry.game.Schematics.readBase64(file.readString("UTF-8")); '
+def read_stock_clipboard_code(read):
+    return (
+        read +
         'const source=s.tiles.get(0), sorter=s.tiles.get(1), receiver=s.tiles.get(2); '
         'if(s.width!==3 || s.height!==1 || s.tiles.size!==3 || s.hasSteamID() || '
         'String(s.name())!=="Linked transport" || String(s.description())!=="Stock clipboard replay" || '
         'String(s.labels.first())!=="factory" || source.block!==Blocks.itemBridge || '
         'source.config.x!==2 || source.config.y!==0 || sorter.block!==Blocks.sorter || '
-        'sorter.config!==Items.lead || receiver.block!==Blocks.itemBridge) throw "Clipboard schematic mismatch"; '
-        'return "STOCK_SCHEMATIC_CLIPBOARD_RESULT tiles=3 metadata=ok";'
+        'sorter.config!==Items.lead || receiver.block!==Blocks.itemBridge) throw "Stock schematic mismatch"; '
     )
-    stock_command(server, log, "js (() => { " + code + " })()", "STOCK_SCHEMATIC_CLIPBOARD_RESULT tiles=3 metadata=ok")
+
+
+def read_stock_clipboard(server, log, clipboard):
+    path = json.dumps(clipboard.resolve().as_posix())
+    code = read_stock_clipboard_code(
+        f'const file=new Packages.arc.files.Fi({path}); '
+        'const s=Packages.mindustry.game.Schematics.readBase64(file.readString("UTF-8")); '
+    )
+    stock_command(server, log, "js (() => { " + code + ' return "STOCK_SCHEMATIC_CLIPBOARD_RESULT tiles=3 metadata=ok"; })()',
+                  "STOCK_SCHEMATIC_CLIPBOARD_RESULT tiles=3 metadata=ok")
 
 
 def verify_native_copy(log, proc, rpc, output):
@@ -166,10 +172,135 @@ def read_stock_capture(server, log, captured):
     stock_command(server, log, "js (() => { " + script + " })()", "STOCK_SCHEMATIC_CAPTURE_REOPENED")
 
 
+def wait_for_schematic_state(proc, predicate, detail):
+    deadline = time.monotonic() + 65
+    while time.monotonic() < deadline and proc.poll() is None:
+        if predicate():
+            return
+        time.sleep(0.15)
+    raise AssertionError(detail)
+
+
+def replay_native_files(args, model, fixture, schematic):
+    source_bytes = schematic.read_bytes()
+    placeholder = b"Existing destination for the overwrite check"
+    output = args.output / model / "live"
+    app = output / "sdmc/3ds/min3dstry"
+    exchange = app / "00-exchange/nested"
+    original = exchange / "factory.msch"
+    destination = exchange / "delivery.msch"
+    first = app / "schematics/Schematic-1.msch"
+    second = app / "schematics/Schematic-2.msch"
+
+    def prepare_native(data):
+        (data / "native-view.txt").touch()
+        exchange.mkdir(parents=True)
+        original.write_bytes(source_bytes)
+        destination.write_bytes(placeholder)
+
+    def verify_files(log, proc, rpc, evidence):
+        sp._wait_for_log(log, proc, "UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=0", 90)
+        try:
+            wait_for_schematic_state(proc, first.is_file, "The nested SD schematic was not imported")
+        except AssertionError:
+            (evidence / "import-failure.png").write_bytes(rpc.screenshot(res_scale=1))
+            raise
+        back_fill = (42, 384)
+
+        def confirm_visible():
+            nonlocal frame
+            frame = rpc.screenshot(res_scale=1)
+            return sp.az.inspect_png(frame, (back_fill,))["samples"][back_fill] == (208, 170, 101)
+
+        frame = b""
+        wait_for_schematic_state(proc, confirm_visible, "The export overwrite prompt never opened")
+        (evidence / "overwrite-prompt.png").write_bytes(frame)
+        wait_for_schematic_state(proc, lambda: not confirm_visible(), "The canceled overwrite prompt did not close")
+        if destination.read_bytes() != placeholder:
+            raise AssertionError("Canceling the export overwrote the destination")
+        wait_for_schematic_state(proc, confirm_visible, "The overwrite prompt did not reopen")
+        wait_for_schematic_state(proc, lambda: destination.read_bytes() == first.read_bytes(),
+                                 "Confirmed export did not replace the destination with the imported schematic")
+        wait_for_schematic_state(proc, second.is_file, "The native export was not reimported")
+        if original.read_bytes() != source_bytes or second.read_bytes() != first.read_bytes():
+            raise AssertionError("The original file or the reimported stock schematic changed")
+        trace = log.read_text(encoding="utf-8", errors="replace")
+        if "UPSTREAM_NATIVE_SCHEMATIC_SUBMIT" in trace:
+            raise AssertionError("Import or export unexpectedly started construction")
+        (evidence / "reimported-library.png").write_bytes(rpc.screenshot(res_scale=1))
+
+    def read_stock_files(server, log):
+        paths = json.dumps([path.resolve().as_posix() for path in (first, destination, second)])
+        code = read_stock_clipboard_code(
+            f"const s=Packages.mindustry.game.Schematics.read(new Packages.arc.files.Fi(path)); "
+        )
+        script = (f"const paths={paths}; for (let i=0; i<paths.length; i++) {{ const path=paths[i]; {code} }} "
+                  "return 'STOCK_NATIVE_SCHEMATIC_FILES_OK';")
+        stock_command(server, log, "js (() => { " + script + " })()", "STOCK_NATIVE_SCHEMATIC_FILES_OK")
+
+    taps = {55: (278, 12), 76: (160, 86), 83: (160, 86), 90: (160, 112),
+            99: (160, 112), 107: (160, 164), 115: (160, 112), 122: (160, 112),
+            129: (160, 112), 145: (160, 112), 153: (240, 125),
+            177: (160, 86), 184: (160, 86), 191: (160, 86),
+            229: (240, 125)}
+    buttons = {0: sp.KEY_X, 62: sp.KEY_Y, 69: sp.KEY_Y,
+               137: sp.KEY_B, 162: sp.KEY_B, 170: sp.KEY_Y, 200: sp.KEY_B,
+               208: sp.KEY_START, 215: sp.KEY_UP, 222: sp.KEY_A}
+    replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=240,
+           verify_input=verify_files, read_stock=read_stock_files, prepare_sd=prepare_native,
+           live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] Stock Java reopened three native .msch files with identical layout and metadata", flush=True)
+
+
 def read_stock_export(server, log, original, exported):
     if exported.read_bytes() == original.read_bytes():
         raise RuntimeError("Expected export to replace the original Workshop-tagged clipboard text")
     read_stock_clipboard(server, log, exported)
+
+
+def replay_native_clipboard(args, model, fixture, original):
+    clipboard = args.output / model / "live/sdmc/3ds/min3dstry/schematics/clipboard.txt"
+    first = clipboard.with_name("Schematic-1.msch")
+    second = clipboard.with_name("Schematic-2.msch")
+    source = original.read_bytes()
+
+    def prepare_sd(app):
+        library = app / "schematics"
+        library.mkdir()
+        (library / clipboard.name).write_bytes(source)
+
+    def verify_clipboard(log, proc, rpc, evidence):
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=0\b", 90)
+        sp._wait_for_log(log, proc, r"UPSTREAM_SCHEMATIC_CLIPBOARD_IMPORTED file=Schematic-1\.msch\b", 60)
+        # Confirm has the same dialog geometry as .msch file replacement.
+        back_cell = (42, 384)
+        frame = b""
+
+        def confirmation_open():
+            nonlocal frame
+            frame = rpc.screenshot(res_scale=1)
+            return sp.az.inspect_png(frame, (back_cell,))["samples"][back_cell] == (208, 170, 101)
+
+        wait_for_schematic_state(proc, confirmation_open, "Clipboard overwrite confirmation did not open")
+        (evidence / "clipboard-overwrite.png").write_bytes(frame)
+        wait_for_schematic_state(proc, lambda: not confirmation_open(), "Clipboard overwrite did not cancel")
+        if clipboard.read_bytes() != source:
+            raise AssertionError("Canceling changed the stock clipboard text")
+        wait_for_schematic_state(proc, confirmation_open, "Clipboard overwrite confirmation did not reopen")
+        sp._wait_for_log(log, proc, r"UPSTREAM_SCHEMATIC_CLIPBOARD_EXPORTED file=Schematic-1\.msch\b", 65)
+        trace = sp._wait_for_log(log, proc, r"UPSTREAM_SCHEMATIC_CLIPBOARD_IMPORTED file=Schematic-2\.msch\b", 65)
+        if first.read_bytes() != second.read_bytes() or "UPSTREAM_NATIVE_SCHEMATIC_SUBMIT" in trace:
+            raise AssertionError("Clipboard round-trip changed the schematic or started construction")
+
+    taps = {55: (278, 12), 77: (160, 86), 85: (160, 112), 93: (160, 112),
+            108: (160, 112), 116: (245, 125), 132: (160, 86), 171: (240, 125)}
+    buttons = {0: sp.KEY_X, 62: sp.KEY_Y, 101: sp.KEY_B, 124: sp.KEY_B,
+               140: sp.KEY_B, 150: sp.KEY_START, 157: sp.KEY_UP, 164: sp.KEY_A}
+    replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=185,
+           verify_input=verify_clipboard,
+           read_stock=lambda server, log: read_stock_export(server, log, original, clipboard),
+           prepare_sd=prepare_sd, native_layout=True, live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print(f"[PASS] {model}: stock Java reopened the native Build clipboard round-trip", flush=True)
 
 
 def verify_title_clipboard(args, model, original):
@@ -237,6 +368,8 @@ def main():
     native = parser.add_mutually_exclusive_group()
     native.add_argument("--native-live", action="store_true", help="Place from the native Build library on stock Java")
     native.add_argument("--native-copy", action="store_true", help="Capture stock buildings through the native stylus workflow")
+    native.add_argument("--native-files", action="store_true", help="Import, export, and reimport stock files through the native picker")
+    native.add_argument("--native-clipboard", action="store_true", help="Round-trip stock text through native Build")
     parser.add_argument("--clipboard", action="store_true",
                         help="Round-trip stock clipboard text from the build picker and title library")
     args = parser.parse_args()
@@ -248,6 +381,12 @@ def main():
         fixture, schematic = create_fixture(args, args.output / "stock-fixture", capture_fixture=args.native_copy)
     original_clipboard = schematic.with_name("clipboard.txt")
     for model in args.model or ("new3ds",):
+        if args.native_clipboard:
+            replay_native_clipboard(args, model, fixture, original_clipboard)
+            continue
+        if args.native_files:
+            replay_native_files(args, model, fixture, schematic)
+            continue
         if args.native_copy:
             output = args.output / model / "live"
             captured = output / "sdmc/3ds/min3dstry/schematics/Schematic-1.msch"

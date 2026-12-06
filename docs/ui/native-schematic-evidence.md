@@ -2,7 +2,7 @@
 
 Press Y in BUILD or tap Schematics to open the stock SD-card library. Use Search and browse the paged list. Tap a saved schematic or press X for details. Press A on its library entry to open World with the placement preview. Requirements shows stock item costs and shortages. Place preview switches to WORLD with an uncommitted schematic. The library retains its search and focus when you return.
 
-In WORLD, open More tools and choose Copy area. Set the first corner with A, move the cursor, and press A again to review. A stylus drag stages both corners and the Review copy button opens the same result. Save schematic writes the original .msch format to the SD card. The save action asks before replacing an existing named entry. The library can import and export stock schematic text through the existing clipboard.txt file in the schematic directory.
+In WORLD, open Tools and choose Copy area. Set the first corner with A, move the cursor, and press A again to review. A stylus drag stages both corners and the Review copy button opens the same result. Save schematic writes the original .msch format to the SD card. The save action asks before replacing an existing named entry. The library can import and export stock schematic text through the existing clipboard.txt file in the schematic directory.
 
 During placement, touch or D-pad repositions the stock preview. L/R and the footer rotate it. Tools opens both mirror directions. Rotation and reflection use the original placement pivot and configuration transforms. A or Place submits valid plans to the existing queue, preserving the rules for hidden or locked content and overlapping plans.
 
@@ -24,3 +24,43 @@ Edit metadata stages the name, description and tags. Apply writes them to the or
 Choose Import .msch file or press Y while browsing the library to open the SD-card picker. Export .msch file is in the saved schematic details. The picker starts in the port's data folder, allows navigation to the SD root, and lists folders and files with the original extension. Save as opens the system keyboard. Selecting an existing file asks before overwriting it. Success or cancellation returns to the prior library or details view.
 
 The host fixture also tests staged metadata, cancellation, directory traversal, extension filtering, overwrite and delete confirmations, and reading the exported .msch with the pinned stock parser. The full acceptance requirements remain in the [native controls specification](native-controls-and-ui.md).
+
+The native SD import creates the schematic library on the first successful
+import. The stock JVM fixture starts with the library directory absent and
+reopens the first imported file with the original schematic reader.
+
+## First import from a fresh SD card
+
+The [unified ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47584427483)
+used revision `31d72c14b3c655763b07b05ca6f64638417e559f` and ROM SHA-256
+`18527b477e69085be6e04baee083c820a5df32456400ef32c7ee748b66dc5f07`.
+New 3DS Azahar joined unmodified Mindustry v160.8, opened the empty Build
+schematic library and imported `00-exchange/nested/factory.msch`. The source
+file stayed byte-identical. The first import created `schematics/Schematic-1.msch`
+and removed the source Workshop identifier as stock import does.
+
+Back preserved the existing `delivery.msch` at the overwrite prompt.
+Confirm replaced it, and re-import wrote `schematics/Schematic-2.msch`.
+Stock Java reopened the first import, export and re-import and checked
+all three tiles, the relative bridge link, the Lead sorter, the name,
+description and label. All three files had SHA-256
+`f26ae9ceb46aa9711461dd7a159b0917de3da5c8567002391681df799d1686a3`.
+The client queued no builds and the stock server observed a clean disconnect.
+
+![The lower-screen overwrite prompt with Back selected](evidence/native-schematics/sd-overwrite-prompt.png)
+
+Reproduce with `tools/verify_stock_schematics.py --native-files` using the
+verified ARM11 ROM and stock v160.8 server JAR.
+
+## Build clipboard round-trip
+
+On the same ARM11 ROM, New 3DS Azahar imported text produced by stock v160.8
+from the native Build library. Canceling kept the original text. Confirming
+export replaced it, and re-import produced a byte-identical .msch file.
+Unmodified v160.8 decoded the export and verified the relative bridge link,
+Lead sorter, name, description and tag. The client queued no construction
+and disconnected cleanly. [Replay and readback](evidence/native-schematics/clipboard-readback.txt).
+
+![The native Build clipboard overwrite prompt below the live world](evidence/native-schematics/clipboard-overwrite.png)
+
+Reproduce with `tools/verify_stock_schematics.py --native-clipboard`.
