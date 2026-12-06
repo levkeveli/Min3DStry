@@ -13,7 +13,7 @@ final class UpstreamCustomGameMaps {
 
     static List<Map> discover(Fi bundled, Fi user) {
         var maps = new Seq<Map>();
-        readMaps(user, true, maps);
+        if (user != null) readMaps(user, true, maps);
         readMaps(bundled, false, maps);
         maps.sort((a, b) -> {
             int order = a.compareTo(b);

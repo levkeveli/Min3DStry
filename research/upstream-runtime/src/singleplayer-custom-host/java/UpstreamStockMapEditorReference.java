@@ -1,4 +1,6 @@
 import arc.files.Fi;
+import java.nio.file.Files;
+import java.util.List;
 import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.editor.Arm11MapEditor;
@@ -31,8 +33,10 @@ public final class UpstreamStockMapEditorReference {
 
             verifyNativeTools(editor);
             verifyEditorOverview(editor);
+            verifyResize(editor);
 
             var map = MapIO.createMap(source, true);
+            verifyNativePicker(source);
             editor.beginEdit(map);
             if (editor.width() != map.width || editor.height() != map.height) throw new AssertionError("Open map");
             int x = map.width / 2, y = map.height / 2;
@@ -54,6 +58,50 @@ public final class UpstreamStockMapEditorReference {
             session.shutdown();
         }
     }
+
+    private static void verifyNativePicker(Fi source) throws Exception {
+        var root = new Fi(Files.createTempDirectory("editor-sd-").toFile());
+        try {
+            var maps = root.child("maps");
+            var nested = maps.child("imports");
+            nested.mkdirs();
+            var imported = nested.child("Glacier.msav");
+            source.copyTo(imported);
+            nested.child("broken.msav").writeString("invalid map");
+            var defaults = List.of(MapIO.createMap(source, false));
+
+            var blank = new UpstreamNativeEditorPicker(root, maps, defaults);
+            blank.input(1, -1);
+            if (blank.open() || blank.choice() == null || blank.choice().source() != null) {
+                throw new AssertionError("New map choice");
+            }
+
+            var stock = new UpstreamNativeEditorPicker(root, maps, defaults);
+            stock.input(0, touch(160, 112));
+            if (stock.open() || !stock.choice().source().equals(source)) throw new AssertionError("Bundled map choice");
+
+            var external = new UpstreamNativeEditorPicker(root, maps, defaults);
+            external.input(0, touch(160, 86));
+            external.input(0, touch(160, 86)); // imports/
+            external.input(0, touch(160, 86)); // broken.msav
+            if (!external.open() || external.choice() != null) throw new AssertionError("Reject corrupt map");
+            external.input(0, touch(160, 112)); // Glacier.msav
+            if (external.open() || !external.choice().source().equals(imported)) {
+                throw new AssertionError("Nested SD map choice");
+            }
+
+            var canceled = new UpstreamNativeEditorPicker(root, maps, defaults);
+            canceled.input(0, touch(160, 86));
+            canceled.input(2, -1);
+            if (!canceled.open() || canceled.choice() != null) throw new AssertionError("Back to editor chooser");
+            canceled.input(2, -1);
+            if (canceled.open() || canceled.choice() != null) throw new AssertionError("Back to title");
+            System.out.println("UPSTREAM_NATIVE_EDITOR_PICKER new=ok bundled=ok sd=ok invalid=rejected back=ok");
+        } finally {
+            root.deleteDirectory();
+        }
+    }
+
     private static void verifyNativeTools(Arm11MapEditor editor) {
         editor.beginEdit(32, 32);
         var menu = new UpstreamNativeEditorTools(editor);
@@ -228,6 +276,58 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("A saved map exits directly");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_SESSION metadata=stock cancel=ok dirty_exit=confirmed saved_exit=ok");
+    }
+
+    private static void verifyResize(Arm11MapEditor editor) {
+        editor.beginEdit(64, 64);
+        editor.stroke(23, 25, Blocks.sand, false);
+        var controls = new UpstreamNativeEditorSession(editor);
+        controls.show();
+        controls.input(0, touch(160, 86));
+        controls.input(0, touch(160, 136));
+        if (controls.input(0, touch(160, 164)) != UpstreamNativeEditorSession.Action.NONE || !editor.canUndo()) {
+            throw new AssertionError("An unchanged resize preserves the undo history");
+        }
+
+        controls.input(0, touch(160, 60));
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(176, 80));
+        controls.input(0, touch(260, 224));
+        controls.input(2, -1);
+        controls.input(1, -1);
+        if (controls.resize().width() != 64 || !editor.canUndo()) {
+            throw new AssertionError("Cancel discards the proposed dimensions");
+        }
+
+        controls.input(1, -1);
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(260, 224));
+        if (controls.resize().width() != 64) throw new AssertionError("Dimensions below 50 are rejected");
+        controls.input(1, -1);
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(176, 80));
+        controls.input(0, touch(260, 224));
+
+        controls.input(0, touch(160, 136));
+        controls.input(0, touch(138, 224));
+        controls.input(0, touch(304, 154));
+        controls.input(0, touch(48, 80));
+        controls.input(0, touch(260, 224));
+        controls.input(1 << 7, -1);
+        if (controls.input(1, -1) != UpstreamNativeEditorSession.Action.RESIZE) {
+            throw new AssertionError("Button confirmation applies the resize");
+        }
+        var resize = controls.resize();
+        if (resize.width() != 66 || resize.height() != 64 || resize.shiftX() != 0 || resize.shiftY() != -2) {
+            throw new AssertionError("Resize supplies the exact dimensions and signed shift: " + resize);
+        }
+        editor.resize(resize.width(), resize.height(), resize.shiftX(), resize.shiftY());
+        controls.resized();
+        if (editor.width() != 66 || editor.height() != 64 || editor.tile(24, 23).floor() != Blocks.sand
+            || editor.tile(0, 0).floor() != Blocks.stone || editor.canUndo() || editor.canRedo()) {
+            throw new AssertionError("Stock resize shifts tiles, fills new space and clears history");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_RESIZE_REFERENCE width=66 height=64 shiftY=-2 cancel=ok floor=sand");
     }
 
     private static int touch(int x, int y) {
