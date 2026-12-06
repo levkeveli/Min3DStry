@@ -1,6 +1,8 @@
 import arc.Core;
 import arc.graphics.Blending;
 import arc.graphics.Color;
+import arc.graphics.Pixmap;
+import arc.graphics.Texture;
 import arc.graphics.g2d.TextureRegion;
 import arc.graphics.g3d.Camera3D;
 import arc.math.geom.Mat3D;
@@ -564,7 +566,26 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
     }
 
     @Include(value = "m3ds_terrain_renderer.h", isSystem = true)
+    static void installMapAtlas(Runnable prepare) {
+        port.render.NativeMapAtlas.install(prepare, UpstreamTerrainRenderProbe::uploadMapPage,
+            NativeTerrain::clearMapPages);
+    }
+
+    private static Texture uploadMapPage(Pixmap pixmap) {
+        byte[] rgba = new byte[pixmap.width * pixmap.height * 4];
+        pixmap.pixels.duplicate().clear().get(rgba);
+        int page = NativeTerrain.addMapPage(pixmap.width, pixmap.height, Address.ofData(rgba));
+        if (page == 0) throw new IllegalStateException("Cannot allocate map atlas page");
+        return new UpstreamTerrainDrawProbe.AtlasPageTexture(page, "map-page-" + page, pixmap.width, pixmap.height);
+    }
+
     private static final class NativeTerrain {
+        @Import(name = "m3ds_terrain_add_map_page")
+        static native int addMapPage(int width, int height, Address rgba);
+
+        @Import(name = "m3ds_terrain_clear_map_pages")
+        static native void clearMapPages();
+
         @Import(name = "m3ds_terrain_initialize")
         static native int initialize();
 

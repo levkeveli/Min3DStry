@@ -76,8 +76,8 @@ final class UpstreamMapEditorApp {
             + " width=" + editor.width() + " height=" + editor.height());
     }
 
-    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) throws IOException {
-        this.viewport = viewport;
+    private void refreshPalette(String previousSelection) {
+        palette.clear();
         for (Block block : Vars.content.blocks()) {
             if (block.inEditor && block.buildVisibility != BuildVisibility.debugOnly
                     && Core.atlas.isFound(block.uiIcon)) palette.add(block);
@@ -91,8 +91,14 @@ final class UpstreamMapEditorApp {
             int overlay = Boolean.compare(a instanceof OverlayFloor, b instanceof OverlayFloor);
             return overlay != 0 ? overlay : Integer.compare(a.id, b.id);
         });
-        selected = Math.max(0, palette.indexOf(Blocks.stone, true));
+        int previous = palette.indexOf(block -> block.name.equals(previousSelection));
+        selected = previous >= 0 ? previous : Math.max(0, palette.indexOf(Blocks.stone, true));
         updateLabel(palette.get(selected).localizedName);
+    }
+
+    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) throws IOException {
+        this.viewport = viewport;
+        refreshPalette(null);
         if (session != null) {
             try {
                 return runNative();
@@ -226,6 +232,7 @@ final class UpstreamMapEditorApp {
     private boolean runPlaytest() throws IOException {
         var snapshot = playtest;
         playtest = null;
+        String previousSelection = palette.get(selected).name;
         boolean returnToEditor = true;
         String notice = "Returned from playtest";
         try (snapshot) {
@@ -239,6 +246,7 @@ final class UpstreamMapEditorApp {
             }
         }
         if (returnToEditor) {
+            refreshPalette(previousSelection);
             session.playtestFinished(notice);
             Arm11HidInput.poll();
             System.out.println("UPSTREAM_EDITOR_PLAYTEST_RESTORED width=" + editor.width() + " height=" + editor.height());

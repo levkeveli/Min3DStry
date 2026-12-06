@@ -242,3 +242,20 @@ world layers were hidden. Physical verification remains pending.
 | 1× canvas | 2× canvas |
 | --- | --- |
 | ![Grid at sixteen pixels per tile](evidence/native-editor-tools/grid-1x.png) | ![Grid at thirty-two pixels per tile](evidence/native-editor-tools/grid-2x.png) |
+
+## Embedded map sprites
+
+The renderer hands the pinned data image packer native atlas pages. The
+packer retains the original sprite names, generated-image precedence,
+environment packing limits, and pixel processing. The handheld samples
+these pages through the same tiled texture cache as the packaged atlas.
+World replacement restores the packaged regions and frees the map pages.
+Returning from editor playtest resolves the palette selection against the
+restored map content.
+
+The host test `runStockEmbeddedAssetJvm` loads a stock v160.8 fixture,
+checks the packed `dp-fixture` region, switches to the stock map, and
+checks that the original region returns. Stock Java reopens its saved
+map and checks the original image bytes. The New 3DS drawing and
+stock-server world rotation replay are tracked in
+[#1095](https://github.com/levkeveli/Min3DStry/issues/1095).
