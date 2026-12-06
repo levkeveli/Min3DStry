@@ -1,6 +1,6 @@
 # Native World Command
 
-Open World Tools, then More tools and Command. Move the D-pad cursor or tap the world to choose a tile. Select with A or the labelled footer. Press X or tap Command menu for Orders, Stances, Groups and selection actions. B cancels a staged rectangle or destination. A second B returns to Inspect.
+Open World Tools and choose Command. Move the D-pad cursor or tap the world to choose a tile. Select with A or the labelled footer. Press X or tap Command menu for Orders, Stances, Groups and selection actions. B cancels a staged rectangle or destination. A second B returns to Inspect.
 
 The Command menu supports replacing, adding and removing selections. A rectangle can be set with two button presses or staged with a stylus drag and confirmed afterward. Select Same Type uses the first selected unit's type. Visible and All select commandable allies in the linked view or across the map. Factories can be selected individually. Groups keep the selected unit and building identities for the current world. Recalling skips missing or ineligible entities.
 

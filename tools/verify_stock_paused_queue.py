@@ -129,12 +129,12 @@ def replay_live(args):
     if args.rebuild:
         buttons.update({217: sp.KEY_B, 260: sp.KEY_A})
         # Consecutive two-second touch windows are one continuous drag across the rebuild area.
-        taps.update({228: (160, 225), 238: (80, 192), 248: (208, 136), 250: (272, 88)})
+        taps.update({228: (160, 225), 233: (160, 225), 238: (80, 152), 248: (208, 136), 250: (272, 88)})
     if args.rebuild_only:
         movie = output / "live-rebuild.ctm"
         exit_at = 151
         buttons = {0: sp.KEY_X, 88: sp.KEY_A}
-        taps = {52: (160, 225), 61: (80, 192), 72: (208, 136), 74: (272, 88)}
+        taps = {52: (160, 225), 56: (160, 225), 61: (80, 152), 72: (208, 136), 74: (272, 88)}
     write_movie(movie, "new3ds", live=True, seconds=exit_at + 9, buttons=buttons, taps=taps,
                 button_durations={0: 22, exit_at: 4})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
