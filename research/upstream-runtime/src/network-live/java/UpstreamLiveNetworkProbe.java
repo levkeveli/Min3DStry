@@ -247,6 +247,9 @@ public final class UpstreamLiveNetworkProbe {
             stage = "session";
             return new UpstreamLiveNetworkProbe(mode, deferredGraphics, frame, building, chat, chatInput, identity,
                 roundResult, assets, reconnecting, inputRoute, trace).run(host, port, app);
+        } catch (OutOfMemoryError exhausted) {
+            System.out.println("UPSTREAM_LIVE_NET_ERROR out_of_memory");
+            throw exhausted;
         } catch (IOException | RuntimeException | LinkageError error) {
             Throwable cause = error;
             while (cause.getCause() != null) cause = cause.getCause();
@@ -370,11 +373,13 @@ public final class UpstreamLiveNetworkProbe {
             throws IOException {
         awaitingWorld = false;
         worldRequestTime = 0;
+        System.out.println("UPSTREAM_LIVE_CONNECT stage=handshake");
         int result = open(host, port, BUILD);
         if (result != ACCEPTED || Native.streamTotal() <= 0) {
             throw new IOException("Expected a live multiplayer stream, status=" + result
                 + " packet=" + Native.rejectedPacket() + " streamType=" + Native.streamType());
         }
+        System.out.println("UPSTREAM_LIVE_CONNECT stage=client-setup");
         if (frame != null) Vars.net = new Net(new LiveClientProvider());
         Vars.net.setClientConnected();
         Vars.net.setClientLoaded(false);
@@ -386,8 +391,10 @@ public final class UpstreamLiveNetworkProbe {
         Vars.player = Player.create();
         if (Native.beginKeepAlive(0) == 0) throw new IOException("Unable to keep the connection open during world loading");
         try {
+            System.out.println("UPSTREAM_LIVE_CONNECT stage=prepare-stream");
             var stream = prepareWorldStream(begin);
             int total = stream.remaining;
+            System.out.println("UPSTREAM_LIVE_CONNECT stage=decode-world");
             loadSessionWorld(app, stream, worldBundles);
             if (stream.remaining != 0) throw new IOException("Incomplete initial stock world stream");
             if (deferredGraphics != null) {
@@ -396,6 +403,7 @@ public final class UpstreamLiveNetworkProbe {
                 deferredGraphics = null;
             }
             reportReceivedWorld(join, total);
+            System.out.println("UPSTREAM_LIVE_CONNECT stage=confirm-world");
             confirmSessionWorld();
         } finally {
             Native.endKeepAlive();
