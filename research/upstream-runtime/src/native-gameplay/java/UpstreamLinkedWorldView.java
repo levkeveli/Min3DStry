@@ -186,6 +186,10 @@ final class UpstreamLinkedWorldView {
         return sessionMenu.takeAction();
     }
 
+    boolean takeResearchChange() {
+        return sessionMenu.takeResearchChange();
+    }
+
     void sessionNotice(String text) {
         sessionMenu.notice(text);
     }
@@ -874,7 +878,7 @@ final class UpstreamLinkedWorldView {
             dropTarget = null;
             inspectMenu.reset();
             keyboard.dismiss();
-            sessionMenu.closeDatabase();
+            sessionMenu.closeSubmenus();
             status.waves().close();
             schematics.reset();
             build.closeDetails();
