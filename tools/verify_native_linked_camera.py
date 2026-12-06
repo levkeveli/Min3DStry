@@ -309,10 +309,12 @@ def main():
     if args.pilot_camera_only:
         delay = 0
         seconds = 238
-        buttons = {84: sp.KEY_SELECT, 90: 1 << 8, 96: (1 << 8) | sp.KEY_B,
+        # From Inspect, move down two rows and right to Pilot, then select it with A.
+        buttons = {59: sp.KEY_DOWN, 63: sp.KEY_DOWN, 66: sp.KEY_RIGHT, 70: sp.KEY_A,
+                   84: sp.KEY_SELECT, 90: 1 << 8, 96: (1 << 8) | sp.KEY_B,
                    103: sp.KEY_START, 110: 1 << 8, 116: (1 << 8) | sp.KEY_B, 152: sp.KEY_Y}
         durations = {90: 6, 110: 6}
-        taps = {55: (160, 225), 69: (240, 152), 76: (200, 112),
+        taps = {55: (160, 225), 76: (200, 112),
                 130: (265, 12), 137: (45, 72), 144: (200, 123),
                 166: (80, 192), 174: (160, 91), 182: (160, 91), 190: (160, 195),
                 197: (160, 142), 204: (160, 170), 211: (160, 116), 219: (160, 142)}
