@@ -264,8 +264,8 @@ and reopen the lost and rebuilt sectors with stock PC v160.8.
 
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 
-From the title, select Play and then Custom Game lists stock maps, SD maps and compatible
-saves on the lower screen. Open a map with A or a tap, choose the mode, then
+From the title, open Custom Game under Play to list stock maps, SD maps and
+compatible saves on the lower screen. Open a map with A or a tap, choose the mode, then
 select Play. B or Back from mode selection restores focus to the chosen map.
 
 Session Settings opens the stock Game, Graphics and Sound preferences on the bottom screen while keeping the active world above. Use A or a tap to toggle a checkbox or open a slider. Adjust by one step with Left/Right or by ten with L/R. The stylus can set a value on the bar. B or Back returns one level and settings save on leaving the category. Pass `--verify-settings` to the Session Database replay to exercise an in-game volume change after the database workflow. Pass `--status-server <server-release.jar>` to add an offline replay of the stock early-wave action and guardian alert.
