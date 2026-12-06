@@ -1,0 +1,32 @@
+New 3DS Azahar, Linux, unmodified Mindustry v160.8 Java server
+CI run 47594830222, runtime 6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45
+ROM SHA-256 899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76
+
+The archived traces show LAN discovery, join startup and socket shutdown
+before world confirmation. The emulator logged application exit and the
+server logged an orderly socket closure. These logs do not identify the
+underlying reason the client exited.
+
+The matching Windows replay passed on the exact ROM. The separately
+instrumented revision passed on Linux. See integration-lan-replay.txt
+and integration-lan-linux.txt for the successful runs.
+
+Artifact 15965133049 SHA-256 fec9e8463eaad85d181010b0b80db9bd6a8a9e74582c130344f7d4d2a718b142
+UPSTREAM_BOOT mode=title
+UPSTREAM_LAN_SCAN hosts=1
+UPSTREAM_BOOT mode=join
+UPSTREAM_LIVE_AUDIO_CLOSE requests=0 started=0 dropped=0
+UPSTREAM_SP_EXIT
+Service.SOC <Debug> core/hle/service/soc/soc_u.cpp:Shutdown:1663: called, pid=11, fd=4, ret=0
+Service.SOC <Debug> core/hle/service/soc/soc_u.cpp:ShutdownSockets:1879: called, pid=11
+Min3DStry ARM11 has disconnected. (closed)
+
+Artifact 15965792962 SHA-256 3e76989ee2b8771ae238e85d7e38b7fcfbf4aebbd46bbd7b5b697693b73b075c
+UPSTREAM_BOOT mode=title
+UPSTREAM_LAN_SCAN hosts=1
+UPSTREAM_BOOT mode=join
+UPSTREAM_LIVE_AUDIO_CLOSE requests=0 started=0 dropped=0
+UPSTREAM_SP_EXIT
+Service.SOC <Debug> core/hle/service/soc/soc_u.cpp:Shutdown:1663: called, pid=11, fd=4, ret=0
+Service.SOC <Debug> core/hle/service/soc/soc_u.cpp:ShutdownSockets:1879: called, pid=11
+Min3DStry ARM11 has disconnected. (closed)
