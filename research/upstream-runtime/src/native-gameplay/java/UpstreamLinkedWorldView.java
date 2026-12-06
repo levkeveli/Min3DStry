@@ -36,7 +36,37 @@ final class UpstreamLinkedWorldView {
     private static final int right = 1 << 4, left = 1 << 5, up = 1 << 6, down = 1 << 7;
     private static final int dpad = left | right | up | down;
     private static final int stylus = 1 << 20;
-    private static final int queueToolSlot = 7;
+    enum WorldAction {
+        INSPECT(UpstreamNativeDraftPlanner.Tool.INSPECT),
+        PLACE_LAST(UpstreamNativeDraftPlanner.Tool.SINGLE, true),
+        REMOVE(UpstreamNativeDraftPlanner.Tool.REMOVE),
+        COPY(null), COMMAND(null), PILOT(UpstreamNativeDraftPlanner.Tool.PILOT), CAMERA(null), QUEUE(null),
+        LINE(UpstreamNativeDraftPlanner.Tool.LINE, true),
+        DIAGONAL(UpstreamNativeDraftPlanner.Tool.DIAGONAL, true),
+        AREA(UpstreamNativeDraftPlanner.Tool.AREA, true),
+        SCHEMATICS(null), REBUILD(UpstreamNativeDraftPlanner.Tool.REBUILD), INSPECT_HERE(null);
+
+        final UpstreamNativeDraftPlanner.Tool tool;
+        final boolean needsRecipe;
+
+        WorldAction(UpstreamNativeDraftPlanner.Tool tool) {
+            this(tool, false);
+        }
+
+        WorldAction(UpstreamNativeDraftPlanner.Tool tool, boolean needsRecipe) {
+            this.tool = tool;
+            this.needsRecipe = needsRecipe;
+        }
+    }
+
+    private static final WorldAction[] mainWorldActions = {
+        WorldAction.INSPECT, WorldAction.PLACE_LAST, WorldAction.REMOVE, WorldAction.COPY,
+        WorldAction.COMMAND, WorldAction.PILOT, WorldAction.CAMERA, WorldAction.QUEUE
+    };
+    private static final WorldAction[] moreWorldActions = {
+        WorldAction.LINE, WorldAction.DIAGONAL, WorldAction.AREA, WorldAction.SCHEMATICS,
+        WorldAction.REBUILD, WorldAction.INSPECT_HERE
+    };
     private final SelectGesture select = new SelectGesture();
     private final LeftHandedStylus handedness = new LeftHandedStylus();
     private LeftHandedStylus.Sample movement;
@@ -727,6 +757,7 @@ final class UpstreamLinkedWorldView {
         tools = true;
         secondToolPage = false;
         toolFocus = 0;
+        System.out.println("UPSTREAM_NATIVE_WORLD_TOOLS open=true page=primary");
     }
 
     private void worldToolsInput(int pressed, int touch) {
@@ -738,53 +769,47 @@ final class UpstreamLinkedWorldView {
         }
         int dx = ((pressed & right) != 0 ? 1 : 0) - ((pressed & left) != 0 ? 1 : 0);
         int dy = ((pressed & down) != 0 ? 2 : 0) - ((pressed & up) != 0 ? 2 : 0);
-        toolFocus = secondToolPage ? Mathf.clamp(toolFocus + dx + dy, 0, 5)
-            : Mathf.clamp(toolFocus + dx + dy, 0, queueToolSlot);
-        int selected = (pressed & 1) != 0 ? toolFocus : -1;
-        if (secondToolPage && touch >= 0 && y >= 52 && y < 172) {
-            selected = (y - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
-        }
-        if (!secondToolPage && touch >= 0 && y >= 52 && y < 212) {
-            selected = ((touch >>> 16) - 52) / 40 * 2 + ((touch & 0xffff) < 160 ? 0 : 1);
-        }
+        int count = secondToolPage ? moreWorldActions.length : mainWorldActions.length;
+        toolFocus = Mathf.clamp(toolFocus + dx + dy, 0, count - 1);
         if ((pressed & ((1 << 1) | (1 << 11))) != 0) {
             tools = false;
-        } else if (secondToolPage && selected == 0) {
-            selectTool(UpstreamNativeDraftPlanner.Tool.PILOT);
-            tools = false;
-        } else if (secondToolPage && selected == 1) {
-            cameraMenu.show();
-            tools = false;
-        } else if (secondToolPage && selected == 2) {
-            if (Vars.state.rules.schematicsAllowed) {
+            return;
+        }
+        var action = worldToolSelection(secondToolPage, toolFocus, pressed, touch);
+        if (action == null || (action.needsRecipe && recipe == null)) return;
+        switch (action) {
+            case CAMERA -> cameraMenu.show();
+            case COPY -> {
+                if (!Vars.state.rules.schematicsAllowed) return;
                 command.leave();
                 schematics.beginCopy();
-                tools = false;
             }
-        } else if (secondToolPage && selected == 3) {
-            schematics.showLibrary();
-            tools = false;
-        } else if (secondToolPage && selected == 4) {
-            schematics.leaveWorld();
-            draft.cancel();
-            command.enter();
-            tools = false;
-        } else if (secondToolPage && selected == 5) {
-            if (cursorX >= 0 && cursorY >= 0) {
+            case SCHEMATICS -> schematics.showLibrary();
+            case COMMAND -> {
+                schematics.leaveWorld();
+                draft.cancel();
+                command.enter();
+            }
+            case INSPECT_HERE -> {
+                if (cursorX < 0 || cursorY < 0) return;
                 inspectMenu.show(cursorX, cursorY);
-                tools = false;
             }
-        } else if (!secondToolPage && selected == queueToolSlot) {
-            tools = false;
-            planQueue.show();
-        } else if (selected >= 0) {
-            var choice = UpstreamNativeDraftPlanner.Tool.values()[selected];
-            if (choice == UpstreamNativeDraftPlanner.Tool.INSPECT || choice == UpstreamNativeDraftPlanner.Tool.REMOVE
-                    || choice == UpstreamNativeDraftPlanner.Tool.REBUILD || recipe != null) {
-                selectTool(choice);
-                tools = false;
-            }
+            case QUEUE -> planQueue.show();
+            default -> selectTool(action.tool);
         }
+        tools = false;
+    }
+
+    static WorldAction worldToolSelection(boolean secondPage, int focus, int pressed, int touch) {
+        var actions = secondPage ? moreWorldActions : mainWorldActions;
+        if (touch >= 0) {
+            int x = touch & 0xffff, y = (touch >>> 16) - 52;
+            if (x < 320 && y >= 0 && y < 40 * (actions.length / 2)) {
+                return actions[y / 40 * 2 + x / 160];
+            }
+            return null;
+        }
+        return (pressed & 1) != 0 ? actions[focus] : null;
     }
 
     private void selectRecipe(Block block) {

@@ -37,6 +37,8 @@ def capture(rpc, destination, panel_pixel=(277, 436), bottom_color_count=16, *,
 
 
 def verify_pilot_camera(proc, rpc, log, output, live):
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_WORLD_TOOLS open=true page=primary", 95)
+    capture(rpc, output / "world-tools-primary.png", (42, 294), 8, panel_color=(208, 170, 101))
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_TOOL name=PILOT", 100)
     fire = "UPSTREAM_NATIVE_PILOT_FIRE live=true" if live else "UPSTREAM_SP_FIRE"
     sp._wait_for_log(log, proc, rf"(?s){fire} shooting=true.*?{fire} shooting=false", 55)
@@ -136,7 +138,7 @@ def verify_small_world(args, azahar, config, log, app_data):
     movie = args.output / "small-camera.ctm"
     write_movie(movie, "new3ds", seconds=177, button_durations={159: 0.21},
                 buttons={83: sp.KEY_B, 90: sp.KEY_SELECT | (1 << 9), 98: sp.KEY_SELECT | (1 << 9), 159: sp.KEY_RIGHT},
-                taps={55: (160, 225), 62: (200, 224), 69: (235, 74), 76: (160, 195),
+                taps={55: (160, 225), 69: (80, 192), 76: (160, 195),
                       108: (100, 120), 114: (246, 120), 120: (160, 66), 126: (160, 182),
                       132: (112, 168), 139: (236, 168), 146: (236, 76), 153: (112, 76)})
     proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
@@ -336,9 +338,9 @@ def main():
     taps = {71: (160, 103), 80: (308, 204), 112: (50, 12), 119: (130, 227),
             126: (265, 12), 133: (45, 72), 141: (200, 123), 149: (160, 227),
             155: (240, 192), 162: (33, 227), 170: (33, 227),
-            190: (200, 224), 197: (60, 76), 207: (203, 124),
+            197: (240, 152), 207: (203, 124),
             228: (240, 76), 234: (200, 123),
-            246: (200, 224), 252: (235, 74), 258: (160, 91),
+            252: (80, 192), 258: (160, 91),
             264: (160, 195), 270: (160, 142), 276: (160, 170),
             282: (160, 116), 288: (160, 142),
             308: (160, 140), 315: (160, 62), 364: (60, 227)}
@@ -359,9 +361,9 @@ def main():
         buttons = {84: sp.KEY_SELECT, 90: 1 << 8, 96: (1 << 8) | sp.KEY_B,
                    103: sp.KEY_START, 110: 1 << 8, 116: (1 << 8) | sp.KEY_B, 152: sp.KEY_Y}
         durations = {90: 6, 110: 6}
-        taps = {55: (160, 225), 62: (160, 225), 69: (80, 74), 76: (200, 112),
-                130: (265, 12), 137: (45, 72), 144: (200, 123), 159: (200, 224),
-                166: (235, 74), 174: (160, 91), 182: (160, 91), 190: (160, 195),
+        taps = {55: (160, 225), 69: (240, 152), 76: (200, 112),
+                130: (265, 12), 137: (45, 72), 144: (200, 123),
+                166: (80, 192), 174: (160, 91), 182: (160, 91), 190: (160, 195),
                 197: (160, 142), 204: (160, 170), 211: (160, 116), 219: (160, 142)}
     if args.inspect_only:
         # Both launch routes are ready before the first Inspect-only input.
