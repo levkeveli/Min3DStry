@@ -642,6 +642,12 @@ public final class UpstreamNativeDraftReference {
         }
         require(UpstreamSinglePlayerApp.campaignRowAt(160 | 80 << 16, 1) == -1,
             "A shorter campaign page cannot select a hidden second row");
+        require(UpstreamSinglePlayerApp.campaignDefeatAccepted(UpstreamSinglePlayerInput.A_PRESSED, -1)
+                && UpstreamSinglePlayerApp.campaignDefeatAccepted(0, touch(160, 228)),
+            "A and the visible Continue footer acknowledge campaign defeat");
+        require(!UpstreamSinglePlayerApp.campaignDefeatAccepted(0, touch(160, 64))
+                && !UpstreamSinglePlayerApp.campaignDefeatAccepted(0, touch(160, 215)),
+            "The loss message and unused panel space cannot acknowledge campaign defeat");
     }
 
     private static void verifyQueue() {

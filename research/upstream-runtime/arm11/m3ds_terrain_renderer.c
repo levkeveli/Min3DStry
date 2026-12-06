@@ -2260,6 +2260,13 @@ void m3ds_terrain_linked_settings_slider(const char *label, const char *display,
     linked_cell(80, 216, 160, 24, "Back", false, true);
 }
 
+void m3ds_terrain_linked_campaign_defeat(const char *title, const char *loss, const char *proceed) {
+    if (!linked_pane()) return;
+    linked_cell(8, 27, 304, 24, title, false, true);
+    linked_cell(8, 62, 304, 30, loss, false, true);
+    linked_cell(0, 216, 320, 24, proceed, true, true);
+}
+
 void m3ds_terrain_linked_research(const char *rows, int32_t count, const char *title, int32_t selected,
                                   int32_t previous, int32_t next, int32_t tree, int32_t switchable,
                                   int32_t research) {
