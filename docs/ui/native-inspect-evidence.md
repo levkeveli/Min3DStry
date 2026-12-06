@@ -119,3 +119,23 @@ and disconnected cleanly.
 Reproduce with `tools/verify_stock_native_payload.py --entry-only` and the
 matching ARM11 ROM and unmodified v160.8 server JAR.
 [Replay and stock readback](evidence/native-inspect/live-payload-entry.txt).
+
+## Building rotation and map pings on a stock server
+
+The [combined ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47594830222)
+at revision `6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45` ran in New 3DS mode
+on Azahar. X opened Inspect on Glacier at (84, 26). The D-pad and A
+rotated the Conveyor left. Tapping Rotate Right restored it to rotation 1.
+The unmodified Mindustry v160.8 server recorded both rotation requests
+and independently read back the final Conveyor state.
+
+The stylus sent a plain ping from Inspect Actions → More. In Map, X sent
+another plain ping at the cursor. Map options → Ping with text opened the
+bottom keyboard, and the stock server recorded the message `a` at that
+same Map position. The server observed a clean disconnect.
+
+Reproduce with `tools/verify_stock_native_inspect_actions.py --rom <rom>
+--server <server-release.jar> --output <fresh-directory>`.
+[Replay trace and package hashes](evidence/native-inspect/live-rotation-and-pings.txt).
+
+![Ping with text focused on the bottom-screen Map options](evidence/native-inspect/map-ping-options.png)
