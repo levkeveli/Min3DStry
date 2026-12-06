@@ -45,7 +45,7 @@ def stage_map_assets(args, root):
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 256, 128, 8, 6, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(row * 128)) + chunk(b"IEND", b"")
     entries = {
-        "patches/duct.json": b'{"block":{"duct":{"speed":7.5}}}',
+        "patches/duct.json": b'{"block":{"duct":{"speed":7.5,"hasLiquids":true}}}',
         "bundles/bundle.properties": b"fixture=Map preview\n",
         "sprites/preview.png": png,
         "sounds/preview.ogg": args.asset_ogg.read_bytes(),
@@ -160,8 +160,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 archive.extractall(directory / "original-assets")
             check_assets = """
                 const assets = Vars.state.data.getAllAssets();
-                if (assets.size !== 5 || Vars.content.block('duct').speed !== 7.5)
-                    throw 'Stock Java missed the imported assets or rule patch';
+                const duct = Vars.content.block('duct');
+                if (assets.size !== 5 || duct.speed !== 7.5 || duct.hasLiquids)
+                    throw 'Stock Java missed the assets, speed patch, or protected field';
                 for (let index = 0; index < assets.size; index++) {
                     const asset = assets.get(index);
                     const expected = Fi.get('original-assets/' + asset.getFullPath()).readBytes();
@@ -629,8 +630,10 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 65)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
                     patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 45)
-                    if not re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=0\b", patch_log):
-                        raise AssertionError("ARM11 did not apply the stock Duct speed patch cleanly")
+                    only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)
+                    protected = re.search(r"\[ContentPatcher\] Field '[^'\n]*\bhasLiquids\b[^'\n]*' cannot be edited", patch_log)
+                    if not only_protected or not protected:
+                        raise AssertionError("ARM11 must apply speed and reject only the protected Duct field")
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "

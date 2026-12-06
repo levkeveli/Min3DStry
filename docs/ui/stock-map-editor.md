@@ -246,7 +246,8 @@ handling on mono and stereo test files at 22.05 and 44.1 kHz.
 Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
 to replay ZIP import, sprite preview, both audio formats, and export.
 The replay checks the lower-screen sprite colors, both native decode markers,
-zero patch warnings, exit after export, and the embedded bytes in stock v160.8 Java.
+and exit after export. It expects only the stock warning for the protected
+Duct field, and stock v160.8 Java checks the valid speed edit and embedded bytes.
 
 The [first ARM11 preview build](https://github.com/levkeveli/Min3DStry/actions/runs/47656381609)
 used revision `7fae403ce5b909e6eaf9e06d81fd14a33bc32b84` and ROM SHA-256

@@ -429,7 +429,7 @@ public final class UpstreamStockMapEditorReference {
     private static void verifyDataPatches(Arm11MapEditor editor, Fi directory) throws Exception {
         var duct = (Duct)Blocks.duct;
         float speed = duct.speed;
-        String patch = "{\"name\":\"Duct fixture\",\"block\":{\"duct\":{\"speed\":7.5}}}";
+        String patch = "{\"name\":\"Duct fixture\",\"block\":{\"duct\":{\"speed\":7.5,\"hasLiquids\":true}}}";
         directory.child("patch-clipboard.txt").writeString(patch, false, "UTF-8");
         var data = Vars.state.data;
         var initial = data.getPatches().copy();
@@ -445,16 +445,22 @@ public final class UpstreamStockMapEditorReference {
         if (duct.speed != 7.5f || data.getPatches().size != initial.size + 1 || edits[0] != 1) {
             throw new AssertionError("Apply must activate the real stock data patch");
         }
+        var warnings = data.getPatches().peek().warnings;
+        if (duct.hasLiquids || warnings.size != 1 || !warnings.first().contains("hasLiquids")) {
+            throw new AssertionError("The stock patcher must keep the protected Duct field unchanged");
+        }
         editor.export(directory.child("patched.msav"), "Patched Glacier");
 
         menu.show();
         menu.input(0, touch(160, 138)); // First patch.
-        menu.input(0, touch(160, 138)); // Delete patch.
+        menu.input(0, touch(160, 138)); // Patch warnings.
+        menu.input(2, -1); // Return to patch details.
+        menu.input(0, touch(160, 164)); // Delete patch.
         menu.input(2, -1); // Cancel deletion.
         if (data.getPatches().size != initial.size + 1 || duct.speed != 7.5f) {
             throw new AssertionError("Cancel must keep the map patch active");
         }
-        menu.input(0, touch(160, 138));
+        menu.input(0, touch(160, 164));
         menu.input(0, touch(240, 130));
         menu.input(1, -1); // Apply deletion.
         if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 2) {
