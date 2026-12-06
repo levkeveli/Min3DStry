@@ -40,3 +40,21 @@ of deleted ghosts and the derelict repair rule toggle.
 
 Run the focused replay with `--rebuild-only`, the corresponding ARM11 ROM and
 the stock server JAR. Physical New 3DS verification remains pending.
+
+## Merged World Tools replay
+
+The [post-merge ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47643310261)
+at revision `0acb23a98dc3300da733a6b7114ab26a12560e35` ran in Windows
+New 3DS Azahar against the unmodified Mindustry v160.8 server. Plan queue
+is on the primary World Tools page. The server retained the staged
+Conveyor while paused, removed that exact stroke, retained a replacement
+stroke, and built the replacement after Resume.
+
+More tools opened Rebuild area. The server verified that the rebuilt
+Sorter kept its Lead filter and the derelict Conveyor kept rotation 2.
+The grouped replay reached the live Session menu after the stock readback.
+A second replay on the same ROM used the Session Disconnect action and
+confirmed the stock server closed the connection cleanly.
+[Stock server readback and exact ROM hash](evidence/native-plan-queue/main-world-tools-readback.txt).
+
+![Two rebuild plans staged on the merged New 3DS World Tools layout](evidence/native-plan-queue/main-world-tools-rebuild.png)

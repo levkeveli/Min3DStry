@@ -110,6 +110,11 @@ def verify_rebuild(proc, rpc, log, server, stock_log, output):
     print("STOCK_LIVE_REBUILD_AND_REPAIR_COMPLETE", flush=True)
 
 
+def verify_live_disconnect(log, proc, stock_log, server):
+    sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT", 65)
+    wait_for(stock_log, server, r"Min3DStry ARM11 has disconnected[^\r\n]*\(closed\)", 15)
+
+
 def replay_live(args):
     output = args.output.resolve()
     sd = output / "sdmc"
@@ -125,18 +130,20 @@ def replay_live(args):
             164: (240, 120), 182: (160, 225), 190: (240, 192), 201: (32, 225)}
     buttons = {0: sp.KEY_X, 85: sp.KEY_B, 114: sp.KEY_A, 156: sp.KEY_B, 172: sp.KEY_A}
     exit_at = 288 if args.rebuild else 224
-    buttons[exit_at] = sp.KEY_START
     if args.rebuild:
         buttons.update({217: sp.KEY_B, 260: sp.KEY_A})
         # Consecutive two-second touch windows are one continuous drag across the rebuild area.
         taps.update({228: (160, 225), 233: (160, 225), 238: (80, 152), 248: (208, 136), 250: (272, 88)})
     if args.rebuild_only:
         movie = output / "live-rebuild.ctm"
-        exit_at = 151
+        exit_at = 118
         buttons = {0: sp.KEY_X, 88: sp.KEY_A}
         taps = {52: (160, 225), 56: (160, 225), 61: (80, 152), 72: (208, 136), 74: (272, 88)}
-    write_movie(movie, "new3ds", live=True, seconds=exit_at + 9, buttons=buttons, taps=taps,
-                button_durations={0: 22, exit_at: 4})
+    # START opens the live Session. Up wraps to Disconnect and the right confirmation accepts it.
+    buttons.update({exit_at: sp.KEY_START, exit_at + 5: sp.KEY_UP, exit_at + 10: sp.KEY_A})
+    taps[exit_at + 15] = (240, 125)
+    write_movie(movie, "new3ds", live=True, seconds=exit_at + 28, buttons=buttons, taps=taps,
+                button_durations={0: 22})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
@@ -161,6 +168,7 @@ def replay_live(args):
         wait_for(stock_log, server, r"Min3DStry ARM11 has connected", 30)
         if args.rebuild_only:
             verify_rebuild(proc, rpc, log, server, stock_log, output)
+            verify_live_disconnect(log, proc, stock_log, server)
             return
         sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_QUEUE paused=true", 100)
         capture(rpc, output / "live-queue-paused.png", (49, 271), 6)
@@ -189,7 +197,7 @@ def replay_live(args):
                       "STOCK_LIVE_QUEUE_BUILT_AFTER_RESUME")
         if args.rebuild:
             verify_rebuild(proc, rpc, log, server, stock_log, output)
-        sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT", 65)
+        verify_live_disconnect(log, proc, stock_log, server)
         print(f"STOCK_LIVE_QUEUE_REPLAY x={x} y={y} paused=retained cancel_last=removed resumed=constructed")
     finally:
         if rpc is not None:
