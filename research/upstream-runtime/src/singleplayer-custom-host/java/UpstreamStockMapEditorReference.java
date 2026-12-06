@@ -7,6 +7,7 @@ import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.world.blocks.distribution.Duct;
 
 /** Exercise the original editor and the output of its stock map writer. */
 public final class UpstreamStockMapEditorReference {
@@ -49,12 +50,50 @@ public final class UpstreamStockMapEditorReference {
             }
             editor.beginEdit(readback);
             if (Vars.world.tile(x, y).floor() != replacement) throw new AssertionError("Save tiles");
+            verifyDataPatches(editor, exported.parent().child("patch-fixture"));
             System.out.println("UPSTREAM_STOCK_MAP_EDITOR_REFERENCE width=" + map.width + " height=" + map.height
                 + " x=" + x + " y=" + y + " floor=" + replacement.name + " export=ok");
         } finally {
             session.shutdown();
         }
     }
+    private static void verifyDataPatches(Arm11MapEditor editor, Fi directory) throws Exception {
+        var duct = (Duct)Blocks.duct;
+        float speed = duct.speed;
+        String patch = "{\"name\":\"Duct fixture\",\"block\":{\"duct\":{\"speed\":7.5}}}";
+        directory.child("patch-clipboard.txt").writeString(patch, false, "UTF-8");
+        var data = Vars.state.data;
+        var initial = data.getPatches().copy();
+        int[] edits = {0};
+        var menu = new UpstreamNativeEditorAssets(() -> edits[0]++, directory);
+        menu.show();
+        menu.input(0, touch(160, 86)); // Import patch.
+        menu.input(0, touch(160, 138)); // Read the text transfer file.
+        if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 0) {
+            throw new AssertionError("Import must stage the patch without touching the stock simulation");
+        }
+        menu.input(1, -1); // Apply.
+        if (duct.speed != 7.5f || data.getPatches().size != initial.size + 1 || edits[0] != 1) {
+            throw new AssertionError("Apply must activate the real stock data patch");
+        }
+        editor.export(directory.child("patched.msav"), "Patched Glacier");
+
+        menu.show();
+        menu.input(0, touch(160, 138)); // First patch.
+        menu.input(0, touch(160, 138)); // Delete patch.
+        menu.input(2, -1); // Cancel deletion.
+        if (data.getPatches().size != initial.size + 1 || duct.speed != 7.5f) {
+            throw new AssertionError("Cancel must keep the map patch active");
+        }
+        menu.input(0, touch(160, 138));
+        menu.input(0, touch(240, 130));
+        menu.input(1, -1); // Apply deletion.
+        if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 2) {
+            throw new AssertionError("Delete must restore the original stock content fields");
+        }
+        System.out.println("UPSTREAM_NATIVE_EDITOR_PATCHES stock=applied reset=stock export=ok staged=ok");
+    }
+
     private static void verifyNativeTools(Arm11MapEditor editor) {
         editor.beginEdit(32, 32);
         var menu = new UpstreamNativeEditorTools(editor);

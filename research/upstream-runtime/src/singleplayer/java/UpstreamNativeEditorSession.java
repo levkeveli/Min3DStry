@@ -21,6 +21,7 @@ final class UpstreamNativeEditorSession {
     private static final String[] resizeFields = {"Width", "Height", "Shift X", "Shift Y"};
     private final UpstreamNativeTextEntry keyboard = new UpstreamNativeTextEntry();
     private final Arm11MapEditor editor;
+    private final UpstreamNativeEditorAssets assets;
     private final int[] resizeValues = new int[resizeFields.length];
     private Page page = Page.MENU;
     private boolean open, dirty, confirming, confirmFocus;
@@ -29,6 +30,7 @@ final class UpstreamNativeEditorSession {
 
     UpstreamNativeEditorSession(Arm11MapEditor editor) {
         this.editor = editor;
+        assets = new UpstreamNativeEditorAssets(this::changed);
     }
 
     void show() {
@@ -52,6 +54,10 @@ final class UpstreamNativeEditorSession {
     }
 
     Action input(int pressed, int touch) {
+        if (assets.open()) {
+            assets.input(pressed, touch);
+            return Action.NONE;
+        }
         if (keyboard.open()) {
             keyboard.input(pressed, touch);
             return Action.NONE;
@@ -90,7 +96,7 @@ final class UpstreamNativeEditorSession {
         }
         int count = switch (page) {
             case MENU -> 6;
-            case METADATA -> 4;
+            case METADATA -> 5;
             case RESIZE -> 5;
         };
         focus = Math.floorMod(focus + ((pressed & down) != 0 ? 1 : 0) - ((pressed & up) != 0 ? 1 : 0), count);
@@ -114,6 +120,7 @@ final class UpstreamNativeEditorSession {
                     focus = 0;
                     resetResizeFields();
                 }
+                case 4 -> assets.show();
             }
             return Action.NONE;
         }
@@ -188,6 +195,10 @@ final class UpstreamNativeEditorSession {
     }
 
     void draw(UpstreamTerrainRenderProbe target) {
+        if (assets.open()) {
+            assets.draw(target);
+            return;
+        }
         if (keyboard.open()) {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             return;
@@ -195,7 +206,7 @@ final class UpstreamNativeEditorSession {
         var rows = switch (page) {
             case MENU -> List.of("Resume editing", "Map metadata", "Export map", "Undo", "Redo", "Exit editor");
             case METADATA -> List.of(label("Name", "name"), label("Description", "description"),
-                label("Author", "author"), "Resize map");
+                label("Author", "author"), "Resize map", "Map data patches");
             case RESIZE -> List.of(resizeLabel(0), resizeLabel(1), resizeLabel(2), resizeLabel(3), "Apply resize");
         };
         String heading = switch (page) {
@@ -205,7 +216,7 @@ final class UpstreamNativeEditorSession {
         };
         int enabled = switch (page) {
             case MENU -> 39 | (editor.canUndo() ? 8 : 0) | (editor.canRedo() ? 16 : 0);
-            case METADATA -> 15;
+            case METADATA -> 31;
             case RESIZE -> resize().canApply(editor) ? 31 : 15;
         };
         String message = page == Page.RESIZE && notice.isEmpty() ? "Applying clears undo / redo" : notice;

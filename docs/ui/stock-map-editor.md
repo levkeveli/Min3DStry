@@ -43,12 +43,25 @@ active tool, current block, zoom and labelled editor actions.
 | Touch the canvas | Apply the stock tool, including drag strokes and line preview |
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
+| Map metadata → Map data patches | Import, inspect, replace, export or remove original data patches |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+**Map data patches** uses the stock Mindustry JSON, HJSON and JSON5
+patch formats. Browse the SD card or place desktop clipboard text at
+`sd:/3ds/min3dstry/patch-clipboard.txt`. Inspect a patch's source and
+the warnings from stock Mindustry, or export the original text.
+Choose **Apply patches** to activate the staged set. The stock map writer
+embeds the applied patches when exporting the map.
+
+The editor host reference verified a patch changing Duct speed to 7.5
+and then removed it to restore the original speed. Stock Java v160.8
+reopened the exported map, matched the original text, applied the same
+value, and restored the original setting when the patch was unloaded.
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
