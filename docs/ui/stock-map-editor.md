@@ -306,6 +306,19 @@ earlier SHA-256 and the input map stayed byte-identical. The follow-up
 also rendered the PNG and decoded both audio files again. Audible console
 playback remains pending.
 
+The [combined New 3DS asset replay](https://github.com/levkeveli/Min3DStry/actions/runs/47662332734)
+used revision `d7f750430c9cbed3b073aa89bbf3418cd607f324` and ROM SHA-256
+`667E615699620244A99A207AAEA0F67314EEDA10784C3E86BD6E19DB41384E2E`.
+The bottom-screen sprite preview retained the 128×64 image and both audio
+previews decoded 4,096 stereo frames at 44.1 kHz. The sprite ZIP contained
+only the original PNG, the bundle clipboard matched the source bytes,
+and the editor exited cleanly after exporting. Stock v160.8 reopened the
+map, matched all five asset files, verified Duct speed 7.5, and confirmed
+that the protected liquid flag stayed unchanged.
+Map SHA-256 `8AB580BB88E7A9321F03533B76AF8834BE63968C3A215EE6418C00F3AF8099C7`.
+Sprite ZIP SHA-256 `3C62C4F008586A3D6D216520CD5ABB7D8D2591C9CD7872F61759AE4A5337B232`.
+Clipboard SHA-256 `068661F61FE0F79537E5DD0A6E4C8F8707D8B37A06364BDB3BA4D0A7A3055FC2`.
+
 ![A stock-format sprite asset preview on the bottom editor screen](evidence/native-editor-tools/map-asset-sprite.png)
 
 The editor host reference verified a patch changing Duct speed to 7.5
