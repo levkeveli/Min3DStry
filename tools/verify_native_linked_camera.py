@@ -270,25 +270,25 @@ def verify_frame_pacing_menu(proc, rpc, log, output, app_data, live):
     print(f"[PASS] New 3DS emulator {mode}: Advanced cadence toggle and matching SD records", flush=True)
 
 
-def verify_stock_workload(proc, rpc, output, app_data):
+def verify_stock_workload(proc, rpc, output, app_data, zoom):
     sd_log = app_data / "linked-frame-perf.log"
-    deadline = time.monotonic() + 150
+    deadline = time.monotonic() + (150 if zoom == 1.0 else 550)
     while proc.poll() is None and time.monotonic() < deadline:
         if sd_log.is_file():
             records = sd_log.read_text(encoding="ascii").rpartition("\n")[0]
             if records:
                 windows = read_windows(records)
-                loaded = next((window for window in windows if window.mode == "offline" and window.zoom == 1.0
+                loaded = next((window for window in windows if window.mode == "offline" and window.zoom == zoom
                                and window.enemies >= 20 and window.turrets >= 15 and window.loaded_belts >= 400), None)
                 if loaded is not None:
                     capture(rpc, output / "stock-workload-world.png")
                     (output / sd_log.name).write_bytes((records + "\n").encode("ascii"))
-                    print(f"[PASS] New 3DS emulator loaded the hardware fixture and captured a complete SD window "
+                    print(f"[PASS] New 3DS emulator captured a complete {zoom:g}x Glacier SD window "
                           f"with {loaded.enemies} enemies, {loaded.turrets} turrets, and {loaded.loaded_belts} loaded belts",
                           flush=True)
                     return
         time.sleep(0.5)
-    raise AssertionError("No complete high-load frame window from the stock Glacier hardware fixture")
+    raise AssertionError(f"No complete {zoom:g}x high-load window from the stock Glacier hardware fixture")
 
 
 def main():
@@ -308,6 +308,8 @@ def main():
     mode.add_argument("--pacing-only", action="store_true", help="Verify linked gameplay cadence and overlay isolation")
     mode.add_argument("--pacing-menu-only", action="store_true", help="Verify the cadence toggle and persisted SD log")
     mode.add_argument("--workload-only", action="store_true", help="Open the stock Glacier hardware fixture and verify its SD records")
+    parser.add_argument("--workload-zoom", type=float, choices=(1.0, 0.25),
+                        help="Run --workload-only at the specified world magnification (default: 1.0)")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--server", type=Path, help="Stock v160.8 server JAR for the live match or small-map fixture")
     parser.add_argument("--java", default="java")
@@ -317,6 +319,9 @@ def main():
         parser.error("--small-map-only requires --server to prepare its stock fixture")
     if args.workload_only and args.server is not None:
         parser.error("--workload-only runs the archived offline hardware fixture")
+    if args.workload_zoom is not None and not args.workload_only:
+        parser.error("--workload-zoom requires --workload-only")
+    workload_zoom = args.workload_zoom if args.workload_zoom is not None else 1.0
     args.output.mkdir(parents=True, exist_ok=True)
     sd = (args.output / "sdmc").resolve()
     (sd / "3ds/min3dstry").mkdir(parents=True, exist_ok=True)
@@ -422,6 +427,11 @@ def main():
         shutil.copyfile(fixture, app_data / "singleplayer-save.msav")
         (app_data / "linked-frame-perf.txt").touch()
         seconds, buttons, taps, durations = 210, {}, {}, {}
+        if workload_zoom == 0.25:
+            # A high-load frame can outlast a short pulse in Azahar.
+            seconds = 640
+            buttons = {65: sp.KEY_SELECT | (1 << 9), 89: sp.KEY_SELECT | (1 << 9)}
+            durations = {65: 6, 89: 6}
     if not args.zoom_persistence_only and not args.small_map_only:
         write_movie(replay, "new3ds", live=bool(args.server), seconds=seconds + delay,
                     taps={when + delay: point for when, point in taps.items()},
@@ -499,7 +509,7 @@ def main():
                 verify_frame_pacing_menu(proc, rpc, log, args.output, app_data, server is not None)
                 return
             if args.workload_only:
-                verify_stock_workload(proc, rpc, args.output, app_data)
+                verify_stock_workload(proc, rpc, args.output, app_data, workload_zoom)
                 return
             normal = capture(rpc, args.output / "world-1x.png")
             sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_ZOOM factor=0\.5 span=40\.0x24\.0", 60)

@@ -126,6 +126,11 @@ the core area from the same fixture for each zoom and record the save hash
 printed by the generator. Log the physical console model, camera, and
 workload counts with the measured timing windows.
 
+For an emulator pre-flight with this fixture, use
+`tools/verify_native_linked_camera.py --workload-only --workload-zoom 0.25`
+with a fresh output directory. This replay requires both SELECT+L presses and
+a completed quarter-zoom window with the stock enemy, turret and belt load.
+
 ### Emulator pre-flight
 
 The [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47522039429)
