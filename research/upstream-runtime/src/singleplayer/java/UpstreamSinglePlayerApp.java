@@ -708,11 +708,17 @@ public final class UpstreamSinglePlayerApp {
     }
 
     private Gamemode chooseNativeCustomMode(Map map) {
-        int play = CUSTOM_MODES.length;
-        var options = new String[play + 1];
-        for (int i = 0; i < play; i++) {
-            options[i] = Core.bundle.get("mode." + CUSTOM_MODES[i].name() + ".name");
+        List<Gamemode> modes;
+        try {
+            modes = UpstreamCustomGameMaps.playableModes(map);
+        } catch (IOException | RuntimeException invalidMap) {
+            System.out.println("UPSTREAM_CUSTOM_GAME_REJECTED file=" + map.file.name());
+            pickerExitRequested = chooseTitleRow(Core.bundle.get("map.invalid"), "back") == -2;
+            return null;
         }
+        int play = modes.size();
+        var options = new String[play + 1];
+        for (int i = 0; i < play; i++) options[i] = modes.get(i).toString();
         options[play] = Core.bundle.get("play");
         int mode = 0, focus = 0;
         System.out.println("UPSTREAM_NATIVE_CUSTOM_GAME_MODES map=" + map.file.name());
@@ -723,7 +729,7 @@ public final class UpstreamSinglePlayerApp {
                 pickerExitRequested = action == -2;
                 return null;
             }
-            if (action == play) return CUSTOM_MODES[mode];
+            if (action == play) return modes.get(mode);
             mode = action;
             focus = play;
         }

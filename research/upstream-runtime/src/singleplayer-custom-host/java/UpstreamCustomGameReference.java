@@ -40,10 +40,17 @@ public final class UpstreamCustomGameReference {
                 throw new AssertionError("Unexpected stock Custom Game selector captions");
             }
             for (var entry : maps) {
+                var eligible = UpstreamCustomGameMaps.playableModes(entry);
                 var mode = session.startCustomGame(entry, Gamemode.survival);
                 if (!mode.valid(entry) || Vars.state.map != entry || session.core() == null
                         || Vars.world.width() != entry.width || Vars.world.height() != entry.height) {
                     throw new AssertionError("Could not launch the original map " + entry.file.name());
+                }
+                var loadedModes = Arrays.stream(Gamemode.all).filter(candidate -> !candidate.hidden
+                    && candidate.valid(entry)).toList();
+                if (!eligible.equals(loadedModes)) {
+                    throw new AssertionError("Preview mode eligibility differs from the loaded map "
+                        + entry.file.name() + " preview=" + eligible + " loaded=" + loadedModes);
                 }
             }
             var map = maps.stream().filter(entry -> !entry.custom && entry.file.nameWithoutExtension().equals("glacier"))
