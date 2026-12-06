@@ -72,13 +72,22 @@ COPY_BUTTONS = {0: sp.KEY_X, 55: sp.KEY_Y, 89: sp.KEY_A, 103: sp.KEY_B, 131: sp.
                 138: sp.KEY_B, 145: sp.KEY_B, 152: sp.KEY_START, 159: sp.KEY_UP, 166: sp.KEY_A}
 
 
-def create_fixture(args, output, *, capture_fixture=False):
+def create_fixture(args, output, *, capture_fixture=False, metadata_fixture=False):
     server, log = stock_session(args, output)
     try:
         stock_command(server, log, "js (() => { " + SETUP + " })()", "STOCK_SCHEMATIC_FIXTURE_READY")
         if capture_fixture:
             stock_command(server, log, "js (() => { " + " ".join(COPY_SETUP.splitlines()) + " })()",
                           "STOCK_SCHEMATIC_CAPTURE_READY")
+        if metadata_fixture:
+            script = (
+                'const Fi=Packages.arc.files.Fi, Schematics=Packages.mindustry.game.Schematics; '
+                'const s=Schematics.read(new Fi("factory.msch")); '
+                's.tags.put("name","Other"); s.tags.remove("steamid"); '
+                's.labels.clear(); s.labels.add("spare"); Schematics.write(s,new Fi("spare.msch")); '
+                'return "STOCK_SCHEMATIC_METADATA_FIXTURE_READY";'
+            )
+            stock_command(server, log, "js (() => { " + script + " })()", "STOCK_SCHEMATIC_METADATA_FIXTURE_READY")
         stock_command(server, log, "save schematic", r"Saved to .*schematic\.msav")
     finally:
         stop(server)
@@ -252,6 +261,74 @@ def replay_native_files(args, model, fixture, schematic):
     print("[PASS] Stock Java reopened three native .msch files with identical layout and metadata", flush=True)
 
 
+def replay_native_metadata(args, model, fixture, schematic):
+    alternate = schematic.with_name("spare.msch")
+    original_bytes = schematic.read_bytes()
+    alternate_bytes = alternate.read_bytes()
+    output = args.output / model / "live"
+    library = output / "sdmc/3ds/min3dstry/schematics"
+    original = library / schematic.name
+    editable = library / alternate.name
+    published = output / "edited-metadata.msch"
+
+    def prepare_library(app):
+        target = app / "schematics"
+        target.mkdir()
+        (target / original.name).write_bytes(original_bytes)
+        (target / editable.name).write_bytes(alternate_bytes)
+
+    def verify_metadata(log, proc, rpc, evidence):
+        sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=2\b", 95)
+        back_fill, confirm_fill = (42, 356), (350, 356)
+
+        def confirmation_open():
+            png = rpc.screenshot(res_scale=1)
+            colors = sp.az.inspect_png(png, (back_fill, confirm_fill))["samples"]
+            return colors[back_fill] == (208, 170, 101) and colors[confirm_fill] == (38, 45, 52)
+
+        wait_for_schematic_state(proc, confirmation_open, "The metadata discard confirmation never opened")
+        wait_for_schematic_state(proc, lambda: not confirmation_open(), "The discard confirmation never closed")
+        if editable.read_bytes() != alternate_bytes or original.read_bytes() != original_bytes:
+            raise AssertionError("Discard changed a stock schematic file")
+        wait_for_schematic_state(proc, lambda: editable.read_bytes() != alternate_bytes,
+                                 "Apply did not publish the edited metadata")
+        published.write_bytes(editable.read_bytes())
+        wait_for_schematic_state(proc, confirmation_open, "The delete confirmation never opened")
+        (evidence / "delete-confirmation.png").write_bytes(rpc.screenshot(res_scale=1))
+        wait_for_schematic_state(proc, lambda: not confirmation_open(), "The first delete confirmation never closed")
+        if editable.read_bytes() != published.read_bytes():
+            raise AssertionError("Canceling Delete changed the edited file")
+        wait_for_schematic_state(proc, lambda: not editable.exists(), "Confirmed Delete did not remove the edited file")
+        if original.read_bytes() != original_bytes:
+            raise AssertionError("Editing or deleting the filtered entry changed the other schematic")
+        if "UPSTREAM_NATIVE_SCHEMATIC_SUBMIT" in log.read_text(encoding="utf-8", errors="replace"):
+            raise AssertionError("Managing schematic metadata submitted a construction plan")
+
+    def read_stock_metadata(server, log):
+        path = json.dumps(published.resolve().as_posix())
+        check = read_stock_clipboard_code(
+            f'const s=Packages.mindustry.game.Schematics.read(new Packages.arc.files.Fi({path})); '
+        ).replace('"Linked transport"', '"Othera"').replace('"factory"', '"sparea"')
+        stock_command(server, log, "js (() => { " + check + 'return "STOCK_NATIVE_SCHEMATIC_METADATA_OK"; })()',
+                      "STOCK_NATIVE_SCHEMATIC_METADATA_OK")
+
+    # Search for h to hide Linked transport. The single result, Other, is the edited file.
+    taps = {
+        55: (278, 12), 69: (160, 60), 76: (176, 152), 83: (260, 224), 90: (160, 112),
+        # Cancel one name draft before applying the second name draft and a tag.
+        97: (160, 138), 104: (160, 60), 111: (16, 152), 118: (260, 224), 132: (240, 125),
+        139: (160, 138), 146: (160, 60), 153: (16, 152), 160: (260, 224),
+        167: (160, 112), 174: (16, 152), 181: (260, 224), 188: (160, 138),
+        195: (160, 190), 202: (80, 125), 209: (160, 190), 216: (240, 125), 251: (240, 125),
+    }
+    buttons = {0: sp.KEY_X, 62: sp.KEY_Y, 125: sp.KEY_B, 223: sp.KEY_B,
+               230: sp.KEY_START, 237: sp.KEY_UP, 244: sp.KEY_A}
+    replay(args, model, fixture, True, taps=taps, buttons=buttons, movie_seconds=265,
+           verify_input=verify_metadata, read_stock=read_stock_metadata, prepare_sd=prepare_library,
+           native_layout=True, live_ready=r"UPSTREAM_LINKED_WORLD_READY")
+    print("[PASS] Stock Java reopened the edited schematic and only the selected file was deleted", flush=True)
+
+
 def read_stock_export(server, log, original, exported):
     if exported.read_bytes() == original.read_bytes():
         raise RuntimeError("Expected export to replace the original Workshop-tagged clipboard text")
@@ -370,6 +447,7 @@ def main():
     native.add_argument("--native-copy", action="store_true", help="Capture stock buildings through the native stylus workflow")
     native.add_argument("--native-files", action="store_true", help="Import, export, and reimport stock files through the native picker")
     native.add_argument("--native-clipboard", action="store_true", help="Round-trip stock text through native Build")
+    native.add_argument("--native-metadata", action="store_true", help="Search, edit and delete stock schematic metadata")
     parser.add_argument("--clipboard", action="store_true",
                         help="Round-trip stock clipboard text from the build picker and title library")
     args = parser.parse_args()
@@ -378,9 +456,13 @@ def main():
         fixture = args.fixture_dir / "config/saves/schematic.msav"
         schematic = args.fixture_dir / "factory.msch"
     else:
-        fixture, schematic = create_fixture(args, args.output / "stock-fixture", capture_fixture=args.native_copy)
+        fixture, schematic = create_fixture(args, args.output / "stock-fixture",
+                                            capture_fixture=args.native_copy, metadata_fixture=args.native_metadata)
     original_clipboard = schematic.with_name("clipboard.txt")
     for model in args.model or ("new3ds",):
+        if args.native_metadata:
+            replay_native_metadata(args, model, fixture, schematic)
+            continue
         if args.native_clipboard:
             replay_native_clipboard(args, model, fixture, original_clipboard)
             continue

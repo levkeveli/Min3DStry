@@ -64,3 +64,22 @@ and disconnected cleanly. [Replay and readback](evidence/native-schematics/clipb
 ![The native Build clipboard overwrite prompt below the live world](evidence/native-schematics/clipboard-overwrite.png)
 
 Reproduce with `tools/verify_stock_schematics.py --native-clipboard`.
+
+## Search, metadata and delete
+
+New 3DS Azahar opened a library containing two files made by stock
+Mindustry v160.8. Searching for h selected Other. The first name draft
+was discarded with the original file intact. The second draft saved
+Othera and the tag sparea. Stock Java reopened the edited copy and
+confirmed its stock three-block layout, relative bridge link, Lead
+filter, and original description.
+
+Canceling the first Delete left the saved file intact. Confirming the
+second deleted only Othera. The other schematic stayed byte-for-byte
+identical and the client disconnected cleanly.
+
+Reproduce with `tools/verify_stock_schematics.py --native-metadata`,
+the [matching ARM11 package](https://github.com/levkeveli/Min3DStry/actions/runs/47594830222)
+and the stock v160.8 server JAR. [Stock readback](evidence/native-schematics/metadata-readback.txt).
+
+![Deletion confirmation for the saved Othera schematic on the lower screen](evidence/native-schematics/metadata-delete-confirmation.png)

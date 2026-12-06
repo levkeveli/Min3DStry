@@ -1,0 +1,11 @@
+New 3DS Azahar 2126.2, unmodified Mindustry v160.8 Java server
+ARM11 package from run 47594830222, revision 6b0319c0c1b4a9cc56e86284068d9edb2a5a9b45
+ROM SHA-256 899eb4675ac54683586c9f5650ef725e1c6376322737eadad6d1094bb8ddfe76
+
+UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=2
+UPSTREAM_NATIVE_SCHEMATICS_LIBRARY entries=0
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+STOCK_NATIVE_SCHEMATIC_METADATA_OK
+Edited schematic readback SHA-256 5aa557974bbba5fe51f953fef10c9c447229a9b46907488cf03f00b7b643ff4d
+The untouched factory file matched the stock input byte for byte. The selected spare file was removed.
