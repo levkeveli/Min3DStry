@@ -171,6 +171,7 @@ final class UpstreamLinkedWorldView {
     SelectGesture.Sample input(boolean panel, int touch, long now) {
         if (panel && frameLog.enabled()) framePacing.reset();
         pilot = PilotCommand.IDLE;
+        status.alerts().update(now);
         boolean mapOpen = map.open();
         int pressed = Arm11HidInput.pressed();
         int held = Arm11HidInput.held();
@@ -233,6 +234,14 @@ final class UpstreamLinkedWorldView {
         }
         if (sessionMenu.open()) {
             if (!changed) sessionMenu.input(result.pressed(), touch);
+            return result;
+        }
+        if (status.waves().open()) {
+            if (!changed) status.waves().input(result.pressed(), touch);
+            return result;
+        }
+        if (status.alerts().open()) {
+            if (!changed) status.alerts().input(result.pressed(), touch);
             return result;
         }
         if (result.toggleMap() && Vars.player != null) {
@@ -306,6 +315,7 @@ final class UpstreamLinkedWorldView {
             return result;
         } else if (tab == GameplayTabs.STATUS) {
             status.input(result.pressed(), touch);
+            if (status.panelOpen()) return result;
         } else if (tab == GameplayTabs.BUILD) {
             if ((result.pressed() & (1 << 11)) != 0) {
                 schematics.showLibrary();
@@ -843,6 +853,7 @@ final class UpstreamLinkedWorldView {
             inspectMenu.reset();
             keyboard.dismiss();
             sessionMenu.closeDatabase();
+            status.waves().close();
             schematics.reset();
             build.closeDetails();
             command.reset();
@@ -866,7 +877,9 @@ final class UpstreamLinkedWorldView {
     }
 
     private boolean localPanelOpen() {
-        return keyboard.open() || chat.open() || build.detailsOpen() || tools || planQueue.open() || sessionMenu.open() || cameraMenu.open() || inspectMenu.open() || schematics.panelOpen() || command.panelOpen();
+        return keyboard.open() || chat.open() || build.detailsOpen() || tools || planQueue.open()
+            || sessionMenu.open() || status.panelOpen() || cameraMenu.open() || inspectMenu.open()
+            || schematics.panelOpen() || command.panelOpen();
     }
 
     private UpstreamNativeBindings.Context bindingContext(boolean panel, boolean localPanel, boolean mapOpen) {
@@ -907,6 +920,12 @@ final class UpstreamLinkedWorldView {
     }
 
     void drawControls(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
+        drawControlsPane(target, worldLabel);
+        String alert = status.alerts().active(previousInputTime);
+        if (alert != null) target.linkedAlert(alert, worldVisibleBelow() && !targetActive());
+    }
+
+    private void drawControlsPane(UpstreamTerrainRenderProbe target, UpstreamWorldLabel.Target worldLabel) {
         if (keyboard.open()) {
             target.linkedKeyboard(keyboard.labels(), keyboard.focus(), keyboard.fits());
             return;
@@ -959,6 +978,16 @@ final class UpstreamLinkedWorldView {
         }
         if (sessionMenu.open()) {
             sessionMenu.draw(target, !multiplayer && !hosting && Vars.state.isPaused());
+            target.linkedTabs(-1);
+            return;
+        }
+        if (status.waves().open()) {
+            status.waves().draw(target);
+            target.linkedTabs(-1);
+            return;
+        }
+        if (status.alerts().open()) {
+            status.alerts().draw(target);
             target.linkedTabs(-1);
             return;
         }

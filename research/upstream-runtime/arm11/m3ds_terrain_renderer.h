@@ -52,6 +52,7 @@ void m3ds_terrain_linked_resource_grid(const int32_t *values, int32_t count, con
 void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t count);
 void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page, int32_t pages,
                                     float zoom, const char *action);
+void m3ds_terrain_linked_alert(const char *message, int32_t show_text);
 void m3ds_terrain_linked_plan_queue(const char *rows, int32_t count, const char *title, const char *notice,
                                    int32_t row_focus, int32_t action_focus, int32_t paused, int32_t builder,
                                    int32_t confirming, int32_t confirm_focused);
