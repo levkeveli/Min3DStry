@@ -56,7 +56,7 @@ def verify(model: str, planet: str, rom: Path, azahar: str, config: Path, log: P
                     taps={94: (160, 86), 120: (160, 138), 147: (204, 226)},
                     buttons={65: sp.KEY_START, 73: sp.KEY_RIGHT, 81: sp.KEY_A, 108: sp.KEY_A,
                              130: sp.KEY_DOWN, 137: sp.KEY_A, 159: sp.KEY_B, 168: sp.KEY_Y,
-                             178: sp.KEY_B, 188: sp.KEY_B})
+                             178: sp.KEY_B, 188: sp.KEY_B, 198: sp.KEY_A, 208: sp.KEY_B})
     elif globe:
         window = [
             (0, 24, 1 << 8),
@@ -205,11 +205,15 @@ def verify_native_globe_frames(planet, block, unlocked, name, output, prefix, pr
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=true", 30)
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DATABASE open=false", 25)
     restored = rf"UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet={planet} focus=3 selection={sector}\b"
-    trace = sp._wait_for_log(log, proc, restored, 30)
+    reopened = rf"UPSTREAM_NATIVE_RESEARCH open=true root={planet}\b"
+    trace = sp._wait_for_log(log, proc, rf"(?s){restored}.*?{reopened}.*?{restored}", 55)
     _, _, globe_trace = trace.partition("UPSTREAM_CAMPAIGN_GLOBE_FRAME")
     if "UPSTREAM_CAMPAIGN_RESEARCH_OPEN" in globe_trace or "UPSTREAM_CAMPAIGN_SELECTED " in globe_trace:
         raise AssertionError("Native Research opened the legacy graph or consumed a sector selection")
-    print(f"[PASS] New 3DS {planet} globe research saved and restored sector preview {sector}", flush=True)
+    if globe_trace.count(f"UPSTREAM_NATIVE_RESEARCH node={block} ") != 1:
+        raise AssertionError("The button-only visit changed the research contribution")
+    print(f"[PASS] New 3DS {planet} globe research opened by touch and by A, preserving sector preview {sector}",
+          flush=True)
 
 
 def main() -> None:
