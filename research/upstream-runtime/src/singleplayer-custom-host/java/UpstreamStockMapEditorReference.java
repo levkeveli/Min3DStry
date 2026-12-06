@@ -1,3 +1,5 @@
+import arc.Core;
+import arc.Settings;
 import arc.files.Fi;
 import arc.struct.Seq;
 import java.nio.file.Files;
@@ -89,6 +91,7 @@ public final class UpstreamStockMapEditorReference {
             verifyRuleClipboard(editor, exported.sibling("rules-clipboard.json"));
             verifyObjectiveEditing(editor);
             verifyGenerationEditing(session, editor, exported.parent());
+            verifyEditorBindings(editor, exported.parent().child("editor-bindings"));
             verifyNativeSession(editor);
             editor.export(exported, "3DS edited " + map.name());
             var readback = MapIO.createMap(exported, true);
@@ -317,6 +320,49 @@ public final class UpstreamStockMapEditorReference {
             throw new AssertionError("Back keeps the editor canvas at its previous center and magnification");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_OVERVIEW zoom=independent view=free back=preserved line=staged");
+    }
+
+    private static void verifyEditorBindings(Arm11MapEditor editor, Fi directory) throws Exception {
+        Settings previous = Core.settings;
+        var settings = new Settings();
+        settings.setDataDirectory(directory);
+        Core.settings = settings;
+        try {
+            settings.load();
+            var context = UpstreamNativeBindings.Context.EDITOR;
+            var menu = new UpstreamNativeEditorSession(editor);
+            menu.show();
+            menu.input(0, touch(160, 86)); // Map metadata.
+            menu.input(1 << 4, -1); // Map settings.
+            menu.input(0, touch(160, 138)); // Editor controls.
+            menu.input(0, touch(160, 112)); // Move Undo to Y and Redo to X.
+            if (!menu.bindings().hint(context, false, false, false).contains("Y Undo   X Redo")) {
+                throw new AssertionError("The editor canvas hint must display both remapped actions");
+            }
+            var loaded = new Settings();
+            loaded.setDataDirectory(directory);
+            loaded.loadValues(settings.getSettingsFile());
+            Core.settings = loaded;
+            var router = new UpstreamNativeBindings.Router();
+            int x = 1 << 10, y = 1 << 11;
+            var physicalY = new SelectGesture.Sample(y, y, 0, false, false);
+            var released = new SelectGesture.Sample(0, 0, -1, false, false);
+            if (router.route(menu.bindings(), null, physicalY, false).pressed() != y
+                || router.route(menu.bindings(), context, physicalY, true).held() != 0
+                || router.route(menu.bindings(), context, released, false).zoomStep() != -1
+                || router.route(menu.bindings(), context, physicalY, false).pressed() != x
+                || router.route(menu.bindings(), context, new SelectGesture.Sample(x, x, 0, false, false), false)
+                    .pressed() != y) {
+                throw new AssertionError("Editor remapping must survive reload and apply only after leaving modal input");
+            }
+            menu.input(0, touch(160, 164)); // Restore this context.
+            if (!menu.bindings().rows(context).get(2).equals("Undo  /  X")) {
+                throw new AssertionError("Restoring the editor context must return Undo to X");
+            }
+            System.out.println("UPSTREAM_NATIVE_EDITOR_BINDINGS swap=ok persisted=ok modal=owned restore=ok");
+        } finally {
+            Core.settings = previous;
+        }
     }
 
     private static void verifyNativeSession(Arm11MapEditor editor) {
