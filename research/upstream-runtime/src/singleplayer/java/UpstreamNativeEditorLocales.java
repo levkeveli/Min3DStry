@@ -60,6 +60,7 @@ final class UpstreamNativeEditorLocales {
         confirmed = null;
         applyToAll = false;
         show(Page.LOCALES, 0);
+        System.out.println("UPSTREAM_NATIVE_EDITOR_LOCALES open=" + draft.size);
         return true;
     }
 
@@ -75,6 +76,7 @@ final class UpstreamNativeEditorLocales {
         if (!updated.equals(original)) {
             editor.tags.put(tag, updated);
             edited.run();
+            System.out.println("UPSTREAM_NATIVE_EDITOR_LOCALES applied=" + draft.size);
         }
         close();
     }
@@ -367,6 +369,7 @@ final class UpstreamNativeEditorLocales {
         try {
             file.writeString(text.toString(), false, "UTF-8");
             notice = "Wrote " + file.name();
+            System.out.println("UPSTREAM_NATIVE_EDITOR_LOCALES export=" + file.name());
         } catch (RuntimeException failure) {
             notice = "Could not write the SD file";
         }

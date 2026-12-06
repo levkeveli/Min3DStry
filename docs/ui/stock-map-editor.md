@@ -69,7 +69,8 @@ draft before the map is exported.
 Both use the pinned desktop editor's clipboard syntax, including its
 newline escapes. The host reference checks that editing and copying to a
 missing locale preserve an existing translation and that the stock map
-reader reopens all three values.
+reader reopens all three values. Use `--native-locales` to replay the
+lower-screen workflow and check the exported map with stock Java.
 Editor controls saves the Apply tool, Erase / cancel, Undo, and Redo bindings
 in the console settings. Choosing a button that's assigned to another editor
 action swaps the two assignments. The canvas shows the active buttons after a
