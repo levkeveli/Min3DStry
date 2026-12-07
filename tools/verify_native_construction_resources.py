@@ -8,6 +8,7 @@ import time
 
 import verify_upstream_singleplayer as sp
 from verify_native_linked_camera import capture
+from verify_stock_inventory_transfer import stock_session
 from verify_upstream_factory_plans import start_server, stock_command, write_movie
 from verify_upstream_live_net import stop, wait_for
 
@@ -100,20 +101,35 @@ def check_full_grid(png):
         raise AssertionError(f"Expected 22 distinct rendered stock sprites, saw {len(icons)}")
 
 
-def replay(args, fixture):
+def set_stock_lead(server, log, count):
+    command = ("js (() => { const core=Vars.state.rules.defaultTeam.core(); "
+               f"core.items.set(Items.lead,{count}); "
+               "return 'STOCK_CONSTRUCTION_LEAD count=' + core.items.get(Items.lead); })()")
+    stock_command(server, log, command, rf"STOCK_CONSTRUCTION_LEAD count={count}\b")
+
+
+def replay(args, fixture=None):
     sd = (args.output / "sdmc").resolve()
     app = sd / "3ds/min3dstry"
     app.mkdir(parents=True)
     sp.stage_direct_startup(sd)
     (app / "native-view.txt").touch()
-    shutil.copyfile(fixture, app / "singleplayer-save.msav")
+    if args.live_depletion:
+        (app / "server-endpoint.txt").write_text(f"127.0.0.1 {args.port}\n", encoding="ascii")
+    else:
+        shutil.copyfile(fixture, app / "singleplayer-save.msav")
     movie = args.output / "resource-hud.ctm"
-    if args.kiln:
+    if args.kiln or args.live_depletion:
         block, columns = "kiln", 3
         taps = {55: (50, 12), 63: (138, 227), 76: (265, 12),
                 83: (290, 38), 89: (290, 38), 95: (290, 38), 101: (290, 38),
                 109: (45, 108), 116: (45, 108), 123: (240, 120)}
-        write_movie(movie, "new3ds", seconds=245, taps=taps, buttons={132: sp.KEY_A})
+        buttons = {132: sp.KEY_A}
+        if args.live_depletion:
+            buttons.update({0: sp.KEY_X, 240: sp.KEY_START, 245: sp.KEY_UP, 250: sp.KEY_A})
+            taps[255] = (240, 125)
+        write_movie(movie, "new3ds", live=args.live_depletion, seconds=270 if args.live_depletion else 245,
+                    taps=taps, buttons=buttons, button_durations={0: 22} if args.live_depletion else None)
     else:
         block, columns = "conveyor", 1
         write_movie(movie, "new3ds", seconds=180, taps={
@@ -129,13 +145,21 @@ def replay(args, fixture):
     originals = {path: path.read_bytes() if path.is_file() else None for path in (config, log)}
     emulator = None
     rpc = None
+    server = None
     try:
+        if args.live_depletion:
+            server, server_log = stock_session(args, args.output / "live-stock")
+            setup = "Vars.state.rules.buildSpeedMultiplier = 0.05; " + FIXTURE
+            stock_command(server, server_log, "js (() => { " + setup + " })()", "NATIVE_RESOURCES_FIXTURE_READY")
         config.parent.mkdir(parents=True, exist_ok=True)
         storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
                           encoding="utf-8")
         emulator, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
-        sp._wait_for_log(log, emulator, r"UPSTREAM_SP_LOADED source=save map=Glacier", 130)
+        if args.live_depletion:
+            wait_for(server_log, server, r"Min3DStry ARM11 has connected", 80)
+        else:
+            sp._wait_for_log(log, emulator, r"UPSTREAM_SP_LOADED source=save map=Glacier", 130)
         sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_WORLD_READY", 100)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_STATUS resources=true", 75)
         grid_image = args.output / "stocked-resources.png"
@@ -155,9 +179,22 @@ def replay(args, fixture):
         capture_hud(rpc, emulator, args.output / "construction-before.png", False, 6, columns)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1", 30)
         capture_hud(rpc, emulator, args.output / "construction-active.png", True, 28, columns)
-        sp._wait_for_log(log, emulator, rf"UPSTREAM_SP_BUILT block={block}\b", 105)
+        if args.live_depletion:
+            set_stock_lead(server, server_log, 0)
+            capture_hud(rpc, emulator, args.output / "construction-lead-zero.png", True, 25, 2)
+            set_stock_lead(server, server_log, 310)
+            capture_hud(rpc, emulator, args.output / "construction-lead-restored.png", True, 25, 3)
+        built = "UPSTREAM_LIVE_BUILD" if args.live_depletion else "UPSTREAM_SP_BUILT"
+        sp._wait_for_log(log, emulator, rf"{built} block={block}\b", 105)
         capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 6, columns)
         print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=three-stocked hud=active_then_hidden")
+        if args.live_depletion:
+            stock_command(server, server_log, "js (() => { if(Vars.world.tile(86,26).block()!==Blocks.kiln) "
+                          "throw 'Stock world has no completed Kiln'; return 'STOCK_CONSTRUCTION_KILN_BUILT'; })()",
+                          "STOCK_CONSTRUCTION_KILN_BUILT")
+            sp._wait_for_log(log, emulator, r"UPSTREAM_LIVE_CONTROLS_LEFT\b", 105)
+            wait_for(server_log, server, r"Min3DStry ARM11 has disconnected[^\r\n]*\(closed\)", 15)
+            print("STOCK_CONSTRUCTION_RESOURCE_REPLAY lead=zero_hidden restored=visible kiln=stock", flush=True)
         if args.kiln:
             print("UPSTREAM_NATIVE_CONSTRUCTION_HUD block=kiln positive_counts=3 visible_only_while_building=true",
                   flush=True)
@@ -166,6 +203,8 @@ def replay(args, fixture):
             rpc.close()
         if emulator is not None:
             sp._stop_proc(emulator, azahar)
+        if server is not None:
+            stop(server)
         if log.is_file():
             shutil.copyfile(log, args.output / "azahar.log")
         for path, data in originals.items():
@@ -187,9 +226,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--all-items", action="store_true", help="Verify all 22 stock resource sprites and counts in one view")
     mode.add_argument("--kiln", action="store_true", help="Verify copper, lead and graphite while building a stock Kiln")
+    mode.add_argument("--live-depletion", action="store_true", help="Verify disappearing and returning lead on a stock server")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
-    replay(args, stock_fixture(args))
+    fixture = stock_fixture(args) if not args.live_depletion else None
+    replay(args, fixture)
 
 
 if __name__ == "__main__":

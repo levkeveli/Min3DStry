@@ -1,0 +1,16 @@
+New 3DS Azahar live construction resource readback against stock Mindustry v160.8 Java
+ARM11 build: https://github.com/levkeveli/Min3DStry/actions/runs/47601679315
+Runtime revision: 79835569f1c3d44b5877fa57b9dd442a9c87bb86
+ROM SHA-256: 8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f
+
+Stock server
+STOCK_CONSTRUCTION_LEAD count=0
+STOCK_CONSTRUCTION_LEAD count=310
+STOCK_CONSTRUCTION_KILN_BUILT
+Stock server recorded clean disconnect (closed)
+
+New 3DS client
+UPSTREAM_NATIVE_RECIPE name=kiln staged=false
+UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1
+UPSTREAM_LIVE_BUILD block=kiln x=86 y=26 rotation=0 team=1
+UPSTREAM_LIVE_CONTROLS_LEFT

@@ -39,3 +39,19 @@ The fixture used a reduced stock build speed to capture the active strip.
 
 Run `tools/verify_native_construction_resources.py --kiln --rom <rom>
 --server <server-release.jar> --output <directory>` to reproduce.
+
+## Live zero-count filtering
+
+The same ROM queued a Kiln on unmodified Mindustry v160.8 Java. During
+construction, the stock server fixture set the allied core's lead to zero.
+The New 3DS client removed the lead card and kept the copper and graphite
+counts visible. Lead returned when the server restored it to 310. The
+server confirmed the completed Kiln, and the client cleared the strip.
+[Stock server and client trace](evidence/native-resources/live-kiln-depletion.txt)
+
+| Lead depleted | Lead restored |
+| --- | --- |
+| ![Only copper and graphite remain in the upper strip](evidence/native-resources/construction-lead-zero.png) | ![Lead is visible again when stocked](evidence/native-resources/construction-lead-restored.png) |
+
+Run `tools/verify_native_construction_resources.py --live-depletion --rom
+<rom> --server <server-release.jar> --output <directory>` to reproduce.
