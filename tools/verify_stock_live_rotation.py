@@ -48,7 +48,7 @@ def prepare_emulator(root, port, atlas, portable_profile):
     try:
         config.write_text(patch_qt_config_text(initial, {
             "Data Storage": {"use_custom_storage": "true", "use_virtual_sd": "true", "sdmc_directory": sd.as_posix() + "/"},
-            "Miscellaneous": {"log_filter": "*:Info Debug.Emulated:Debug", "check_for_update_on_start": "false"},
+            "Miscellaneous": {"log_filter": "*:Info Debug.Emulated:Debug Movie:Critical", "check_for_update_on_start": "false"},
             "Debugging": {"instant_debug_log": "true", "enable_rpc_server": "true"},
             "UI": {"firstStart": "false", "confirmClose": "false", "pause_when_in_background": "false"},
             "Renderer": {"graphics_api": "2"},
@@ -97,8 +97,9 @@ def verify_rotation(args, output):
                 rpc = AzaharRpcClient() if args.sprite_map is not None else None
                 try:
                     wait_for(log, client, INITIAL, args.timeout)
-                    wait_for(log, client, r"UPSTREAM_NETWORK_FRAME unit=\d+", args.timeout)
+                    wait_for(log, client, r"UPSTREAM_LIVE_CONTROLS_READY unit=\d+", args.timeout)
                     if rpc is not None:
+                        wait_for(log, client, r"UPSTREAM_LINKED_WORLD_PRESENT factor=1\.0\b", args.timeout)
                         capture_map_sprite(rpc, output / "map-sprite-live.png")
                     wait_for(server_log, server, r"Rotation ARM11.*has connected", 20)
                     server_command(server,
