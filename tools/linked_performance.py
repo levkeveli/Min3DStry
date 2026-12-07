@@ -115,6 +115,23 @@ def check_cadence(windows):
     return issues
 
 
+def read_reports(paths, reject_repeated=False):
+    windows = []
+    sources = {}
+    for log in paths:
+        try:
+            samples = read_windows(log.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"{log}: {error}") from error
+        if reject_repeated:
+            key = tuple(samples)
+            if key in sources:
+                raise ValueError(f"{log}: timing windows repeat {sources[key]}")
+            sources[key] = log
+        windows.extend(samples)
+    return windows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", nargs="+", type=Path)
@@ -122,12 +139,7 @@ def main():
                         help="Check sampled duration and minimum FPS for the offline 1× and 0.25× runs")
     args = parser.parse_args()
     try:
-        windows = []
-        for log in args.log:
-            try:
-                windows.extend(read_windows(log.read_text(encoding="utf-8", errors="replace")))
-            except (OSError, ValueError) as error:
-                raise ValueError(f"{log}: {error}") from error
+        windows = read_reports(args.log, reject_repeated=args.check_cadence)
         print(summarize(windows))
         if args.check_cadence:
             issues = check_cadence(windows)

@@ -98,7 +98,8 @@ python3 tools/linked_performance.py --check-cadence linked-frame-1x.log linked-f
 ```
 
 The check requires 300 sampled seconds at each zoom and at least 24 FPS in
-every completed window. The console model, workload, and continuity of each
+every completed window. It rejects repeated timing traces copied into
+multiple input files. The console model, workload, and continuity of each
 run still come from the device and operator record.
 
 For emulator pre-flight, use `tools/verify_native_linked_camera.py --pacing-only`.

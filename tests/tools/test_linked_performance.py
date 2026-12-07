@@ -1,9 +1,10 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from linked_performance import check_cadence, read_windows, summarize  # noqa: E402
+from linked_performance import check_cadence, read_reports, read_windows, summarize  # noqa: E402
 
 
 def record(mode, zoom, fps, elapsed=5_000_000, memory=4_194_304, enemies=24):
@@ -15,6 +16,20 @@ def record(mode, zoom, fps, elapsed=5_000_000, memory=4_194_304, enemies=24):
 
 
 class LinkedPerformanceTest(unittest.TestCase):
+    def test_cadence_does_not_count_a_copied_trace_twice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "one.log"
+            duplicate = Path(directory) / "copy.log"
+            quarter = Path(directory) / "quarter.log"
+            sample = record("offline", 1, 24000)
+            first.write_text(sample + "\n", encoding="utf-8")
+            duplicate.write_text("Copied device trace\n" + sample + "\n", encoding="utf-8")
+            quarter.write_text(record("offline", 0.25, 24000), encoding="utf-8")
+            self.assertEqual(len(read_reports([first, quarter], reject_repeated=True)), 2)
+            for repeated in (first, duplicate):
+                with self.subTest(repeated=repeated), self.assertRaisesRegex(ValueError, "timing windows repeat"):
+                    read_reports([first, repeated], reject_repeated=True)
+
     def test_cadence_requires_both_offline_zooms_and_every_window_above_target(self):
         baseline = [record("offline", 1, 24000)] * 60
         quarter = [record("offline", 0.25, 24000)] * 60
