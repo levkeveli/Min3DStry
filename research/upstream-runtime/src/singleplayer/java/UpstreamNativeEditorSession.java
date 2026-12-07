@@ -1,11 +1,12 @@
 import java.util.List;
 
+import mindustry.Vars;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.game.Gamemode;
 
 /** Bottom-screen session actions for the stock map editor. */
 final class UpstreamNativeEditorSession {
-    enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, PREPARE_PLAYTEST, CANCEL_PLAYTEST, PLAYTEST, EXIT }
+    enum Action { NONE, EXPORT, UNDO, REDO, RESIZE, REFRESH_PALETTE, PREPARE_PLAYTEST, CANCEL_PLAYTEST, PLAYTEST, EXIT }
 
     private enum Page { MENU, METADATA, MAP_FILES, RESIZE, PLAYTEST }
 
@@ -90,8 +91,9 @@ final class UpstreamNativeEditorSession {
 
     Action input(int pressed, int touch) {
         if (assets.open()) {
+            var previous = Vars.content;
             assets.input(pressed, touch);
-            return Action.NONE;
+            return Vars.content == previous ? Action.NONE : Action.REFRESH_PALETTE;
         }
         if (keyboard.open()) {
             keyboard.input(pressed, touch);

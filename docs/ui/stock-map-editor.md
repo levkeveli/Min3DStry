@@ -85,6 +85,11 @@ Content and bundle actions can write stock text to
 type or to stage a new content entry after choosing its type and name.
 Clipboard exports confirm overwrite. The host test checked bundle
 replacement, an exact clipboard round trip and a newly named stock item.
+Applying a changed content set rebinds the draft's compact tile IDs to
+the stock content names and types. The palette keeps the selected block
+when its name remains available. The host test placed an authored
+Router, removed its asset, and confirmed the tile and building were
+cleared and the palette refresh was requested.
 The Windows MP3 decoder check verified EOF, rewind and invalid-file
 handling on mono and stereo test files at 22.05 and 44.1 kHz.
 Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`

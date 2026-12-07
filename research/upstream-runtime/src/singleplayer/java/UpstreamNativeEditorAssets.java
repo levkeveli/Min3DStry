@@ -10,6 +10,7 @@ import arc.util.Strings;
 import arc.util.serialization.Jval;
 import mindustry.Vars;
 import mindustry.ctype.ContentType;
+import mindustry.editor.Arm11MapEditor;
 import mindustry.mod.DataManager;
 import mindustry.mod.DataPatcher;
 import mindustry.mod.data.DataAsset;
@@ -515,6 +516,7 @@ final class UpstreamNativeEditorAssets {
             return;
         }
         boolean patchesOnly = sameAssets(otherAssets, originalAssets.select(asset -> asset.getType() != DataAssetType.patch));
+        var previousBlocks = data.getContent().isEmpty() ? null : Vars.content.blocks().copy();
         try {
             if (patchesOnly) data.reloadPatches(draft);
             else {
@@ -529,6 +531,10 @@ final class UpstreamNativeEditorAssets {
             }
             notice = "Could not apply data patches";
             return;
+        } finally {
+            if (previousBlocks != null && Vars.editor instanceof Arm11MapEditor editor) {
+                editor.rebindDraftBlocks(previousBlocks);
+            }
         }
         edited.run();
         int warnings = 0;

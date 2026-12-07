@@ -1324,11 +1324,17 @@ tasks.register('prepareUpstreamProbe') {
             def stagedEditorTile = sourceDir.get().file('mindustry/editor/EditorTile.java').asFile
             def editorTile = stagedEditorTile.getText('UTF-8')
             def shadowUpdate = 'renderer.blocks.updateShadowTile(this);'
-            if (editorTile.count(shadowUpdate) != 1) {
+            def editorTileClass = 'public class EditorTile extends Tile{'
+            if (editorTile.count(shadowUpdate) != 1 || editorTile.count(editorTileClass) != 1) {
                 throw new GradleException('Pinned editor shadow update changed')
             }
             stagedEditorTile.setText(
-                editorTile.replace(shadowUpdate, 'if(renderer != null) renderer.blocks.updateShadowTile(this);'),
+                editorTile.replace(shadowUpdate, 'if(renderer != null) renderer.blocks.updateShadowTile(this);')
+                    .replace(editorTileClass, editorTileClass + '''
+    public void rebindFloor(Floor floor){
+        updateFloorReference(floor);
+    }
+'''),
                 'UTF-8')
             def stagedDrawOperation = sourceDir.get().file('mindustry/editor/DrawOperation.java').asFile
             def drawOperation = stagedDrawOperation.getText('UTF-8')

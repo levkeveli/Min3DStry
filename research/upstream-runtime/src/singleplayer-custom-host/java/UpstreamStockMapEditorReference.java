@@ -12,13 +12,16 @@ import arc.graphics.Pixmap;
 import arc.struct.Seq;
 import mindustry.Vars;
 import mindustry.content.Blocks;
+import mindustry.ctype.ContentType;
 import mindustry.editor.Arm11MapEditor;
 import mindustry.editor.EditorTool;
 import mindustry.game.Team;
 import port.input.LinkedWorldCamera;
 import port.input.SelectGesture;
 import mindustry.io.MapIO;
+import mindustry.mod.data.ContentAsset;
 import mindustry.mod.data.DataAssetType;
+import mindustry.world.Block;
 import mindustry.world.blocks.distribution.Duct;
 
 /** Exercise the original editor and the output of its stock map writer. */
@@ -67,7 +70,7 @@ public final class UpstreamStockMapEditorReference {
             verifyDataPatches(editor, exported.parent().child("patch-fixture"));
             verifyAssetArchive(session, editor, exported.parent().child("assets-fixture"));
             verifyIndividualAssets(editor, exported.parent().child("individual-assets"));
-            verifyClipboardContent(exported.parent().child("content-clipboard"));
+            verifyClipboardContent(editor, exported.parent().child("content-clipboard"));
             var sprite = exported.parent().child("sprite-preview.png");
             verifySpritePreview(sprite);
             verifySpriteArchive(exported.parent().child("sprite-archive"), sprite);
@@ -242,7 +245,7 @@ public final class UpstreamStockMapEditorReference {
         System.out.println("UPSTREAM_NATIVE_EDITOR_INDIVIDUAL_ASSET import=stock replace=stock export=exact clipboard=exact delete=confirmed");
     }
 
-    private static void verifyClipboardContent(Fi directory) {
+    private static void verifyClipboardContent(Arm11MapEditor editor, Fi directory) {
         directory.mkdirs();
         Fi clipboard = directory.child("asset-clipboard.txt");
         String text = "{\"color\":\"aabbcc\"}\n";
@@ -278,7 +281,32 @@ public final class UpstreamStockMapEditorReference {
         menu.input(0, touch(240, 130));
         menu.input(1, -1);
         if (!Vars.state.data.getAllAssets().isEmpty()) throw new AssertionError("Clear the new content asset");
+
+        var definition = new ContentAsset("fixture-router.json", ContentType.block,
+            "{\"type\":\"Router\",\"health\":80,\"size\":1,\"requirements\":[]}");
+        Vars.state.data.load(Seq.with(definition));
+        var router = (Block)definition.content;
+        if (router == null || definition.errored) throw new AssertionError("Stock Router fixture did not load");
+        var tile = editor.tile(75, 125);
+        if (tile.block() != Blocks.air) throw new AssertionError("Expected an empty tile for the fixture");
+        tile.setBlock(router, Team.sharded);
+        if (tile.block() != router || tile.build == null) throw new AssertionError("Router fixture did not place");
+        var editorMenu = new UpstreamNativeEditorSession(editor);
+        editorMenu.show();
+        editorMenu.input(0, touch(160, 86)); // Map metadata.
+        editorMenu.input(0, touch(280, 228)); // Next.
+        editorMenu.input(0, touch(160, 60)); // Map assets.
+        editorMenu.input(0, touch(160, 138)); // Assets ZIP.
+        editorMenu.input(0, touch(160, 112)); // Clear.
+        editorMenu.input(0, touch(240, 130));
+        if (editorMenu.input(1, -1) != UpstreamNativeEditorSession.Action.REFRESH_PALETTE) {
+            throw new AssertionError("Applying content removal must refresh the editor palette");
+        }
+        if (!Vars.state.data.getContent().isEmpty() || tile.block() != Blocks.air || tile.build != null) {
+            throw new AssertionError("Removing a content asset must clear its stale editor buildings");
+        }
         System.out.println("UPSTREAM_NATIVE_EDITOR_CONTENT_CLIPBOARD name=stock item=loaded bytes=exact");
+        System.out.println("UPSTREAM_NATIVE_EDITOR_CONTENT_REMOVAL stock=router tile=cleared");
     }
 
     private static void verifyAssetArchive(UpstreamSinglePlayerSession session, Arm11MapEditor editor, Fi directory)
