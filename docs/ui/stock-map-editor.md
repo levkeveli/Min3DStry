@@ -93,6 +93,14 @@ map and the clipboard. Unmodified Mindustry v160.8 read the same group
 from both exports, with four Dagger units every other wave. Use
 `--native-waves` to reproduce.
 
+The [combined New 3DS wave replay](https://github.com/levkeveli/Min3DStry/actions/runs/47658656788)
+repeated the import, graph, clipboard export and map export on revision
+`18d35d448bf7d49f19b89bf0ed5ba70e9327be70`. Stock v160.8 read back the
+authored group from both outputs. Map SHA-256
+`CBB2D1FE6FC623300391750141EB32E71AD84A3CCFDA36061785D5D92EB2A464`.
+Clipboard SHA-256
+`5B589C7239120760E6F8214AA92171BF9BD0076E6F6558B749EEEFCF2208B765`.
+
 ![Stock Dagger spawn counts in the editor wave graph](evidence/native-editor-tools/wave-graph.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
@@ -248,3 +256,23 @@ with these changes applied. It exercised the stock modes, pencil drag
 and undo, independent overview zoom, and a staged line surviving overview
 navigation. It reopened the exported Glacier map at its original 150×250
 dimensions.
+
+The editor Tools options also toggle Grid, Show Floor, Show Terrain and
+Show Blocks. Floor, terrain and placed buildings are independently visible
+on both world views. The grid and map guides stay on the touch screen and
+track its canvas through zoom and panning. These options affect display only
+and leave map tiles, saved metadata and undo history intact.
+Pass `--native-display` to capture the bottom grid at 1× and 2× with the
+floor, terrain and buildings hidden.
+
+The [New 3DS display build](https://github.com/levkeveli/Min3DStry/actions/runs/47445417402)
+used revision `0725e0a3` with ROM SHA-256
+`3044304993F1D56E0BFF489E300D784478E00B0CEA8414A9706F7FCC24E6341F`.
+The replay toggled floor, terrain and buildings independently and sampled
+repeated vertical and horizontal tile lines at 16 and 32 pixels per tile
+on the lower screen. The upper screen remained clear when all three
+world layers were hidden. Physical verification remains pending.
+
+| 1× canvas | 2× canvas |
+| --- | --- |
+| ![Grid at sixteen pixels per tile](evidence/native-editor-tools/grid-1x.png) | ![Grid at thirty-two pixels per tile](evidence/native-editor-tools/grid-2x.png) |

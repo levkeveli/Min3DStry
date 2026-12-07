@@ -19,7 +19,7 @@ final class UpstreamNativeEditorTools {
     private final Arm11MapEditor editor;
     private int selected, focus, choosingMode;
     private Page page;
-    private boolean open;
+    private boolean open, grid;
 
     UpstreamNativeEditorTools(Arm11MapEditor editor) {
         this.editor = editor;
@@ -27,6 +27,7 @@ final class UpstreamNativeEditorTools {
 
     EditorTool selected() { return tools[selected]; }
     boolean open() { return open; }
+    boolean grid() { return grid; }
 
     void show() {
         open = true;
@@ -66,7 +67,7 @@ final class UpstreamNativeEditorTools {
         int count = switch (page) {
             case TOOLS -> tools.length;
             case MODES -> tools[choosingMode].altModes.length + 1;
-            case OPTIONS -> 2;
+            case OPTIONS -> 6;
             case TEAM -> Team.baseTeams.length;
             case ROTATION -> rotations.size();
         };
@@ -83,15 +84,7 @@ final class UpstreamNativeEditorTools {
                 tools[selected].mode = focus - 1;
                 open = false;
             }
-            case OPTIONS -> {
-                if (focus == 0) {
-                    page = Page.TEAM;
-                    focus = editor.drawTeam.id < Team.baseTeams.length ? editor.drawTeam.id : 0;
-                } else {
-                    page = Page.ROTATION;
-                    focus = editor.rotation;
-                }
-            }
+            case OPTIONS -> selectOption();
             case TEAM -> {
                 editor.drawTeam = Team.baseTeams[focus];
                 showOptions(0);
@@ -119,6 +112,39 @@ final class UpstreamNativeEditorTools {
         focus = row;
     }
 
+    private void selectOption() {
+        switch (focus) {
+            case 0 -> {
+                page = Page.TEAM;
+                focus = editor.drawTeam.id < Team.baseTeams.length ? editor.drawTeam.id : 0;
+            }
+            case 1 -> {
+                page = Page.ROTATION;
+                focus = editor.rotation;
+            }
+            case 2 -> grid = !grid;
+            case 3 -> editor.showFloor = !editor.showFloor;
+            case 4 -> editor.showTerrain = !editor.showTerrain;
+            case 5 -> editor.showBuildings = !editor.showBuildings;
+        }
+        if (page == Page.OPTIONS) {
+            System.out.println("UPSTREAM_NATIVE_EDITOR_DISPLAY grid=" + grid + " floor=" + editor.showFloor
+                + " terrain=" + editor.showTerrain + " buildings=" + editor.showBuildings);
+        }
+    }
+
+    private static String displayOption(String label, boolean enabled) {
+        return label + "  /  " + (enabled ? Core.bundle.get("on", "On") : Core.bundle.get("off", "Off"));
+    }
+
+    List<String> optionsRows() {
+        return List.of("Team  /  " + editor.drawTeam.localized(),
+            "Rotation  /  " + rotations.get(editor.rotation), displayOption("Grid", grid),
+            displayOption(Core.bundle.get("editor.showfloor", "Show Floor"), editor.showFloor),
+            displayOption(Core.bundle.get("editor.showterrain", "Show Terrain"), editor.showTerrain),
+            displayOption(Core.bundle.get("editor.showblocks", "Show Blocks"), editor.showBuildings));
+    }
+
     void draw(UpstreamTerrainRenderProbe target) {
         List<String> rows = switch (page) {
             case TOOLS -> labels;
@@ -128,8 +154,7 @@ final class UpstreamNativeEditorTools {
                 for (int i = -1; i < tool.altModes.length; i++) modes.add(modeLabel(tool, i));
                 yield modes;
             }
-            case OPTIONS -> List.of("Team  /  " + editor.drawTeam.localized(),
-                "Rotation  /  " + rotations.get(editor.rotation));
+            case OPTIONS -> optionsRows();
             case TEAM -> {
                 var teams = new ArrayList<String>(Team.baseTeams.length);
                 for (var team : Team.baseTeams) teams.add(team.localized());
@@ -140,7 +165,7 @@ final class UpstreamNativeEditorTools {
         String title = switch (page) {
             case TOOLS -> "Editor tools";
             case MODES -> labels.get(choosingMode) + " mode";
-            case OPTIONS -> "Paint options";
+            case OPTIONS -> "Editor options";
             case TEAM -> "Paint team";
             case ROTATION -> "Block rotation";
         };
