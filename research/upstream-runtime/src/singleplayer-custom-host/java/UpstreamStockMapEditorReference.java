@@ -486,7 +486,8 @@ public final class UpstreamStockMapEditorReference {
         var editorMenu = new UpstreamNativeEditorSession(editor);
         editorMenu.show();
         editorMenu.input(0, touch(160, 86)); // Map metadata.
-        editorMenu.input(0, touch(280, 228)); // Next.
+        editorMenu.input(0, touch(280, 228)); // Map settings.
+        editorMenu.input(0, touch(280, 228)); // Map files.
         editorMenu.input(0, touch(160, 60)); // Map assets.
         editorMenu.input(0, touch(160, 138)); // Assets ZIP.
         editorMenu.input(0, touch(160, 112)); // Clear.
