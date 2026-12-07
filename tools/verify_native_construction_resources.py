@@ -35,6 +35,12 @@ def stock_fixture(args):
         stock_command(server, log, f"config port {args.port}\nhost Glacier survival",
                       rf"Opened a server on port {args.port}\.")
         stock_command(server, log, "js (() => { " + FIXTURE + " })()", "NATIVE_RESOURCES_FIXTURE_READY")
+        if args.all_items:
+            seed = ("const items=Vars.content.items(), core=Vars.state.rules.defaultTeam.core(); "
+                    "if(items.size!==22) throw 'Unexpected stock item catalog'; "
+                    "for(let i=0;i<items.size;i++) core.items.set(items.get(i), 100+i); "
+                    "return 'STOCK_FULL_RESOURCE_GRID items=22';")
+            stock_command(server, log, "js (() => { " + seed + " })()", "STOCK_FULL_RESOURCE_GRID items=22")
         stock_command(server, log, "save native-resources", r"Saved to .*native-resources\.msav")
     finally:
         stop(server)
@@ -54,6 +60,36 @@ def capture_hud(rpc, emulator, destination, visible, timeout):
             return
         time.sleep(0.2)
     raise AssertionError(f"Timed out waiting for construction HUD visible={visible}")
+
+
+def check_full_grid(png):
+    swatches = []
+    points = []
+    for i in range(24):
+        x, y = int(48 + (i % 6) * 304 / 6), 293 + (i // 6) * 40
+        fill = (x + 4, y + 4)
+        icon = tuple((px, py) for px in range(x + 15, x + 33) for py in range(y + 5, y + 22))
+        amount = tuple((px, py) for px in range(x + 12, x + 38) for py in range(y + 24, y + 37))
+        swatches.append((fill, icon, amount))
+        points.extend((fill, *icon, *amount))
+    frame = sp.az.inspect_png(png, points)
+    if (frame["width"], frame["height"]) != (400, 480):
+        raise AssertionError("Expected a native stacked-screen screenshot")
+    pixels = frame["samples"]
+    icons = set()
+    for i, (fill, icon, amount) in enumerate(swatches):
+        if i >= 22:
+            if pixels[fill] == panel_fill:
+                raise AssertionError(f"An unused resource slot was drawn at {i}")
+            continue
+        if pixels[fill] != panel_fill:
+            raise AssertionError(f"Stock resource {i} has no visible cell")
+        pattern = tuple(pixels[point] for point in icon)
+        if len(set(pattern)) < 4 or not any(min(pixels[point]) >= 175 for point in amount):
+            raise AssertionError(f"Stock resource {i} is missing its sprite or stock count")
+        icons.add(pattern)
+    if len(icons) != 22:
+        raise AssertionError(f"Expected 22 distinct rendered stock sprites, saw {len(icons)}")
 
 
 def replay(args, fixture):
@@ -88,6 +124,11 @@ def replay(args, fixture):
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_STATUS resources=true", 75)
         grid_image = args.output / "stocked-resources.png"
         capture(rpc, grid_image, (49, 273), 30)
+        if args.all_items:
+            check_full_grid(grid_image.read_bytes())
+            print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=22 sprites=22 counts=22 empty_slots=hidden",
+                  flush=True)
+            return
         stocked_cells = ((50, 296), (101, 296), (151, 296))
         empty_cell = (202, 296)
         pixels = sp.az.inspect_png(grid_image.read_bytes(), (*stocked_cells, empty_cell))["samples"]
@@ -124,6 +165,7 @@ def main():
     parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--port", type=int, default=16732)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--all-items", action="store_true", help="Verify all 22 stock resource sprites and counts in one view")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     replay(args, stock_fixture(args))

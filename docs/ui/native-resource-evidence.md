@@ -9,3 +9,17 @@ All three stocks appear in the bottom grid. The fourth position is blank. A stag
 | ![Three stocked resource sprites](evidence/native-resources/stocked-resources.png) | ![Copper count in the upper-screen construction HUD](evidence/native-resources/construction-active.png) | ![Construction HUD cleared after completion](evidence/native-resources/construction-finished.png) |
 
 Run `python3 tools/verify_native_construction_resources.py --rom <rom> --server <server-release.jar> --output <directory>` to reproduce. Physical New 3DS acceptance remains pending.
+
+## Full stock inventory
+
+The [integration ROM](https://github.com/levkeveli/Min3DStry/actions/runs/47601679315)
+at revision `79835569f1c3d44b5877fa57b9dd442a9c87bb86` used ROM SHA-256
+`8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f`.
+Unmodified v160.8 prepared Glacier with a unique positive count for every
+stock item. New 3DS Azahar showed all 22 stock sprites and counts together,
+with the final two grid positions empty. The image includes both native
+screens at 400×480. Use `tools/verify_native_construction_resources.py
+--all-items --rom <rom> --server <server-release.jar> --output <directory>`
+to repeat the check.
+
+![All 22 stocked item sprites and counts on the lower screen](evidence/native-resources/all-stocked-resources.png)
