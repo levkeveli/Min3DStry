@@ -186,7 +186,11 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         line_before = line_after = ""
         sprite_before = sprite_after = ""
         if args.native_map_sprite:
-            sprite_before = "const originalImage = Vars.state.data.getImages().first().getCacheFile().readBytes();"
+            sprite_before = """
+                if (String(Vars.world.tile(76, 125).block().name) !== 'dp-fixture')
+                    throw 'Missing original authored Router';
+                const originalImage = Vars.state.data.getImages().first().getCacheFile().readBytes();
+            """
             sprite_after = """
                 const tile = Vars.world.tile(76, 125);
                 const image = Vars.state.data.getImages().first();
@@ -194,6 +198,13 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                     || !Packages.java.util.Arrays.equals(image.getCacheFile().readBytes(), originalImage))
                     throw 'Embedded Router or PNG bytes changed';
             """
+            if args.remove_map_sprite:
+                sprite_after = """
+                    if (String(Vars.world.tile(76, 125).block().name) !== 'air'
+                        || !Vars.state.data.getAllAssets().isEmpty()
+                        || Vars.content.block('dp-fixture') != null)
+                        throw 'Removing map assets left the authored Router or its definition';
+                """
         if line_end is not None:
             end_x, end_y = line_end
             line_before = f"""
@@ -456,6 +467,14 @@ def replay(args, model, azahar, config, log):
                          226: (160, 190), 242: (160, 112), 254: (160, 190)})
             circle = {second: (115, 0) for second in range(168, 173)}
             delay += 92
+            if args.remove_map_sprite:
+                del buttons[234], taps[226], taps[242], taps[254]
+                # Go through both metadata pages, then clear and apply the ZIP assets.
+                taps.update({226: (160, 86), 234: (280, 228), 242: (280, 228), 250: (160, 60),
+                             258: (160, 138), 266: (160, 112), 274: (240, 130),
+                             322: (160, 190), 338: (160, 112), 350: (160, 190)})
+                buttons.update({282: sp.KEY_A, 290: sp.KEY_B, 298: sp.KEY_B, 306: sp.KEY_B, 330: sp.KEY_B})
+                delay += 96
         if args.native_waves:
             # A stock clipboard group with settings distinct from Glacier's stock default groups.
             (root / "waves-clipboard.json").write_text(
@@ -680,6 +699,9 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
                     if args.native_map_sprite:
                         capture_map_sprite(rpc, output / "map-sprite-restored.png")
+                    if args.remove_map_sprite:
+                        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=0 warnings=0", 100)
+                        capture_map_sprite(rpc, output / "map-sprite-cleared.png", present=False)
                 if args.native_waves:
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVES_OPEN groups=27", 28)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_WAVE_GRAPH groups=1", 125)
@@ -784,8 +806,12 @@ def main():
     parser.add_argument("--asset-mp3", type=Path, help="MP3 fixture for the asset preview replay")
     parser.add_argument("--native-map-sprite", action="store_true",
                         help="Check an embedded Router sprite in the editor and playtest")
+    parser.add_argument("--remove-map-sprite", action="store_true",
+                        help="Remove the authored Router and its sprite after returning from playtest")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.remove_map_sprite and not args.native_map_sprite:
+        parser.error("--remove-map-sprite requires --native-map-sprite")
     if args.native_map_sprite:
         args.native_playtest = True
     if args.native_display and (args.native_tools or args.native_overview or args.native_resize):
