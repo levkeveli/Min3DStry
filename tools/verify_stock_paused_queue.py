@@ -74,6 +74,50 @@ return 'STOCK_LIVE_REBUILD_FIXTURE_READY';
 """
 
 
+REMOVE_FIXTURE = ((85, 26), (86, 26), (86, 27))
+
+
+def configure_remove_fixture(server, log):
+    setup = "const team=Vars.state.rules.defaultTeam; "
+    for x, y in REMOVE_FIXTURE:
+        setup += f"Vars.world.tile({x},{y}).setBlock(Blocks.conveyor, team, 0); "
+    marker = "STOCK_REMOVE_FIXTURE_READY"
+    stock_command(server, log, "js (() => {" + setup + f"return '{marker}';" + "})()", marker)
+
+
+def check_remove_fixture(server, stock_log, removed, marker):
+    checks = []
+    for index, (x, y) in enumerate(REMOVE_FIXTURE):
+        expected = "air" if index < removed else "conveyor"
+        checks.append(f"if(Vars.world.tile({x},{y}).block()!==Blocks.{expected}) "
+                      f"throw 'Unexpected block at {x},{y}';")
+    checks.append(f"return '{marker}';")
+    stock_command(server, stock_log, "js (() => {" + " ".join(checks) + "})()", marker)
+
+
+def verify_remove(proc, rpc, log, server, stock_log, output):
+    draft = r"UPSTREAM_NATIVE_DRAFT capture=REMOVE.*?UPSTREAM_NATIVE_DRAFT release=staged"
+    sp._wait_for_log(log, proc, r"(?s)" + draft, 110)
+    capture(rpc, output / "remove-staged.png", (212, 460), 12)
+    check_remove_fixture(server, stock_log, 0, "STOCK_REMOVE_FIRST_RELEASE_STAGED")
+    staged = sp._wait_for_log(log, proc, r"(?s)" + draft + r".*?" + draft, 75)
+    if "UPSTREAM_NATIVE_DRAFT submit=REMOVE" in staged or "UPSTREAM_TOUCH_PLAN block=break" in staged:
+        raise AssertionError("Releasing or canceling the first removal submitted a plan")
+    check_remove_fixture(server, stock_log, 0, "STOCK_REMOVE_DRAG_RELEASE_STAGED")
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=REMOVE plans=2", 45)
+    time.sleep(4)
+    check_remove_fixture(server, stock_log, 2, "STOCK_REMOVE_TOUCH_CONFIRMED")
+    confirmed = sp._wait_for_log(log, proc,
+        r"(?s)submit=REMOVE plans=2.*?UPSTREAM_LINKED_WORLD_CURSOR x=86 y=27 factor=1\.0"
+        r".*?submit=REMOVE plans=1", 72)
+    submitted = re.findall(r"UPSTREAM_TOUCH_PLAN block=break x=(\d+) y=(\d+)", confirmed)
+    if sorted((int(x), int(y)) for x, y in submitted) != sorted(REMOVE_FIXTURE):
+        raise AssertionError(f"Removal reached the wrong stock coordinates: {submitted}")
+    time.sleep(4)
+    check_remove_fixture(server, stock_log, 3, "STOCK_REMOVE_BUTTON_CONFIRMED")
+    print("STOCK_REMOVE_REPLAY preview=staged cancel=preserved touch=2 button=1", flush=True)
+
+
 def assert_paused_snapshot(server, log, x, y, expected, marker):
     check = f"""
         const player=Groups.player.find(p => String(p.name)==='Min3DStry ARM11');
@@ -139,11 +183,20 @@ def replay_live(args):
         exit_at = 118
         buttons = {0: sp.KEY_X, 88: sp.KEY_A}
         taps = {52: (160, 225), 56: (160, 225), 61: (80, 152), 72: (208, 136), 74: (272, 88)}
+    if args.remove_only:
+        movie = output / "live-remove.ctm"
+        exit_at = 195
+        buttons = {0: sp.KEY_X, 50: sp.KEY_Y, 57: sp.KEY_DOWN, 64: sp.KEY_A,
+                   149: sp.KEY_UP, 160: sp.KEY_A, 174: sp.KEY_A}
+        # Cancel the first staged removal. Consecutive touch windows form one drag,
+        # then the Remove footer confirms it. The final action uses D-pad and A.
+        taps = {76: (224, 120), 97: (286, 225), 116: (224, 120),
+                118: (240, 120), 137: (223, 225)}
     # START opens the live Session. Up wraps to Disconnect and the right confirmation accepts it.
     buttons.update({exit_at: sp.KEY_START, exit_at + 5: sp.KEY_UP, exit_at + 10: sp.KEY_A})
     taps[exit_at + 15] = (240, 125)
     write_movie(movie, "new3ds", live=True, seconds=exit_at + 28, buttons=buttons, taps=taps,
-                button_durations={0: 22})
+                button_durations={0: 22, **({149: 0.22} if args.remove_only else {})})
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
@@ -159,6 +212,8 @@ def replay_live(args):
         if args.rebuild or args.rebuild_only:
             stock_command(server, stock_log, "js (() => {" + " ".join(REBUILD_SETUP.splitlines()) + "})()",
                           "STOCK_LIVE_REBUILD_FIXTURE_READY")
+        if args.remove_only:
+            configure_remove_fixture(server, stock_log)
         config.parent.mkdir(parents=True, exist_ok=True)
         storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
@@ -166,6 +221,10 @@ def replay_live(args):
         proc, rpc = sp._launch_azahar("new3ds", args.rom, azahar, config, log, movie)
         sp._wait_for_log(log, proc, r"UPSTREAM_LINKED_WORLD_READY", 130)
         wait_for(stock_log, server, r"Min3DStry ARM11 has connected", 30)
+        if args.remove_only:
+            verify_remove(proc, rpc, log, server, stock_log, output)
+            verify_live_disconnect(log, proc, stock_log, server)
+            return
         if args.rebuild_only:
             verify_rebuild(proc, rpc, log, server, stock_log, output)
             verify_live_disconnect(log, proc, stock_log, server)
@@ -227,9 +286,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--rebuild", action="store_true", help="Also rebuild a destroyed stock building and repair a derelict")
     mode.add_argument("--rebuild-only", action="store_true", help="Replay only the stock rebuild and repair workflow")
+    mode.add_argument("--remove-only", action="store_true", help="Replay touch and button deconstruction on a stock server")
     args = parser.parse_args()
-    if (args.rebuild or args.rebuild_only) and args.rom is None:
-        parser.error("the rebuild replay requires --rom")
+    if (args.rebuild or args.rebuild_only or args.remove_only) and args.rom is None:
+        parser.error("the native queue replay requires --rom")
     if args.rom is not None and args.output is None:
         parser.error("--rom requires --output")
     args.server = args.server.resolve()
