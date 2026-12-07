@@ -1,0 +1,22 @@
+New 3DS Azahar tab routing replay against stock Mindustry v160.8 Java
+ARM11 build: https://github.com/levkeveli/Min3DStry/actions/runs/47601679315
+Runtime revision: 79835569f1c3d44b5877fa57b9dd442a9c87bb86
+ROM SHA-256: 8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f
+Reproduction: tools/verify_native_linked_camera.py --tabs-only --rom <rom> --server <server-release.jar> --output <directory>
+
+UPSTREAM_NATIVE_TAB tab=STATUS
+UPSTREAM_NATIVE_TAB tab=BUILD
+UPSTREAM_NATIVE_TAB tab=STATUS
+UPSTREAM_NATIVE_TAB tab=WORLD
+UPSTREAM_NATIVE_TAB tab=BUILD
+UPSTREAM_NATIVE_TAB tab=WORLD
+UPSTREAM_NATIVE_TAB tab=STATUS
+UPSTREAM_NATIVE_WAVES open=true
+UPSTREAM_NATIVE_WAVES open=false
+UPSTREAM_NATIVE_TAB tab=BUILD
+UPSTREAM_NATIVE_BUILD_DETAIL block=conveyor
+UPSTREAM_NATIVE_TAB tab=WORLD
+UPSTREAM_LINKED_WORLD_CURSOR x=85 y=26 factor=1.0
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+The stock server observed a clean disconnect. Navigation sent no build plan or early wave.

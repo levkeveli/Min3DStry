@@ -291,6 +291,31 @@ def verify_stock_workload(proc, rpc, output, app_data, zoom):
     raise AssertionError(f"No complete {zoom:g}x high-load window from the stock Glacier hardware fixture")
 
 
+def verify_tab_routing(proc, rpc, log, output, server, server_log):
+    waves_open = r"UPSTREAM_NATIVE_WAVES open=true"
+    sp._wait_for_log(log, proc, waves_open, 125)
+    capture(rpc, output / "waves-modal.png", (49, 271), 6)
+    detail = r"UPSTREAM_NATIVE_BUILD_DETAIL block=[a-z0-9-]+"
+    sp._wait_for_log(log, proc, rf"(?s)UPSTREAM_NATIVE_WAVES open=false.*?{detail}", 85)
+    capture(rpc, output / "build-details-modal.png", (49, 271), 6)
+    history = sp._wait_for_log(log, proc, r"UPSTREAM_LIVE_CONTROLS_LEFT\b", 125)
+    wait_for(server_log, server, r"Min3DStry ARM11 has disconnected[^\r\n]*\(closed\)", 15)
+    sequence = re.findall(r"UPSTREAM_NATIVE_TAB tab=(STATUS|WORLD|BUILD)|"
+                          r"UPSTREAM_NATIVE_WAVES (open=(?:true|false))|"
+                          r"UPSTREAM_NATIVE_BUILD_(DETAIL) block=[a-z0-9-]+", history)
+    actual = [tab or wave_state or detail.lower() for tab, wave_state, detail in sequence]
+    expected = ["STATUS", "BUILD", "STATUS", "WORLD", "BUILD", "WORLD", "STATUS",
+                "open=true", "open=false", "BUILD", "detail", "WORLD"]
+    if actual != expected:
+        raise AssertionError(f"Unexpected tab routing across button wrap, touch and modal input: {actual}")
+    if "UPSTREAM_LINKED_WORLD_CURSOR x=85 y=26 factor=1.0" not in history:
+        raise AssertionError("The first World tap after the modal did not reach the shared cursor")
+    if re.search(r"UPSTREAM_(?:TOUCH_PLAN|NATIVE_DRAFT submit|NATIVE_RECIPE|NATIVE_WAVES sent=true|LINKED_MAP open=true)", history):
+        raise AssertionError("Navigation or modal input triggered a build, recipe selection, wave or map")
+    print("UPSTREAM_NATIVE_TAB_REPLAY button_wrap=both touch=direct waves=owned details=owned world_cursor=restored",
+          flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom", type=Path, required=True)
@@ -301,6 +326,7 @@ def main():
     mode.add_argument("--inspect-only", action="store_true", help="Exercise both Inspect routes and read stock details")
     mode.add_argument("--inspect-draft-only", action="store_true", help="Inspect via X and More tools with a staged draft")
     mode.add_argument("--build-only", action="store_true", help="Exercise both Build Details routes and favourites")
+    mode.add_argument("--tabs-only", action="store_true", help="Verify tab wrapping and modal ownership on stock Glacier")
     mode.add_argument("--bindings-only", action="store_true", help="Swap Build face buttons and verify Map isolation")
     mode.add_argument("--zoom-persistence-only", action="store_true",
                       help="Set the world zoom offline and verify it after relaunch, live if a server is provided")
@@ -315,6 +341,8 @@ def main():
     parser.add_argument("--java", default="java")
     parser.add_argument("--port", type=int, default=16672)
     args = parser.parse_args()
+    if args.tabs_only and args.server is None:
+        parser.error("--tabs-only requires the stock Glacier server via --server")
     if args.small_map_only and args.server is None:
         parser.error("--small-map-only requires --server to prepare its stock fixture")
     if args.workload_only and args.server is not None:
@@ -392,6 +420,17 @@ def main():
         seconds = 133
         buttons = {62: sp.KEY_X, 78: sp.KEY_B, 101: sp.KEY_B, 117: sp.KEY_B}
         taps = {55: (278, 12), 70: (160, 60), 86: (194, 226), 94: (257, 226), 109: (126, 226)}
+        durations = {}
+    if args.tabs_only:
+        delay = 0
+        seconds = 228
+        zl, zr = 1 << 14, 1 << 15
+        buttons = {50: zl, 56: zl, 62: zr, 68: zr, 74: zr, 80: zl,
+                   108: zr, 126: sp.KEY_B, 142: sp.KEY_X, 150: zl, 166: sp.KEY_B,
+                   192: sp.KEY_START, 197: sp.KEY_UP, 202: sp.KEY_A}
+        taps = {90: (50, 12), 98: (160, 60), 116: (265, 12),
+                134: (265, 12), 158: (160, 12), 174: (160, 12), 182: (224, 120),
+                207: (240, 125)}
         durations = {}
     if args.bindings_only:
         seconds = 170
@@ -492,6 +531,9 @@ def main():
                     raise AssertionError("Browsing details or the local selectors queued a build")
                 capture(rpc, args.output / "build-schematics.png", (49, 271), 6)
                 print(f"[PASS] Build button and touch Details reopened {block} from Favourites; library opened", flush=True)
+                return
+            if args.tabs_only:
+                verify_tab_routing(proc, rpc, log, args.output, server, server_log)
                 return
             if args.bindings_only:
                 sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_BINDING context=BUILD mapping=180", 110)

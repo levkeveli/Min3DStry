@@ -93,6 +93,11 @@ def write_movie(path, model, live=False, *, taps=None, buttons=None, seconds=90,
             dx, dy = circle.get(sec, (0, 0))
             pad = struct.pack("<BHhh", 0, mask, dx, dy)
             touch = struct.pack("<BHHBx", 1, *point, 1) if point else idle_touch
+            if model == "new3ds" and mask in (0x4000, 0x8000, 0xc000) and not point:
+                # New 3DS ZL/ZR are recorded by IRRST, rather than the base HID pad.
+                extra = struct.pack("<BhhBB", 4, 0, 0, bool(mask & 0x4000), bool(mask & 0x8000))
+                movie.write(extra * (3 if frame % 7 in (0, 2, 4) else 2))
+                continue
             if point:
                 movie.write(touch * 2)
             elif mask or dx or dy:
