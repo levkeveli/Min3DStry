@@ -488,7 +488,9 @@ final class UpstreamMapEditorApp {
 
     private void drawMap() {
         if (!editor.showBuildings) return;
-        // EditorRenderer renders center tiles with the original full block icon and team overlay.
+        // The stock EditorRenderer draws the full icon and a tinted block border.
+        var teamBorder = Core.atlas.find("block-border");
+        float borderWidth = teamBorder.width * teamBorder.scl(), borderHeight = teamBorder.height * teamBorder.scl();
         for (int row = Math.max(0, viewport.bottom - Vars.maxBlockSize);
                 row < Math.min(editor.height(), viewport.bottom + viewport.height() + Vars.maxBlockSize);
                 row++) {
@@ -499,10 +501,12 @@ final class UpstreamMapEditorApp {
                 var block = tile.block();
                 if (tile.build == null || !tile.isCenter() || !viewport.contains(tile.build)) continue;
                 float rotation = block.rotate && block.rotateDrawEditor ? tile.build.rotdeg() : 0f;
-                Draw.rect(block.fullIcon, tile.drawx(), tile.drawy(), rotation);
-                if (block.teamRegions != null && block.teamRegions[tile.build.team.id] != null) {
-                    Draw.rect(block.teamRegions[tile.build.team.id], tile.drawx(), tile.drawy());
-                }
+                var icon = block.fullIcon;
+                Draw.rect(icon, tile.drawx(), tile.drawy(), rotation);
+                Draw.color(tile.build.team.color);
+                Draw.rect(teamBorder, tile.drawx() + (borderWidth - icon.width * icon.scl()) / 2f,
+                    tile.drawy() + (borderHeight - icon.height * icon.scl()) / 2f, borderWidth, borderHeight);
+                Draw.color();
             }
         }
     }

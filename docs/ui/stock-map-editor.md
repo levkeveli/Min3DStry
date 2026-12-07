@@ -249,6 +249,9 @@ The renderer hands the pinned data image packer native atlas pages. The
 packer retains the original sprite names, generated-image precedence,
 environment packing limits, and pixel processing. The handheld samples
 these pages through the same tiled texture cache as the packaged atlas.
+The editor uses the stock tinted block border for the team indicator.
+Visible authored buildings with a map sprite also enter the stock
+building draw pass.
 World replacement restores the packaged regions and frees the map pages.
 Returning from editor playtest resolves the palette selection against the
 restored map content.
