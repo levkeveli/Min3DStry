@@ -205,6 +205,35 @@ def verify_build_shapes(proc, rpc, log, server, stock_log, output, diagonal):
     print("STOCK_BUILD_SHAPES_REPLAY repeat=retained rotations=stock area=4 diagonal=pinned-route", flush=True)
 
 
+def verify_draft_across_tabs(proc, rpc, log, server, stock_log, output):
+    targets = ((84, 26), (85, 26), (86, 26))
+    draft = r"(?s)UPSTREAM_NATIVE_DRAFT capture=LINE.*?UPSTREAM_NATIVE_DRAFT release=staged"
+    sp._wait_for_log(log, proc, draft, 132)
+    capture(rpc, output / "line-before-tabs.png", (212, 460), 12)
+    zoom = r"UPSTREAM_LINKED_WORLD_ZOOM factor="
+    returned = sp._wait_for_log(log, proc, draft + r".*?UPSTREAM_NATIVE_TAB tab=STATUS.*?"
+        + zoom + r"0\.5 span=40\.0x24\.0.*?UPSTREAM_NATIVE_TAB tab=BUILD.*?"
+        + zoom + r"1\.0 span=20\.0x12\.0.*?UPSTREAM_NATIVE_TAB tab=STATUS"
+        + r".*?UPSTREAM_NATIVE_TAB tab=WORLD", 135)
+    if re.findall(r"UPSTREAM_NATIVE_TAB tab=(STATUS|WORLD|BUILD)", returned) != [
+            "BUILD", "WORLD", "STATUS", "BUILD", "STATUS", "WORLD"]:
+        raise AssertionError("The zoom chords or return changed the expected tab sequence")
+    if re.search(r"UPSTREAM_(?:TOUCH_PLAN|NATIVE_DRAFT submit|LINKED_MAP open=true)", returned):
+        raise AssertionError("Navigation or a zoom chord submitted the draft or opened the map")
+    if returned.count("UPSTREAM_NATIVE_DRAFT capture=LINE") != 1:
+        raise AssertionError("Tab navigation replaced the original stylus draft")
+    # The tab event can arrive before the next presented World frame.
+    capture(rpc, output / "line-after-tabs.png", (154, 246), 12, panel_color=(208, 170, 101))
+    check_conveyor_tiles(server, stock_log, conveyors=(), air=targets, marker="STOCK_DRAFT_TABS_UNCOMMITTED")
+    submitted = sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=LINE plans=3", 40)
+    positions = re.findall(r"UPSTREAM_TOUCH_PLAN block=conveyor x=(\d+) y=(\d+)", submitted)
+    if [(int(x), int(y)) for x, y in positions] != list(targets):
+        raise AssertionError(f"Tab navigation or zoom moved the original endpoints: {positions}")
+    time.sleep(4)
+    check_conveyor_tiles(server, stock_log, conveyors=targets, air=(), marker="STOCK_DRAFT_TABS_CONFIRMED")
+    print("STOCK_DRAFT_TAB_REPLAY tabs=all zoom=0.5,1 draft=same submit=explicit-only", flush=True)
+
+
 def assert_paused_snapshot(server, log, x, y, expected, marker):
     check = f"""
         const player=Groups.player.find(p => String(p.name)==='Min3DStry ARM11');
@@ -296,6 +325,14 @@ def replay_live(args):
                 152: (208, 120), 154: (224, 136),
                 182: (160, 225), 188: (160, 225), 195: (240, 72),
                 202: (256, 152), 204: (288, 120)}
+    if args.draft_tabs_only:
+        movie = output / "live-draft-tabs.ctm"
+        exit_at = 211
+        zl, zr = 1 << 14, 1 << 15
+        buttons = {0: sp.KEY_X, 108: zl, 119: sp.KEY_SELECT | (1 << 9), 132: zl,
+                   143: sp.KEY_SELECT | (1 << 8), 154: zr, 165: zr, 192: sp.KEY_A}
+        taps = {52: (265, 12), 60: (45, 72), 70: (160, 225), 76: (160, 225),
+                84: (80, 72), 94: (208, 120), 96: (240, 120)}
     # START opens the live Session. Up wraps to Disconnect and the right confirmation accepts it.
     buttons.update({exit_at: sp.KEY_START, exit_at + 5: sp.KEY_UP, exit_at + 10: sp.KEY_A})
     taps[exit_at + 15] = (240, 125)
@@ -341,6 +378,10 @@ def replay_live(args):
             return
         if args.shapes_only:
             verify_build_shapes(proc, rpc, log, server, stock_log, output, diagonal)
+            verify_live_disconnect(log, proc, stock_log, server)
+            return
+        if args.draft_tabs_only:
+            verify_draft_across_tabs(proc, rpc, log, server, stock_log, output)
             verify_live_disconnect(log, proc, stock_log, server)
             return
         if args.rebuild_only:
@@ -407,8 +448,10 @@ def main():
     mode.add_argument("--remove-only", action="store_true", help="Replay touch and button deconstruction on a stock server")
     mode.add_argument("--line-only", action="store_true", help="Replay canceling and placing conveyor lines by touch and buttons")
     mode.add_argument("--shapes-only", action="store_true", help="Replay rotation, repeated placement, area and diagonal routing")
+    mode.add_argument("--draft-tabs-only", action="store_true", help="Verify uncommitted endpoints across tab and zoom actions")
     args = parser.parse_args()
-    if (args.rebuild or args.rebuild_only or args.remove_only or args.line_only or args.shapes_only) and args.rom is None:
+    if (args.rebuild or args.rebuild_only or args.remove_only or args.line_only or args.shapes_only
+            or args.draft_tabs_only) and args.rom is None:
         parser.error("the native queue replay requires --rom")
     if args.rom is not None and args.output is None:
         parser.error("--rom requires --output")
