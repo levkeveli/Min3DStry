@@ -295,3 +295,15 @@ snapshots after changing to Ancient Caldera. The client received wave 2
 and the Glacier sprite was absent from the replacement world.
 [Glacier on the stock server](evidence/native-map-sprites/live.png) ·
 [Ancient Caldera after rotation](evidence/native-map-sprites/rotated.png)
+
+The handheld reserves Arc's page and rectangle padding when sizing atlas
+pages. A pinned JVM regression verified packing a 256×128 image. The
+[corrected ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47894599639)
+at revision `cfe108999ad6c8cf7244039fdc616ebfb77efbb3` applied an archive
+containing that image size in New 3DS Azahar and exported the map.
+Unmodified v160.8 reopened the export, confirmed the Duct and Dagger changes,
+authored Router, and byte-for-byte preservation of all six asset types.
+The emulator decoded both audio formats. Audible output remains a
+physical New 3DS check.
+[Readback trace](evidence/native-map-sprites/wide-map-asset-readback.txt) ·
+[Image preview](evidence/native-map-sprites/wide-preview.png)

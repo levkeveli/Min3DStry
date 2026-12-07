@@ -1,0 +1,17 @@
+New 3DS Azahar asset ZIP apply and stock Java export readback
+ARM11 build: https://github.com/levkeveli/Min3DStry/actions/runs/47894599639
+Runtime revision: cfe108999ad6c8cf7244039fdc616ebfb77efbb3
+ROM SHA-256: 88a24a724a3be83d76976e19a2a13cdf3a4f1166c0b099fce19a7be4d685f6e7
+
+UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW width=128 height=64
+UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg rate=44100 channels=2 frames=4096 mode=decode-only
+UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 rate=44100 channels=2 frames=4096 mode=decode-only
+UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1
+UPSTREAM_NATIVE_EDITOR_CONTENT loaded=1 total=1
+UPSTREAM_EDITOR_EXPORTED file=Edited-1.msav
+UPSTREAM_NATIVE_EDITOR_EXIT discard=false
+
+Stock Java v160.8 reopened the native map export.
+Verified six asset payloads byte for byte, Duct speed 7.5 and protected hasLiquids unchanged.
+Verified stock Dagger shooting pattern shots=3 and authored Router health=80.
+The sprite ZIP held the original PNG and the clipboard retained the original bundle bytes.
