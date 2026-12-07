@@ -56,7 +56,7 @@ def capture_map_sprite(rpc, destination, *, present=True, timeout=12):
     raise AssertionError(f"Unexpected embedded sprite visibility in {destination.name}")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java", default="java")
     parser.add_argument("--server", type=Path, required=True)
@@ -65,7 +65,7 @@ def main():
     parser.add_argument("--sprite-block", action="store_true",
                         help="Add a stock-authored Router with a distinct visual test sprite")
     parser.add_argument("--readback", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not args.readback and args.stock_bundle is None:
         parser.error("--stock-bundle is required when generating the fixture")
     args.directory.mkdir(parents=True, exist_ok=True)
