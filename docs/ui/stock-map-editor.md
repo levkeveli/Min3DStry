@@ -44,6 +44,7 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
+| Map metadata → Map waves | Edit and apply stock enemy spawn groups |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
@@ -68,6 +69,39 @@ The original map remained byte-identical and the temporary playtest map
 was removed. The reviewed follow-up still needs its exact ARM11 replay.
 
 ![Select the stock Sandbox mode on the bottom screen](evidence/native-editor-tools/playtest-mode.png)
+
+Map waves opens a bottom-screen list of spawn groups. Add, duplicate, or
+remove a group, and edit its unit, first and last waves, interval, unit
+counts, shield scaling, team, spawn tile, and status. Apply waves writes the
+stock spawn groups into the map rules. Back asks before discarding staged
+edits. Wave tools filters by wave and unit, sorts the displayed list, and
+can clear, reset, or regenerate the staged groups after confirmation.
+The wave graph plots stock unit counts and base health. D-pad left/right
+or touch selects a wave, L/R or Previous/Next changes the range, X changes
+the metric, and Y selects a unit in the per-type view. The same options
+are available by touch. Import and Export transfer stock wave JSON through
+`/3ds/min3dstry/waves-clipboard.json`. Import stages the replacement, so
+the authored map keeps its current waves until Apply. Export asks before
+overwriting the transfer file.
+
+The [New 3DS wave replay](https://github.com/levkeveli/Min3DStry/actions/runs/47514962605)
+used revision `cbc9c1a81b435ef7157237c9c603ceba2477c801` and ROM SHA-256
+`8B58D76190F2FD51ACFAA764BE5B274E513E8E1E6C4C5011465B5D089466BABA`.
+It opened Glacier's 27 original groups, imported a stock Dagger group,
+set its first spawn to wave 3, graphed it, and exported both the edited
+map and the clipboard. Unmodified Mindustry v160.8 read the same group
+from both exports, with four Dagger units every other wave. Use
+`--native-waves` to reproduce.
+
+The [combined New 3DS wave replay](https://github.com/levkeveli/Min3DStry/actions/runs/47658656788)
+repeated the import, graph, clipboard export and map export on revision
+`18d35d448bf7d49f19b89bf0ed5ba70e9327be70`. Stock v160.8 read back the
+authored group from both outputs. Map SHA-256
+`CBB2D1FE6FC623300391750141EB32E71AD84A3CCFDA36061785D5D92EB2A464`.
+Clipboard SHA-256
+`5B589C7239120760E6F8214AA92171BF9BD0076E6F6558B749EEEFCF2208B765`.
+
+![Stock Dagger spawn counts in the editor wave graph](evidence/native-editor-tools/wave-graph.png)
 
 Resize accepts the stock 50–800 tile dimension range. D-pad and A or touch
 open each field in the bottom-screen keyboard. Back discards the proposed
