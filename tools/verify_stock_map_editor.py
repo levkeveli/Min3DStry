@@ -45,7 +45,8 @@ def stage_map_assets(args, root):
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 256, 128, 8, 6, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(row * 128)) + chunk(b"IEND", b"")
     entries = {
-        "patches/duct.json": b'{"block":{"duct":{"speed":7.5,"hasLiquids":true}}}',
+        "patches/duct.json": (b'{"block":{"duct":{"speed":7.5,"hasLiquids":true}},'
+                              b'"unit":{"dagger":{"weapons.0.shoot.shots":3}}}'),
         "bundles/bundle.properties": b"fixture=Map preview\n",
         "sprites/preview.png": png,
         "sounds/preview.ogg": args.asset_ogg.read_bytes(),
@@ -167,7 +168,8 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             check_assets = """
                 const assets = Vars.state.data.getAllAssets();
                 const duct = Vars.content.block('duct');
-                if (assets.size !== 5 || duct.speed !== 7.5 || duct.hasLiquids)
+                const shots = Vars.content.unit('dagger').weapons.first().shoot.shots;
+                if (assets.size !== 5 || duct.speed !== 7.5 || duct.hasLiquids || shots !== 3)
                     throw 'Stock Java missed the assets, speed patch, or protected field';
                 for (let index = 0; index < assets.size; index++) {
                     const asset = assets.get(index);

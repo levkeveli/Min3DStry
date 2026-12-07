@@ -589,7 +589,15 @@ public final class UpstreamStockMapEditorReference {
     private static void verifyDataPatches(Arm11MapEditor editor, Fi directory) throws Exception {
         var duct = (Duct)Blocks.duct;
         float speed = duct.speed;
-        String patch = "{\"name\":\"Duct fixture\",\"block\":{\"duct\":{\"speed\":7.5,\"hasLiquids\":true}}}";
+        var shoot = Vars.content.unit("dagger").weapons.first().shoot;
+        int originalShots = shoot.shots;
+        String patch = """
+            {
+              "name": "Stock content fixture",
+              "block": {"duct": {"speed": 7.5, "hasLiquids": true}},
+              "unit": {"dagger": {"weapons.0.shoot.shots": 3}}
+            }
+            """;
         directory.child("patch-clipboard.txt").writeString(patch, false, "UTF-8");
         var data = Vars.state.data;
         var initial = data.getPatches().copy();
@@ -598,11 +606,11 @@ public final class UpstreamStockMapEditorReference {
         menu.show();
         menu.input(0, touch(160, 86)); // Import patch.
         menu.input(0, touch(160, 138)); // Read the text transfer file.
-        if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 0) {
+        if (duct.speed != speed || shoot.shots != originalShots || data.getPatches().size != initial.size || edits[0] != 0) {
             throw new AssertionError("Import must stage the patch without touching the stock simulation");
         }
         menu.input(1, -1); // Apply.
-        if (duct.speed != 7.5f || data.getPatches().size != initial.size + 1 || edits[0] != 1) {
+        if (duct.speed != 7.5f || shoot.shots != 3 || data.getPatches().size != initial.size + 1 || edits[0] != 1) {
             throw new AssertionError("Apply must activate the real stock data patch");
         }
         var warnings = data.getPatches().peek().warnings;
@@ -623,7 +631,7 @@ public final class UpstreamStockMapEditorReference {
         menu.input(0, touch(160, 164));
         menu.input(0, touch(240, 130));
         menu.input(1, -1); // Apply deletion.
-        if (duct.speed != speed || data.getPatches().size != initial.size || edits[0] != 2) {
+        if (duct.speed != speed || shoot.shots != originalShots || data.getPatches().size != initial.size || edits[0] != 2) {
             throw new AssertionError("Delete must restore the original stock content fields");
         }
         System.out.println("UPSTREAM_NATIVE_EDITOR_PATCHES stock=applied reset=stock export=ok staged=ok");

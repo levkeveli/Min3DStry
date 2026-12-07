@@ -322,7 +322,8 @@ Clipboard SHA-256 `068661F61FE0F79537E5DD0A6E4C8F8707D8B37A06364BDB3BA4D0A7A3055
 ![A stock-format sprite asset preview on the bottom editor screen](evidence/native-editor-tools/map-asset-sprite.png)
 
 The editor host reference verified a patch changing Duct speed to 7.5
-and then removed it to restore the original speed. Stock Java v160.8
+and the first Dagger weapon's stock shoot pattern to three shots. Removing
+the patch restored both original values. Stock Java v160.8
 reopened the exported map, matched the original text, applied the same
 value, and restored the original setting when the patch was unloaded.
 The ZIP host test checked all six folder types, confirmed that duplicate
