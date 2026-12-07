@@ -13,7 +13,7 @@ from verify_upstream_live_net import stop, wait_for
 
 FIXTURE = (
     "const rules = Vars.state.rules, team = rules.defaultTeam, core = team.core(); "
-    "rules.waves = false; rules.infiniteResources = false; rules.buildSpeedMultiplier = 0.003; "
+    "rules.waves = false; rules.infiniteResources = false; "
     "core.items.clear(); core.items.set(Items.copper, 500); core.items.set(Items.lead, 310); "
     "core.items.set(Items.graphite, 125); "
     "for (let x = 3; x <= 8; x++) for (let y = -3; y <= 3; y++) { "
@@ -21,7 +21,6 @@ FIXTURE = (
     "tile.setBlock(Blocks.air); tile.setFloor(Blocks.stone); tile.setOverlay(Blocks.air); } "
     'return "NATIVE_RESOURCES_FIXTURE_READY";'
 )
-hud_samples = ((6, 213), (36, 213), (70, 213), (6, 229))
 panel_fill = (38, 45, 52)
 
 
@@ -34,7 +33,9 @@ def stock_fixture(args):
         wait_for(log, server, r"Server loaded\.", 30)
         stock_command(server, log, f"config port {args.port}\nhost Glacier survival",
                       rf"Opened a server on port {args.port}\.")
-        stock_command(server, log, "js (() => { " + FIXTURE + " })()", "NATIVE_RESOURCES_FIXTURE_READY")
+        speed = 0.05 if args.kiln else 0.003
+        fixture = f"Vars.state.rules.buildSpeedMultiplier = {speed}; " + FIXTURE
+        stock_command(server, log, "js (() => { " + fixture + " })()", "NATIVE_RESOURCES_FIXTURE_READY")
         if args.all_items:
             seed = ("const items=Vars.content.items(), core=Vars.state.rules.defaultTeam.core(); "
                     "if(items.size!==22) throw 'Unexpected stock item catalog'; "
@@ -47,15 +48,22 @@ def stock_fixture(args):
     return work / "config/saves/native-resources.msav"
 
 
-def capture_hud(rpc, emulator, destination, visible, timeout):
+def capture_hud(rpc, emulator, destination, visible, timeout, columns=1):
+    occupied = tuple((6 + 72 * i, 213) for i in range(columns)) + ((6, 229),)
+    unused = (6 + 72 * columns, 213)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and emulator.poll() is None:
         png = rpc.screenshot(res_scale=1)
-        colors = sp.az.inspect_png(png, hud_samples)
+        colors = sp.az.inspect_png(png, (*occupied, unused))
         if (colors["width"], colors["height"]) != (400, 480):
             raise AssertionError("Expected two native New 3DS displays in stacked layout")
-        is_stripe = all(colors["samples"][point] == panel_fill for point in hud_samples)
-        if is_stripe == visible:
+        samples = colors["samples"]
+        drawn = [samples[point] == panel_fill for point in occupied]
+        if visible:
+            expected = all(drawn) and samples[unused] != panel_fill
+        else:
+            expected = not any(drawn)
+        if expected:
             destination.write_bytes(png)
             return
         time.sleep(0.2)
@@ -100,9 +108,17 @@ def replay(args, fixture):
     (app / "native-view.txt").touch()
     shutil.copyfile(fixture, app / "singleplayer-save.msav")
     movie = args.output / "resource-hud.ctm"
-    write_movie(movie, "new3ds", seconds=180, taps={
-        55: (50, 12), 63: (138, 227), 76: (265, 12), 83: (45, 72), 92: (240, 120),
-    }, buttons={100: sp.KEY_A})
+    if args.kiln:
+        block, columns = "kiln", 3
+        taps = {55: (50, 12), 63: (138, 227), 76: (265, 12),
+                83: (290, 38), 89: (290, 38), 95: (290, 38), 101: (290, 38),
+                109: (45, 108), 116: (45, 108), 123: (240, 120)}
+        write_movie(movie, "new3ds", seconds=245, taps=taps, buttons={132: sp.KEY_A})
+    else:
+        block, columns = "conveyor", 1
+        write_movie(movie, "new3ds", seconds=180, taps={
+            55: (50, 12), 63: (138, 227), 76: (265, 12), 83: (45, 72), 92: (240, 120),
+        }, buttons={100: sp.KEY_A})
 
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile is not None:
@@ -134,14 +150,17 @@ def replay(args, fixture):
         pixels = sp.az.inspect_png(grid_image.read_bytes(), (*stocked_cells, empty_cell))["samples"]
         if any(pixels[cell] != panel_fill for cell in stocked_cells) or pixels[empty_cell] == panel_fill:
             raise AssertionError("Expected exactly three stocked resource cells in the fixture")
-        sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_RECIPE name=conveyor staged=false", 44)
+        sp._wait_for_log(log, emulator, rf"UPSTREAM_NATIVE_RECIPE name={block} staged=false", 70)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT release=staged", 24)
-        capture_hud(rpc, emulator, args.output / "construction-before.png", False, 6)
+        capture_hud(rpc, emulator, args.output / "construction-before.png", False, 6, columns)
         sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1", 30)
-        capture_hud(rpc, emulator, args.output / "construction-active.png", True, 20)
-        sp._wait_for_log(log, emulator, r"UPSTREAM_SP_BUILT block=conveyor\b", 70)
-        capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 6)
+        capture_hud(rpc, emulator, args.output / "construction-active.png", True, 28, columns)
+        sp._wait_for_log(log, emulator, rf"UPSTREAM_SP_BUILT block={block}\b", 105)
+        capture_hud(rpc, emulator, args.output / "construction-finished.png", False, 6, columns)
         print("UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=three-stocked hud=active_then_hidden")
+        if args.kiln:
+            print("UPSTREAM_NATIVE_CONSTRUCTION_HUD block=kiln positive_counts=3 visible_only_while_building=true",
+                  flush=True)
     finally:
         if rpc is not None:
             rpc.close()
@@ -165,7 +184,9 @@ def main():
     parser.add_argument("--portable-profile", type=Path)
     parser.add_argument("--port", type=int, default=16732)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--all-items", action="store_true", help="Verify all 22 stock resource sprites and counts in one view")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--all-items", action="store_true", help="Verify all 22 stock resource sprites and counts in one view")
+    mode.add_argument("--kiln", action="store_true", help="Verify copper, lead and graphite while building a stock Kiln")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
     replay(args, stock_fixture(args))

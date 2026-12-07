@@ -1,0 +1,13 @@
+New 3DS Azahar construction resource HUD using stock Glacier and the Kiln recipe
+ARM11 build: https://github.com/levkeveli/Min3DStry/actions/runs/47601679315
+Runtime revision: 79835569f1c3d44b5877fa57b9dd442a9c87bb86
+ROM SHA-256: 8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f
+
+UPSTREAM_NATIVE_RECIPE name=kiln staged=false
+UPSTREAM_NATIVE_DRAFT capture=SINGLE
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_TOUCH_PLAN block=kiln x=86 y=26 rotation=0
+UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1
+UPSTREAM_SP_BUILT block=kiln x=86 y=26 rotation=0
+
+Native-size captures verified the strip was absent before confirmation, visible with exactly three required stocked items during construction, and absent after completion.

@@ -23,3 +23,19 @@ screens at 400×480. Use `tools/verify_native_construction_resources.py
 to repeat the check.
 
 ![All 22 stocked item sprites and counts on the lower screen](evidence/native-resources/all-stocked-resources.png)
+
+## Three-material construction strip
+
+The same integration ROM selected the stock Kiln from Crafting. The
+staged preview left the upper screen clear. While the unit built the Kiln,
+the lower-left strip showed the remaining Copper, Graphite and Lead with
+their stock sprites. The strip cleared when the stock build completed.
+The fixture used a reduced stock build speed to capture the active strip.
+[Build trace](evidence/native-resources/kiln-construction-readback.txt)
+
+| Staged | Building | Complete |
+| --- | --- | --- |
+| ![Staged Kiln with no resource strip](evidence/native-resources/kiln-before.png) | ![Copper, Graphite and Lead while building](evidence/native-resources/kiln-active.png) | ![Finished Kiln with no resource strip](evidence/native-resources/kiln-finished.png) |
+
+Run `tools/verify_native_construction_resources.py --kiln --rom <rom>
+--server <server-release.jar> --output <directory>` to reproduce.
