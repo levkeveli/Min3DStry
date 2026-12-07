@@ -126,6 +126,26 @@ saw the client disconnect. Reproduce the live case with
 
 ## Acceptance still open
 
+Record one merged runtime revision, its ARM11 artifact and ROM SHA-256 before
+running the combined software and physical checks. The action rows identify
+which earlier ROM demonstrated each behavior. Keep those revision and test
+environment records alongside the release results.
+
+| Release check | Verified evidence | Evidence still required |
+| --- | --- | --- |
+| Merged ARM11 package | The [paired asset-editor and renderer revision](https://github.com/levkeveli/Min3DStry/actions/runs/47894599639) passed the native build, stock multiplayer and offline save jobs. The [wide asset export](https://github.com/levkeveli/Min3DStry/blob/655ce06c345fe6063aa3bc54f3d8c064953bdbad/docs/ui/evidence/native-map-sprites/wide-map-asset-readback.txt) reopened in stock Java. | Review and merge the remaining native changes. Verify the main build and Pages revision, then record the merged ROM hash. The [integrated replay build](https://github.com/levkeveli/Min3DStry/actions/runs/47899901940) is queued. |
+| Native display, input and camera | [Tab routing](evidence/native-status/tab-routing.txt), [draft and zoom](evidence/native-inspect/draft-tab-zoom.txt), [small-map edges and four zoom stops](native-camera-evidence.md), and [full inventory and construction](native-resource-evidence.md) have host and New 3DS Azahar evidence for their recorded revisions. | Repeat the grouped replay on the merged ROM. Use buttons and the stylus on physical New 3DS to check readable focus on the lower screen, one-tile D-pad moves, touch selection at the map edges and the stored zoom after relaunch. |
+| Stock gameplay and data | The [action rows](#world-and-build) and the [stock map editor evidence](stock-map-editor.md) record stock readbacks for placements, configuration, schematics, campaign saves, editor exports and map assets. | Use the real release ROM for the required button and stylus workflows. Reopen an edited map and a saved game with stock v160.8. |
+| Stock Java cross-play | [Both cross-play directions](main-menu.md#both-cross-play-directions-on-the-same-integration-rom) and [building links](native-inspect-evidence.md#native-building-links-on-a-stock-server) passed on the same earlier integration ROM. | Exercise both directions and building links on the merged ROM in Azahar. On a physical device, join a stock PC host, then host and let the PC player mine and build. Record the shared world and both disconnects. |
+| Focus and audible output | The [HID sampler test](https://github.com/levkeveli/Min3DStry/pull/1046) exercises simulated focus changes. New 3DS Azahar decoded both [map audio formats](https://github.com/levkeveli/Min3DStry/blob/655ce06c345fe6063aa3bc54f3d8c064953bdbad/docs/ui/evidence/native-map-sprites/wide-map-asset-readback.txt). | Use HOME and lid sleep on physical hardware and verify fresh input and staged edits after resume. Hear the stock music, a firing sound and the alert cue through the console. |
+| Sustained load | The [Glacier fixture](../hardware/verification-runbook.md#repeatable-high-load-fixture) was reopened in stock v160.8. Azahar produced cadence records while the factory and combat were active. | On physical New 3DS, record at least 300 sampled seconds at 1× and at 0.25× using the same load fixture and route. Verify at least 24 FPS in every completed window, active combat and moving items, memory headroom and the raw SD logs. |
+
+Use the [physical acceptance checklist](../hardware-test-queue.md#native-controls-acceptance)
+and the [specification](native-controls-and-ui.md#15-required-acceptance-checks-and-completion-evidence)
+for the complete procedure and action list.
+
+## Individual replay evidence
+
 ### Inventory replay
 
 The [ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47566031340)
