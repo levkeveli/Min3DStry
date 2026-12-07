@@ -534,6 +534,11 @@ final class UpstreamNativeEditorAssets {
         int warnings = 0;
         for (PatchAsset patch : draft) warnings += patch.warnings.size;
         System.out.println("UPSTREAM_NATIVE_EDITOR_PATCHES applied=" + draft.size + " warnings=" + warnings);
+        var content = data.getContent();
+        if (!content.isEmpty()) {
+            int loaded = content.count(asset -> asset.content != null && !asset.errored);
+            System.out.println("UPSTREAM_NATIVE_EDITOR_CONTENT loaded=" + loaded + " total=" + content.size);
+        }
         close();
     }
 

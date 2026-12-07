@@ -29,6 +29,7 @@ def stage_map_assets(args, root):
         "patches/duct.json": (b'{"block":{"duct":{"speed":7.5,"hasLiquids":true}},'
                               b'"unit":{"dagger":{"weapons.0.shoot.shots":3}}}'),
         "bundles/bundle.properties": b"fixture=Map preview\n",
+        "content/blocks/fixture-router.json": b'{"type":"Router","name":"Fixture Router","health":80,"size":1,"requirements":[]}',
         "sprites/preview.png": png,
         "sounds/preview.ogg": args.asset_ogg.read_bytes(),
         "music/preview.mp3": args.asset_mp3.read_bytes(),
@@ -78,7 +79,9 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
                 const assets = Vars.state.data.getAllAssets();
                 const duct = Vars.content.block('duct');
                 const shots = Vars.content.unit('dagger').weapons.first().shoot.shots;
-                if (assets.size !== 5 || duct.speed !== 7.5 || duct.hasLiquids || shots !== 3)
+                const router = Vars.content.block('dp-fixture-router');
+                if (assets.size !== 6 || duct.speed !== 7.5 || duct.hasLiquids || shots !== 3
+                    || router == null || router.health !== 80)
                     throw 'Stock Java missed the assets, speed patch, or protected field';
                 for (let index = 0; index < assets.size; index++) {
                     const asset = assets.get(index);
@@ -382,6 +385,7 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 100)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
                     patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 100)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CONTENT loaded=1 total=1\b", 15)
                     only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)
                     protected = re.search(r"\[ContentPatcher\] Field '[^'\n]*\bhasLiquids\b[^'\n]*' cannot be edited", patch_log)
                     if not only_protected or not protected:
