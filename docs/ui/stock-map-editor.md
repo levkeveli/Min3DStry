@@ -286,3 +286,12 @@ was empty. [Replay with asset removal](https://github.com/levkeveli/Min3DStry/bl
 [Sandbox playtest](evidence/native-map-sprites/playtest.png) ·
 [Returned draft](evidence/native-map-sprites/restored.png) ·
 [Cleared map assets](evidence/native-map-sprites/cleared.png)
+
+
+On the same ROM, the New 3DS client received and displayed the authored
+sprite after joining Glacier on the unmodified v160.8 Java server. The
+server retained player 215, the same connection and continuing client
+snapshots after changing to Ancient Caldera. The client received wave 2
+and the Glacier sprite was absent from the replacement world.
+[Glacier on the stock server](evidence/native-map-sprites/live.png) ·
+[Ancient Caldera after rotation](evidence/native-map-sprites/rotated.png)
