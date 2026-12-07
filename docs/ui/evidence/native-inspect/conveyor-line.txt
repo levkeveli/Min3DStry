@@ -1,0 +1,26 @@
+New 3DS Azahar conveyor line replay against the stock Mindustry v160.8 Java server
+ARM11 build: https://github.com/levkeveli/Min3DStry/actions/runs/47601679315
+Runtime revision: 79835569f1c3d44b5877fa57b9dd442a9c87bb86
+ROM SHA-256: 8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f
+
+Client
+UPSTREAM_NATIVE_DRAFT capture=LINE
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_NATIVE_DRAFT capture=LINE
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_TOUCH_PLAN block=conveyor x=84 y=27 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=85 y=27 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=86 y=27 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=87 y=27 rotation=0
+UPSTREAM_NATIVE_DRAFT submit=LINE plans=4
+UPSTREAM_TOUCH_PLAN block=conveyor x=87 y=26 rotation=3
+UPSTREAM_TOUCH_PLAN block=conveyor x=87 y=25 rotation=3
+UPSTREAM_NATIVE_DRAFT submit=LINE plans=2
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+Stock server
+STOCK_LINE_FIRST_RELEASE_STAGED
+STOCK_LINE_SECOND_RELEASE_STAGED
+STOCK_LINE_TOUCH_CONFIRMED
+STOCK_LINE_BUTTON_CONFIRMED
+Stock server recorded clean disconnect (closed)

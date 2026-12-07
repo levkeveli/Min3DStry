@@ -85,12 +85,12 @@ def configure_remove_fixture(server, log):
     stock_command(server, log, "js (() => {" + setup + f"return '{marker}';" + "})()", marker)
 
 
-def check_remove_fixture(server, stock_log, removed, marker):
+def check_conveyor_tiles(server, stock_log, *, conveyors, air, marker):
     checks = []
-    for index, (x, y) in enumerate(REMOVE_FIXTURE):
-        expected = "air" if index < removed else "conveyor"
-        checks.append(f"if(Vars.world.tile({x},{y}).block()!==Blocks.{expected}) "
-                      f"throw 'Unexpected block at {x},{y}';")
+    for block, tiles in (("conveyor", conveyors), ("air", air)):
+        for x, y in tiles:
+            checks.append(f"if(Vars.world.tile({x},{y}).block()!==Blocks.{block}) "
+                          f"throw 'Expected {block} at {x},{y}';")
     checks.append(f"return '{marker}';")
     stock_command(server, stock_log, "js (() => {" + " ".join(checks) + "})()", marker)
 
@@ -99,14 +99,17 @@ def verify_remove(proc, rpc, log, server, stock_log, output):
     draft = r"UPSTREAM_NATIVE_DRAFT capture=REMOVE.*?UPSTREAM_NATIVE_DRAFT release=staged"
     sp._wait_for_log(log, proc, r"(?s)" + draft, 110)
     capture(rpc, output / "remove-staged.png", (212, 460), 12)
-    check_remove_fixture(server, stock_log, 0, "STOCK_REMOVE_FIRST_RELEASE_STAGED")
+    check_conveyor_tiles(server, stock_log, conveyors=REMOVE_FIXTURE[0:],
+                         air=REMOVE_FIXTURE[:0], marker="STOCK_REMOVE_FIRST_RELEASE_STAGED")
     staged = sp._wait_for_log(log, proc, r"(?s)" + draft + r".*?" + draft, 75)
     if "UPSTREAM_NATIVE_DRAFT submit=REMOVE" in staged or "UPSTREAM_TOUCH_PLAN block=break" in staged:
         raise AssertionError("Releasing or canceling the first removal submitted a plan")
-    check_remove_fixture(server, stock_log, 0, "STOCK_REMOVE_DRAG_RELEASE_STAGED")
+    check_conveyor_tiles(server, stock_log, conveyors=REMOVE_FIXTURE[0:],
+                         air=REMOVE_FIXTURE[:0], marker="STOCK_REMOVE_DRAG_RELEASE_STAGED")
     sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=REMOVE plans=2", 45)
     time.sleep(4)
-    check_remove_fixture(server, stock_log, 2, "STOCK_REMOVE_TOUCH_CONFIRMED")
+    check_conveyor_tiles(server, stock_log, conveyors=REMOVE_FIXTURE[2:],
+                         air=REMOVE_FIXTURE[:2], marker="STOCK_REMOVE_TOUCH_CONFIRMED")
     confirmed = sp._wait_for_log(log, proc,
         r"(?s)submit=REMOVE plans=2.*?UPSTREAM_LINKED_WORLD_CURSOR x=86 y=27 factor=1\.0"
         r".*?submit=REMOVE plans=1", 72)
@@ -114,8 +117,38 @@ def verify_remove(proc, rpc, log, server, stock_log, output):
     if sorted((int(x), int(y)) for x, y in submitted) != sorted(REMOVE_FIXTURE):
         raise AssertionError(f"Removal reached the wrong stock coordinates: {submitted}")
     time.sleep(4)
-    check_remove_fixture(server, stock_log, 3, "STOCK_REMOVE_BUTTON_CONFIRMED")
+    check_conveyor_tiles(server, stock_log, conveyors=REMOVE_FIXTURE[3:],
+                         air=REMOVE_FIXTURE[:3], marker="STOCK_REMOVE_BUTTON_CONFIRMED")
     print("STOCK_REMOVE_REPLAY preview=staged cancel=preserved touch=2 button=1", flush=True)
+
+
+def verify_line(proc, rpc, log, server, stock_log, output):
+    touch_tiles = ((84, 27), (85, 27), (86, 27), (87, 27))
+    button_tiles = ((87, 25), (87, 26))
+    draft = r"UPSTREAM_NATIVE_DRAFT capture=LINE.*?UPSTREAM_NATIVE_DRAFT release=staged"
+    sp._wait_for_log(log, proc, r"(?s)" + draft, 130)
+    capture(rpc, output / "live-line-staged.png", (212, 460), 12)
+    check_conveyor_tiles(server, stock_log, conveyors=(), air=touch_tiles + button_tiles,
+                         marker="STOCK_LINE_FIRST_RELEASE_STAGED")
+    staged = sp._wait_for_log(log, proc, r"(?s)" + draft + r".*?" + draft, 75)
+    if "UPSTREAM_NATIVE_DRAFT submit=LINE" in staged or "UPSTREAM_TOUCH_PLAN block=conveyor" in staged:
+        raise AssertionError("Releasing or canceling the first line submitted a plan")
+    check_conveyor_tiles(server, stock_log, conveyors=(), air=touch_tiles + button_tiles,
+                         marker="STOCK_LINE_SECOND_RELEASE_STAGED")
+    sp._wait_for_log(log, proc, r"UPSTREAM_NATIVE_DRAFT submit=LINE plans=4", 45)
+    time.sleep(4)
+    check_conveyor_tiles(server, stock_log, conveyors=touch_tiles, air=button_tiles,
+                         marker="STOCK_LINE_TOUCH_CONFIRMED")
+    confirmed = sp._wait_for_log(log, proc,
+        r"(?s)submit=LINE plans=4.*?UPSTREAM_LINKED_WORLD_CURSOR x=87 y=26 factor=1\.0"
+        r".*?UPSTREAM_LINKED_WORLD_CURSOR x=87 y=25 factor=1\.0.*?submit=LINE plans=2", 76)
+    submitted = re.findall(r"UPSTREAM_TOUCH_PLAN block=conveyor x=(\d+) y=(\d+)", confirmed)
+    if sorted((int(x), int(y)) for x, y in submitted) != sorted(touch_tiles + button_tiles):
+        raise AssertionError(f"Placement reached the wrong stock coordinates: {submitted}")
+    time.sleep(4)
+    check_conveyor_tiles(server, stock_log, conveyors=touch_tiles + button_tiles, air=(),
+                         marker="STOCK_LINE_BUTTON_CONFIRMED")
+    print("STOCK_LINE_REPLAY preview=staged cancel=preserved touch=4 button=2", flush=True)
 
 
 def assert_paused_snapshot(server, log, x, y, expected, marker):
@@ -192,11 +225,23 @@ def replay_live(args):
         # then the Remove footer confirms it. The final action uses D-pad and A.
         taps = {76: (224, 120), 97: (286, 225), 116: (224, 120),
                 118: (240, 120), 137: (223, 225)}
+    if args.line_only:
+        movie = output / "live-line.ctm"
+        exit_at = 218
+        buttons = {0: sp.KEY_X, 166: sp.KEY_DOWN, 177: sp.KEY_A, 186: sp.KEY_DOWN, 198: sp.KEY_A}
+        taps = {52: (265, 12), 60: (45, 72), 70: (160, 225), 76: (160, 225),
+                84: (80, 72), 94: (208, 104), 96: (256, 104), 110: (286, 225),
+                124: (208, 104), 126: (256, 104), 145: (223, 225)}
     # START opens the live Session. Up wraps to Disconnect and the right confirmation accepts it.
     buttons.update({exit_at: sp.KEY_START, exit_at + 5: sp.KEY_UP, exit_at + 10: sp.KEY_A})
     taps[exit_at + 15] = (240, 125)
+    durations = {0: 22}
+    if args.remove_only:
+        durations[149] = 0.22
+    if args.line_only:
+        durations.update({166: 0.22, 186: 0.22})
     write_movie(movie, "new3ds", live=True, seconds=exit_at + 28, buttons=buttons, taps=taps,
-                button_durations={0: 22, **({149: 0.22} if args.remove_only else {})})
+                button_durations=durations)
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
@@ -223,6 +268,10 @@ def replay_live(args):
         wait_for(stock_log, server, r"Min3DStry ARM11 has connected", 30)
         if args.remove_only:
             verify_remove(proc, rpc, log, server, stock_log, output)
+            verify_live_disconnect(log, proc, stock_log, server)
+            return
+        if args.line_only:
+            verify_line(proc, rpc, log, server, stock_log, output)
             verify_live_disconnect(log, proc, stock_log, server)
             return
         if args.rebuild_only:
@@ -287,8 +336,9 @@ def main():
     mode.add_argument("--rebuild", action="store_true", help="Also rebuild a destroyed stock building and repair a derelict")
     mode.add_argument("--rebuild-only", action="store_true", help="Replay only the stock rebuild and repair workflow")
     mode.add_argument("--remove-only", action="store_true", help="Replay touch and button deconstruction on a stock server")
+    mode.add_argument("--line-only", action="store_true", help="Replay canceling and placing conveyor lines by touch and buttons")
     args = parser.parse_args()
-    if (args.rebuild or args.rebuild_only or args.remove_only) and args.rom is None:
+    if (args.rebuild or args.rebuild_only or args.remove_only or args.line_only) and args.rom is None:
         parser.error("the native queue replay requires --rom")
     if args.rom is not None and args.output is None:
         parser.error("--rom requires --output")
