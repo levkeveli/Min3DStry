@@ -69,7 +69,8 @@ def stock_server(args, output, result=None):
         stop(server)
 
 
-def write_movie(path, model, live=False, *, taps=None, buttons=None, seconds=90, button_durations=None, circle=None):
+def write_movie(path, model, live=False, *, taps=None, buttons=None, seconds=90, button_durations=None,
+                circle=None, simultaneous_touch_buttons=False):
     samples = sp.CTM_SAMPLES_PER_SECOND
     frames = seconds * samples
     if taps is None:
@@ -99,7 +100,7 @@ def write_movie(path, model, live=False, *, taps=None, buttons=None, seconds=90,
                 movie.write(extra * (3 if frame % 7 in (0, 2, 4) else 2))
                 continue
             if point:
-                movie.write(touch * 2)
+                movie.write(pad + touch if simultaneous_touch_buttons and mask else touch * 2)
             elif mask or dx or dy:
                 movie.write(pad * 2)
             else:

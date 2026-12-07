@@ -207,7 +207,8 @@ def verify_build_shapes(proc, rpc, log, server, stock_log, output, diagonal):
 
 def verify_draft_across_tabs(proc, rpc, log, server, stock_log, output):
     targets = ((84, 26), (85, 26), (86, 26))
-    draft = r"(?s)UPSTREAM_NATIVE_DRAFT capture=LINE.*?UPSTREAM_NATIVE_DRAFT release=staged"
+    draft = (r"(?s)UPSTREAM_NATIVE_DRAFT capture=LINE.*?UPSTREAM_NATIVE_DRAFT zoom=blocked"
+             r".*?UPSTREAM_NATIVE_DRAFT release=staged")
     sp._wait_for_log(log, proc, draft, 132)
     capture(rpc, output / "line-before-tabs.png", (212, 460), 12)
     zoom = r"UPSTREAM_LINKED_WORLD_ZOOM factor="
@@ -220,8 +221,10 @@ def verify_draft_across_tabs(proc, rpc, log, server, stock_log, output):
         raise AssertionError("The zoom chords or return changed the expected tab sequence")
     if re.search(r"UPSTREAM_(?:TOUCH_PLAN|NATIVE_DRAFT submit|LINKED_MAP open=true)", returned):
         raise AssertionError("Navigation or a zoom chord submitted the draft or opened the map")
+    if re.findall(zoom + r"(\d+\.\d+)", returned) != ["0.5", "1.0"]:
+        raise AssertionError("A blocked chord zoomed during the stroke or after stylus release")
     if returned.count("UPSTREAM_NATIVE_DRAFT capture=LINE") != 1:
-        raise AssertionError("Tab navigation replaced the original stylus draft")
+        raise AssertionError("The held stylus restarted the draft or tab navigation replaced it")
     # The tab event can arrive before the next presented World frame.
     capture(rpc, output / "line-after-tabs.png", (154, 246), 12, panel_color=(208, 170, 101))
     check_conveyor_tiles(server, stock_log, conveyors=(), air=targets, marker="STOCK_DRAFT_TABS_UNCOMMITTED")
@@ -231,7 +234,7 @@ def verify_draft_across_tabs(proc, rpc, log, server, stock_log, output):
         raise AssertionError(f"Tab navigation or zoom moved the original endpoints: {positions}")
     time.sleep(4)
     check_conveyor_tiles(server, stock_log, conveyors=targets, air=(), marker="STOCK_DRAFT_TABS_CONFIRMED")
-    print("STOCK_DRAFT_TAB_REPLAY tabs=all zoom=0.5,1 draft=same submit=explicit-only", flush=True)
+    print("STOCK_DRAFT_TAB_REPLAY tabs=all zoom=0.5,1 drag_chord=consumed draft=same submit=explicit-only", flush=True)
 
 
 def assert_paused_snapshot(server, log, x, y, expected, marker):
@@ -329,20 +332,23 @@ def replay_live(args):
         movie = output / "live-draft-tabs.ctm"
         exit_at = 211
         zl, zr = 1 << 14, 1 << 15
-        buttons = {0: sp.KEY_X, 108: zl, 119: sp.KEY_SELECT | (1 << 9), 132: zl,
+        buttons = {0: sp.KEY_X, 98: sp.KEY_SELECT | (1 << 9), 108: zl,
+                   119: sp.KEY_SELECT | (1 << 9), 132: zl,
                    143: sp.KEY_SELECT | (1 << 8), 154: zr, 165: zr, 192: sp.KEY_A}
         taps = {52: (265, 12), 60: (45, 72), 70: (160, 225), 76: (160, 225),
-                84: (80, 72), 94: (208, 120), 96: (240, 120)}
+                84: (80, 72), 94: (208, 120), 96: (240, 120), 98: (240, 120), 100: (240, 120)}
     # START opens the live Session. Up wraps to Disconnect and the right confirmation accepts it.
     buttons.update({exit_at: sp.KEY_START, exit_at + 5: sp.KEY_UP, exit_at + 10: sp.KEY_A})
     taps[exit_at + 15] = (240, 125)
     durations = {0: 22}
+    if args.draft_tabs_only:
+        durations[98] = 0.3
     if args.remove_only:
         durations[149] = 0.22
     if args.line_only:
         durations.update({166: 0.22, 186: 0.22})
     write_movie(movie, "new3ds", live=True, seconds=exit_at + 28, buttons=buttons, taps=taps,
-                button_durations=durations)
+                button_durations=durations, simultaneous_touch_buttons=args.draft_tabs_only)
     azahar = sp.az.resolve_azahar_bin(args.azahar)
     if args.portable_profile:
         config = args.portable_profile / "config/qt-config.ini"
