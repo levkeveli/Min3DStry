@@ -31,13 +31,17 @@ def sprite_fixture():
 
 
 def has_map_sprite(pixels):
+    def matches(actual, expected):
+        # The native tint pass can round an 8-bit component down by one.
+        return actual is not None and all(abs(a - b) <= 1 for a, b in zip(actual, expected))
+
     for (x, y), color in pixels.items():
-        if color != DRAW_COLORS[0]:
+        if not matches(color, DRAW_COLORS[0]):
             continue
         for step in (2, 4, 6, 8, 12, 16):
-            if (pixels.get((x + step, y)) == DRAW_COLORS[1]
-                    and pixels.get((x, y + step)) == DRAW_COLORS[2]
-                    and pixels.get((x + step, y + step)) == DRAW_COLORS[3]):
+            if (matches(pixels.get((x + step, y)), DRAW_COLORS[1])
+                    and matches(pixels.get((x, y + step)), DRAW_COLORS[2])
+                    and matches(pixels.get((x + step, y + step)), DRAW_COLORS[3])):
                 return True
     return False
 
