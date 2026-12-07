@@ -1,0 +1,21 @@
+New 3DS Azahar, upstream ARM11 run 47587522999
+Runtime 427b6790160ef321ddf9cad7c0609a997316b5b4
+ROM SHA-256 ABB7EC5CBF9AFE2F82C49D680A62B83503F4E532C3ACD2F2EDD37FC05C4AC821
+
+UPSTREAM_SP_SAVED path=/3ds/min3dstry/saves/sector-serpulo-170.msav bytes=18329 wave=1 copper=3
+UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=serpulo sector=170 selection=-1 surface=false
+UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=serpulo sector=170 selection=-1 surface=true
+UPSTREAM_CAMPAIGN_GLOBE_PREVIEW planet=serpulo sector=170 resume=true
+UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=serpulo sector=170 selection=170 surface=true
+UPSTREAM_NATIVE_RESEARCH open=true root=serpulo
+UPSTREAM_NATIVE_RESEARCH detail=conveyor
+UPSTREAM_NATIVE_RESEARCH node=conveyor unlocked=false
+UPSTREAM_SP_SAVED path=/3ds/min3dstry/saves/sector-serpulo-170.msav bytes=18330 wave=1 copper=0
+UPSTREAM_NATIVE_DATABASE open=true tab=serpulo
+UPSTREAM_NATIVE_DATABASE open=false
+UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=serpulo focus=3 selection=170
+UPSTREAM_CAMPAIGN_GLOBE_FRAME planet=serpulo sector=170 selection=170 surface=true
+UPSTREAM_NATIVE_RESEARCH open=true root=serpulo
+UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=serpulo focus=3 selection=170
+
+[PASS] stock v160.8 reopened serpulo live world inventory and research settings
