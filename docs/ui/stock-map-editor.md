@@ -270,3 +270,19 @@ compare the sprite's colors and orientation in the editor and playtest.
 Pass the same file as `--sprite-map` to `verify_stock_live_rotation.py`
 to view it on a stock-hosted map and check that it disappears when the
 same connection moves to Ancient Caldera.
+
+The paired asset-editor and renderer [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47883580867)
+used revision `b3b505931d8163795fe194806f9679b30a08fe10`.
+The ROM SHA-256 is
+`f0f21e5d118300e58176f588ab1a9dff23fdd56590037bfb19b22afc95daf68a`.
+New 3DS Azahar showed the authored Router on both displays during editing,
+in Sandbox playtest and after returning. Clearing the map assets removed
+the authored tile and sprite. The original input map stayed byte-identical.
+Unmodified Mindustry v160.8 reopened the exported map, found the painted
+crater-stone and verified that the authored tile was air and the asset list
+was empty. [Replay with asset removal](https://github.com/levkeveli/Min3DStry/blob/16c05d6b/tools/verify_stock_map_editor.py).
+
+[Editor](evidence/native-map-sprites/editor.png) ·
+[Sandbox playtest](evidence/native-map-sprites/playtest.png) ·
+[Returned draft](evidence/native-map-sprites/restored.png) ·
+[Cleared map assets](evidence/native-map-sprites/cleared.png)

@@ -239,7 +239,7 @@ def replay(args, model, azahar, config, log):
             del buttons[146], buttons[161], taps[154], taps[170], taps[182]
             buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
             taps.update({146: (160, 165), 216: (160, 112), 225: (240, 125),
-                         244: (160, 208), 260: (160, 112), 272: (160, 208)})
+                         244: (160, 194), 260: (160, 112), 272: (160, 194)})
             circle = {second: (115, 0) for second in range(186, 191)}
             delay += 92
         write_movie(movie, model, seconds=196 + delay + import_delay,
@@ -330,6 +330,7 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=sandbox\b", 80)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
                     if args.native_map_sprite:
+                        sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_WORLD_PRESENT factor=1\.0\b", 25)
                         capture_map_sprite(rpc, output / "map-sprite-playtest.png")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
