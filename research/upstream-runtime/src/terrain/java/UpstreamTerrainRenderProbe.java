@@ -410,6 +410,10 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         linkedSession(rows, title, notice, selected, previous, next, confirmation, confirmFocused, -1);
     }
 
+    void linkedAssetPreview(UpstreamCanvasTexture texture) {
+        NativeTerrain.linkedAssetPreview(texture.id, texture.width, texture.height, Address.ofData(texture.pixels));
+    }
+
     void linkedSession(java.util.List<String> rows, String title, String notice, int selected, boolean previous,
                        boolean next, String confirmation, boolean confirmFocused, int enabledRows) {
         byte[] labels = text(String.join("\0", rows)), heading = text(title), message = text(notice);
@@ -661,6 +665,9 @@ public final class UpstreamTerrainRenderProbe implements UpstreamTerrainDrawProb
         @Import(name = "m3ds_terrain_linked_session")
         static native void linkedSession(Address rows, int count, Address title, Address notice, int selected,
                                          int previous, int next, Address confirmation, int confirmFocused, int enabledRows);
+
+        @Import(name = "m3ds_terrain_linked_asset_preview")
+        static native void linkedAssetPreview(int id, int width, int height, Address pixels);
 
         @Import(name = "m3ds_terrain_linked_database")
         static native void linkedDatabase(Address rows, int count, Address heading, int selected, int previous,

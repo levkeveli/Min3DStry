@@ -15,6 +15,10 @@ void m3ds_live_audio_update(void);
 void m3ds_live_audio_reset(void);
 void m3ds_live_audio_close(void);
 
+int32_t m3ds_live_asset_preview_start(const char *path, int32_t mp3, float volume);
+int32_t m3ds_live_asset_preview_update(void);
+void m3ds_live_asset_preview_stop(void);
+
 void m3ds_live_music_play(int32_t track, float pan, float volume, int32_t loop);
 void m3ds_live_music_stop(int32_t track);
 int32_t m3ds_live_music_is_playing(int32_t track);
