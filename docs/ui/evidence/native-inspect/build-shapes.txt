@@ -1,0 +1,40 @@
+New 3DS Azahar placement shape replay against the stock Mindustry v160.8 Java server
+ARM11 build: https://github.com/levkeveli/Min3DStry/actions/runs/47601679315
+Runtime revision: 79835569f1c3d44b5877fa57b9dd442a9c87bb86
+ROM SHA-256: 8c46387c5dde0e2d14d076eea80ea23752768a5cc67e84e22aeb2170b54f8d9f
+
+Client
+UPSTREAM_NATIVE_RECIPE name=conveyor staged=false
+UPSTREAM_NATIVE_DRAFT capture=SINGLE
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_TOUCH_PLAN block=conveyor x=84 y=29 rotation=1
+UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1
+UPSTREAM_NATIVE_DRAFT capture=SINGLE
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_TOUCH_PLAN block=conveyor x=85 y=29 rotation=0
+UPSTREAM_NATIVE_DRAFT submit=SINGLE plans=1
+UPSTREAM_NATIVE_DRAFT capture=AREA
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_TOUCH_PLAN block=conveyor x=84 y=26 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=85 y=26 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=84 y=25 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=85 y=25 rotation=0
+UPSTREAM_NATIVE_DRAFT submit=AREA plans=4
+UPSTREAM_NATIVE_DRAFT capture=DIAGONAL
+UPSTREAM_NATIVE_DRAFT release=staged
+UPSTREAM_TOUCH_PLAN block=conveyor x=87 y=24 rotation=1
+UPSTREAM_TOUCH_PLAN block=conveyor x=87 y=25 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=88 y=25 rotation=1
+UPSTREAM_TOUCH_PLAN block=conveyor x=88 y=26 rotation=0
+UPSTREAM_TOUCH_PLAN block=conveyor x=89 y=26 rotation=0
+UPSTREAM_NATIVE_DRAFT submit=DIAGONAL plans=5
+UPSTREAM_LIVE_CONTROLS_LEFT
+
+Stock server
+STOCK_DIAGONAL_PATH 87,24;87,25;88,25;88,26;89,26
+STOCK_SHAPES_ROTATION_CONFIRMED
+STOCK_SHAPES_AREA_STAGED
+STOCK_SHAPES_AREA_CONFIRMED
+STOCK_SHAPES_DIAGONAL_STAGED
+STOCK_SHAPES_DIAGONAL_CONFIRMED
+Stock server recorded clean disconnect (closed)

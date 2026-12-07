@@ -151,6 +151,60 @@ def verify_line(proc, rpc, log, server, stock_log, output):
     print("STOCK_LINE_REPLAY preview=staged cancel=preserved touch=4 button=2", flush=True)
 
 
+SHAPE_SINGLES = ((84, 29), (85, 29))
+SHAPE_RECTANGLE = ((84, 25), (84, 26), (85, 25), (85, 26))
+
+
+def stock_diagonal_tiles(server, log):
+    # Ask the pinned game for the path on this exact empty stock world.
+    marker = "STOCK_DIAGONAL_PATH"
+    command = ("js (() => { const path=Packages.mindustry.input.Placement.pathfindLine("
+               "Blocks.conveyor.conveyorPlacement,87,24,89,26); "
+               "const tiles=[]; for(let i=0;i<path.size;i++) tiles.push(path.get(i).x+','+path.get(i).y); "
+               f"return '{marker} ' + tiles.join(';'); " + "})()")
+    pattern = marker + r" ((?:\d+,\d+;)*\d+,\d+)"
+    stock_command(server, log, command, pattern)
+    route = re.search(pattern, log.read_text(encoding="utf-8"))
+    tiles = tuple(tuple(map(int, position.split(","))) for position in route[1].split(";"))
+    if len(tiles) < 3 or tiles[0] != (87, 24) or tiles[-1] != (89, 26):
+        raise AssertionError(f"Unexpected stock diagonal path {tiles}")
+    return tiles
+
+
+def verify_build_shapes(proc, rpc, log, server, stock_log, output, diagonal):
+    singles = (r"(?s)UPSTREAM_TOUCH_PLAN block=conveyor x=84 y=29 rotation=1"
+               r".*?submit=SINGLE plans=1.*?UPSTREAM_TOUCH_PLAN block=conveyor x=85 y=29 rotation=0"
+               r".*?submit=SINGLE plans=1")
+    history = sp._wait_for_log(log, proc, singles, 155)
+    if history.count("UPSTREAM_NATIVE_RECIPE name=conveyor staged=false") != 1:
+        raise AssertionError("Repeated placement selected the conveyor again")
+    time.sleep(4)
+    command = ("js (() => { const east=Vars.world.build(85,29), north=Vars.world.build(84,29); "
+               "if(east===null || east.block!==Blocks.conveyor || east.rotation!==0 "
+               "|| north===null || north.block!==Blocks.conveyor || north.rotation!==1) "
+               "throw 'Stock conveyor rotations changed'; return 'STOCK_SHAPES_ROTATION_CONFIRMED'; })()")
+    stock_command(server, stock_log, command, "STOCK_SHAPES_ROTATION_CONFIRMED")
+
+    placed = SHAPE_SINGLES
+    for tool, tiles, screenshot in (("AREA", SHAPE_RECTANGLE, "live-area-staged.png"),
+                                     ("DIAGONAL", diagonal, "live-diagonal-staged.png")):
+        draft = rf"(?s)UPSTREAM_NATIVE_DRAFT capture={tool}.*?UPSTREAM_NATIVE_DRAFT release=staged"
+        sp._wait_for_log(log, proc, draft, 85)
+        capture(rpc, output / screenshot, (212, 460), 12)
+        check_conveyor_tiles(server, stock_log, conveyors=placed, air=tiles,
+                             marker=f"STOCK_SHAPES_{tool}_STAGED")
+        submitted = sp._wait_for_log(log, proc, draft + rf".*?submit={tool} plans={len(tiles)}\b", 45)
+        plans = re.findall(r"UPSTREAM_TOUCH_PLAN block=conveyor x=(\d+) y=(\d+)", submitted)
+        expected = placed + tiles
+        if sorted((int(x), int(y)) for x, y in plans) != sorted(expected):
+            raise AssertionError(f"{tool} submitted different stock coordinates: {plans}")
+        time.sleep(4)
+        check_conveyor_tiles(server, stock_log, conveyors=expected, air=(),
+                             marker=f"STOCK_SHAPES_{tool}_CONFIRMED")
+        placed = expected
+    print("STOCK_BUILD_SHAPES_REPLAY repeat=retained rotations=stock area=4 diagonal=pinned-route", flush=True)
+
+
 def assert_paused_snapshot(server, log, x, y, expected, marker):
     check = f"""
         const player=Groups.player.find(p => String(p.name)==='Min3DStry ARM11');
@@ -232,6 +286,16 @@ def replay_live(args):
         taps = {52: (265, 12), 60: (45, 72), 70: (160, 225), 76: (160, 225),
                 84: (80, 72), 94: (208, 104), 96: (256, 104), 110: (286, 225),
                 124: (208, 104), 126: (256, 104), 145: (223, 225)}
+    if args.shapes_only:
+        movie = output / "live-build-shapes.ctm"
+        exit_at = 245
+        buttons = {0: sp.KEY_X, 79: 1 << 8, 90: sp.KEY_A, 169: sp.KEY_A, 223: sp.KEY_A}
+        taps = {52: (265, 12), 60: (45, 72), 71: (208, 72), 102: (224, 72),
+                111: (32, 225), 120: (223, 225),
+                132: (160, 225), 138: (160, 225), 145: (80, 112),
+                152: (208, 120), 154: (224, 136),
+                182: (160, 225), 188: (160, 225), 195: (240, 72),
+                202: (256, 152), 204: (288, 120)}
     # START opens the live Session. Up wraps to Disconnect and the right confirmation accepts it.
     buttons.update({exit_at: sp.KEY_START, exit_at + 5: sp.KEY_UP, exit_at + 10: sp.KEY_A})
     taps[exit_at + 15] = (240, 125)
@@ -259,6 +323,7 @@ def replay_live(args):
                           "STOCK_LIVE_REBUILD_FIXTURE_READY")
         if args.remove_only:
             configure_remove_fixture(server, stock_log)
+        diagonal = stock_diagonal_tiles(server, stock_log) if args.shapes_only else ()
         config.parent.mkdir(parents=True, exist_ok=True)
         storage = {"Data Storage": {"use_custom_storage": "true", "sdmc_directory": sd.as_posix() + "/"}}
         config.write_text(sp.az.patch_qt_config_text((originals[config] or b"").decode("utf-8"), storage),
@@ -272,6 +337,10 @@ def replay_live(args):
             return
         if args.line_only:
             verify_line(proc, rpc, log, server, stock_log, output)
+            verify_live_disconnect(log, proc, stock_log, server)
+            return
+        if args.shapes_only:
+            verify_build_shapes(proc, rpc, log, server, stock_log, output, diagonal)
             verify_live_disconnect(log, proc, stock_log, server)
             return
         if args.rebuild_only:
@@ -337,8 +406,9 @@ def main():
     mode.add_argument("--rebuild-only", action="store_true", help="Replay only the stock rebuild and repair workflow")
     mode.add_argument("--remove-only", action="store_true", help="Replay touch and button deconstruction on a stock server")
     mode.add_argument("--line-only", action="store_true", help="Replay canceling and placing conveyor lines by touch and buttons")
+    mode.add_argument("--shapes-only", action="store_true", help="Replay rotation, repeated placement, area and diagonal routing")
     args = parser.parse_args()
-    if (args.rebuild or args.rebuild_only or args.remove_only or args.line_only) and args.rom is None:
+    if (args.rebuild or args.rebuild_only or args.remove_only or args.line_only or args.shapes_only) and args.rom is None:
         parser.error("the native queue replay requires --rom")
     if args.rom is not None and args.output is None:
         parser.error("--rom requires --output")
