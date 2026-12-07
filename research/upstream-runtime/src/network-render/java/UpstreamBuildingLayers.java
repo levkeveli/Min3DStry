@@ -96,7 +96,9 @@ final class UpstreamBuildingLayers {
                     build.visibleFlags |= 1L << viewer.id;
                     build.wasVisible = true;
                 }
-                if (build.wasVisible && supported.test(build)) {
+                var block = build.block;
+                boolean hasMapSprite = block.minfo.asset != null && block.region != null && block.region.found();
+                if (build.wasVisible && (supported.test(build) || hasMapSprite)) {
                     visible.add(build);
                     // The live snapshot does not carry BeamNode's cached endpoints.
                     // Refresh them using the stock tile-change and link rules.
