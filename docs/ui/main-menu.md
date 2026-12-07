@@ -148,6 +148,24 @@ chat echo and core state again.
 
 ![New 3DS Azahar host showing the stock desktop client's Conveyor in both views](evidence/native-default-startup/integration-hosted-world.png)
 
+#### Local integrated replay
+
+The same two directions passed again on local ARM11 runtime revision
+`7eacf2e9be3a37ce0b4ac191af1ca6569980d62c` in Windows Azahar New 3DS mode.
+The handheld joined stock Glacier and the server confirmed the power, item,
+liquid and processor link results. In the reverse direction, the stock
+graphical desktop client joined Ground Zero, mined at (125, 47), and placed
+a Conveyor at (125, 50). The handheld drew the placement in both world views.
+The stock Java client also rejoined after a host restart.
+On the same ROM, the stock server confirmed staged and canceled construction,
+then verified two stylus and one button removal, a four-tile stylus conveyor
+line and a two-tile button conveyor line.
+[Build provenance and stock readback](evidence/native-default-startup/local-integration-7eacf2e9.txt).
+
+| Stock server link targeting | Stock desktop placement on the handheld host |
+| --- | --- |
+| ![Link target selected in New 3DS Azahar](evidence/native-default-startup/local-integration-7eacf2e9-link.png) | ![Conveyor built by the desktop client in both New 3DS views](evidence/native-default-startup/local-integration-7eacf2e9-hosted.png) |
+
 ## Stock settings
 
 Settings in the shared title/pause routes (the offline and unified runtimes use the same menu code) lists the five handheld HUD toggles, then the stock

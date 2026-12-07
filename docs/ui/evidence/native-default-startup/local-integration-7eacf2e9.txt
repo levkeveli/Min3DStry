@@ -1,0 +1,83 @@
+Local Min3DStry native UI integration build
+Runtime revision: 7eacf2e9be3a37ce0b4ac191af1ca6569980d62c
+ROM SHA-256: 99a155c0370c8e346f86bb44c9b4c37c265d652841f23706e22fda44af1b2ec6
+ROM bytes: 319920076
+Toolchain: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+GCC: devkitARM 16.1.0
+Build environment: Debian guest booted in QEMU WHPX on Windows
+Build-only GCC memory settings: --param=ggc-min-expand=12 --param=ggc-min-heapsize=32768
+Native optimization: repository default -Os
+Emulator: Azahar 2126.2, New Nintendo 3DS mode
+Stock network peer: unmodified Mindustry v160.8 Java
+
+The guest and host matched the ROM hash and byte count after transfer.
+The checkout used the archived source revision and its generated TeaVM C.
+Stock art conversion and host audio checks passed before linking.
+LIVE_STOCK_AUDIO readyClips=194 streamed=11 evictions=196 fallback=ok
+
+Handheld joins stock Glacier and changes building links
+UPSTREAM_LIVE_NET_WORLD join=1 map=Glacier bytes=12390 team=1 fingerprint=b0acb77db376a107
+UPSTREAM_NATIVE_LINK_BEGIN x=74 y=29
+UPSTREAM_NATIVE_LINK_CONFIRM source=74,29 target=78,29
+UPSTREAM_NATIVE_LINK_BEGIN x=74 y=24
+UPSTREAM_NATIVE_LINK_CONFIRM source=74,24 target=78,24
+UPSTREAM_NATIVE_LINK_BEGIN x=84 y=29
+UPSTREAM_NATIVE_LINK_CONFIRM source=84,29 target=88,29
+UPSTREAM_NATIVE_LINK_BEGIN x=86 y=24
+UPSTREAM_NATIVE_LINK_BEGIN x=86 y=24
+UPSTREAM_NATIVE_LINK_CONFIRM source=86,24 target=88,24
+STOCK_LINKS_RESULT power=connected item=disconnected liquid=connected
+STOCK_NATIVE_LOGIC_LINK source=unchanged memory=linked inputs=confirmed-only
+The stock server recorded the handheld disconnect.
+
+Stock Java joins and rejoins the handheld Ground Zero host
+Stock Java join
+UPSTREAM_WORLD_STREAM_CAPTURE bytes=18436
+UPSTREAM_HOSTED_WORLD_STOCK_LOAD tiles=256x256 core=core-shard map=Ground Zero
+UPSTREAM_HOSTED_WORLD_CONFIRMED stock-snapshot=true
+UPSTREAM_HOSTED_WORLD_CHAT stock-echo=true
+UPSTREAM_HOSTED_WORLD_CORE_SYNC pos=8454199 block=core-shard
+Stock Java rejoin
+UPSTREAM_WORLD_STREAM_CAPTURE bytes=18436
+UPSTREAM_HOSTED_WORLD_STOCK_LOAD tiles=256x256 core=core-shard map=Ground Zero
+UPSTREAM_HOSTED_WORLD_CONFIRMED stock-snapshot=true
+UPSTREAM_HOSTED_WORLD_CHAT stock-echo=true
+UPSTREAM_HOSTED_WORLD_CORE_SYNC pos=8454199 block=core-shard
+Stock Java restart
+UPSTREAM_WORLD_STREAM_CAPTURE bytes=18455
+UPSTREAM_HOSTED_WORLD_STOCK_LOAD tiles=256x256 core=core-shard map=Ground Zero
+UPSTREAM_HOSTED_WORLD_CONFIRMED stock-snapshot=true
+UPSTREAM_HOSTED_WORLD_CHAT stock-echo=true
+UPSTREAM_HOSTED_WORLD_CORE_SYNC pos=8454199 block=core-shard
+
+Unmodified graphical desktop joins, mines, builds and leaves
+STOCK_DESKTOP_HOST_JOIN graphics=true map=Ground Zero unit=alpha copper=0
+STOCK_DESKTOP_HOST_MINE x=125 y=47
+STOCK_DESKTOP_HOST_PLAN x=125 y=50
+STOCK_DESKTOP_HOST_BUILD block=conveyor x=125 y=50
+[I] Disconnecting.
+UPSTREAM_HOST_READY version=160.8 port=6567 map=Ground Zero tiles=256x256
+UPSTREAM_HOST_PEER_LEFT slot=0
+UPSTREAM_HOST_PEER_LEFT slot=0
+UPSTREAM_SP_BUILT block=conveyor x=125 y=50 rotation=0
+UPSTREAM_HOST_PEER_LEFT slot=0
+UPSTREAM_NATIVE_RESPAWN_REQUEST
+UPSTREAM_HOST_READY version=160.8 port=6567 map=Ground Zero tiles=256x256
+UPSTREAM_HOST_PEER_LEFT slot=0
+
+Stock Glacier deconstruction
+STOCK_REMOVE_FIXTURE_READY
+STOCK_REMOVE_FIRST_RELEASE_STAGED
+STOCK_REMOVE_DRAG_RELEASE_STAGED
+STOCK_REMOVE_TOUCH_CONFIRMED
+STOCK_REMOVE_BUTTON_CONFIRMED
+STOCK_REMOVE_REPLAY preview=staged cancel=preserved touch=2 button=1
+
+Stock Glacier conveyor lines
+STOCK_LINE_FIRST_RELEASE_STAGED
+STOCK_LINE_SECOND_RELEASE_STAGED
+STOCK_LINE_TOUCH_CONFIRMED
+STOCK_LINE_BUTTON_CONFIRMED
+STOCK_LINE_REPLAY preview=staged cancel=preserved touch=4 button=2
+
+MIN3DSTRY_LOCAL_REPLAY links=0 hosted=0 removal=0 lines=0
