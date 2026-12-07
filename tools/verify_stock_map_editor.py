@@ -694,6 +694,7 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_START mode=sandbox\b", 80)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_READY unit=\d+", 40)
                     if args.native_map_sprite:
+                        sp._wait_for_log(log, emulator, r"UPSTREAM_LINKED_WORLD_PRESENT factor=1\.0\b", 25)
                         capture_map_sprite(rpc, output / "map-sprite-playtest.png")
                     sp._wait_for_log(log, emulator, r"UPSTREAM_SP_STOPPED unit=\d+ input=circle", 50)
                     sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_PLAYTEST_RESTORED width=150 height=250", 65)
@@ -736,7 +737,8 @@ def replay(args, model, azahar, config, log):
                     sp._wait_for_log(log, emulator, r"(?s)" + binding
                         + rf".*?UPSTREAM_EDITOR_STROKE action=undo x=75 y=125 floor={original}\b"
                         + rf".*?UPSTREAM_EDITOR_STROKE action=redo x=75 y=125 floor={replacement}\b", 70)
-                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true", 35)
+                sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD open=true",
+                                 90 if args.remove_map_sprite else 35)
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_DISCARD canceled=true", 30)
             sp._wait_for_log(log, emulator, r"UPSTREAM_EDITOR_EXPORTED file=Edited-1\.msav", 90)
             if args.native_ui:
