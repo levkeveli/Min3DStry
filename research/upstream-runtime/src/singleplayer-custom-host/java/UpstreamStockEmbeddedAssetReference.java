@@ -1,10 +1,13 @@
 import arc.Core;
 import arc.files.Fi;
 import arc.graphics.Pixmap;
+import arc.graphics.PixmapIO;
 import arc.graphics.Texture;
 import arc.graphics.g2d.TextureAtlas;
 import arc.graphics.g2d.TextureAtlas.AtlasRegion;
+import arc.struct.Seq;
 import arc.util.I18NBundle;
+import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Locale;
@@ -12,6 +15,8 @@ import mindustry.Vars;
 import mindustry.game.Gamemode;
 import mindustry.io.MapIO;
 import mindustry.mod.DataAssetCache;
+import mindustry.mod.DataImagePacker;
+import mindustry.mod.data.ImageAsset;
 import port.render.NativeMapAtlas;
 
 public final class UpstreamStockEmbeddedAssetReference {
@@ -52,6 +57,7 @@ public final class UpstreamStockEmbeddedAssetReference {
             if (baseAtlas.find("dp-fixture") != stockRegion || !baseAtlas.getTextures().isEmpty()) {
                 throw new AssertionError("Switching to a stock map retained the embedded atlas");
             }
+            verifyWideImage(profile.child("wide-fixture.png"), stockRegion);
             session.start(null, save, "stock-embedded-map-locale");
             verifyMapLocale();
             verifyRegion(expected, stockRegion);
@@ -64,6 +70,26 @@ public final class UpstreamStockEmbeddedAssetReference {
         System.out.println("UPSTREAM_EMBEDDED_MAP_ASSET bytes=" + expected.length + " stock=embedded disk=verified reload=ok");
         System.out.println("UPSTREAM_OFFLINE_MAP_LOCALE imported=ok resumed=ok switched=restored exit=restored");
         System.out.println("UPSTREAM_MAP_SPRITE page=packed original=restored clear=verified");
+    }
+
+    private static void verifyWideImage(Fi png, AtlasRegion stockRegion) throws IOException {
+        var pixels = new Pixmap(256, 128);
+        try {
+            pixels.fill(0x165ab8ff);
+            PixmapIO.writePng(png, pixels);
+        } finally {
+            pixels.dispose();
+        }
+        var image = new ImageAsset();
+        image.readOverride("fixture.png", png);
+        var packer = new DataImagePacker();
+        try {
+            packer.pack(Seq.with(image));
+            verifyRegion(png.readBytes(), stockRegion);
+        } finally {
+            packer.unload();
+        }
+        System.out.println("UPSTREAM_MAP_SPRITE_PADDING size=256x128 packed=ok");
     }
 
     private static final class TestPage extends Texture {

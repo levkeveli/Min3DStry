@@ -2568,15 +2568,20 @@ ${barOracle}""")
         soundLoader.unload();'''), 'UTF-8')
 
             def imagePacker = new String(readUpstream(dataImagePackerSource), 'UTF-8')
+            def targetSize = 'Math.max(targetPower, maxSize.get())'
             def generateAtlas = 'patchAtlas = packer.generateTextureAtlas(filter, filter, false);'
             def drawEnvironment = 'envReserveRegion.texture.draw(page.getPixmap(), envReserveRegion.getX(), envReserveRegion.getY());'
             def publish = 'Core.atlas.getRegionMap().putAll(patchAtlas.getRegionMap());'
             def unload = 'public void unload(){'
-            if (imagePacker.count(generateAtlas) != 1 || imagePacker.count(drawEnvironment) != 1
+            if (imagePacker.count(targetSize) != 1 || imagePacker.count(generateAtlas) != 1
+                    || imagePacker.count(drawEnvironment) != 1
                     || imagePacker.count(publish) != 1 || imagePacker.count(unload) != 1) {
                 throw new GradleException('Pinned DataImagePacker texture publication changed')
             }
-            dataImagePackerFile.get().asFile.setText(imagePacker.replace(generateAtlas, '''if(port.render.NativeMapAtlas.active()){
+            // Guillotine packing uses two-pixel margins and two more pixels per rect.
+            def paddedTarget = 'Math.max(targetPower, Math.min(4096, maxSize.get()) + (port.render.NativeMapAtlas.active() ? 6 : 0))'
+            dataImagePackerFile.get().asFile.setText(imagePacker.replace(targetSize, paddedTarget)
+                .replace(generateAtlas, '''if(port.render.NativeMapAtlas.active()){
             port.render.NativeMapAtlas.backPages(packer);
         }
         patchAtlas = packer.generateTextureAtlas(filter, filter, false);''').replace(drawEnvironment,
