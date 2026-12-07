@@ -185,6 +185,7 @@ final class UpstreamMapEditorApp {
                     case UNDO -> undoNative();
                     case REDO -> redoNative();
                     case RESIZE -> resizeNative(session.resize());
+                    case REFRESH_PALETTE -> refreshPalette(palette.get(selected).name);
                     case PREPARE_PLAYTEST -> preparePlaytest();
                     case CANCEL_PLAYTEST -> clearPlaytest();
                     case PLAYTEST -> { if (!runPlaytest()) return false; }

@@ -85,6 +85,11 @@ Content and bundle actions can write stock text to
 type or to stage a new content entry after choosing its type and name.
 Clipboard exports confirm overwrite. The host test checked bundle
 replacement, an exact clipboard round trip and a newly named stock item.
+Applying a changed content set rebinds the draft's compact tile IDs to
+the stock content names and types. The palette keeps the selected block
+when its name remains available. The host test placed an authored
+Router, removed its asset, and confirmed the tile and building were
+cleared and the palette refresh was requested.
 The Windows MP3 decoder check verified EOF, rewind and invalid-file
 handling on mono and stereo test files at 22.05 and 44.1 kHz.
 Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
@@ -354,6 +359,9 @@ Create the visual fixture with `tools/stock_embedded_map_assets.py
 --sprite-block` and the official v160.8 server JAR. Pass the generated
 `embedded.msav` to `verify_stock_map_editor.py --native-map-sprite` to
 compare the sprite's colors and orientation in the editor and playtest.
+Add `--remove-map-sprite` to clear the assets after returning to the
+editor. The replay checks that the sprite disappears and that stock Java
+loads the exported tile as air with no remaining map assets.
 Pass the same file as `--sprite-map` to `verify_stock_live_rotation.py`
 to view it on a stock-hosted map and check that it disappears when the
 same connection moves to Ancient Caldera.
