@@ -10,6 +10,7 @@
 
 #ifdef M3DS_LIVE_MUSIC
 #include "tremor_stream_source.h"
+#include "audio/audio_mp3_stream.h"
 static M3dsAudioStream music;
 static M3dsNdspStreamContext music_backend;
 static M3dsTremorStreamSource music_decoder;
@@ -20,6 +21,13 @@ static bool music_checked[M3DS_AUDIO_MUSIC_COUNT];
 #define LIVE_PCM_BUDGET (640u * 1024u)
 #define LIVE_STREAM_LANES 4u
 #define STREAM_VOICE_FLAG (1u << 30)
+
+#ifdef M3DS_LIVE_MUSIC
+static M3dsAudioStream asset_preview;
+static M3dsNdspStreamContext asset_preview_backend;
+static M3dsTremorStreamSource asset_preview_vorbis;
+static bool asset_preview_active;
+#endif
 
 typedef struct ResidentSound {
     const M3dsAudioIndexEntry *entry;
@@ -129,6 +137,57 @@ void m3ds_live_music_set_looping(int32_t track, int32_t loop) {
 }
 float m3ds_live_music_position(int32_t track) {
     return track >= 0 && music_track == track ? (float)m3ds_audio_stream_position_seconds(&music) : 0.f;
+}
+
+void m3ds_live_asset_preview_stop(void) {
+    if (!asset_preview_active) return;
+    m3ds_audio_stream_shutdown(&asset_preview);
+    asset_preview_active = false;
+}
+
+int32_t m3ds_live_asset_preview_start(const char *path, int32_t mp3, float volume) {
+    m3ds_live_asset_preview_stop();
+    M3dsAudioStreamFormat format;
+    M3dsAudioStreamSource source;
+    bool opened = mp3 ? m3ds_audio_mp3_open(path, &format, &source)
+        : m3ds_tremor_stream_open_file(&asset_preview_vorbis, path, &format, &source);
+    if (!opened) return 0;
+
+    M3dsAudioStreamBackend backend;
+    m3ds_ndsp_stream_backend_init_on_channel(&backend, &asset_preview_backend, &backend_context,
+        M3DS_AUDIO_STREAM_NDSP_CHANNEL + 1u + LIVE_STREAM_LANES);
+    m3ds_audio_stream_init(&asset_preview, &backend);
+    M3dsAudioBackendState state = m3ds_audio_stream_state(&asset_preview);
+    uint32_t frames = 0;
+    if (state == M3DS_AUDIO_STATE_FALLBACK_NO_DSP) {
+        bool decoded = source.read_frames(source.ctx, asset_preview.scratch_pcm, M3DS_AUDIO_STREAM_CHUNK_FRAMES, &frames);
+        source.close(source.ctx);
+        m3ds_audio_stream_shutdown(&asset_preview);
+        if (!decoded || frames == 0) return 0;
+    } else if (state == M3DS_AUDIO_STATE_READY) {
+        m3ds_audio_stream_set_mix(&asset_preview, volume, 0.0f);
+        asset_preview_active = m3ds_audio_stream_start(&asset_preview, &format, &source, false);
+        if (!asset_preview_active) {
+            m3ds_audio_stream_shutdown(&asset_preview);
+            return 0;
+        }
+        frames = (uint32_t)asset_preview.stats.frames_submitted;
+    } else {
+        source.close(source.ctx);
+        m3ds_audio_stream_shutdown(&asset_preview);
+        return 0;
+    }
+    log_audio("UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=%s rate=%lu channels=%u frames=%u mode=%s\n",
+        mp3 ? "mp3" : "ogg", (unsigned long)format.sample_rate, (unsigned)format.channels, (unsigned)frames,
+        asset_preview_active ? "ndsp" : "decode-only");
+    return asset_preview_active ? 2 : 1;
+}
+
+int32_t m3ds_live_asset_preview_update(void) {
+    if (!asset_preview_active) return 0;
+    m3ds_audio_stream_update(&asset_preview);
+    if (!m3ds_audio_stream_is_playing(&asset_preview)) m3ds_live_asset_preview_stop();
+    return asset_preview_active;
 }
 #endif
 
@@ -374,6 +433,7 @@ void m3ds_live_audio_reset(void) {
 #ifdef M3DS_LIVE_MUSIC
     m3ds_audio_stream_stop(&music);
     music_track = -1;
+    m3ds_live_asset_preview_stop();
 #endif
 }
 
@@ -420,6 +480,13 @@ void m3ds_live_audio_close(void) {}
 #endif
 
 #ifndef M3DS_LIVE_MUSIC
+int32_t m3ds_live_asset_preview_start(const char *path, int32_t mp3, float volume) {
+    (void)path; (void)mp3; (void)volume;
+    return 0;
+}
+int32_t m3ds_live_asset_preview_update(void) { return 0; }
+void m3ds_live_asset_preview_stop(void) {}
+
 void m3ds_live_music_play(int32_t track, float pan, float volume, int32_t loop) {
     (void)track; (void)pan; (void)volume; (void)loop;
 }

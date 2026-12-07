@@ -2,12 +2,15 @@ package mindustry.editor;
 
 import arc.files.Fi;
 import arc.math.geom.Bresenham2;
+import arc.struct.Seq;
 import java.io.IOException;
 import mindustry.Vars;
+import mindustry.content.Blocks;
 import mindustry.core.GameState.State;
 import mindustry.gen.TileOp;
 import mindustry.io.MapIO;
 import mindustry.world.Block;
+import mindustry.world.Tile;
 
 /** Platform boundary for the pinned editor. The 3DS viewport draws the world directly. */
 public final class Arm11MapEditor extends MapEditor {
@@ -94,6 +97,36 @@ public final class Arm11MapEditor extends MapEditor {
 
     public Block pickedBlock() {
         return drawBlock;
+    }
+
+    /** Rebind compact tile IDs after stock map content is reloaded. */
+    public void rebindDraftBlocks(Seq<Block> previous) {
+        Block[] replacements = new Block[previous.size];
+        boolean changed = false;
+        for (int id = 0; id < previous.size; id++) {
+            Block original = previous.get(id);
+            Block current = Vars.content.block(original.name);
+            replacements[id] = current != null && current.getClass() == original.getClass() ? current : Blocks.air;
+            changed |= replacements[id] != original;
+        }
+        if (!changed) return;
+        var removed = new Seq<Tile>();
+        for (Tile tile : tiles()) {
+            int floor = tile.floorID(), overlay = tile.overlayID(), wall = tile.blockID();
+            if (floor >= 0 && replacements[floor] != previous.get(floor)) {
+                ((EditorTile)tile).rebindFloor(replacements[floor].asFloor());
+            }
+            if (overlay >= 0 && replacements[overlay] != previous.get(overlay)) tile.setOverlayQuiet(replacements[overlay]);
+            if (wall < 0) continue;
+            Block replacement = replacements[wall];
+            if (replacement == previous.get(wall)) continue;
+            tile.updateBlockReference(replacement);
+            if (tile.build != null && tile.isCenter()) {
+                if (replacement == Blocks.air) removed.add(tile);
+                else tile.build.block = replacement;
+            }
+        }
+        load(() -> removed.each(Tile::remove));
     }
 
     /** Reports the same tile path as the stock Line tool, without painting. */

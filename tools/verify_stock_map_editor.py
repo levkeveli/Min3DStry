@@ -5,14 +5,38 @@ import argparse
 from pathlib import Path
 import re
 import shutil
+import struct
 import tempfile
 import time
+import zipfile
+import zlib
 
 from campaign_settings_fixture import stock_console
 from verify_native_linked_camera import capture
 from verify_upstream_campaign_launch import write_input_replay
 from verify_upstream_factory_plans import write_movie
 import verify_upstream_singleplayer as sp
+
+
+def stage_map_assets(args, root):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    row = b"\x00" + b"\xc6\x73\x42\xff" * 128 + b"\x24\xa8\xdd\xff" * 128
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", 256, 128, 8, 6, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(row * 128)) + chunk(b"IEND", b"")
+    entries = {
+        "patches/duct.json": (b'{"block":{"duct":{"speed":7.5,"hasLiquids":true}},'
+                              b'"unit":{"dagger":{"weapons.0.shoot.shots":3}}}'),
+        "bundles/bundle.properties": b"fixture=Map preview\n",
+        "content/blocks/fixture-router.json": b'{"type":"Router","name":"Fixture Router","health":80,"size":1,"requirements":[]}',
+        "sprites/preview.png": png,
+        "sounds/preview.ogg": args.asset_ogg.read_bytes(),
+        "music/preview.mp3": args.asset_mp3.read_bytes(),
+    }
+    with zipfile.ZipFile(root / "preview-assets.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in entries.items():
+            archive.writestr(name, data)
 
 
 def capture_editor_keyboard(rpc, destination, timeout):
@@ -40,6 +64,33 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
         width_delta = 10 if args.native_resize else 0
         edited_x = x + 3 if args.native_resize else x
         new_floor = "if (floorAt(0, 0) !== 'stone') throw 'Missing stock stone fill';" if args.native_resize else ""
+        check_assets = ""
+        if args.native_assets:
+            source = exported.parents[1] / "preview-assets.zip"
+            with zipfile.ZipFile(source) as archive:
+                clipboard = exported.parents[1] / "asset-clipboard.txt"
+                if clipboard.read_bytes() != archive.read("bundles/bundle.properties"):
+                    raise AssertionError("Native asset clipboard changed the stock bundle bytes")
+                with zipfile.ZipFile(exported.parents[1] / "images.zip") as sprites:
+                    if sprites.namelist() != ["preview.png"] or sprites.read("preview.png") != archive.read("sprites/preview.png"):
+                        raise AssertionError("Native sprite ZIP must retain only the original PNG")
+                archive.extractall(directory / "original-assets")
+            check_assets = """
+                const assets = Vars.state.data.getAllAssets();
+                const duct = Vars.content.block('duct');
+                const shots = Vars.content.unit('dagger').weapons.first().shoot.shots;
+                const router = Vars.content.block('dp-fixture-router');
+                if (assets.size !== 6 || duct.speed !== 7.5 || duct.hasLiquids || shots !== 3
+                    || router == null || router.health !== 80)
+                    throw 'Stock Java missed the assets, speed patch, or protected field';
+                for (let index = 0; index < assets.size; index++) {
+                    const asset = assets.get(index);
+                    const expected = Fi.get('original-assets/' + asset.getFullPath()).readBytes();
+                    const bytes = asset.isAlwaysEmbedded() ? asset.getData() : asset.getCacheFileNoNull().readBytes();
+                    if (!Packages.java.util.Arrays.equals(expected, bytes))
+                        throw 'Stock save changed ' + asset.getFullPath();
+                }
+            """
         line_before = line_after = ""
         if line_end is not None:
             end_x, end_y = line_end
@@ -83,6 +134,7 @@ def compare_stock(args, exported, x, y, original, replacement, line_end=None):
             if (floorAt({edited_x}, {y}) !== '{replacement}')
                 throw 'Unexpected exported floor: ' + floorAt({edited_x}, {y});
             {new_floor}
+            {check_assets}
             {line_after}
             return 'STOCK_EDITOR_EXPORT_REOPENED';
         """
@@ -188,7 +240,7 @@ def replay(args, model, azahar, config, log):
                           211: (160, 190)})
     elif args.native_ui:
         (root / "native-view.txt").touch()
-        import_delay = 32
+        import_delay = 50 if args.native_assets else 32
         import_taps = {34: (160, 118), 58: (160, 86), 65: (160, 86), 72: (160, 86)}
         delay = 52 if args.native_tools else 0
         if args.native_overview:
@@ -222,6 +274,25 @@ def replay(args, model, azahar, config, log):
                          207: (48, 80), 213: (260, 224), 219: (160, 164)})
             buttons[227] = sp.KEY_B
             delay += 78
+        if args.native_assets:
+            stage_map_assets(args, root)
+            del buttons[146], buttons[161]
+            for moment in (154, 170, 182):
+                del taps[moment]
+            buttons.update({167: 1 << 6, 174: sp.KEY_A, 182: sp.KEY_B,
+                            222: sp.KEY_B, 229: sp.KEY_B, 264: sp.KEY_B, 271: sp.KEY_B,
+                            305: sp.KEY_B, 312: sp.KEY_B, 346: sp.KEY_B, 353: sp.KEY_B,
+                            395: sp.KEY_B, 402: sp.KEY_B, 409: sp.KEY_B, 416: sp.KEY_A,
+                            423: sp.KEY_B, 427: sp.KEY_B, 441: sp.KEY_A})
+            taps.update({146: (280, 224), 150: (160, 58), 153: (160, 138), 160: (160, 58),
+                         189: (160, 190), 196: (160, 112), 203: (160, 138), 210: (160, 58),
+                         236: (160, 112), 243: (160, 86), 250: (160, 58), 257: (260, 224),
+                         278: (160, 138), 285: (160, 112), 292: (160, 164),
+                         319: (160, 164), 326: (160, 112), 333: (160, 164),
+                         360: (160, 86), 367: (160, 112), 374: (160, 164),
+                         381: (160, 86), 388: (160, 112),
+                         434: (160, 190), 448: (160, 112), 478: (160, 190)})
+            delay += 295
         if args.native_playtest:
             del buttons[146], buttons[161], taps[154], taps[170], taps[182]
             buttons.update({159: sp.KEY_A, 208: sp.KEY_START, 236: sp.KEY_START, 252: sp.KEY_B})
@@ -304,6 +375,21 @@ def replay(args, model, azahar, config, log):
                 sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CAMERA zoom=1\.0\b", 25)
             if args.native_ui:
                 capture_editor_keyboard(rpc, output / "metadata-keyboard.png", 85)
+                if args.native_assets:
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_SPRITE_PREVIEW width=128 height=64", 120)
+                    preview = output / "map-asset-sprite.png"
+                    capture(rpc, preview, (49, 271), 6)
+                    samples = sp.az.inspect_png(preview.read_bytes(), ((150, 400), (250, 400)))["samples"]
+                    if samples[(150, 400)][0] <= samples[(150, 400)][2] or samples[(250, 400)][0] >= samples[(250, 400)][2]:
+                        raise AssertionError("Sprite preview did not draw the brown and blue halves")
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=ogg .*frames=[1-9]\d*", 100)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_AUDIO_PREVIEW format=mp3 .*frames=[1-9]\d*", 65)
+                    patch_log = sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=\d+", 100)
+                    sp._wait_for_log(log, emulator, r"UPSTREAM_NATIVE_EDITOR_CONTENT loaded=1 total=1\b", 15)
+                    only_protected = re.search(r"UPSTREAM_NATIVE_EDITOR_PATCHES applied=1 warnings=1\b", patch_log)
+                    protected = re.search(r"\[ContentPatcher\] Field '[^'\n]*\bhasLiquids\b[^'\n]*' cannot be edited", patch_log)
+                    if not only_protected or not protected:
+                        raise AssertionError("ARM11 must apply speed and reject only the protected Duct field")
                 if args.native_resize:
                     sp._wait_for_log(log, emulator,
                                      r"UPSTREAM_NATIVE_EDITOR_RESIZED width=160 height=250 "
@@ -366,9 +452,18 @@ def main():
     parser.add_argument("--native-overview", action="store_true", help="Also verify independent editor map and canvas zoom")
     parser.add_argument("--native-display", action="store_true", help="Verify the editor grid and layers in a focused replay")
     parser.add_argument("--native-resize", action="store_true", help="Resize and shift the map before export")
+    parser.add_argument("--native-assets", action="store_true", help="Import assets, preview both audio formats and export the map")
+    parser.add_argument("--asset-ogg", type=Path, help="Ogg Vorbis fixture for the asset preview replay")
+    parser.add_argument("--asset-mp3", type=Path, help="MP3 fixture for the asset preview replay")
     parser.add_argument("--native-playtest", action="store_true", help="Play the edited draft and return before export")
     parser.add_argument("--trace-undo", action="store_true", help="Record native history operations at the centre tile")
     args = parser.parse_args()
+    if args.native_assets:
+        if args.asset_ogg is None or args.asset_mp3 is None:
+            parser.error("--native-assets requires --asset-ogg and --asset-mp3")
+        if args.native_tools or args.native_overview or args.native_resize or args.native_playtest or args.native_display:
+            parser.error("--native-assets uses a separate editor replay")
+        args.native_ui = True
     if args.native_display and (args.native_tools or args.native_overview or args.native_resize):
         parser.error("--native-display uses a separate editor replay")
     if args.native_resize and (args.native_tools or args.native_overview):

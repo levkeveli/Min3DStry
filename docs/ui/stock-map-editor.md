@@ -44,12 +44,107 @@ active tool, current block, zoom and labelled editor actions.
 | Map metadata | Edit stock name, description and author with the shared keyboard |
 | Map metadata → Resize map | Set dimensions and signed tile offsets, then Apply resize |
 | Map metadata → Playtest | Choose a valid stock game mode and start a private playtest |
+| Map metadata → Next → Map assets | Import, inspect, replace, export or remove data patches and transfer an assets ZIP |
 | Export map | Write a new stock map file |
 | Exit editor | Ask before discarding unsaved changes |
 
 Exports appear in the 3DS Custom Game map list. The next free `Edited-N.msav`
 filename protects existing maps. A configured command-line export also
 requires an unused filename.
+
+**Map assets** uses the stock Mindustry JSON, HJSON and JSON5
+patch formats. Browse the SD card or place desktop clipboard text at
+`sd:/3ds/min3dstry/patch-clipboard.txt`. Inspect a patch's source and
+the warnings from stock Mindustry, or export the original text.
+Choose **Apply map assets** to activate the staged set. The stock map writer
+embeds the applied patches when exporting the map.
+
+**Assets ZIP** opens the SD browser for the stock archive format. The
+archive uses the original `patches`, `content`, `bundles`, `sprites`,
+`sounds` and `music` folders, including the content-type subdirectories.
+Imports skip duplicate names or paths and stage the accepted assets.
+Export preserves their original file bytes and asks before replacing a
+ZIP. **Clear staged assets** removes the draft assets after confirmation.
+Apply to update the live map before export.
+
+**Individual assets** browses content, bundles, sprites, sounds and
+music separately. Choose a stock content type before importing a
+definition. The asset menu can inspect text, replace from SD, export the
+original bytes, and delete with confirmation. Sprite details show a
+scaled preview and the sprite menu can change its relative path.
+**Sprites ZIP** imports and exports the original sprite-only ZIP layout
+with relative PNG paths. The import uses the stock image size limit and
+edge bleed. Clear sprites stages removal of just the image entries.
+The host test checked nested paths, duplicate names, unchanged pixels and
+preservation of the original map bundle when sprites are cleared.
+**Preview audio** streams map Ogg Vorbis and MP3 assets from the SD asset
+cache. Leaving the asset, editor, or application focus stops the preview.
+The sound or music volume setting applies to the corresponding preview.
+Content and bundle actions can write stock text to
+`sd:/3ds/min3dstry/asset-clipboard.txt`. Use that file to replace either
+type or to stage a new content entry after choosing its type and name.
+Clipboard exports confirm overwrite. The host test checked bundle
+replacement, an exact clipboard round trip and a newly named stock item.
+Applying a changed content set rebinds the draft's compact tile IDs to
+the stock content names and types. The palette keeps the selected block
+when its name remains available. The host test placed an authored
+Router, removed its asset, and confirmed the tile and building were
+cleared and the palette refresh was requested.
+The Windows MP3 decoder check verified EOF, rewind and invalid-file
+handling on mono and stereo test files at 22.05 and 44.1 kHz.
+Use `--native-assets --asset-ogg <fixture.ogg> --asset-mp3 <fixture.mp3>`
+to replay ZIP import, sprite preview and ZIP export, both audio formats,
+clipboard transfer, and map export.
+The replay checks the lower-screen sprite colors, both native decode markers,
+and exit after export. It expects only the stock warning for the protected
+Duct field, and stock v160.8 Java checks the valid speed edit and embedded bytes.
+
+The [first ARM11 preview build](https://github.com/levkeveli/Min3DStry/actions/runs/47656381609)
+used revision `7fae403ce5b909e6eaf9e06d81fd14a33bc32b84` and ROM SHA-256
+`5F3E2E4BA967A6893FEE564DA85D8E020B5747A2925484C885E3C576AA82BA1C`.
+New 3DS Azahar rendered the 128×64 preview and decoded 4,096 frames at 44.1 kHz
+from each stereo audio file. Unmodified Java v160.8 reopened the exported map
+and matched all five asset files byte for byte. The export SHA-256 was
+`1C55589CD8779007711194F131ACB84A93E7E22680BEBC4C736CEF52B25F35A9`.
+That run reported an unretained Duct field on ARM11 and timed out waiting
+for the exit after export.
+
+The [follow-up ARM11 replay](https://github.com/levkeveli/Min3DStry/actions/runs/47659806690)
+used revision `f0fb415ffbbc14b3ddcf227a9d67432897fba5cc` and ROM SHA-256
+`60549064C516C90AB9D682C9E679C8CF1AB208A825FE1D0E11EA0BED9030C416`.
+It applied the Duct speed patch with zero warnings, exported the map,
+and reached a clean editor exit. Stock v160.8 verified the bytes of all
+five assets and the patched speed of 7.5. The exported map matched the
+earlier SHA-256 and the input map stayed byte-identical. The follow-up
+also rendered the PNG and decoded both audio files again. Audible console
+playback remains pending.
+
+The [combined New 3DS asset replay](https://github.com/levkeveli/Min3DStry/actions/runs/47662332734)
+used revision `d7f750430c9cbed3b073aa89bbf3418cd607f324` and ROM SHA-256
+`667E615699620244A99A207AAEA0F67314EEDA10784C3E86BD6E19DB41384E2E`.
+The bottom-screen sprite preview retained the 128×64 image and both audio
+previews decoded 4,096 stereo frames at 44.1 kHz. The sprite ZIP contained
+only the original PNG, the bundle clipboard matched the source bytes,
+and the editor exited cleanly after exporting. Stock v160.8 reopened the
+map, matched all five asset files, verified Duct speed 7.5, and confirmed
+that the protected liquid flag stayed unchanged.
+Map SHA-256 `8AB580BB88E7A9321F03533B76AF8834BE63968C3A215EE6418C00F3AF8099C7`.
+Sprite ZIP SHA-256 `3C62C4F008586A3D6D216520CD5ABB7D8D2591C9CD7872F61759AE4A5337B232`.
+Clipboard SHA-256 `068661F61FE0F79537E5DD0A6E4C8F8707D8B37A06364BDB3BA4D0A7A3055FC2`.
+
+![A stock-format sprite asset preview on the bottom editor screen](evidence/native-editor-tools/map-asset-sprite.png)
+
+The editor host reference verified a patch changing Duct speed to 7.5
+and the first Dagger weapon's stock shoot pattern to three shots. Removing
+the patch restored both original values. Stock Java v160.8
+reopened the exported map, matched the original text, applied the same
+value, and restored the original setting when the patch was unloaded.
+The ZIP host test checked all six folder types, confirmed that duplicate
+entries and unconfirmed overwrite preserve existing data, and compared the
+exact bytes in both archives. The editor then entered stock Sandbox with
+the Duct patch and bundle, returned to the draft, and verified their order
+and bytes in both states. Clearing the assets restored the Duct's original
+speed. The stock v160.8 process also reopened the ZIP-authored map.
 
 Playtest uses a private stock map snapshot of the current editor draft. In
 play, START opens a session with Resume, Respawn and Return to editor.
