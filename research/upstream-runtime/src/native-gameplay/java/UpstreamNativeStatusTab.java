@@ -55,7 +55,7 @@ final class UpstreamNativeStatusTab {
         if (!resources) overviewPage = Math.max(0, overviewPage + step);
     }
 
-    void draw(UpstreamTerrainRenderProbe target, float zoom) {
+    void draw(UpstreamTerrainRenderProbe target, float zoom, UpstreamNativeBindings bindings) {
         if (resources) {
             var team = Vars.player.team();
             var core = team.core();
@@ -63,7 +63,8 @@ final class UpstreamNativeStatusTab {
             String heading = "Resources";
             if (core == null) heading += "  /  No allied core";
             else if (resourceCounts.isEmpty()) heading += "  /  Core empty";
-            target.linkedResourceGrid(resourceCounts.items, resourceCounts.size / 2, heading, zoom);
+            target.linkedResourceGrid(resourceCounts.items, resourceCounts.size / 2, heading, zoom,
+                bindings.actionLabel(UpstreamNativeBindings.Context.STATUS, 0, "Overview"));
             return;
         }
         List<String> rows = overviewRows();
@@ -71,7 +72,7 @@ final class UpstreamNativeStatusTab {
         overviewPage = Math.min(pages - 1, overviewPage);
         int start = overviewPage * rowsPerPage;
         target.linkedStatusTab(rows.subList(start, Math.min(start + rowsPerPage, rows.size())),
-            overviewPage + 1, pages, zoom);
+            overviewPage + 1, pages, zoom, bindings.actionLabel(UpstreamNativeBindings.Context.STATUS, 0, "Resources"));
     }
 
     private List<String> overviewRows() {
