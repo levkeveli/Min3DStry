@@ -43,7 +43,7 @@ final class UpstreamNativeInspectMenu {
 
     UpstreamNativeInspectMenu(UpstreamNativeTextEntry.Editor editor) {
         this.editor = editor;
-        logic = new UpstreamNativeLogicEditor(new Fi("/3ds/min3dstry/logic-clipboard.mlog"), editor);
+        logic = new UpstreamNativeLogicEditor(new Fi("/3ds/min3dstry/logic-clipboard.mlog"), editor, new Fi("/"));
     }
 
     boolean open() {
