@@ -1,9 +1,36 @@
 # Native Status, Waves and Alerts
 
-In Status, press X or tap Waves to see the stock wave information. The
-early-wave action follows the stock rules and permissions. The local game
-runs the stock wave action and an authorized live client sends the stock
-admin request. Use Y or tap Alerts for recent warnings.
+In Status, focus Waves or Alerts with the D-pad and press A or X. The stylus
+opens the same rows. An authorized live client sends the original admin
+request. The offline game and local host use the stock early-wave action.
+Open More with Y or touch to reach the map, available campaign actions, the
+Core Database and the live Players roster. The dashboard shows the reason
+when a link is unavailable.
+
+Pass `--verify-dashboard` to `tools/verify_native_session_database.py` with
+`--status-server <server-release.jar>` or `--server <server-release.jar>`
+to exercise these links and the return to Status tools. The grouped host
+suite covers focus restoration and the restricted research and roster routes.
+
+## Dashboard replay
+
+The [ARM11 artifact](https://github.com/levkeveli/Min3DStry/actions/runs/47566031340)
+used runtime revision `060d8c33da639d05bdfa9b11d0ed555992d1464f` and ROM SHA-256
+`e7d0e42a7bc4d7258c489991569a5e1c531ad6f329cdf347b29bd7e6412d3782`.
+Both New 3DS Azahar sessions opened the original Core Database and the map
+through More, then returned to Status tools. The offline session also sent
+an early wave and reopened the guardian warning in the alert history.
+The live session joined an unmodified Mindustry v160.8 server.
+
+| Offline tools | Live tools |
+| --- | --- |
+| ![Status tools in an offline custom match](evidence/native-status/dashboard-offline-tools.png) | ![Status tools in a live match with Players available](evidence/native-status/dashboard-live-tools.png) |
+
+| Focused Waves action | Guardian warning history |
+| --- | --- |
+| ![Offline wave panel with Send next wave](evidence/native-status/dashboard-waves.png) | ![Guardian warning in the offline alert history](evidence/native-status/dashboard-alerts.png) |
+
+## Earlier Waves and Alerts replay
 
 The [New 3DS Azahar replay](https://github.com/levkeveli/Min3DStry/actions/runs/47532194311)
 used runtime revision `8dea408cc6979d9bdb2e09a33a70595003558d09` and ROM SHA-256

@@ -2062,15 +2062,15 @@ void m3ds_terrain_linked_construction_resources(const int32_t *values, int32_t c
 }
 
 void m3ds_terrain_linked_status_tab(const char *rows, int32_t count, int32_t page,
-                                    int32_t pages, float zoom) {
+                                    int32_t pages, int32_t selected, float zoom) {
     if (!linked_pane()) return;
     char heading[36];
     snprintf(heading, sizeof(heading), "Overview  %ld/%ld", (long)page, (long)pages);
     linked_cell(8, 28, 104, 24, heading, false, true);
-    linked_cell(112, 28, 100, 24, "X Waves", false, true);
-    linked_cell(212, 28, 100, 24, "Y Alerts", false, true);
+    linked_cell(112, 28, 100, 24, "X Details", false, true);
+    linked_cell(212, 28, 100, 24, "Y More", false, true);
     for (int32_t i = 0; i < count; i++) {
-        linked_cell(8, 54 + i * 26, 304, 24, rows, false, true);
+        linked_cell(8, 54 + i * 26, 304, 24, rows, i == selected, true);
         rows += strlen(rows) + 1;
     }
     linked_page_footer(page, pages, "Resources", zoom);
