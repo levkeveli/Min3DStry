@@ -1,6 +1,13 @@
 import arc.Core;
 import arc.files.Fi;
+import arc.graphics.Pixmap;
+import arc.graphics.PixmapIO;
+import arc.graphics.Texture;
+import arc.graphics.g2d.TextureAtlas;
+import arc.graphics.g2d.TextureAtlas.AtlasRegion;
+import arc.struct.Seq;
 import arc.util.I18NBundle;
+import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Locale;
@@ -8,6 +15,9 @@ import mindustry.Vars;
 import mindustry.game.Gamemode;
 import mindustry.io.MapIO;
 import mindustry.mod.DataAssetCache;
+import mindustry.mod.DataImagePacker;
+import mindustry.mod.data.ImageAsset;
+import port.render.NativeMapAtlas;
 
 public final class UpstreamStockEmbeddedAssetReference {
     public static void main(String[] args) throws Exception {
@@ -20,11 +30,19 @@ public final class UpstreamStockEmbeddedAssetReference {
         Core.bundle = I18NBundle.createBundle(fixture.child("stock"), Locale.ENGLISH);
         String stockWave = Core.bundle.get("stats.wave");
         var session = UpstreamSinglePlayerSession.create(profile, "en");
+        var baseAtlas = new TextureAtlas();
+        var stockRegion = new AtlasRegion(new TestPage(new Pixmap(1, 1)), 0, 0, 1, 1);
+        baseAtlas.getRegionMap().put("error", stockRegion);
+        baseAtlas.setErrorRegion("error");
+        baseAtlas.getRegionMap().put("dp-fixture", stockRegion);
+        Core.atlas = baseAtlas;
+        NativeMapAtlas.install(() -> {}, TestPage::new, () -> {});
         try {
             var map = MapIO.createMap(fixture.child("embedded.msav"), false);
             session.startCustomGame(map, Gamemode.sandbox);
             verifyAsset(key, expected);
             verifyMapLocale();
+            verifyRegion(expected, stockRegion);
             var save = fixture.child("roundtrip.msav");
             session.save(save);
             Vars.assetCache = new UpstreamAssetCache(profile.child("assetCache"));
@@ -33,16 +51,82 @@ public final class UpstreamStockEmbeddedAssetReference {
             }
             verifyAsset(key, expected);
             verifyMapLocale();
+            verifyRegion(expected, stockRegion);
             session.startCustomGame(MapIO.createMap(fixture.child("glacier.msav"), false), Gamemode.sandbox);
             verifyStockLocale(stockWave);
+            if (baseAtlas.find("dp-fixture") != stockRegion || !baseAtlas.getTextures().isEmpty()) {
+                throw new AssertionError("Switching to a stock map retained the embedded atlas");
+            }
+            verifyWideImage(profile.child("wide-fixture.png"), stockRegion);
             session.start(null, save, "stock-embedded-map-locale");
             verifyMapLocale();
+            verifyRegion(expected, stockRegion);
         } finally {
             session.shutdown();
+            Vars.state.data.unload();
+            NativeMapAtlas.uninstall();
         }
         verifyStockLocale(stockWave);
         System.out.println("UPSTREAM_EMBEDDED_MAP_ASSET bytes=" + expected.length + " stock=embedded disk=verified reload=ok");
         System.out.println("UPSTREAM_OFFLINE_MAP_LOCALE imported=ok resumed=ok switched=restored exit=restored");
+        System.out.println("UPSTREAM_MAP_SPRITE page=packed original=restored clear=verified");
+    }
+
+    private static void verifyWideImage(Fi png, AtlasRegion stockRegion) throws IOException {
+        var pixels = new Pixmap(256, 128);
+        try {
+            pixels.fill(0x165ab8ff);
+            PixmapIO.writePng(png, pixels);
+        } finally {
+            pixels.dispose();
+        }
+        var image = new ImageAsset();
+        image.readOverride("fixture.png", png);
+        var packer = new DataImagePacker();
+        try {
+            packer.pack(Seq.with(image));
+            verifyRegion(png.readBytes(), stockRegion);
+        } finally {
+            packer.unload();
+        }
+        System.out.println("UPSTREAM_MAP_SPRITE_PADDING size=256x128 packed=ok");
+    }
+
+    private static final class TestPage extends Texture {
+        final int[] rgba;
+
+        TestPage(Pixmap source) {
+            width = source.width;
+            height = source.height;
+            rgba = new int[width * height];
+            source.pixels.asIntBuffer().get(rgba);
+        }
+    }
+
+    private static void verifyRegion(byte[] expected, AtlasRegion stockRegion) {
+        AtlasRegion packed = Core.atlas.find("dp-fixture");
+        if (packed == stockRegion || !(packed.texture instanceof TestPage page)) {
+            throw new AssertionError("Embedded sprite was not published with its stock dp- name");
+        }
+        var source = new Pixmap(expected);
+        try {
+            if (packed.width != source.width || packed.height != source.height) {
+                throw new AssertionError("Embedded sprite dimensions changed during packing");
+            }
+            int matchingOpaquePixels = 0;
+            for (int y = 0; y < source.height; y++) {
+                for (int x = 0; x < source.width; x++) {
+                    int expectedRgba = source.get(x, y);
+                    int actual = page.rgba[(packed.getY() + y) * page.width + packed.getX() + x];
+                    if ((expectedRgba & 255) == 255 && actual == expectedRgba) matchingOpaquePixels++;
+                }
+            }
+            if (matchingOpaquePixels == 0) {
+                throw new AssertionError("No opaque source pixels reached the embedded atlas");
+            }
+        } finally {
+            source.dispose();
+        }
     }
 
     private static void verifyAsset(String key, byte[] expected) {
