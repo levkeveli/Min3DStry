@@ -1,0 +1,25 @@
+New 3DS Azahar, upstream ARM11 run 47589477723
+Runtime 0423114fcaa8278a706c9599d043528f85daf13c
+ROM SHA-256 88892D52575BA3433390CB4CCA9972401ECE830F2ED18C49E6B18E6633140D50
+
+serpulo
+UPSTREAM_CAMPAIGN_DEFEAT sector=170 wave=1
+UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_OPEN sector=170
+UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector=170 via=touch
+UPSTREAM_CAMPAIGN_WORLD_MENU sector=170
+UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector=170
+UPSTREAM_CAMPAIGN_GENERATING planet=serpulo sector=170
+UPSTREAM_CAMPAIGN_GENERATION_DONE planet=serpulo sector=170 elapsedMs=28804
+[PASS] stock v160.8 reopened defeated serpulo sector and settings
+[PASS] stock v160.8 reopened recovered serpulo sector and settings
+
+erekir
+UPSTREAM_CAMPAIGN_DEFEAT sector=10 wave=1
+UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_OPEN sector=10
+UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector=10 via=button
+UPSTREAM_CAMPAIGN_WORLD_MENU sector=10
+UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=erekir sector=10
+UPSTREAM_CAMPAIGN_GENERATING planet=erekir sector=10
+UPSTREAM_CAMPAIGN_GENERATION_DONE planet=erekir sector=10 elapsedMs=100606
+[PASS] stock v160.8 reopened defeated erekir sector and settings
+[PASS] stock v160.8 reopened recovered erekir sector and settings

@@ -216,6 +216,40 @@ MAP: SELECT press/release opens it, SELECT/B returns to the previous context. D-
 
 CAMPAIGN/RESEARCH: expose research/prerequisites, planets/sectors, sector information, source/destination/loadout/resources and explicit launch confirmation. Offer a focusable list/tree alternative to tiny map/tree targets. Preserve selection while inspecting. In an active campaign, Session Research opens the stock tree as a focusable bottom-screen list. A or an entry tap shows prerequisites and costs. A second A press or the Research footer contributes through the stock sector-inventory rules and saves the campaign. X switches eligible trees and Y opens the Core Database. Use --native-session in the campaign research replay to capture the lower-screen panel and reopen its saved research and inventory with stock PC v160.8. Handle supported destructive sector operations with explicit confirmation.
 
+The globe's Research action opens the same stock tree on the lower screen
+while the planet remains visible above. The D-pad moves focus in the menus
+and L/R pages through sector lists. The Circle Pad rotates the open globe.
+The tree and its Core Database own input until Back closes them. Returning
+preserves the focused Research
+action and any selected sector. Contributions update the active sector
+save when available, or the campaign settings from the title flow.
+Use `--native-globe` in the campaign research replay to exercise this route.
+In [New 3DS Azahar](https://github.com/levkeveli/Min3DStry/actions/runs/47587522999),
+both a tap and A opened the [lower-screen research tree](evidence/native-campaign-globe/serpulo-tree.png).
+Stock v160.8 reopened Ground Zero with three copper applied to Conveyor
+research and The Onset with [Duct research](evidence/native-campaign-globe/erekir-duct.png)
+completed. The replays preserved their respective sector previews on return.
+[Serpulo replay](evidence/native-campaign-globe/serpulo-readback.txt) and
+[Erekir replay](evidence/native-campaign-globe/erekir-readback.txt).
+The [input regression replay](evidence/native-campaign-globe/input-readback.txt)
+repeated those routes on the D-pad and Circle Pad update.
+The [Conveyor details capture](evidence/native-campaign-globe/serpulo-conveyor.png)
+shows the stock prerequisites beneath the Serpulo globe.
+
+After a sector loss, the stock message and Continue appear on the lower
+screen while the last world view stays above. Press A or tap Continue to
+return to sector selection and retry using the stock campaign rules.
+The campaign defeat replay takes `--native-ui` to check both input routes
+and reopen the lost and rebuilt sectors with stock PC v160.8.
+The [New 3DS Azahar run](https://github.com/levkeveli/Min3DStry/actions/runs/47589477723)
+used touch on [Ground Zero](evidence/native-campaign-defeat/serpulo.png) and A
+on [The Onset](evidence/native-campaign-defeat/erekir.png). Stock PC v160.8
+reopened the saved loss and rebuilt sector for both planets.
+[Replay and stock readback](evidence/native-campaign-defeat/readback.txt).
+The [updated input replay](evidence/native-campaign-defeat/retry-focus.txt)
+held the Circle Pad after Continue on both planets. A still opened the lost
+sector, and stock v160.8 reopened the rebuilt world.
+
 SESSION: actual save/load/resume/quit, settings/remapping, chat, players, join/host/network operations, permitted administration, respawn, research/campaign and content database. Chat includes channel/mode, history/scrolling, composition and sending. Pause and early-wave behaviour obey current rules. Multiplayer menus never promise that other players are paused. Core database opens in Session on the lower screen in both offline and live games. Use L/R or the header arrows to select a stock planet, X or Search to open the shared keyboard, and A or a row tap to read the stock content stats. B or Back returns to the previous view. Run `python3 tools/verify_native_session_database.py --rom <rom> --output <directory>` for an offline New 3DS replay. Provide `--server <server-release.jar>` to repeat it against the stock PC server.
 
 From the title, open Custom Game under Play to list stock maps, SD maps and

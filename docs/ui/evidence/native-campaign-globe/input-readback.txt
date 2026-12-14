@@ -1,0 +1,25 @@
+New 3DS Azahar, upstream ARM11 run 47591984549
+Runtime db46f8b2c8318cc49244ab941de33a440e3e2350
+ROM SHA-256 2D259C422568B0BD6849B786AE617F34D1703E5B54B4B2543BD8AE8CC240DEEF
+
+UPSTREAM_CAMPAIGN_GLOBE_PREVIEW planet=serpulo sector=170 resume=true
+UPSTREAM_NATIVE_RESEARCH open=true root=serpulo
+UPSTREAM_NATIVE_RESEARCH detail=conveyor
+UPSTREAM_NATIVE_RESEARCH node=conveyor unlocked=false
+UPSTREAM_NATIVE_DATABASE open=true tab=serpulo
+UPSTREAM_NATIVE_DATABASE open=false
+UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=serpulo focus=3 selection=170
+UPSTREAM_NATIVE_RESEARCH open=true root=serpulo
+UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=serpulo focus=3 selection=170
+[PASS] stock v160.8 reopened serpulo live world inventory and research settings
+
+UPSTREAM_CAMPAIGN_GLOBE_PREVIEW planet=erekir sector=10 resume=true
+UPSTREAM_NATIVE_RESEARCH open=true root=erekir
+UPSTREAM_NATIVE_RESEARCH detail=duct
+UPSTREAM_NATIVE_RESEARCH node=duct unlocked=true
+UPSTREAM_NATIVE_DATABASE open=true tab=erekir
+UPSTREAM_NATIVE_DATABASE open=false
+UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=erekir focus=3 selection=10
+UPSTREAM_NATIVE_RESEARCH open=true root=erekir
+UPSTREAM_NATIVE_GLOBE_RESEARCH_BACK planet=erekir focus=3 selection=10
+[PASS] stock v160.8 reopened erekir live world inventory and research settings
