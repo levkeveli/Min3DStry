@@ -126,6 +126,12 @@ saw the client disconnect. Reproduce the live case with
 
 ## Acceptance still open
 
+The local integration ROM at runtime revision `7eacf2e9` passed the grouped
+stock cross-play, construction, editor export, quarter-zoom map-edge, and
+live resource depletion replays. Use the
+[local ROM hash and replay record](evidence/native-default-startup/local-integration-7eacf2e9.txt)
+to compare results when the merged package is available.
+
 Record one merged runtime revision, its ARM11 artifact and ROM SHA-256 before
 running the combined software and physical checks. The action rows identify
 which earlier ROM demonstrated each behavior. Keep those revision and test
