@@ -103,6 +103,7 @@ final class UpstreamMapEditorApp {
             try {
                 return runNative();
             } finally {
+                session.stopAssetAudioPreview();
                 clearPlaytest();
             }
         }
@@ -151,6 +152,7 @@ final class UpstreamMapEditorApp {
             int currentFocusEpoch = Arm11HidInput.focusEpoch();
             boolean focusChanged = currentFocusEpoch != focusEpoch;
             focusEpoch = currentFocusEpoch;
+            if (focusChanged) session.stopAssetAudioPreview();
             if (focusChanged && stylusStroke) endNativeStroke(false);
             boolean overviewOpen = overview.open();
             boolean changed = focusChanged || previousPanel != panel || previousOverview != overviewOpen;
@@ -183,6 +185,7 @@ final class UpstreamMapEditorApp {
                     case UNDO -> undoNative();
                     case REDO -> redoNative();
                     case RESIZE -> resizeNative(session.resize());
+                    case REFRESH_PALETTE -> refreshPalette(palette.get(selected).name);
                     case PREPARE_PLAYTEST -> preparePlaytest();
                     case CANCEL_PLAYTEST -> clearPlaytest();
                     case PLAYTEST -> { if (!runPlaytest()) return false; }
