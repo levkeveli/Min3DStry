@@ -81,3 +81,9 @@ STOCK_LINE_BUTTON_CONFIRMED
 STOCK_LINE_REPLAY preview=staged cancel=preserved touch=4 button=2
 
 MIN3DSTRY_LOCAL_REPLAY links=0 hosted=0 removal=0 lines=0
+
+Native map editor and camera replays on the same ROM
+Stock Java reopened the Glacier export and verified the floor edit, undo/redo, and all six asset payloads.
+Azahar drew the embedded sprite preview and decoded 4,096 frames each of Ogg and MP3.
+The stock content patch applied with one warning for the protected field.
+UPSTREAM_NATIVE_SMALL_MAP_REPLAY size=32x24 span=80x48 picks=[(0, 0), (31, 0), (31, 23), (0, 23), (1, 23)]
