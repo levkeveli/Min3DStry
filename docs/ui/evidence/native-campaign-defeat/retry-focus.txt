@@ -1,0 +1,15 @@
+New 3DS Azahar, upstream ARM11 run 47591984549
+Runtime db46f8b2c8318cc49244ab941de33a440e3e2350
+ROM SHA-256 2D259C422568B0BD6849B786AE617F34D1703E5B54B4B2543BD8AE8CC240DEEF
+
+Both movies held Circle Pad down between the Continue action and A on the retry sector.
+
+UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector=170 via=touch
+UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=serpulo sector=170
+UPSTREAM_CAMPAIGN_GENERATION_DONE planet=serpulo sector=170 elapsedMs=28804
+[PASS] stock v160.8 reopened defeated and rebuilt serpulo sector settings and saves
+
+UPSTREAM_NATIVE_CAMPAIGN_DEFEAT_CONTINUE sector=10 via=button
+UPSTREAM_NATIVE_CAMPAIGN_INSPECT planet=erekir sector=10
+UPSTREAM_CAMPAIGN_GENERATION_DONE planet=erekir sector=10 elapsedMs=100573
+[PASS] stock v160.8 reopened defeated and rebuilt erekir sector settings and saves
