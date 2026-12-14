@@ -87,3 +87,6 @@ Stock Java reopened the Glacier export and verified the floor edit, undo/redo, a
 Azahar drew the embedded sprite preview and decoded 4,096 frames each of Ogg and MP3.
 The stock content patch applied with one warning for the protected field.
 UPSTREAM_NATIVE_SMALL_MAP_REPLAY size=32x24 span=80x48 picks=[(0, 0), (31, 0), (31, 23), (0, 23), (1, 23)]
+UPSTREAM_NATIVE_RESOURCE_REPLAY model=new3ds grid=three-stocked hud=active_then_hidden
+STOCK_CONSTRUCTION_RESOURCE_REPLAY lead=zero_hidden restored=visible kiln=stock
+RESUMED assets=0 small_map=0 resources=0
