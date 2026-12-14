@@ -1,5 +1,7 @@
 package port.audio;
 
+import java.nio.charset.StandardCharsets;
+
 import arc.Core;
 import arc.assets.AssetDescriptor;
 import arc.assets.AssetLoaderParameters;
@@ -19,6 +21,7 @@ import mindustry.gen.Musics;
 import mindustry.gen.Sounds;
 import org.teavm.interop.Import;
 import org.teavm.interop.c.Include;
+import org.teavm.interop.Address;
 
 /** Connects the staged Arc sample submission to the handheld's native mixer. */
 @Include("m3ds_live_audio.h")
@@ -78,6 +81,22 @@ public final class Arm11Audio extends Audio {
 
     public static SoundControl musicControl() {
         return Core.audio instanceof Arm11Audio audio ? audio.soundtrack : null;
+    }
+
+    /** Returns 2 for playback, 1 for decoded audio without an active DSP, and 0 on failure. */
+    public static int playAssetPreview(Fi file, boolean mp3, boolean music) {
+        if (!(Core.audio instanceof Arm11Audio)) return 0;
+        byte[] path = (file.path() + '\0').getBytes(StandardCharsets.UTF_8);
+        float volume = Mathf.clamp(Core.settings.getInt(music ? "musicvol" : "sfxvol", 100) / 100f);
+        return startAssetPreview(Address.ofData(path), mp3 ? 1 : 0, volume);
+    }
+
+    public static boolean updateAssetPreview() {
+        return Core.audio instanceof Arm11Audio && tickAssetPreview() != 0;
+    }
+
+    public static void stopAssetPreview() {
+        if (Core.audio instanceof Arm11Audio) closeAssetPreview();
     }
 
     public static void updateCamera(float x, float y, float width, float height) {
@@ -225,6 +244,15 @@ public final class Arm11Audio extends Audio {
 
     @Import(name = "m3ds_live_audio_reset")
     private static native void resetMixer();
+
+    @Import(name = "m3ds_live_asset_preview_start")
+    private static native int startAssetPreview(Address path, int mp3, float volume);
+
+    @Import(name = "m3ds_live_asset_preview_update")
+    private static native int tickAssetPreview();
+
+    @Import(name = "m3ds_live_asset_preview_stop")
+    private static native void closeAssetPreview();
 
     @Import(name = "m3ds_live_audio_close")
     private static native void closeMixer();
