@@ -9,8 +9,8 @@ import shutil
 import socket
 import subprocess
 import tempfile
-import zipfile
 
+from stock_embedded_map_assets import main as stock_embedded_fixture
 from verify_stock_live_rotation import prepare_emulator, server_command
 from verify_upstream_live_net import SERVER_SHA256, stop, wait_for, write_controls_replay
 
@@ -19,12 +19,12 @@ REQUIRE = r"UPSTREAM_LIVE_ASSET_REQUIRE total=(\d+) missing=(\d+) cached=(\d+)"
 RECEIVED = r"UPSTREAM_LIVE_ASSETS received=(\d+) bytes=(\d+) hash=ok"
 
 
-def build_fixture(server, bundle, target):
+def build_fixture(java, server, bundle, target):
     """Write the stock save with embedded assets through the pinned server."""
-    subprocess.run([
-        "python3", "tools/stock_embedded_map_assets.py",
+    stock_embedded_fixture([
+        "--java", java,
         "--server", str(server), "--directory", str(target), "--stock-bundle", str(bundle),
-    ], check=True, text=True)
+    ])
 
 
 def verify_assets(args, output):
@@ -37,7 +37,7 @@ def verify_assets(args, output):
     with tempfile.TemporaryDirectory(prefix="m3ds-live-assets-") as work, server_log.open("wb") as terminal:
         root = Path(work)
         fixture = root / "fixture"
-        build_fixture(args.server, args.stock_bundle, fixture)
+        build_fixture(args.java, args.server, args.stock_bundle, fixture)
         maps = root / "config" / "maps"
         maps.mkdir(parents=True)
         # Upstream names custom maps by file stem, so the fixture must keep the stock name
@@ -53,22 +53,22 @@ def verify_assets(args, output):
             # its embedded image and bundle assets attached.
             server_command(server, f"config port {port}\nhost Glacier survival")
             wait_for(server_log, server, rf"Opened a server on port {port}\.", 25)
-            log, env = prepare_emulator(root, port, args.terrain_atlas)
-            client = subprocess.Popen([str(args.azahar), "-p", str(movie), str(args.rom)],
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
-            try:
-                wait_for(log, client, WORLD, args.timeout)
-                required = wait_for(log, client, REQUIRE, args.timeout)
-                total, missing, cached = (int(value) for value in re.findall(REQUIRE, required)[-1])
-                if total < 1 or missing != total or cached != 0:
-                    raise RuntimeError(f"Expected an uncached stock asset request, got {total}/{missing}/{cached}")
-                received = wait_for(log, client, RECEIVED, args.timeout)
-                count, size = (int(value) for value in re.findall(RECEIVED, received)[-1])
-                if count != total or size < 1:
-                    raise RuntimeError(f"Asset stream returned {count} assets for {total} requested")
-            finally:
-                stop(client, str(args.azahar))
-                shutil.copyfile(log, client_log)
+            with prepare_emulator(root, port, args.terrain_atlas, args.portable_profile) as (log, env):
+                client = subprocess.Popen([str(args.azahar), "-p", str(movie), str(args.rom)],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                try:
+                    wait_for(log, client, WORLD, args.timeout)
+                    required = wait_for(log, client, REQUIRE, args.timeout)
+                    total, missing, cached = (int(value) for value in re.findall(REQUIRE, required)[-1])
+                    if total < 1 or missing != total or cached != 0:
+                        raise RuntimeError(f"Expected an uncached stock asset request, got {total}/{missing}/{cached}")
+                    received = wait_for(log, client, RECEIVED, args.timeout)
+                    count, size = (int(value) for value in re.findall(RECEIVED, received)[-1])
+                    if count != total or size < 1:
+                        raise RuntimeError(f"Asset stream returned {count} assets for {total} requested")
+                finally:
+                    stop(client, str(args.azahar))
+                    shutil.copyfile(log, client_log)
         finally:
             stop(server)
     print(f"UPSTREAM_LIVE_ASSETS_CHECK required={total} received={count} bytes={size} hash=ok",
@@ -80,6 +80,7 @@ def main():
     for name in ("rom", "server", "terrain-atlas", "azahar", "output", "stock-bundle"):
         parser.add_argument("--" + name, type=lambda value: Path(value).resolve(), required=True)
     parser.add_argument("--java", default="java")
+    parser.add_argument("--portable-profile", type=Path, help="Azahar portable user directory")
     parser.add_argument("--timeout", type=float, default=160)
     args = parser.parse_args()
     with args.server.open("rb") as archive:

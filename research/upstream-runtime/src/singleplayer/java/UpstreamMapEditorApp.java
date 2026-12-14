@@ -76,8 +76,8 @@ final class UpstreamMapEditorApp {
             + " width=" + editor.width() + " height=" + editor.height());
     }
 
-    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) throws IOException {
-        this.viewport = viewport;
+    private void refreshPalette(String previousSelection) {
+        palette.clear();
         for (Block block : Vars.content.blocks()) {
             if (block.inEditor && block.buildVisibility != BuildVisibility.debugOnly
                     && Core.atlas.isFound(block.uiIcon)) palette.add(block);
@@ -91,8 +91,14 @@ final class UpstreamMapEditorApp {
             int overlay = Boolean.compare(a instanceof OverlayFloor, b instanceof OverlayFloor);
             return overlay != 0 ? overlay : Integer.compare(a.id, b.id);
         });
-        selected = Math.max(0, palette.indexOf(Blocks.stone, true));
+        int previous = palette.indexOf(block -> block.name.equals(previousSelection));
+        selected = previous >= 0 ? previous : Math.max(0, palette.indexOf(Blocks.stone, true));
         updateLabel(palette.get(selected).localizedName);
+    }
+
+    boolean run(UpstreamTerrainDrawProbe.Viewport viewport) throws IOException {
+        this.viewport = viewport;
+        refreshPalette(null);
         if (session != null) {
             try {
                 return runNative();
@@ -226,6 +232,7 @@ final class UpstreamMapEditorApp {
     private boolean runPlaytest() throws IOException {
         var snapshot = playtest;
         playtest = null;
+        String previousSelection = palette.get(selected).name;
         boolean returnToEditor = true;
         String notice = "Returned from playtest";
         try (snapshot) {
@@ -239,6 +246,7 @@ final class UpstreamMapEditorApp {
             }
         }
         if (returnToEditor) {
+            refreshPalette(previousSelection);
             session.playtestFinished(notice);
             Arm11HidInput.poll();
             System.out.println("UPSTREAM_EDITOR_PLAYTEST_RESTORED width=" + editor.width() + " height=" + editor.height());
@@ -480,7 +488,9 @@ final class UpstreamMapEditorApp {
 
     private void drawMap() {
         if (!editor.showBuildings) return;
-        // EditorRenderer renders center tiles with the original full block icon and team overlay.
+        // The stock EditorRenderer draws the full icon and a tinted block border.
+        var teamBorder = Core.atlas.find("block-border");
+        float borderWidth = teamBorder.width * teamBorder.scl(), borderHeight = teamBorder.height * teamBorder.scl();
         for (int row = Math.max(0, viewport.bottom - Vars.maxBlockSize);
                 row < Math.min(editor.height(), viewport.bottom + viewport.height() + Vars.maxBlockSize);
                 row++) {
@@ -491,10 +501,12 @@ final class UpstreamMapEditorApp {
                 var block = tile.block();
                 if (tile.build == null || !tile.isCenter() || !viewport.contains(tile.build)) continue;
                 float rotation = block.rotate && block.rotateDrawEditor ? tile.build.rotdeg() : 0f;
-                Draw.rect(block.fullIcon, tile.drawx(), tile.drawy(), rotation);
-                if (block.teamRegions != null && block.teamRegions[tile.build.team.id] != null) {
-                    Draw.rect(block.teamRegions[tile.build.team.id], tile.drawx(), tile.drawy());
-                }
+                var icon = block.fullIcon;
+                Draw.rect(icon, tile.drawx(), tile.drawy(), rotation);
+                Draw.color(tile.build.team.color);
+                Draw.rect(teamBorder, tile.drawx() + (borderWidth - icon.width * icon.scl()) / 2f,
+                    tile.drawy() + (borderHeight - icon.height * icon.scl()) / 2f, borderWidth, borderHeight);
+                Draw.color();
             }
         }
     }

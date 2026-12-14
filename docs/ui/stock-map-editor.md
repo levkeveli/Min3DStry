@@ -242,3 +242,68 @@ world layers were hidden. Physical verification remains pending.
 | 1× canvas | 2× canvas |
 | --- | --- |
 | ![Grid at sixteen pixels per tile](evidence/native-editor-tools/grid-1x.png) | ![Grid at thirty-two pixels per tile](evidence/native-editor-tools/grid-2x.png) |
+
+## Embedded map sprites
+
+The renderer hands the pinned data image packer native atlas pages. The
+packer retains the original sprite names, generated-image precedence,
+environment packing limits, and pixel processing. The handheld samples
+these pages through the same tiled texture cache as the packaged atlas.
+The editor uses the stock tinted block border for the team indicator.
+Visible authored buildings with a map sprite also enter the stock
+building draw pass.
+World replacement restores the packaged regions and frees the map pages.
+Returning from editor playtest resolves the palette selection against the
+restored map content.
+
+The host test `runStockEmbeddedAssetJvm` loads a stock v160.8 fixture,
+checks the packed `dp-fixture` region, switches to the stock map, and
+checks that the original region returns. Stock Java reopens its saved
+map and checks the original image bytes. The New 3DS drawing and
+stock-server world rotation replay are tracked in
+[#1095](https://github.com/levkeveli/Min3DStry/issues/1095).
+
+Create the visual fixture with `tools/stock_embedded_map_assets.py
+--sprite-block` and the official v160.8 server JAR. Pass the generated
+`embedded.msav` to `verify_stock_map_editor.py --native-map-sprite` to
+compare the sprite's colors and orientation in the editor and playtest.
+Pass the same file as `--sprite-map` to `verify_stock_live_rotation.py`
+to view it on a stock-hosted map and check that it disappears when the
+same connection moves to Ancient Caldera.
+
+The paired asset-editor and renderer [ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47883580867)
+used revision `b3b505931d8163795fe194806f9679b30a08fe10`.
+The ROM SHA-256 is
+`f0f21e5d118300e58176f588ab1a9dff23fdd56590037bfb19b22afc95daf68a`.
+New 3DS Azahar showed the authored Router on both displays during editing,
+in Sandbox playtest and after returning. Clearing the map assets removed
+the authored tile and sprite. The original input map stayed byte-identical.
+Unmodified Mindustry v160.8 reopened the exported map, found the painted
+crater-stone and verified that the authored tile was air and the asset list
+was empty. [Replay with asset removal](https://github.com/levkeveli/Min3DStry/blob/16c05d6b/tools/verify_stock_map_editor.py).
+
+[Editor](evidence/native-map-sprites/editor.png) ·
+[Sandbox playtest](evidence/native-map-sprites/playtest.png) ·
+[Returned draft](evidence/native-map-sprites/restored.png) ·
+[Cleared map assets](evidence/native-map-sprites/cleared.png)
+
+
+On the same ROM, the New 3DS client received and displayed the authored
+sprite after joining Glacier on the unmodified v160.8 Java server. The
+server retained player 215, the same connection and continuing client
+snapshots after changing to Ancient Caldera. The client received wave 2
+and the Glacier sprite was absent from the replacement world.
+[Glacier on the stock server](evidence/native-map-sprites/live.png) ·
+[Ancient Caldera after rotation](evidence/native-map-sprites/rotated.png)
+
+The handheld reserves Arc's page and rectangle padding when sizing atlas
+pages. A pinned JVM regression verified packing a 256×128 image. The
+[corrected ARM11 build](https://github.com/levkeveli/Min3DStry/actions/runs/47894599639)
+at revision `cfe108999ad6c8cf7244039fdc616ebfb77efbb3` applied an archive
+containing that image size in New 3DS Azahar and exported the map.
+Unmodified v160.8 reopened the export, confirmed the Duct and Dagger changes,
+authored Router, and byte-for-byte preservation of all six asset types.
+The emulator decoded both audio formats. Audible output remains a
+physical New 3DS check.
+[Readback trace](evidence/native-map-sprites/wide-map-asset-readback.txt) ·
+[Image preview](evidence/native-map-sprites/wide-preview.png)
