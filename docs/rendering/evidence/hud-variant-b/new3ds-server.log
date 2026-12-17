@@ -1,0 +1,12 @@
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::loadLibrary has been called by net.jpountz.util.Native in an unnamed module (file:/mnt/levyrdisk/min3ds-actions-arm11/upstream-cache/server-release-v160.8.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+[1m[90m[12-04-2026 19:32:41] [0m[94m[1m[I][0m Server loaded. Type [1m[94m'help'[0m for help.[0m
+[1m[90m[12-04-2026 19:32:41] [0m[94m[1m[I][0m [1m[94mport[0m set to [1m[94m16569[0m.[0m
+[1m[90m[12-04-2026 19:32:41] [0m[94m[1m[I][0m Loading map...[0m
+[1m[90m[12-04-2026 19:32:41] [0m[94m[1m[I][0m Map loaded.[0m
+[1m[90m[12-04-2026 19:32:41] [0m[94m[1m[I][0m Opened a server on port [1m[94m16569[0m.[0m
+[1m[90m[12-04-2026 19:32:56] [0m[94m[1m[I][0m [94mMin3DStry ARM11[3m[90m has connected. [3m[90m[[94mbDjRKoA+DmoAAAAA27Gi7g==[3m[90m][0m
+[1m[90m[12-04-2026 19:34:05] [0m[94m[1m[I][0m [94mMin3DStry ARM11[3m[90m has disconnected. [[94mbDjRKoA+DmoAAAAA27Gi7g==[3m[90m] (closed)[0m

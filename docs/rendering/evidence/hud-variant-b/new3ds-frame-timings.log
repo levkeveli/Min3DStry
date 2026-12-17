@@ -1,0 +1,156 @@
+[   0.564868] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MEMORY appHeap=75427840 linearHeap=9437184 stack=524288
+[   0.565414] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MEMORY managedLimit=33554432
+[   0.751098] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_BOOT mode=join
+[   1.618264] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_LOCALE system=1 bundle=en router=Router copper=Copper
+[   1.619924] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_OPEN sounds=205 clips=194 pcmBytes=0 state=fallback_no_dsp rc=0xd880a7fa
+[   9.956235] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_KEEPALIVE transport=tcp
+[  10.781167] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_DECODED beforeGraphics=true
+[  10.781608] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_GRAPHICS atlas
+[  14.362851] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_GLYPH_ATLAS memory=linear
+[  14.363576] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_FONT source=v160.8
+[  14.363692] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_GRAPHICS ready
+[  14.366756] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_BUILDING 81 26 core-nucleus mindustry.world.blocks.storage.CoreBlock$CoreBuild
+[  14.452802] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_BUILDING 81 224 core-nucleus mindustry.world.blocks.storage.CoreBlock$CoreBuild
+[  14.454492] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD width=150 height=250 tiles=37500 buildings=2
+[  14.469152] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_NET_WORLD join=1 map=Glacier bytes=11538 team=1 fingerprint=9944689ba571853c
+[  14.473303] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_PACKET_IDS spawn=165 despawn=160 destroy=161
+[  14.494394] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_CONTROLS_STATE wave=1
+[  14.538258] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_PLAY id=186 volume=1.000 pitch=1.000 pan=0.000 voice=0 pcmBytes=26032 loop=0
+[  14.539034] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_CHAT_RECEIVED source=server chars=46
+[  16.160388] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_CONTROLS_READY unit=233 x=648.0 y=208.0
+[  16.160769] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_CONTROL_FOCUS target=gamma
+[  16.167207] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_INTERFACE_GRAPHICS labels
+[  16.174738] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_BUILD_SHORTCUTS primary=conveyor secondary=copper-wall
+[  16.195074] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_PLAY id=117 volume=0.007 pitch=0.828 pan=-0.036 voice=0 pcmBytes=49052 loop=0
+[  16.307909] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_ATLAS page=0 rect=1037,3190+160x160 fragments=6
+[  16.465618] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_UNIT_ART type=gamma
+[  16.477183] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=1 trail=true
+[  16.625361] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_WORLD_ATLAS_RECYCLE
+[  16.675163] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  16.695975] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_CHAT_DRAW line=1
+[  16.727872] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MINIMAP size=64 hash=cc041d14bb4251b3 map=Glacier
+[  16.729728] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_FRAME unit=233 left=73 bottom=20 sprites=1
+[  17.361607] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  17.461088] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_RENDER_KEEPALIVE transport=tcp
+[  18.029612] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  18.031526] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=9
+[  18.587267] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=1 active=4 trail=true
+[  18.590180] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=2 active=2
+[  18.933776] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  19.183014] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  19.568811] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=4 trail=true
+[  19.571753] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=2 active=2
+[  20.369682] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  20.839086] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  20.921838] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=7
+[  21.105024] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  21.239313] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=15
+[  21.456834] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=2
+[  21.456856] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=3
+[  21.674976] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=11 trail=true
+[  21.807554] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=4
+[  21.807667] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=10
+[  21.807677] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=13
+[  21.807691] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=0
+[  22.158139] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  22.509527] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=5
+[  22.509589] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=8
+[  22.560770] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=2 active=2
+[  22.843853] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_MENU_FONT source=v160.8 palette=1
+[  23.595671] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  24.615221] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  25.618092] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  26.704616] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  27.590461] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  28.543180] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  29.429069] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  29.547558] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  29.831563] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  29.831702] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=8 active=8
+[  30.197961] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  30.448742] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  30.934834] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  31.117210] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  31.252398] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=2 active=2
+[  32.588067] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  33.574302] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  34.543794] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  35.346083] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  36.332246] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  37.218078] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  37.336476] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  37.620588] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  37.620728] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=8 active=8
+[  38.003605] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  38.254365] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  38.740477] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  39.058151] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=2 active=2
+[  39.340828] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  40.393866] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  41.363329] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  42.433142] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  43.318942] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  44.672824] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  45.508571] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  45.725737] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  46.177136] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  46.427867] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  46.914161] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  47.096467] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  47.231639] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=2 active=2
+[  48.483866] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  49.302916] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  50.389217] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  51.275136] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  52.746122] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  53.230820] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  53.949368] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  54.250317] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  54.400687] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  55.137647] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  55.320044] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  55.455236] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=4 active=4
+[  56.724179] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  57.543183] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  58.512582] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  59.348296] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  60.685576] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  61.537967] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  61.771902] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  62.223192] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  62.474002] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  62.960088] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  63.142486] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  63.311109] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=4 active=4
+[  64.546580] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  65.332169] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  66.301621] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  67.538458] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  68.524749] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  69.343702] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  69.577598] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  70.012247] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  70.262963] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  70.749170] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  71.033266] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=4 active=4
+[  71.316021] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  72.285441] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  73.505706] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  74.491780] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  75.344253] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  76.313740] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  77.366631] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=0 active=8 trail=true
+[  77.667598] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  77.817979] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_PROJECTILES visible=2 active=9 trail=true
+[  78.469876] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  78.588344] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=0 active=0
+[  78.905903] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_NETWORK_EFFECTS visible=4 active=4
+[  79.188599] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  80.509122] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  81.428339] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  82.481399] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  83.300415] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_STATUS_HUD wave=1 enemies=0 copper=200 rows=5
+[  83.417610] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_CONTROLS_LEFT
+[  83.417982] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_CLOSE requests=104 started=0 dropped=104
+[  83.418003] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_AUDIO_CACHE loads=2 hits=102 evictions=0 pcmBytes=49052
+[  83.418359] Debug.Emulated <Debug> core/hle/kernel/svc.cpp:OutputDebugString:1190: UPSTREAM_LIVE_MUSIC_CLOSE track=-1 decoderOpen=0
